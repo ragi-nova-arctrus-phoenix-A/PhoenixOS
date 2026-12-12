@@ -8,10 +8,17 @@ import androidx.room.Query
 @Dao
 interface MessageDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insert(message: SocialMessage)
+    suspend fun insert(message: SocialMessage): Long
 
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insertAll(messages: List<SocialMessage>)
+    @Query("""
+        SELECT id FROM social_messages
+        WHERE conversationKey = :conversationKey
+          AND receivedAt = :receivedAt
+          AND sender = :sender
+          AND body = :body
+        LIMIT 1
+    """)
+    suspend fun findId(conversationKey: String, receivedAt: Long, sender: String, body: String): Long?
 
     @Query("SELECT * FROM social_messages ORDER BY receivedAt DESC LIMIT 100")
     suspend fun latest(): List<SocialMessage>
