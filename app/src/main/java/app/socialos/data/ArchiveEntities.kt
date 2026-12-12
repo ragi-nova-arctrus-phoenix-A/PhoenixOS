@@ -103,3 +103,14 @@ data class ParticipantCandidate(
     val linkedContactId: String?,
     val linkedContactName: String?
 )
+
+
+/** A relationship explicitly confirmed by the user; no group co-membership is treated as proof. */
+@Entity(tableName = "relationship_links", primaryKeys = ["personAId", "personBId"])
+data class RelationshipLink(
+    val personAId: String,
+    val personBId: String,
+    val relationshipLabel: String,
+    val note: String,
+    val createdAt: Long
+)
