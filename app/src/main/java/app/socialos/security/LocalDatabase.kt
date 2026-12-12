@@ -3,7 +3,7 @@ package app.socialos.security
 import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
-import androidx.room.RoomDatabase
+import androidx.room.RoomDatabase\nimport androidx.room.Index
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import app.socialos.data.ArchiveDao
@@ -14,7 +14,7 @@ import app.socialos.data.MessageDao
 import app.socialos.data.MessageSource
 import app.socialos.data.ParticipantAlias
 import app.socialos.data.ParticipantContactLink
-import app.socialos.data.RelationshipLink
+import app.socialos.data.RelationshipLink\nimport app.socialos.data.PersonInsight\nimport app.socialos.data.PersonInsightEvidence
 import app.socialos.data.SocialMessage
 import app.socialos.data.SourceImport
 import app.socialos.data.UserIdentity
@@ -33,7 +33,7 @@ import net.sqlcipher.database.SupportFactory
         ParticipantContactLink::class,
         RelationshipLink::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class SocialDatabase : RoomDatabase() {
@@ -153,7 +153,41 @@ object LocalDatabase {
         }
     }
 
-    @Volatile private var instance: SocialDatabase? = null
+
+    private val MIGRATION_6_7 = object : Migration(6, 7) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            database.execSQL("""
+                CREATE TABLE IF NOT EXISTS person_insights (
+                    insightId TEXT NOT NULL PRIMARY KEY,
+                    contactId TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    statement TEXT NOT NULL,
+                    confidence REAL NOT NULL,
+                    origin TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    createdAt INTEGER NOT NULL,
+                    updatedAt INTEGER NOT NULL,
+                    lastObservedAt INTEGER NOT NULL,
+                    FOREIGN KEY(contactId) REFERENCES contact_identities(contactId) ON UPDATE NO ACTION ON DELETE CASCADE
+                )
+            """.trimIndent())
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_person_insights_contactId ON person_insights(contactId)")
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_person_insights_status_updatedAt ON person_insights(status, updatedAt)")
+            database.execSQL("""
+                CREATE TABLE IF NOT EXISTS person_insight_evidence (
+                    insightId TEXT NOT NULL,
+                    messageId INTEGER NOT NULL,
+                    conversationKey TEXT NOT NULL,
+                    observedAt INTEGER NOT NULL,
+                    PRIMARY KEY(insightId, messageId),
+                    FOREIGN KEY(insightId) REFERENCES person_insights(insightId) ON UPDATE NO ACTION ON DELETE CASCADE
+                )
+            """.trimIndent())
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_person_insight_evidence_messageId ON person_insight_evidence(messageId)")
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_person_insight_evidence_insightId ON person_insight_evidence(insightId)")
+        }
+    }
+\n    @Volatile private var instance: SocialDatabase? = null
 
     fun get(context: Context): SocialDatabase = instance ?: synchronized(this) {
         instance ?: run {
@@ -161,7 +195,7 @@ object LocalDatabase {
             val factory = SupportFactory(passphrase)
             Room.databaseBuilder(context.applicationContext, SocialDatabase::class.java, "phoenixos.db")
                 .openHelperFactory(factory)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                 .build()
                 .also { instance = it }
         }
