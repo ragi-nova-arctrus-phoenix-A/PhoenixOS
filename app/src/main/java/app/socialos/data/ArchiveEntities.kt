@@ -61,3 +61,36 @@ data class MessageSource(
     val messageId: Long,
     val importId: String
 )
+
+
+/** A user-confirmed person identity shared across one or more conversations. */
+@Entity(tableName = "contact_identities")
+data class ContactIdentity(
+    @PrimaryKey val contactId: String,
+    val displayName: String,
+    val createdAt: Long,
+    val updatedAt: Long
+)
+
+/** Explicitly links one sender label in one conversation to a canonical contact. */
+@Entity(
+    tableName = "participant_contact_links",
+    primaryKeys = ["conversationKey", "senderLabel"],
+    indices = [Index(value = ["contactId"])]
+)
+data class ParticipantContactLink(
+    val conversationKey: String,
+    val senderLabel: String,
+    val contactId: String,
+    val linkedAt: Long,
+    val confirmation: String = "manual"
+)
+
+data class LinkedParticipant(
+    val conversationKey: String,
+    val conversationLabel: String,
+    val senderLabel: String,
+    val contactId: String,
+    val contactName: String,
+    val linkedAt: Long
+)
