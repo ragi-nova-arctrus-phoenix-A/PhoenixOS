@@ -1,6 +1,9 @@
 package app.socialos
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -29,6 +32,7 @@ internal fun ContactsManagerCard() {
     var editName by remember { mutableStateOf("") }
     var deleting by remember { mutableStateOf<ContactIdentity?>(null) }
     var avatarEditing by remember { mutableStateOf<ContactIdentity?>(null) }
+    var viewingProfile by remember { mutableStateOf<ContactIdentity?>(null) }
     var status by remember { mutableStateOf("People are linked only when you confirm the match.") }
 
     suspend fun refresh() {
@@ -73,11 +77,15 @@ internal fun ContactsManagerCard() {
                 Text("Saved people · ${contacts.size}", style = MaterialTheme.typography.titleSmall)
                 contacts.forEach { person ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            Modifier.weight(1f).clickable { viewingProfile = person },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             AvatarBadge(person.avatarKey)
                             Column {
                                 Text(person.displayName, style = MaterialTheme.typography.bodyLarge)
-                                Text("${candidates.count { it.linkedContactId == person.contactId }} linked sender labels", style = MaterialTheme.typography.bodySmall)
+                                Text("${candidates.count { it.linkedContactId == person.contactId }} linked sender labels · View profile", style = MaterialTheme.typography.bodySmall)
                             }
                         }
                         TextButton(onClick = { avatarEditing = person }) { Text("Avatar") }
@@ -109,6 +117,56 @@ internal fun ContactsManagerCard() {
             }
             Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+
+    viewingProfile?.let { person ->
+        val linked = candidates.filter { it.linkedContactId == person.contactId }
+        val totalMessages = linked.sumOf { it.messageCount }
+        val conversationCount = linked.map { it.conversationKey }.distinct().size
+        AlertDialog(
+            onDismissRequest = { viewingProfile = null },
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    AvatarBadge(person.avatarKey)
+                    Column {
+                        Text(person.displayName, style = MaterialTheme.typography.titleLarge)
+                        Text("Local people profile", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ProfileStat("Chats", conversationCount.toString(), Modifier.weight(1f))
+                        ProfileStat("Messages", totalMessages.toString(), Modifier.weight(1f))
+                        ProfileStat("Labels", linked.size.toString(), Modifier.weight(1f))
+                    }
+                    HorizontalDivider()
+                    Text("Linked sender labels", style = MaterialTheme.typography.titleSmall)
+                    if (linked.isEmpty()) {
+                        Text("No sender labels are linked to this person yet. Link labels from imported conversations to build this profile.", style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        linked.groupBy { it.conversationKey }.values.forEach { entries ->
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(entries.first().conversationLabel, style = MaterialTheme.typography.labelLarge)
+                                entries.forEach { entry ->
+                                    Text("\${entry.senderLabel} · \${entry.messageCount} messages", style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                    HorizontalDivider()
+                    Text("Identity is based only on sender labels you explicitly linked. Message totals are from imported archives; they do not indicate relationship strength.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            confirmButton = { TextButton(onClick = { viewingProfile = null }) { Text("Done") } },
+            dismissButton = {
+                TextButton(onClick = { viewingProfile = null; avatarEditing = person }) { Text("Change avatar") }
+            }
+        )
     }
 
     linking?.let { candidate ->
@@ -218,5 +276,15 @@ private fun AvatarBadge(key: String) {
     }
     Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.large) {
         Text(glyph, modifier = Modifier.padding(8.dp), style = MaterialTheme.typography.headlineSmall)
+    }
+}
+
+@Composable
+private fun ProfileStat(label: String, value: String, modifier: Modifier = Modifier) {
+    Surface(modifier, color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
+        Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(value, style = MaterialTheme.typography.titleLarge)
+            Text(label, style = MaterialTheme.typography.labelSmall)
+        }
     }
 }
