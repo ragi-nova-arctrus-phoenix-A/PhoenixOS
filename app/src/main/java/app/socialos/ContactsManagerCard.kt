@@ -25,6 +25,7 @@ internal fun ContactsManagerCard() {
     val scope = rememberCoroutineScope()
     var contacts by remember { mutableStateOf<List<ContactIdentity>>(emptyList()) }
     var candidates by remember { mutableStateOf<List<ParticipantCandidate>>(emptyList()) }
+    var relationshipLinks by remember { mutableStateOf<List<RelationshipLink>>(emptyList()) }
     var newName by remember { mutableStateOf("") }
     var creating by remember { mutableStateOf(false) }
     var linking by remember { mutableStateOf<ParticipantCandidate?>(null) }
@@ -38,10 +39,11 @@ internal fun ContactsManagerCard() {
     suspend fun refresh() {
         val result = withContext(Dispatchers.IO) {
             val dao = LocalDatabase.get(context).archiveDao()
-            dao.contacts() to dao.participantCandidates()
+            Triple(dao.contacts(), dao.participantCandidates(), dao.relationshipLinks())
         }
         contacts = result.first
         candidates = result.second
+        relationshipLinks = result.third
     }
 
     LaunchedEffect(Unit) { runCatching { refresh() }.onFailure { status = it.message ?: "Could not load local contacts." } }
@@ -123,6 +125,11 @@ internal fun ContactsManagerCard() {
         val linked = candidates.filter { it.linkedContactId == person.contactId }
         val totalMessages = linked.sumOf { it.messageCount }
         val conversationCount = linked.map { it.conversationKey }.distinct().size
+        val confirmedLinks = relationshipLinks.filter { it.personAId == person.contactId || it.personBId == person.contactId }
+        val connectedPeople = confirmedLinks.mapNotNull { link ->
+            val otherId = if (link.personAId == person.contactId) link.personBId else link.personAId
+            contacts.firstOrNull { it.contactId == otherId }?.let { it to link }
+        }
         AlertDialog(
             onDismissRequest = { viewingProfile = null },
             title = {
@@ -145,6 +152,22 @@ internal fun ContactsManagerCard() {
                         ProfileStat("Labels", linked.size.toString(), Modifier.weight(1f))
                     }
                     HorizontalDivider()
+                    Text("Confirmed relationships: " + connectedPeople.size, style = MaterialTheme.typography.titleSmall)
+                    if (connectedPeople.isEmpty()) {
+                        Text("No person-to-person relationships have been confirmed for this profile.", style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        connectedPeople.forEach { (other, link) ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                AvatarBadge(other.avatarKey)
+                                Column(Modifier.weight(1f)) {
+                                    Text(other.displayName, style = MaterialTheme.typography.bodyMedium)
+                                    Text(link.relationshipLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                    if (link.note.isNotBlank()) Text(link.note, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                    HorizontalDivider()
                     Text("Linked sender labels", style = MaterialTheme.typography.titleSmall)
                     if (linked.isEmpty()) {
                         Text("No sender labels are linked to this person yet. Link labels from imported conversations to build this profile.", style = MaterialTheme.typography.bodySmall)
@@ -153,7 +176,7 @@ internal fun ContactsManagerCard() {
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(entries.first().conversationLabel, style = MaterialTheme.typography.labelLarge)
                                 entries.forEach { entry ->
-                                    Text("\${entry.senderLabel} · \${entry.messageCount} messages", style = MaterialTheme.typography.bodySmall)
+                                    Text("${entry.senderLabel} · ${entry.messageCount} messages", style = MaterialTheme.typography.bodySmall)
                                 }
                             }
                         }

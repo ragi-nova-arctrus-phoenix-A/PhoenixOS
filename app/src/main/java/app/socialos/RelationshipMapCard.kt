@@ -30,13 +30,19 @@ private data class MapNode(val person: ContactIdentity, val point: Offset)
 
 private fun mapNodes(people: List<ContactIdentity>, width: Float, height: Float): List<MapNode> {
     val center = Offset(width / 2f, height / 2f)
-    val radius = min(width, height) * 0.34f
+    val unit = min(width, height)
     return people.take(18).mapIndexed { index, person ->
-        val ring = index / 6 + 1
-        val slot = index % 6
-        val angle = (-90.0 + slot * 60.0 + if (ring > 1) 30.0 else 0.0) * Math.PI / 180.0
-        val r = radius * if (ring == 1) 1f else 1.28f
-        MapNode(person, Offset(center.x + cos(angle).toFloat() * r, center.y + sin(angle).toFloat() * r))
+        val angle: Double
+        val radius: Float
+        if (index < 6) {
+            angle = (-90.0 + index * 60.0) * Math.PI / 180.0
+            radius = unit * 0.27f
+        } else {
+            val outerIndex = index - 6
+            angle = (-90.0 + outerIndex * 30.0) * Math.PI / 180.0
+            radius = unit * 0.41f
+        }
+        MapNode(person, Offset(center.x + cos(angle).toFloat() * radius, center.y + sin(angle).toFloat() * radius))
     }
 }
 
@@ -181,7 +187,7 @@ private fun RelationshipNetwork(people: List<ContactIdentity>, links: List<Relat
     val textColor = MaterialTheme.colorScheme.onSurface
     val density = androidx.compose.ui.platform.LocalDensity.current
     val nodeRadius = with(density) { 25.dp.toPx() }
-    Canvas(Modifier.fillMaxWidth().height(320.dp).pointerInput(people) {
+    Canvas(Modifier.fillMaxWidth().height(420.dp).pointerInput(people) {
         detectTapGestures { tap ->
             mapNodes(people, size.width.toFloat(), size.height.toFloat()).minByOrNull { (it.point - tap).getDistance() }
                 ?.takeIf { (it.point - tap).getDistance() <= nodeRadius * 1.8f }
