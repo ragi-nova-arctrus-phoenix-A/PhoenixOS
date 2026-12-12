@@ -46,6 +46,18 @@ interface ArchiveDao {
     @Query("SELECT * FROM conversations ORDER BY lastImportedAt DESC")
     suspend fun conversations(): List<ArchivedConversation>
 
+    /** Exact participant-set matches are suggestions only; the user must confirm before merging. */
+    @Query("""
+        SELECT c.* FROM conversations c
+        INNER JOIN conversation_participants p ON p.conversationKey = c.conversationKey
+        WHERE c.platform = :platform
+        GROUP BY c.conversationKey
+        HAVING COUNT(DISTINCT p.senderLabel) = :participantCount
+           AND SUM(CASE WHEN p.senderLabel IN (:senderLabels) THEN 1 ELSE 0 END) = :participantCount
+        ORDER BY c.lastImportedAt DESC
+    """)
+    suspend fun matchingConversations(platform: String, senderLabels: List<String>, participantCount: Int): List<ArchivedConversation>
+
     @Query("SELECT * FROM conversation_participants WHERE conversationKey = :key")
     suspend fun participants(key: String): List<ConversationParticipant>
 
