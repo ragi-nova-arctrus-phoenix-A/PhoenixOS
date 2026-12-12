@@ -122,7 +122,7 @@ object LocalDatabase {
                     senderLabel TEXT NOT NULL,
                     contactId TEXT NOT NULL,
                     linkedAt INTEGER NOT NULL,
-                    confirmation TEXT NOT NULL DEFAULT 'manual',
+                    confirmation TEXT NOT NULL,
                     PRIMARY KEY(conversationKey, senderLabel)
                 )
             """.trimIndent())
