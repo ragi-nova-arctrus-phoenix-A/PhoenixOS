@@ -15,6 +15,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -85,14 +86,28 @@ private fun PhoenixOSHome() {
     var selectedSelf by remember { mutableStateOf("") }
     var selectedExistingConversationKey by remember { mutableStateOf("") }
     var preferredName by remember { mutableStateOf("") }
-    var darkMode by remember { mutableStateOf(context.getSharedPreferences("phoenixos_ui", Context.MODE_PRIVATE).getBoolean("dark_mode", true)) }
+    var appearanceMode by remember {
+        mutableStateOf(
+            context.getSharedPreferences("phoenixos_ui", Context.MODE_PRIVATE)
+                .getString("appearance_mode", null)
+                ?: if (context.getSharedPreferences("phoenixos_ui", Context.MODE_PRIVATE).getBoolean("dark_mode", true)) "dark" else "light"
+        )
+    }
+    val systemDarkMode = isSystemInDarkTheme()
+    val darkMode = when (appearanceMode) {
+        "light" -> false
+        "dark" -> true
+        else -> systemDarkMode
+    }
     var styleProfile by remember { mutableStateOf<CommunicationStyleProfile?>(null) }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     var selectedSection by remember { mutableStateOf("Local AI") }
     val navigationItems = listOf("Local AI", "Conversations", "People", "Relationship Map", "Communication Profile", "Settings")
 
     SideEffect {
-        context.getSharedPreferences("phoenixos_ui", Context.MODE_PRIVATE).edit().putBoolean("dark_mode", darkMode).apply()
+        context.getSharedPreferences("phoenixos_ui", Context.MODE_PRIVATE).edit()
+            .putString("appearance_mode", appearanceMode)
+            .apply()
     }
     LaunchedEffect(Unit) {
         styleProfile = withContext(Dispatchers.IO) {
@@ -186,7 +201,7 @@ private fun PhoenixOSHome() {
         TopAppBar(
             navigationIcon = { IconButton(onClick = { scope.launch { drawerState.open() } }) { Text("☰") } },
             title = { Column { Text(selectedSection, style = MaterialTheme.typography.titleLarge); Text("PhoenixOS · private and on-device", style = MaterialTheme.typography.labelSmall) } },
-            actions = { Text(if (darkMode) "Dark" else "Light", style = MaterialTheme.typography.labelSmall); Switch(checked = darkMode, onCheckedChange = { darkMode = it }, modifier = Modifier.padding(horizontal = 10.dp)) },
+            actions = { TextButton(onClick = { selectedSection = "Settings" }) { Text("Settings") } },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
         )
     }) { padding ->
@@ -359,6 +374,26 @@ private fun PhoenixOSHome() {
             if (selectedSection == "Conversations") item { ConversationArchiveCard() }
             if (selectedSection == "People") item { ContactsManagerCard() }
             if (selectedSection == "Relationship Map") item { RelationshipMapCard() }
+            if (selectedSection == "Settings") item {
+                ElevatedCard {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Appearance", style = MaterialTheme.typography.titleMedium)
+                        Text("Choose how PhoenixOS should look.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        listOf("system" to "Follow system", "dark" to "Dark", "light" to "Light").forEach { (value, label) ->
+                            Row(
+                                Modifier.fillMaxWidth().selectable(
+                                    selected = appearanceMode == value,
+                                    onClick = { appearanceMode = value }
+                                ).padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(selected = appearanceMode == value, onClick = { appearanceMode = value })
+                                Text(label)
+                            }
+                        }
+                    }
+                }
+            }
             if (selectedSection == "Settings") item { Text("Platform connectors", style = MaterialTheme.typography.titleLarge) }
             if (selectedSection == "Settings") items(ConnectorRegistry.connectors) { connector ->
                 ElevatedCard {
