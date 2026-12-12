@@ -1,13 +1,19 @@
 package app.socialos
 
+import android.graphics.Paint
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.socialos.data.ContactIdentity
@@ -16,8 +22,24 @@ import app.socialos.security.LocalDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.sin
 
-@OptIn(ExperimentalLayoutApi::class)
+private data class MapNode(val person: ContactIdentity, val point: Offset)
+
+private fun mapNodes(people: List<ContactIdentity>, width: Float, height: Float): List<MapNode> {
+    val center = Offset(width / 2f, height / 2f)
+    val radius = min(width, height) * 0.34f
+    return people.take(18).mapIndexed { index, person ->
+        val ring = index / 6 + 1
+        val slot = index % 6
+        val angle = (-90.0 + slot * 60.0 + if (ring > 1) 30.0 else 0.0) * Math.PI / 180.0
+        val r = radius * if (ring == 1) 1f else 1.28f
+        MapNode(person, Offset(center.x + cos(angle).toFloat() * r, center.y + sin(angle).toFloat() * r))
+    }
+}
+
 @Composable
 internal fun RelationshipMapCard() {
     val context = LocalContext.current
@@ -29,6 +51,7 @@ internal fun RelationshipMapCard() {
     var secondId by remember { mutableStateOf("") }
     var relation by remember { mutableStateOf("Friend") }
     var note by remember { mutableStateOf("") }
+    var selectedId by remember { mutableStateOf<String?>(null) }
     var status by remember { mutableStateOf("Connections are only added when you confirm them.") }
 
     suspend fun refresh() {
@@ -38,6 +61,7 @@ internal fun RelationshipMapCard() {
         }
         people = data.first
         links = data.second
+        if (people.none { it.contactId == selectedId }) selectedId = null
     }
     LaunchedEffect(Unit) {
         runCatching { refresh() }.onFailure { status = it.message ?: "Could not load relationship map." }
@@ -48,45 +72,48 @@ internal fun RelationshipMapCard() {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Relationship map", style = MaterialTheme.typography.titleMedium)
-                    Text("Confirmed connections between people", style = MaterialTheme.typography.bodySmall)
+                    Text("A network built from confirmed connections", style = MaterialTheme.typography.bodySmall)
                 }
                 TextButton(onClick = { showAdd = true }, enabled = people.size >= 2) { Text("Add link") }
             }
             if (people.isEmpty()) {
-                Text("Add people in People & cross-chat identity first. Your own identity is excluded from this list.")
+                Text("Add people in People & cross-chat identity first. Your own identity is excluded from this map.")
             } else {
-                Text("People · ${people.size}", style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    people.forEach { person ->
-                        Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceVariant) {
-                            Text(person.displayName, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), style = MaterialTheme.typography.labelLarge)
+                RelationshipNetwork(people, links, selectedId) { selectedId = it }
+                selectedId?.let { id ->
+                    people.firstOrNull { it.contactId == id }?.let { person ->
+                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
+                            Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                                Text(person.displayName, style = MaterialTheme.typography.titleSmall)
+                                Text("Confirmed connections: ${links.count { it.personAId == id || it.personBId == id }}", style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                     }
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    LegendDot(MaterialTheme.colorScheme.primary, "You")
+                    LegendDot(MaterialTheme.colorScheme.secondary, "People")
+                    LegendDot(MaterialTheme.colorScheme.tertiary, "Confirmed link")
+                }
                 HorizontalDivider()
-                Text("Connections · ${links.size}", style = MaterialTheme.typography.labelLarge)
+                Text("Confirmed connections · ${links.size}", style = MaterialTheme.typography.labelLarge)
                 if (links.isEmpty()) {
-                    Text("No connections confirmed yet. Add a link between two people to start building the map. PhoenixOS will not assume two people are close just because they appear in the same group chat.", style = MaterialTheme.typography.bodySmall)
+                    Text("No connections confirmed yet. Shared group membership is not treated as proof of a relationship.", style = MaterialTheme.typography.bodySmall)
                 } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 220.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(links, key = { "${it.personAId}:${it.personBId}" }) { link ->
                             val a = people.firstOrNull { it.contactId == link.personAId }?.displayName ?: "Unknown person"
                             val b = people.firstOrNull { it.contactId == link.personBId }?.displayName ?: "Unknown person"
                             Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceVariant) {
                                 Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
-                                        Text("$a  ↔  $b", style = MaterialTheme.typography.bodyLarge)
+                                        Text("$a ↔ $b")
                                         Text(link.relationshipLabel + if (link.note.isNotBlank()) " · ${link.note}" else "", style = MaterialTheme.typography.bodySmall)
                                         Text("Manually confirmed", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                     }
                                     TextButton(onClick = {
                                         scope.launch {
-                                            withContext(Dispatchers.IO) {
-                                                LocalDatabase.get(context).archiveDao().deleteRelationshipLink(link.personAId, link.personBId)
-                                            }
+                                            withContext(Dispatchers.IO) { LocalDatabase.get(context).archiveDao().deleteRelationshipLink(link.personAId, link.personBId) }
                                             status = "Connection removed."
                                             refresh()
                                         }
@@ -106,12 +133,12 @@ internal fun RelationshipMapCard() {
             onDismissRequest = { showAdd = false },
             title = { Text("Confirm a connection") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Choose two people and describe their connection. This is stored as user-confirmed, not AI-inferred.")
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Choose two people. This is stored as user-confirmed, not AI-inferred.")
                     Text("First person", style = MaterialTheme.typography.labelMedium)
                     people.forEach { person ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(selected = firstId == person.contactId, onClick = { firstId = person.contactId })
+                            RadioButton(firstId == person.contactId, onClick = { firstId = person.contactId })
                             Text(person.displayName)
                         }
                     }
@@ -119,12 +146,12 @@ internal fun RelationshipMapCard() {
                     Text("Second person", style = MaterialTheme.typography.labelMedium)
                     people.filter { it.contactId != firstId }.forEach { person ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(selected = secondId == person.contactId, onClick = { secondId = person.contactId })
+                            RadioButton(secondId == person.contactId, onClick = { secondId = person.contactId })
                             Text(person.displayName)
                         }
                     }
-                    OutlinedTextField(value = relation, onValueChange = { relation = it }, label = { Text("Connection") }, singleLine = true)
-                    OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Optional note") }, minLines = 2)
+                    OutlinedTextField(relation, { relation = it }, label = { Text("Connection") }, singleLine = true)
+                    OutlinedTextField(note, { note = it }, label = { Text("Optional note") }, minLines = 2)
                 }
             },
             confirmButton = {
@@ -132,15 +159,9 @@ internal fun RelationshipMapCard() {
                     scope.launch {
                         val ordered = listOf(firstId, secondId).sorted()
                         withContext(Dispatchers.IO) {
-                            LocalDatabase.get(context).archiveDao().saveRelationshipLink(
-                                RelationshipLink(ordered[0], ordered[1], relation.trim(), note.trim(), System.currentTimeMillis())
-                            )
+                            LocalDatabase.get(context).archiveDao().saveRelationshipLink(RelationshipLink(ordered[0], ordered[1], relation.trim(), note.trim(), System.currentTimeMillis()))
                         }
-                        showAdd = false
-                        firstId = ""
-                        secondId = ""
-                        relation = "Friend"
-                        note = ""
+                        showAdd = false; firstId = ""; secondId = ""; relation = "Friend"; note = ""
                         status = "Connection saved as manually confirmed."
                         refresh()
                     }
@@ -148,5 +169,55 @@ internal fun RelationshipMapCard() {
             },
             dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Cancel") } }
         )
+    }
+}
+
+@Composable
+private fun RelationshipNetwork(people: List<ContactIdentity>, links: List<RelationshipLink>, selectedId: String?, onSelect: (String) -> Unit) {
+    val primary = MaterialTheme.colorScheme.primary
+    val secondary = MaterialTheme.colorScheme.secondary
+    val tertiary = MaterialTheme.colorScheme.tertiary
+    val surface = MaterialTheme.colorScheme.surfaceVariant
+    val textColor = MaterialTheme.colorScheme.onSurface
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val nodeRadius = with(density) { 25.dp.toPx() }
+    Canvas(Modifier.fillMaxWidth().height(320.dp).pointerInput(people) {
+        detectTapGestures { tap ->
+            mapNodes(people, size.width, size.height).minByOrNull { (it.point - tap).getDistance() }
+                ?.takeIf { (it.point - tap).getDistance() <= nodeRadius * 1.8f }
+                ?.let { onSelect(it.person.contactId) }
+        }
+    }) {
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val nodes = mapNodes(people, size.width, size.height)
+        nodes.forEach { drawLine(primary.copy(alpha = 0.22f), center, it.point, strokeWidth = 1.5.dp.toPx()) }
+        links.forEach { link ->
+            val a = nodes.firstOrNull { it.person.contactId == link.personAId }
+            val b = nodes.firstOrNull { it.person.contactId == link.personBId }
+            if (a != null && b != null) drawLine(tertiary, a.point, b.point, strokeWidth = 3.dp.toPx())
+        }
+        nodes.forEach { node ->
+            val chosen = node.person.contactId == selectedId
+            drawCircle(if (chosen) primary else secondary, nodeRadius + if (chosen) 4.dp.toPx() else 0f, node.point)
+            drawCircle(surface, nodeRadius - 3.dp.toPx(), node.point)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = textColor.toArgb(); textAlign = Paint.Align.CENTER; textSize = 10.dp.toPx(); isFakeBoldText = chosen
+            }
+            drawContext.canvas.nativeCanvas.drawText(node.person.displayName.take(11), node.point.x, node.point.y + nodeRadius + 14.dp.toPx(), paint)
+        }
+        drawCircle(primary, nodeRadius * 1.18f, center)
+        val youPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(36, 21, 0); textAlign = Paint.Align.CENTER; textSize = 11.dp.toPx(); isFakeBoldText = true
+        }
+        drawContext.canvas.nativeCanvas.drawText("YOU", center.x, center.y + 4.dp.toPx(), youPaint)
+    }
+    if (people.size > 18) Text("Showing 18 people for now. Search and filters are part of the next map pass.", style = MaterialTheme.typography.labelSmall)
+}
+
+@Composable
+private fun LegendDot(color: androidx.compose.ui.graphics.Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Surface(Modifier.size(9.dp), shape = MaterialTheme.shapes.small, color = color) {}
+        Text(label, style = MaterialTheme.typography.labelSmall)
     }
 }
