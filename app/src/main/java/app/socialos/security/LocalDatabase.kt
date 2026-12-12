@@ -34,7 +34,9 @@ import net.sqlcipher.database.SupportFactory
         MessageSource::class,
         ContactIdentity::class,
         ParticipantContactLink::class,
-        RelationshipLink::class
+        RelationshipLink::class,
+        PersonInsight::class,
+        PersonInsightEvidence::class
     ],
     version = 7,
     exportSchema = false
