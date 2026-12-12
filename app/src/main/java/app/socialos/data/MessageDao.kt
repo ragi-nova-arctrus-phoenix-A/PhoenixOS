@@ -36,6 +36,10 @@ interface MessageDao {
     @Query("SELECT * FROM social_messages WHERE conversationKey = :key ORDER BY receivedAt DESC LIMIT 60")
     suspend fun recentMessagesForConversation(key: String): List<SocialMessage>
 
+    /** Bounded recent window used only after the user chooses a conversation for local context. */
+    @Query("SELECT * FROM social_messages WHERE conversationKey = :key ORDER BY receivedAt DESC LIMIT :limit")
+    suspend fun contextMessages(key: String, limit: Int): List<SocialMessage>
+
     /** Searches message bodies only inside the conversation the user opened; results are bounded. */
     @Query("""
         SELECT * FROM social_messages
