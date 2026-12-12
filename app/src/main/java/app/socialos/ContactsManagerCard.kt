@@ -28,6 +28,7 @@ internal fun ContactsManagerCard() {
     var editing by remember { mutableStateOf<ContactIdentity?>(null) }
     var editName by remember { mutableStateOf("") }
     var deleting by remember { mutableStateOf<ContactIdentity?>(null) }
+    var avatarEditing by remember { mutableStateOf<ContactIdentity?>(null) }
     var status by remember { mutableStateOf("People are linked only when you confirm the match.") }
 
     suspend fun refresh() {
@@ -72,10 +73,14 @@ internal fun ContactsManagerCard() {
                 Text("Saved people · ${contacts.size}", style = MaterialTheme.typography.titleSmall)
                 contacts.forEach { person ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(person.displayName, style = MaterialTheme.typography.bodyLarge)
-                            Text("${candidates.count { it.linkedContactId == person.contactId }} linked sender labels", style = MaterialTheme.typography.bodySmall)
+                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AvatarBadge(person.avatarKey)
+                            Column {
+                                Text(person.displayName, style = MaterialTheme.typography.bodyLarge)
+                                Text("${candidates.count { it.linkedContactId == person.contactId }} linked sender labels", style = MaterialTheme.typography.bodySmall)
+                            }
                         }
+                        TextButton(onClick = { avatarEditing = person }) { Text("Avatar") }
                         TextButton(onClick = { editing = person; editName = person.displayName }) { Text("Rename") }
                         TextButton(onClick = { deleting = person }) { Text("Delete") }
                     }
@@ -148,6 +153,41 @@ internal fun ContactsManagerCard() {
         )
     }
 
+
+    avatarEditing?.let { person ->
+        val choices = listOf("phoenix" to "🪽", "sun" to "☀️", "moon" to "🌙", "star" to "⭐", "leaf" to "🌿", "wave" to "🌊", "fox" to "🦊", "cat" to "🐈", "owl" to "🦉", "bear" to "🐻", "flower" to "🌸", "comet" to "☄️")
+        AlertDialog(
+            onDismissRequest = { avatarEditing = null },
+            title = { Text("Choose an avatar") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Built-in placeholders work offline. Photo upload can be added later.")
+                    choices.chunked(4).forEach { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            row.forEach { (key, glyph) ->
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) {
+                                            LocalDatabase.get(context).archiveDao().updateContactAvatar(person.contactId, key, System.currentTimeMillis())
+                                        }
+                                        avatarEditing = null
+                                        refresh()
+                                    }
+                                }) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(glyph, style = MaterialTheme.typography.headlineMedium)
+                                        if (person.avatarKey == key) Text("Selected", style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { avatarEditing = null }) { Text("Close") } }
+        )
+    }
+
     deleting?.let { person ->
         AlertDialog(
             onDismissRequest = { deleting = null },
@@ -166,5 +206,17 @@ internal fun ContactsManagerCard() {
             }) { Text("Delete person") } },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } }
         )
+    }
+}
+
+@Composable
+private fun AvatarBadge(key: String) {
+    val glyph = when (key) {
+        "sun" -> "☀️"; "moon" -> "🌙"; "star" -> "⭐"; "leaf" -> "🌿"
+        "wave" -> "🌊"; "fox" -> "🦊"; "cat" -> "🐈"; "owl" -> "🦉"
+        "bear" -> "🐻"; "flower" -> "🌸"; "comet" -> "☄️"; else -> "🪽"
+    }
+    Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.large) {
+        Text(glyph, modifier = Modifier.padding(8.dp), style = MaterialTheme.typography.headlineSmall)
     }
 }
