@@ -40,6 +40,41 @@ interface MessageDao {
     @Query("SELECT * FROM social_messages WHERE conversationKey = :key ORDER BY receivedAt DESC LIMIT :limit")
     suspend fun contextMessages(key: String, limit: Int): List<SocialMessage>
 
+    /**
+     * Retrieves only the selected person's explicitly linked sender messages and
+     * the user's outgoing messages from those same conversations. This creates a
+     * cross-chat personal thread without guessing identities or mixing in other
+     * group participants. Self aliases are never treated as the selected person.
+     */
+    @Query("""
+        SELECT DISTINCT m.* FROM social_messages m
+        WHERE m.conversationKey IN (
+            SELECT l.conversationKey
+            FROM participant_contact_links l
+            LEFT JOIN participant_aliases a
+              ON a.conversationKey = l.conversationKey
+             AND a.senderLabel = l.senderLabel
+            WHERE l.contactId = :contactId
+              AND COALESCE(a.isSelf, 0) = 0
+        )
+        AND (
+            m.isOutgoing = 1
+            OR EXISTS (
+                SELECT 1 FROM participant_contact_links personLink
+                LEFT JOIN participant_aliases personAlias
+                  ON personAlias.conversationKey = personLink.conversationKey
+                 AND personAlias.senderLabel = personLink.senderLabel
+                WHERE personLink.conversationKey = m.conversationKey
+                  AND personLink.senderLabel = m.sender
+                  AND personLink.contactId = :contactId
+                  AND COALESCE(personAlias.isSelf, 0) = 0
+            )
+        )
+        ORDER BY m.receivedAt DESC
+        LIMIT :limit
+    """)
+    suspend fun contextMessagesForContact(contactId: String, limit: Int): List<SocialMessage>
+
     /** Searches message bodies only inside the conversation the user opened; results are bounded. */
     @Query("""
         SELECT * FROM social_messages
