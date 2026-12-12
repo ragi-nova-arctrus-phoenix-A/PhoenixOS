@@ -12,7 +12,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun LocalAiHomeScreen(onImportHistory: () -> Unit) {
+internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String) -> Unit) {
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(18.dp)
@@ -83,24 +83,28 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit) {
             WorkspaceTile(
                 title = "Conversation archive",
                 detail = "Search imported chats",
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                onClick = { onNavigate("Conversations") }
             )
             WorkspaceTile(
                 title = "People",
                 detail = "Build a connected view",
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                onClick = { onNavigate("People") }
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             WorkspaceTile(
                 title = "Relationship map",
                 detail = "Explore confirmed links",
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                onClick = { onNavigate("Relationship Map") }
             )
             WorkspaceTile(
                 title = "Your style",
                 detail = "Communication profile",
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                onClick = { onNavigate("Communication Profile") }
             )
         }
 
@@ -123,8 +127,14 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit) {
 }
 
 @Composable
-private fun WorkspaceTile(title: String, detail: String, modifier: Modifier = Modifier) {
+private fun WorkspaceTile(
+    title: String,
+    detail: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
     Surface(
+        onClick = onClick,
         modifier = modifier.heightIn(min = 112.dp),
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
