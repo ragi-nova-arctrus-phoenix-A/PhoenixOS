@@ -24,6 +24,21 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var conversations by remember { mutableStateOf<List<ArchivedConversation>>(emptyList()) }
+    var selectedConversation by remember { mutableStateOf<ArchivedConversation?>(null) }
+    var conversationMenuOpen by remember { mutableStateOf(false) }
+    var focus by remember { mutableStateOf("") }
+    var contextBundle by remember { mutableStateOf<LocalContextBundle?>(null) }
+    var contextStatus by remember { mutableStateOf("Choose an archived conversation to prepare local context.") }
+    var preparing by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        conversations = withContext(Dispatchers.IO) {
+            LocalDatabase.get(context).archiveDao().conversations()
+        }
+    }
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(18.dp)
