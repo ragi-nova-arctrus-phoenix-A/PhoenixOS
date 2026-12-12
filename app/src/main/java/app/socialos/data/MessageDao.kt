@@ -20,6 +20,9 @@ interface MessageDao {
     """)
     suspend fun findId(conversationKey: String, receivedAt: Long, sender: String, body: String): Long?
 
+    @Query("SELECT sender AS senderLabel, COUNT(*) AS messageCount FROM social_messages WHERE conversationKey = :key GROUP BY sender")
+    suspend fun senderCounts(key: String): List<SenderMessageCount>
+
     @Query("SELECT * FROM social_messages ORDER BY receivedAt DESC LIMIT 100")
     suspend fun latest(): List<SocialMessage>
 
