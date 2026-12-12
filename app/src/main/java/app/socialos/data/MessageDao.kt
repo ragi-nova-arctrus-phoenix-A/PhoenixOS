@@ -36,6 +36,15 @@ interface MessageDao {
     @Query("SELECT * FROM social_messages WHERE conversationKey = :key ORDER BY receivedAt DESC LIMIT 60")
     suspend fun recentMessagesForConversation(key: String): List<SocialMessage>
 
+    /** Searches message bodies only inside the conversation the user opened; results are bounded. */
+    @Query("""
+        SELECT * FROM social_messages
+        WHERE conversationKey = :key AND body LIKE '%' || :query || '%'
+        ORDER BY receivedAt DESC
+        LIMIT 100
+    """)
+    suspend fun searchMessagesInConversation(key: String, query: String): List<SocialMessage>
+
     @Query("SELECT COUNT(*) FROM social_messages WHERE conversationKey = :key")
     suspend fun countForConversation(key: String): Int
 }

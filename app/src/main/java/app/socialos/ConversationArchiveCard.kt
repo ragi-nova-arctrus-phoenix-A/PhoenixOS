@@ -31,6 +31,7 @@ fun ConversationArchiveCard() {
     val context = LocalContext.current
     var conversations by remember { mutableStateOf<List<ArchivedConversation>>(emptyList()) }
     var search by remember { mutableStateOf("") }
+    var messageSearch by remember { mutableStateOf("") }
     var platformFilter by remember { mutableStateOf("All") }
     var selected by remember { mutableStateOf<ArchivedConversation?>(null) }
     var messages by remember { mutableStateOf<List<SocialMessage>>(emptyList()) }
@@ -43,10 +44,15 @@ fun ConversationArchiveCard() {
         }.getOrDefault(emptyList())
         loading = false
     }
-    LaunchedEffect(selected?.conversationKey) {
+    LaunchedEffect(selected?.conversationKey, messageSearch) {
         val key = selected?.conversationKey
         messages = if (key == null) emptyList() else runCatching {
-            LocalDatabase.get(context).messageDao().recentMessagesForConversation(key).asReversed()
+            val messageDao = LocalDatabase.get(context).messageDao()
+            if (messageSearch.isBlank()) {
+                messageDao.recentMessagesForConversation(key).asReversed()
+            } else {
+                messageDao.searchMessagesInConversation(key, messageSearch.trim()).asReversed()
+            }
         }.getOrDefault(emptyList())
     }
 
@@ -97,7 +103,11 @@ fun ConversationArchiveCard() {
                 Text("${visible.size} conversations", style = MaterialTheme.typography.labelMedium)
                 visible.forEach { conversation ->
                     TextButton(
-                        onClick = { selected = if (selected?.conversationKey == conversation.conversationKey) null else conversation },
+                        onClick = {
+                            val opening = selected?.conversationKey != conversation.conversationKey
+                            selected = if (opening) conversation else null
+                            if (opening) messageSearch = ""
+                        },
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(Modifier.fillMaxWidth()) {
@@ -115,8 +125,16 @@ fun ConversationArchiveCard() {
             selected?.let { conversation ->
                 androidx.compose.material3.HorizontalDivider()
                 Text(conversation.displayLabel, style = MaterialTheme.typography.titleSmall)
+                OutlinedTextField(
+                    value = messageSearch,
+                    onValueChange = { messageSearch = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Search messages in this conversation") },
+                    singleLine = true
+                )
                 Text(
-                    "Showing the latest ${messages.size} messages available in this preview.",
+                    if (messageSearch.isBlank()) "Showing the latest ${messages.size} messages."
+                    else "${messages.size} matching messages (up to 100).",
                     style = MaterialTheme.typography.bodySmall
                 )
                 if (messages.isEmpty()) {
