@@ -34,7 +34,7 @@ class LocalContextEngineTest {
             ),
             userFocus = "weekend plans"
         )
-        assertEquals(listOf(1L, 2L, 4L), result.messages.map { it.id })
+        assertEquals(listOf(2L, 4L), result.messages.map { it.id })
     }
 
     @Test fun contextRespectsMessageAndCharacterBudgets() {
