@@ -33,6 +33,9 @@ interface MessageDao {
     @Query("SELECT * FROM social_messages WHERE conversationKey = :key ORDER BY receivedAt ASC")
     suspend fun messagesForConversation(key: String): List<SocialMessage>
 
+    @Query("SELECT * FROM social_messages WHERE conversationKey = :key ORDER BY receivedAt DESC LIMIT 60")
+    suspend fun recentMessagesForConversation(key: String): List<SocialMessage>
+
     @Query("SELECT COUNT(*) FROM social_messages WHERE conversationKey = :key")
     suspend fun countForConversation(key: String): Int
 }

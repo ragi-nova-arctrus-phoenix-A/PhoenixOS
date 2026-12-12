@@ -333,6 +333,7 @@ private fun PhoenixOSHome() {
                     }
                 }
             }
+            item { ConversationArchiveCard() }
             item { ContactsManagerCard() }
             item { RelationshipMapCard() }
             item { Text("Platform connectors", style = MaterialTheme.typography.titleLarge) }
