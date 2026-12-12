@@ -32,6 +32,11 @@ data class ConversationParticipant(
     val messageCount: Int
 )
 
+data class SenderMessageCount(
+    val senderLabel: String,
+    val messageCount: Int
+)
+
 /** A single persistent identity record, independent of imported chats. */
 @Entity(tableName = "user_identity")
 data class UserIdentity(
