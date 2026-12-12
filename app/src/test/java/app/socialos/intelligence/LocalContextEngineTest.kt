@@ -7,13 +7,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LocalContextEngineTest {
-    private fun message(id: Long, body: String, time: Long = id) = SocialMessage(
+    private fun message(id: Long, body: String, time: Long = id, conversation: String = "conversation") = SocialMessage(
         id = id,
         platform = "Local test",
         sender = if (id % 2L == 0L) "Contact" else "Me",
         body = body,
         receivedAt = time,
-        conversationKey = "conversation",
+        conversationKey = conversation,
         isOutgoing = id % 2L == 1L
     )
 
@@ -60,6 +60,18 @@ class LocalContextEngineTest {
         assertTrue(result.messages.size <= 3)
         assertTrue(result.characterCount <= 100)
         assertEquals(result.messages.sumOf { it.body.length }, result.characterCount)
+    }
+
+    @Test fun contextCanRetainMessagesFromMultipleLinkedConversations() {
+        val result = LocalContextEngine.build(
+            listOf(
+                message(5, "Latest message in chat B", conversation = "chat-b"),
+                message(4, "Earlier reply in chat A", conversation = "chat-a"),
+                message(3, "Another message in chat B", conversation = "chat-b")
+            )
+        )
+        assertEquals(setOf("chat-a", "chat-b"), result.messages.map { it.conversationKey }.toSet())
+        assertEquals(listOf(3L, 4L, 5L), result.messages.map { it.id })
     }
 
     @Test fun duplicateIdsAreIncludedOnlyOnce() {

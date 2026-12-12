@@ -11,6 +11,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import app.socialos.security.LocalDatabase
 import app.socialos.data.ArchivedConversation
+import app.socialos.data.ContactIdentity
 import app.socialos.intelligence.LocalContextBundle
 import app.socialos.intelligence.LocalContextEngine
 import app.socialos.intelligence.OfflineReplyDraftEngine
@@ -29,6 +30,9 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var conversations by remember { mutableStateOf<List<ArchivedConversation>>(emptyList()) }
+    var contacts by remember { mutableStateOf<List<ContactIdentity>>(emptyList()) }
+    var selectedContact by remember { mutableStateOf<ContactIdentity?>(null) }
+    var contactMenuOpen by remember { mutableStateOf(false) }
     var selectedConversation by remember { mutableStateOf<ArchivedConversation?>(null) }
     var conversationMenuOpen by remember { mutableStateOf(false) }
     var focus by remember { mutableStateOf("") }
@@ -39,9 +43,12 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
     var replyStatus by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
-        conversations = withContext(Dispatchers.IO) {
-            LocalDatabase.get(context).archiveDao().conversations()
+        val db = LocalDatabase.get(context)
+        val loaded = withContext(Dispatchers.IO) {
+            db.archiveDao().conversations() to db.archiveDao().contacts()
         }
+        conversations = loaded.first
+        contacts = loaded.second
     }
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -127,6 +134,7 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                                 text = { Text(conversation.displayLabel) },
                                 onClick = {
                                     selectedConversation = conversation
+                                    selectedContact = null
                                     contextBundle = null
                                     replyDrafts = emptyList()
                                     replyStatus = ""
@@ -136,6 +144,32 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                         }
                     }
                 }
+                Text("OR BUILD A PERSON THREAD", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                Box {
+                    OutlinedButton(onClick = { contactMenuOpen = true }, modifier = Modifier.fillMaxWidth(), enabled = contacts.isNotEmpty()) {
+                        Text(selectedContact?.displayName ?: if (contacts.isEmpty()) "No manually linked people yet" else "Choose a person across chats")
+                    }
+                    DropdownMenu(expanded = contactMenuOpen, onDismissRequest = { contactMenuOpen = false }) {
+                        contacts.forEach { person ->
+                            DropdownMenuItem(
+                                text = { Text(person.displayName) },
+                                onClick = {
+                                    selectedContact = person
+                                    selectedConversation = null
+                                    contextBundle = null
+                                    replyDrafts = emptyList()
+                                    replyStatus = ""
+                                    contactMenuOpen = false
+                                }
+                            )
+                        }
+                    }
+                }
+                Text(
+                    "Person threads use only sender labels you have manually linked. Other group participants are excluded; your own outgoing messages are retained.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 OutlinedTextField(
                     value = focus,
                     onValueChange = { focus = it },
@@ -144,6 +178,28 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                     placeholder = { Text("e.g. weekend plans, an earlier question…") },
                     singleLine = true
                 )
+                Button(
+                    onClick = {
+                        val person = selectedContact ?: return@Button
+                        scope.launch {
+                            preparing = true
+                            contextStatus = "Preparing this person's linked history across chats…"
+                            val bundle = withContext(Dispatchers.IO) {
+                                val messages = LocalDatabase.get(context).messageDao().contextMessagesForContact(person.contactId, 160)
+                                LocalContextEngine.build(messages, focus, maxMessages = 32, maxCharacters = 8_000)
+                            }
+                            contextBundle = bundle
+                            contextStatus = if (bundle.messages.isEmpty()) {
+                                "No messages found for this person. Check that their sender labels are linked in People."
+                            } else {
+                                "Prepared ${bundle.messages.size} messages across ${bundle.messages.map { it.conversationKey }.distinct().size} linked conversations."
+                            }
+                            preparing = false
+                        }
+                    },
+                    enabled = selectedContact != null && !preparing,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (preparing) "Preparing…" else "Prepare cross-chat person context") }
                 Button(
                     onClick = {
                         val chosen = selectedConversation ?: return@Button
