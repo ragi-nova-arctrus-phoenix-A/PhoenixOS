@@ -71,7 +71,18 @@ interface ArchiveDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun createContact(contact: ContactIdentity): Long
 
-    @Query("SELECT * FROM contact_identities WHERE displayName COLLATE NOCASE != COALESCE((SELECT preferredName FROM user_identity WHERE id = 1 LIMIT 1), '') ORDER BY displayName COLLATE NOCASE")
+    @Query("""
+        SELECT * FROM contact_identities
+        WHERE contactId NOT IN (
+            SELECT l.contactId
+            FROM participant_contact_links l
+            INNER JOIN participant_aliases a
+              ON a.conversationKey = l.conversationKey
+             AND a.senderLabel = l.senderLabel
+            WHERE a.isSelf = 1
+        )
+        ORDER BY displayName COLLATE NOCASE
+    """)
     suspend fun contacts(): List<ContactIdentity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
