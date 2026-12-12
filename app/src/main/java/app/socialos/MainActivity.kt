@@ -33,6 +33,8 @@ import app.socialos.data.SocialMessage
 import app.socialos.data.SourceImport
 import app.socialos.data.UserIdentity
 import app.socialos.security.LocalDatabase
+import app.socialos.intelligence.CommunicationStyleAnalyzer
+import app.socialos.intelligence.CommunicationStyleProfile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -42,7 +44,7 @@ import java.util.UUID
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MaterialTheme { PhoenixOSHome() } }
+        setContent { PhoenixOSHome() }
     }
 }
 
@@ -72,6 +74,17 @@ private fun PhoenixOSHome() {
     var preview by remember { mutableStateOf<ImportPreview?>(null) }
     var selectedSelf by remember { mutableStateOf("") }
     var preferredName by remember { mutableStateOf("") }
+    var darkMode by remember { mutableStateOf(context.getSharedPreferences("phoenixos_ui", Context.MODE_PRIVATE).getBoolean("dark_mode", true)) }
+    var styleProfile by remember { mutableStateOf<CommunicationStyleProfile?>(null) }
+
+    SideEffect {
+        context.getSharedPreferences("phoenixos_ui", Context.MODE_PRIVATE).edit().putBoolean("dark_mode", darkMode).apply()
+    }
+    LaunchedEffect(Unit) {
+        styleProfile = withContext(Dispatchers.IO) {
+            CommunicationStyleAnalyzer.analyze(LocalDatabase.get(context).messageDao().outgoingForStyleAnalysis())
+        }
+    }
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -105,14 +118,23 @@ private fun PhoenixOSHome() {
         }
     }
 
+    MaterialTheme(colorScheme = if (darkMode) darkColorScheme() else lightColorScheme()) {
     Scaffold { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
-                Text("PhoenixOS", style = MaterialTheme.typography.headlineLarge)
-                Text("Private, on-device conversation intelligence")
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column {
+                        Text("PhoenixOS", style = MaterialTheme.typography.headlineLarge)
+                        Text("Private, on-device conversation intelligence")
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (darkMode) "Dark" else "Light", style = MaterialTheme.typography.labelSmall)
+                        Switch(checked = darkMode, onCheckedChange = { darkMode = it })
+                    }
+                }
             }
             item {
                 ElevatedCard {
@@ -191,6 +213,9 @@ private fun PhoenixOSHome() {
                                                 else -> "Added ${saved.insertedMessages} new messages from “${currentPreview.label}”. Previous chats remain stored."
                                             }
                                             preview = null
+                                            styleProfile = withContext(Dispatchers.IO) {
+                                                CommunicationStyleAnalyzer.analyze(LocalDatabase.get(context).messageDao().outgoingForStyleAnalysis())
+                                            }
                                         }.onFailure { error ->
                                             importStatus = error.message ?: "Could not save this conversation."
                                         }
@@ -215,6 +240,23 @@ private fun PhoenixOSHome() {
                         Text("Unified conversation intelligence", style = MaterialTheme.typography.titleMedium)
                         Text("Imported histories are stored together. PhoenixOS can build a communication profile across conversations while retaining each message's conversation and import source.")
                         Text("No cloud AI. No PhoenixOS message server. No notification capture.")
+                    }
+                }
+            }
+            item {
+                ElevatedCard {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Communication style profile", style = MaterialTheme.typography.titleMedium)
+                        val profile = styleProfile
+                        if (profile == null || profile.messageCount == 0) {
+                            Text("Import conversations and confirm your sender identity. PhoenixOS will build this profile from your outgoing messages only.")
+                        } else {
+                            Text("Based on ${profile.messageCount} of your messages. Aggregate signals only; message text is not included in this profile.")
+                            Text("Average length: ${profile.averageWords} words · Short messages: ${profile.shortMessagePercent}%")
+                            Text("Questions: ${profile.questionPercent}% · Exclamations: ${profile.exclamationPercent}%")
+                            Text("Emoji use: ${profile.emojiMessagePercent}% · Lowercase starts: ${profile.lowercaseStartPercent}%")
+                            Text("Greeting messages: ${profile.greetingPercent}%")
+                        }
                     }
                 }
             }
@@ -248,6 +290,7 @@ private fun PhoenixOSHome() {
                 Text("Connector status describes the integration contract, not a claim that every platform connection is already implemented.", style = MaterialTheme.typography.bodySmall)
             }
         }
+    }
     }
 }
 
