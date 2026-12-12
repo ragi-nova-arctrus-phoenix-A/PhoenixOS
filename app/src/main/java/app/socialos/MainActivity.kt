@@ -50,7 +50,9 @@ class MainActivity : ComponentActivity() {
 
 private data class ConversationMatch(
     val conversation: ArchivedConversation,
-    val selfSender: String?
+    val selfSender: String?,
+    val matchPercent: Int,
+    val sharedParticipants: Int
 )
 
 private data class ImportPreview(
@@ -104,17 +106,31 @@ private fun PhoenixOSHome() {
                         val parsed = readWhatsAppExport(context, uri)
                         val archive = LocalDatabase.get(context).archiveDao()
                         val identity = archive.identity()
-                        val matches = archive.matchingConversations(
-                            platform = "WhatsApp",
-                            senderLabels = parsed.participants.map { it.first },
-                            participantCount = parsed.participants.size
-                        ).map { conversation ->
-                            ConversationMatch(
-                                conversation = conversation,
-                                selfSender = archive.aliasesForConversation(conversation.conversationKey)
-                                    .firstOrNull { it.isSelf }?.senderLabel
-                            )
-                        }
+                        val incomingLabels = parsed.participants.map { it.first }
+                        val incomingNormalized = incomingLabels.map(::normalizeParticipantLabel).toSet()
+                        val matches = archive.conversations()
+                            .filter { it.platform.equals("WhatsApp", ignoreCase = true) }
+                            .mapNotNull { conversation ->
+                                val existingLabels = archive.participants(conversation.conversationKey)
+                                    .map { it.senderLabel }
+                                val existingNormalized = existingLabels.map(::normalizeParticipantLabel).toSet()
+                                val shared = incomingNormalized.intersect(existingNormalized).size
+                                val union = incomingNormalized.union(existingNormalized).size
+                                val percent = if (union == 0) 0 else (shared * 100 / union)
+                                if (shared == 0 || percent < 50) null else {
+                                    ConversationMatch(
+                                        conversation = conversation,
+                                        selfSender = archive.aliasesForConversation(conversation.conversationKey)
+                                            .firstOrNull { it.isSelf }?.senderLabel,
+                                        matchPercent = percent,
+                                        sharedParticipants = shared
+                                    )
+                                }
+                            }
+                            .sortedWith(compareByDescending<ConversationMatch> { it.matchPercent }
+                                .thenByDescending { it.sharedParticipants }
+                                .thenByDescending { it.conversation.lastImportedAt })
+                            .take(5)
                         parsed.copy(
                             matches = matches,
                             savedIdentityName = identity?.preferredName
@@ -177,7 +193,7 @@ private fun PhoenixOSHome() {
                             Text("Participants below were extracted from the selected export. Choose the sender label that represents you.")
                             if (currentPreview.matches.isNotEmpty()) {
                                 Text("Possible existing conversation", style = MaterialTheme.typography.titleSmall)
-                                Text("PhoenixOS found an exact participant match. Choose an existing archive entry to add these messages to it, or keep this as a separate conversation. Matches are never merged automatically.")
+                                Text("PhoenixOS compares participant labels and suggests possible matches. A match is never merged automatically; check the details before choosing an existing archive entry.")
                                 Row(
                                     Modifier.fillMaxWidth().selectable(
                                         selected = selectedExistingConversationKey.isBlank(),
@@ -209,6 +225,7 @@ private fun PhoenixOSHome() {
                                         )
                                         Column(Modifier.weight(1f)) {
                                             Text(match.conversation.displayLabel)
+                                            Text("${match.matchPercent}% participant-label overlap · ${match.sharedParticipants} shared labels", style = MaterialTheme.typography.bodySmall)
                                             Text(if (match.selfSender != null) "Previously confirmed identity: ${match.selfSender}" else "Identity needs confirmation", style = MaterialTheme.typography.bodySmall)
                                         }
                                     }
@@ -475,6 +492,13 @@ private suspend fun saveWhatsAppImport(
     }
     return inserted
 }
+
+private fun normalizeParticipantLabel(value: String): String =
+    java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFKC)
+        .lowercase(java.util.Locale.ROOT)
+        .replace(Regex("[\\u200B-\\u200F\\uFEFF]"), "")
+        .replace(Regex("\\s+"), " ")
+        .trim()
 
 private fun sha256(value: String): String {
     val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
