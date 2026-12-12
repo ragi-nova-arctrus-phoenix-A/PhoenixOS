@@ -14,6 +14,7 @@ import app.socialos.data.MessageDao
 import app.socialos.data.MessageSource
 import app.socialos.data.ParticipantAlias
 import app.socialos.data.ParticipantContactLink
+import app.socialos.data.RelationshipLink
 import app.socialos.data.SocialMessage
 import app.socialos.data.SourceImport
 import app.socialos.data.UserIdentity
@@ -29,9 +30,10 @@ import net.sqlcipher.database.SupportFactory
         ParticipantAlias::class,
         MessageSource::class,
         ContactIdentity::class,
-        ParticipantContactLink::class
+        ParticipantContactLink::class,
+        RelationshipLink::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class SocialDatabase : RoomDatabase() {
@@ -130,6 +132,21 @@ object LocalDatabase {
         }
     }
 
+    private val MIGRATION_4_5 = object : Migration(4, 5) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            database.execSQL("""
+                CREATE TABLE IF NOT EXISTS relationship_links (
+                    personAId TEXT NOT NULL,
+                    personBId TEXT NOT NULL,
+                    relationshipLabel TEXT NOT NULL,
+                    note TEXT NOT NULL,
+                    createdAt INTEGER NOT NULL,
+                    PRIMARY KEY(personAId, personBId)
+                )
+            """.trimIndent())
+        }
+    }
+
     @Volatile private var instance: SocialDatabase? = null
 
     fun get(context: Context): SocialDatabase = instance ?: synchronized(this) {
@@ -138,7 +155,7 @@ object LocalDatabase {
             val factory = SupportFactory(passphrase)
             Room.databaseBuilder(context.applicationContext, SocialDatabase::class.java, "phoenixos.db")
                 .openHelperFactory(factory)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
                 .also { instance = it }
         }
