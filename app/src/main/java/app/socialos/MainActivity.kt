@@ -337,23 +337,7 @@ private fun PhoenixOSHome() {
                 item { Text("$importedCount new messages added to the archive.", style = MaterialTheme.typography.labelMedium) }
             }
             if (selectedSection == "Local AI") item {
-                ElevatedCard {
-                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Your private AI companion", style = MaterialTheme.typography.headlineSmall)
-                        Text("PhoenixOS is designed to understand your conversations locally and help you think through replies.")
-                        Text("The on-device AI engine is not connected yet. No replies are being generated or sent at this stage.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Button(onClick = { selectedSection = "Conversations" }, modifier = Modifier.fillMaxWidth()) { Text("Import conversation history") }
-                    }
-                }
-            }
-            if (selectedSection == "Local AI") item {
-                ElevatedCard {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Unified conversation intelligence", style = MaterialTheme.typography.titleMedium)
-                        Text("Imported histories are stored together. PhoenixOS can build a communication profile across conversations while retaining each message's conversation and import source.")
-                        Text("No cloud AI. No PhoenixOS message server. No notification capture.")
-                    }
-                }
+                LocalAiHomeScreen(onImportHistory = { selectedSection = "Conversations" })
             }
             if (selectedSection == "Communication Profile") item {
                 ElevatedCard {
