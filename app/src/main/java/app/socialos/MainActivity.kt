@@ -463,7 +463,7 @@ private suspend fun saveWhatsAppImport(
         }
 
         archive.upsertParticipants(
-            messageDao.senderCounts(preview.conversationKey).map { count ->
+            messageDao.senderCounts(conversationKey).map { count ->
                 ConversationParticipant(
                     conversationKey = conversationKey,
                     senderLabel = count.senderLabel,
