@@ -1,0 +1,46 @@
+package app.socialos.data
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+
+@Dao
+interface ArchiveDao {
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertImport(record: SourceImport): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertConversation(conversation: ArchivedConversation)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertParticipants(participants: List<ConversationParticipant>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveIdentity(identity: UserIdentity)
+
+    @Query("SELECT * FROM user_identity WHERE id = 1 LIMIT 1")
+    suspend fun identity(): UserIdentity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveAliases(aliases: List<ParticipantAlias>)
+
+    @Query("SELECT * FROM participant_aliases WHERE conversationKey = :conversationKey")
+    suspend fun aliasesForConversation(conversationKey: String): List<ParticipantAlias>
+
+    @Query("SELECT * FROM source_imports ORDER BY importedAt DESC")
+    suspend fun imports(): List<SourceImport>
+
+    @Query("SELECT * FROM conversations ORDER BY lastImportedAt DESC")
+    suspend fun conversations(): List<ArchivedConversation>
+
+    @Query("SELECT * FROM conversation_participants WHERE conversationKey = :key")
+    suspend fun participants(key: String): List<ConversationParticipant>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun linkMessageSource(link: MessageSource)
+
+    @Query("SELECT COUNT(*) FROM source_imports WHERE contentHash = :hash")
+    suspend fun hasImport(hash: String): Int
+}
