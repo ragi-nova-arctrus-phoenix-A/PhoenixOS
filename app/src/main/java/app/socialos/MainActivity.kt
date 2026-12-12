@@ -319,13 +319,11 @@ private suspend fun saveWhatsAppImport(
         if (importRow == -1L) return@withTransaction ImportSaveResult(0, true)
 
         archive.upsertConversation(
-            ArchivedConversation(
-                conversationKey = preview.conversationKey,
-                platform = "WhatsApp",
-                displayLabel = preview.label,
-                firstImportedAt = now,
-                lastImportedAt = now
-            )
+            conversationKey = preview.conversationKey,
+            platform = "WhatsApp",
+            displayLabel = preview.label,
+            firstImportedAt = now,
+            lastImportedAt = now
         )
 
         archive.saveAliases(
