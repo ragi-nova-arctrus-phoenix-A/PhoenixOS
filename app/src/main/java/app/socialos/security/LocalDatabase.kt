@@ -3,7 +3,8 @@ package app.socialos.security
 import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
-import androidx.room.RoomDatabase\nimport androidx.room.Index
+import androidx.room.RoomDatabase
+import androidx.room.Index
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import app.socialos.data.ArchiveDao
@@ -14,7 +15,9 @@ import app.socialos.data.MessageDao
 import app.socialos.data.MessageSource
 import app.socialos.data.ParticipantAlias
 import app.socialos.data.ParticipantContactLink
-import app.socialos.data.RelationshipLink\nimport app.socialos.data.PersonInsight\nimport app.socialos.data.PersonInsightEvidence
+import app.socialos.data.RelationshipLink
+import app.socialos.data.PersonInsight
+import app.socialos.data.PersonInsightEvidence
 import app.socialos.data.SocialMessage
 import app.socialos.data.SourceImport
 import app.socialos.data.UserIdentity
@@ -187,7 +190,8 @@ object LocalDatabase {
             database.execSQL("CREATE INDEX IF NOT EXISTS index_person_insight_evidence_insightId ON person_insight_evidence(insightId)")
         }
     }
-\n    @Volatile private var instance: SocialDatabase? = null
+
+    @Volatile private var instance: SocialDatabase? = null
 
     fun get(context: Context): SocialDatabase = instance ?: synchronized(this) {
         instance ?: run {
