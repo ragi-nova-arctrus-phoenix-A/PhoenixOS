@@ -4,7 +4,18 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import app.socialos.security.LocalDatabase
+import app.socialos.data.ArchivedConversation
+import app.socialos.intelligence.LocalContextBundle
+import app.socialos.intelligence.LocalContextEngine
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -75,6 +86,77 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+        }
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 1.dp
+        ) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("LOCAL CONTEXT", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                Text("Prepare a focused slice of an imported conversation. This runs on your device and does not generate or send replies.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Box {
+                    OutlinedButton(onClick = { conversationMenuOpen = true }, modifier = Modifier.fillMaxWidth(), enabled = conversations.isNotEmpty()) {
+                        Text(selectedConversation?.displayLabel ?: if (conversations.isEmpty()) "No imported conversations yet" else "Choose a conversation")
+                    }
+                    DropdownMenu(expanded = conversationMenuOpen, onDismissRequest = { conversationMenuOpen = false }) {
+                        conversations.forEach { conversation ->
+                            DropdownMenuItem(
+                                text = { Text(conversation.displayLabel) },
+                                onClick = {
+                                    selectedConversation = conversation
+                                    contextBundle = null
+                                    conversationMenuOpen = false
+                                }
+                            )
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = focus,
+                    onValueChange = { focus = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("What are you focusing on?") },
+                    placeholder = { Text("e.g. weekend plans, an earlier question…") },
+                    singleLine = true
+                )
+                Button(
+                    onClick = {
+                        val chosen = selectedConversation ?: return@Button
+                        scope.launch {
+                            preparing = true
+                            contextStatus = "Preparing context locally…"
+                            val bundle = withContext(Dispatchers.IO) {
+                                val messages = LocalDatabase.get(context).messageDao().contextMessages(chosen.conversationKey, 120)
+                                LocalContextEngine.build(messages, focus)
+                            }
+                            contextBundle = bundle
+                            contextStatus = if (bundle.messages.isEmpty()) "No usable messages found in this conversation." else "Prepared ${bundle.messages.size} messages from ${bundle.totalAvailable} available messages."
+                            preparing = false
+                        }
+                    },
+                    enabled = selectedConversation != null && !preparing,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (preparing) "Preparing…" else "Prepare local context") }
+                Text(contextStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                contextBundle?.let { bundle ->
+                    if (bundle.topicHints.isNotEmpty()) {
+                        Text("Recurring terms in this slice: ${bundle.topicHints.joinToString(", ")}", style = MaterialTheme.typography.labelMedium)
+                    }
+                    Text("${bundle.characterCount} characters · ${bundle.omittedCount} messages outside this context window", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    bundle.messages.takeLast(8).forEach { message ->
+                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(if (message.isOutgoing) "You" else message.sender, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                Text(message.body, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
+                    Text("This is context preparation only. Reply generation is not connected yet.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
 
