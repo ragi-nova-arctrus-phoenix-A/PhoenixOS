@@ -335,6 +335,7 @@ private fun PhoenixOSHome() {
                     }
                 }
             }
+            item { ContactsManagerCard() }
             item { Text("Platform connectors", style = MaterialTheme.typography.titleLarge) }
             items(ConnectorRegistry.connectors) { connector ->
                 ElevatedCard {
