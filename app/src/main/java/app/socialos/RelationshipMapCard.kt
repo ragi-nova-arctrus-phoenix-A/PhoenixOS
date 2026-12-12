@@ -58,6 +58,7 @@ internal fun RelationshipMapCard() {
     var relation by remember { mutableStateOf("Friend") }
     var note by remember { mutableStateOf("") }
     var selectedId by remember { mutableStateOf<String?>(null) }
+    var selectedLink by remember { mutableStateOf<RelationshipLink?>(null) }
     var status by remember { mutableStateOf("Connections are only added when you confirm them.") }
 
     suspend fun refresh() {
@@ -85,7 +86,21 @@ internal fun RelationshipMapCard() {
             if (people.isEmpty()) {
                 Text("Add people in People & cross-chat identity first. Your own identity is excluded from this map.")
             } else {
-                RelationshipNetwork(people, links, selectedId) { selectedId = it }
+                RelationshipNetwork(people, links, selectedId, selectedLink, { selectedId = it; selectedLink = null }, { selectedLink = it; selectedId = null })
+                selectedLink?.let { link ->
+                    val a = people.firstOrNull { it.contactId == link.personAId }
+                    val b = people.firstOrNull { it.contactId == link.personBId }
+                    Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Confirmed connection", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            Text((a?.displayName ?: "Unknown person") + " ↔ " + (b?.displayName ?: "Unknown person"), style = MaterialTheme.typography.titleSmall)
+                            Text(link.relationshipLabel, style = MaterialTheme.typography.bodyMedium)
+                            if (link.note.isNotBlank()) Text(link.note, style = MaterialTheme.typography.bodySmall)
+                            Text("Added manually · " + java.text.DateFormat.getDateInstance().format(java.util.Date(link.createdAt)), style = MaterialTheme.typography.labelSmall)
+                            TextButton(onClick = { selectedLink = null }) { Text("Close details") }
+                        }
+                    }
+                }
                 selectedId?.let { id ->
                     people.firstOrNull { it.contactId == id }?.let { person ->
                         Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
@@ -100,6 +115,7 @@ internal fun RelationshipMapCard() {
                     LegendDot(MaterialTheme.colorScheme.primary, "You")
                     LegendDot(MaterialTheme.colorScheme.secondary, "People")
                     LegendDot(MaterialTheme.colorScheme.tertiary, "Confirmed link")
+                    LegendDot(MaterialTheme.colorScheme.outline, "AI-inferred: not available yet")
                 }
                 HorizontalDivider()
                 Text("Confirmed connections · ${links.size}", style = MaterialTheme.typography.labelLarge)
@@ -179,7 +195,7 @@ internal fun RelationshipMapCard() {
 }
 
 @Composable
-private fun RelationshipNetwork(people: List<ContactIdentity>, links: List<RelationshipLink>, selectedId: String?, onSelect: (String) -> Unit) {
+private fun RelationshipNetwork(people: List<ContactIdentity>, links: List<RelationshipLink>, selectedId: String?, selectedLink: RelationshipLink?, onSelect: (String) -> Unit, onSelectLink: (RelationshipLink) -> Unit) {
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
     val tertiary = MaterialTheme.colorScheme.tertiary
@@ -189,9 +205,18 @@ private fun RelationshipNetwork(people: List<ContactIdentity>, links: List<Relat
     val nodeRadius = with(density) { 25.dp.toPx() }
     Canvas(Modifier.fillMaxWidth().height(420.dp).pointerInput(people) {
         detectTapGestures { tap ->
-            mapNodes(people, size.width.toFloat(), size.height.toFloat()).minByOrNull { (it.point - tap).getDistance() }
-                ?.takeIf { (it.point - tap).getDistance() <= nodeRadius * 1.8f }
-                ?.let { onSelect(it.person.contactId) }
+            val nodes = mapNodes(people, size.width.toFloat(), size.height.toFloat())
+            val nearestNode = nodes.minByOrNull { (it.point - tap).getDistance() }
+            if (nearestNode != null && (nearestNode.point - tap).getDistance() <= nodeRadius * 1.8f) {
+                onSelect(nearestNode.person.contactId)
+            } else {
+                val hit = links.mapNotNull { link ->
+                    val a = nodes.firstOrNull { it.person.contactId == link.personAId } ?: return@mapNotNull null
+                    val b = nodes.firstOrNull { it.person.contactId == link.personBId } ?: return@mapNotNull null
+                    link to distanceToSegment(tap, a.point, b.point)
+                }.minByOrNull { it.second }
+                hit?.takeIf { it.second <= 18.dp.toPx() }?.first?.let(onSelectLink)
+            }
         }
     }) {
         val center = Offset(size.width / 2f, size.height / 2f)
@@ -200,7 +225,10 @@ private fun RelationshipNetwork(people: List<ContactIdentity>, links: List<Relat
         links.forEach { link ->
             val a = nodes.firstOrNull { it.person.contactId == link.personAId }
             val b = nodes.firstOrNull { it.person.contactId == link.personBId }
-            if (a != null && b != null) drawLine(tertiary, a.point, b.point, strokeWidth = 3.dp.toPx())
+            if (a != null && b != null) {
+                val chosen = selectedLink?.let { it.personAId == link.personAId && it.personBId == link.personBId } == true
+                drawLine(tertiary, a.point, b.point, strokeWidth = if (chosen) 6.dp.toPx() else 3.dp.toPx())
+            }
         }
         nodes.forEach { node ->
             val chosen = node.person.contactId == selectedId
@@ -220,6 +248,15 @@ private fun RelationshipNetwork(people: List<ContactIdentity>, links: List<Relat
     if (people.size > 18) Text("Showing 18 people for now. Search and filters are part of the next map pass.", style = MaterialTheme.typography.labelSmall)
 }
 
+private fun distanceToSegment(point: Offset, start: Offset, end: Offset): Float {
+    val dx = end.x - start.x
+    val dy = end.y - start.y
+    val lengthSquared = dx * dx + dy * dy
+    if (lengthSquared == 0f) return (point - start).getDistance()
+    val projection = (((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared).coerceIn(0f, 1f)
+    val closest = Offset(start.x + projection * dx, start.y + projection * dy)
+    return (point - closest).getDistance()
+}
 @Composable
 private fun LegendDot(color: androidx.compose.ui.graphics.Color, label: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
