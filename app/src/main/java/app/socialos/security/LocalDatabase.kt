@@ -9,9 +9,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import app.socialos.data.ArchiveDao
 import app.socialos.data.ArchivedConversation
 import app.socialos.data.ConversationParticipant
+import app.socialos.data.ContactIdentity
 import app.socialos.data.MessageDao
 import app.socialos.data.MessageSource
 import app.socialos.data.ParticipantAlias
+import app.socialos.data.ParticipantContactLink
 import app.socialos.data.SocialMessage
 import app.socialos.data.SourceImport
 import app.socialos.data.UserIdentity
@@ -25,9 +27,11 @@ import net.sqlcipher.database.SupportFactory
         ConversationParticipant::class,
         UserIdentity::class,
         ParticipantAlias::class,
-        MessageSource::class
+        MessageSource::class,
+        ContactIdentity::class,
+        ParticipantContactLink::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class SocialDatabase : RoomDatabase() {
@@ -102,6 +106,30 @@ object LocalDatabase {
         }
     }
 
+    private val MIGRATION_3_4 = object : Migration(3, 4) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            database.execSQL("""
+                CREATE TABLE IF NOT EXISTS contact_identities (
+                    contactId TEXT NOT NULL PRIMARY KEY,
+                    displayName TEXT NOT NULL,
+                    createdAt INTEGER NOT NULL,
+                    updatedAt INTEGER NOT NULL
+                )
+            """.trimIndent())
+            database.execSQL("""
+                CREATE TABLE IF NOT EXISTS participant_contact_links (
+                    conversationKey TEXT NOT NULL,
+                    senderLabel TEXT NOT NULL,
+                    contactId TEXT NOT NULL,
+                    linkedAt INTEGER NOT NULL,
+                    confirmation TEXT NOT NULL DEFAULT 'manual',
+                    PRIMARY KEY(conversationKey, senderLabel)
+                )
+            """.trimIndent())
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_participant_contact_links_contactId ON participant_contact_links(contactId)")
+        }
+    }
+
     @Volatile private var instance: SocialDatabase? = null
 
     fun get(context: Context): SocialDatabase = instance ?: synchronized(this) {
@@ -110,7 +138,7 @@ object LocalDatabase {
             val factory = SupportFactory(passphrase)
             Room.databaseBuilder(context.applicationContext, SocialDatabase::class.java, "phoenixos.db")
                 .openHelperFactory(factory)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
                 .also { instance = it }
         }
