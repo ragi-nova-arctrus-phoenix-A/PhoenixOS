@@ -69,7 +69,8 @@ data class ContactIdentity(
     @PrimaryKey val contactId: String,
     val displayName: String,
     val createdAt: Long,
-    val updatedAt: Long
+    val updatedAt: Long,
+    val avatarKey: String = "phoenix"
 )
 
 /** Explicitly links one sender label in one conversation to a canonical contact. */
