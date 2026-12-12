@@ -1,5 +1,6 @@
 package app.socialos.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -12,5 +13,5 @@ data class SocialMessage(
     val body: String,
     val receivedAt: Long,
     val conversationKey: String,
-    val isOutgoing: Boolean = false
+    @ColumnInfo(defaultValue = "0") val isOutgoing: Boolean = false
 )
