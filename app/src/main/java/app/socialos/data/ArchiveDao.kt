@@ -142,6 +142,27 @@ interface ArchiveDao {
     """)
     suspend fun participantCandidates(): List<ParticipantCandidate>
 
+    @Query("""
+        SELECT c.displayLabel AS conversationLabel,
+               m.sender AS sender,
+               m.body AS body,
+               m.receivedAt AS receivedAt,
+               m.isOutgoing AS isOutgoing
+        FROM social_messages m
+        INNER JOIN participant_contact_links l
+          ON l.conversationKey = m.conversationKey
+         AND l.senderLabel = m.sender
+        INNER JOIN conversations c ON c.conversationKey = m.conversationKey
+        LEFT JOIN participant_aliases a
+          ON a.conversationKey = l.conversationKey
+         AND a.senderLabel = l.senderLabel
+        WHERE l.contactId = :contactId
+          AND COALESCE(a.isSelf, 0) = 0
+        ORDER BY m.receivedAt DESC
+        LIMIT 20
+    """)
+    suspend fun recentMessagesForContact(contactId: String): List<ContactMessagePreview>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun saveRelationshipLink(link: RelationshipLink)
 

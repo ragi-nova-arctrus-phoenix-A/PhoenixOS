@@ -35,6 +35,8 @@ internal fun ContactsManagerCard() {
     var deleting by remember { mutableStateOf<ContactIdentity?>(null) }
     var avatarEditing by remember { mutableStateOf<ContactIdentity?>(null) }
     var viewingProfile by remember { mutableStateOf<ContactIdentity?>(null) }
+    var profileMessages by remember { mutableStateOf<List<app.socialos.data.ContactMessagePreview>>(emptyList()) }
+    var profileMessagesLoading by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("People are linked only when you confirm the match.") }
 
     suspend fun refresh() {
@@ -48,6 +50,17 @@ internal fun ContactsManagerCard() {
     }
 
     LaunchedEffect(Unit) { runCatching { refresh() }.onFailure { status = it.message ?: "Could not load local contacts." } }
+
+    LaunchedEffect(viewingProfile?.contactId) {
+        val contactId = viewingProfile?.contactId
+        profileMessagesLoading = contactId != null
+        profileMessages = if (contactId == null) emptyList() else runCatching {
+            withContext(Dispatchers.IO) {
+                LocalDatabase.get(context).archiveDao().recentMessagesForContact(contactId)
+            }
+        }.getOrDefault(emptyList())
+        profileMessagesLoading = false
+    }
 
     ElevatedCard {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -179,6 +192,29 @@ internal fun ContactsManagerCard() {
                                 entries.forEach { entry ->
                                     Text("${entry.senderLabel} · ${entry.messageCount} messages", style = MaterialTheme.typography.bodySmall)
                                 }
+                            }
+                        }
+                    }
+                    HorizontalDivider()
+                    Text("Recent conversation history", style = MaterialTheme.typography.titleSmall)
+                    when {
+                        profileMessagesLoading -> Text("Loading recent messages…", style = MaterialTheme.typography.bodySmall)
+                        profileMessages.isEmpty() -> Text("No linked message history is available yet. Link sender labels from imported chats to populate this section.", style = MaterialTheme.typography.bodySmall)
+                        else -> profileMessages.forEach { item ->
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(item.conversationLabel, style = MaterialTheme.typography.labelLarge)
+                                Text(
+                                    if (item.isOutgoing) "You" else item.sender,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(item.body, style = MaterialTheme.typography.bodyMedium, maxLines = 3)
+                                Text(
+                                    java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
+                                        .format(java.util.Date(item.receivedAt)),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
                     }

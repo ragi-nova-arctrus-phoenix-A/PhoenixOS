@@ -107,6 +107,15 @@ data class ParticipantCandidate(
 )
 
 
+/** Bounded, local-only message preview for a person's confirmed linked conversations. */
+data class ContactMessagePreview(
+    val conversationLabel: String,
+    val sender: String,
+    val body: String,
+    val receivedAt: Long,
+    val isOutgoing: Boolean
+)
+
 /** A relationship explicitly confirmed by the user; no group co-membership is treated as proof. */
 @Entity(tableName = "relationship_links", primaryKeys = ["personAId", "personBId"])
 data class RelationshipLink(
