@@ -103,6 +103,9 @@ interface ArchiveDao {
     @Query("UPDATE contact_identities SET displayName = :displayName, updatedAt = :updatedAt WHERE contactId = :contactId")
     suspend fun renameContact(contactId: String, displayName: String, updatedAt: Long)
 
+    @Query("UPDATE contact_identities SET avatarKey = :avatarKey, updatedAt = :updatedAt WHERE contactId = :contactId")
+    suspend fun updateContactAvatar(contactId: String, avatarKey: String, updatedAt: Long)
+
     @Query("DELETE FROM participant_contact_links WHERE contactId = :contactId")
     suspend fun deleteLinksForContact(contactId: String)
 
