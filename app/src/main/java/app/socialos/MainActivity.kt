@@ -144,7 +144,7 @@ private fun PhoenixOSHome() {
 
 private data class ImportResult(val label: String, val count: Int)
 
-private fun importWhatsAppExport(context: Context, uri: Uri, ownName: String): ImportResult {
+private suspend fun importWhatsAppExport(context: Context, uri: Uri, ownName: String): ImportResult {
     val displayName = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
         if (cursor.moveToFirst()) cursor.getString(0) else null
     } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "WhatsApp chat"
