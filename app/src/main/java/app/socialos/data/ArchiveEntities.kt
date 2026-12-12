@@ -1,5 +1,6 @@
 package app.socialos.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -70,7 +71,7 @@ data class ContactIdentity(
     val displayName: String,
     val createdAt: Long,
     val updatedAt: Long,
-    val avatarKey: String = "phoenix"
+    @ColumnInfo(defaultValue = "'phoenix'") val avatarKey: String = "phoenix"
 )
 
 /** Explicitly links one sender label in one conversation to a canonical contact. */
