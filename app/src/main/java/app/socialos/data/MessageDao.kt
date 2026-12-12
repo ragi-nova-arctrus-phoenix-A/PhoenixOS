@@ -26,6 +26,10 @@ interface MessageDao {
     @Query("SELECT * FROM social_messages ORDER BY receivedAt DESC LIMIT 100")
     suspend fun latest(): List<SocialMessage>
 
+    /** User-authored messages only; bounded to keep local analysis lightweight. */
+    @Query("SELECT * FROM social_messages WHERE isOutgoing = 1 ORDER BY receivedAt DESC LIMIT 5000")
+    suspend fun outgoingForStyleAnalysis(): List<SocialMessage>
+
     @Query("SELECT * FROM social_messages WHERE conversationKey = :key ORDER BY receivedAt ASC")
     suspend fun messagesForConversation(key: String): List<SocialMessage>
 
