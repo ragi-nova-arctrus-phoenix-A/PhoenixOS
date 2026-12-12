@@ -1,10 +1,12 @@
 package app.socialos
 
-import androidx.compose.foundation.background
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -16,6 +18,9 @@ import app.socialos.intelligence.LocalContextBundle
 import app.socialos.intelligence.LocalContextEngine
 import app.socialos.intelligence.OfflineReplyDraftEngine
 import app.socialos.intelligence.ReplyDraft
+import app.socialos.intelligence.LocalModelPromptBuilder
+import app.socialos.intelligence.LocalModelRuntime
+import app.socialos.intelligence.LocalModelStore
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -29,6 +34,29 @@ import androidx.compose.ui.unit.dp
 internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val localModelRuntime = remember(context) { LocalModelRuntime(context.applicationContext) }
+    val localModelState by localModelRuntime.state.collectAsState()
+    var importedModel by remember(context) { mutableStateOf(LocalModelStore.importedModel(context)) }
+    var modelImportStatus by remember { mutableStateOf(if (importedModel != null) "Previously imported local model found." else "No model imported yet.") }
+    var modelImporting by remember { mutableStateOf(false) }
+    val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            modelImporting = true
+            modelImportStatus = "Importing model into private app storage…"
+            try {
+                val file = LocalModelStore.importModel(context, uri)
+                importedModel = file
+                modelImportStatus = "Model imported. It has not been loaded into memory yet."
+            } catch (error: Exception) {
+                modelImportStatus = error.message ?: "Model import failed."
+            } finally {
+                modelImporting = false
+            }
+        }
+    }
+    DisposableEffect(localModelRuntime) {
+        onDispose { localModelRuntime.close() }
+    }
     var conversations by remember { mutableStateOf<List<ArchivedConversation>>(emptyList()) }
     var contacts by remember { mutableStateOf<List<ContactIdentity>>(emptyList()) }
     var selectedContact by remember { mutableStateOf<ContactIdentity?>(null) }
@@ -99,8 +127,18 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                     ) {
                         Surface(Modifier.size(8.dp), shape = RoundedCornerShape(50), color = Color(0xFFE3A13B)) {}
                         Column(Modifier.weight(1f)) {
-                            Text("Local AI engine not connected", style = MaterialTheme.typography.labelLarge)
-                            Text("Conversation understanding and reply generation are not active yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                if (localModelState.ready) "On-device model ready"
+                                else if (localModelState.loading) "Loading local model…"
+                                else "Local model not loaded",
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                            Text(
+                                if (importedModel != null) "A model file is stored privately on this device."
+                                else "Import a local model file to enable on-device reply generation.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
@@ -112,6 +150,59 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+        }
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 1.dp
+        ) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("ON-DEVICE MODEL", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                Text(
+                    "Choose a .litertlm model file from your device. PhoenixOS does not download models or send conversation data anywhere.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Button(
+                    onClick = { modelPicker.launch(arrayOf("*/*")) },
+                    enabled = !modelImporting && !localModelState.loading && !localModelState.ready,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (modelImporting) "Importing…" else "Import local model file") }
+                importedModel?.let { file ->
+                    Text("Stored model: ${file.name} · ${file.length() / (1024L * 1024L)} MB", style = MaterialTheme.typography.labelMedium)
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                modelImportStatus = "Loading model on the CPU… This may take several seconds."
+                                try {
+                                    localModelRuntime.load(file)
+                                    modelImportStatus = if (localModelRuntime.state.value.ready) "Model loaded and ready for local generation." else localModelRuntime.state.value.error ?: "Model could not be loaded."
+                                } catch (error: Exception) {
+                                    modelImportStatus = error.message ?: "Model could not be loaded."
+                                }
+                            }
+                        },
+                        enabled = !localModelState.loading && !localModelState.ready,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (localModelState.loading) "Loading…" else if (localModelState.ready) "Model ready" else "Load model into memory") }
+                }
+                Text(modelImportStatus, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                localModelState.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                if (localModelState.ready) {
+                    Text("Loaded using CPU inference. Model memory is released when you leave this screen.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedButton(
+                        onClick = {
+                            scope.launch {
+                                localModelRuntime.unload()
+                                modelImportStatus = "Model unloaded; its memory has been released."
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Unload model and free memory") }
+                }
             }
         }
 
@@ -138,6 +229,8 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                                     contextBundle = null
                                     replyDrafts = emptyList()
                                     replyStatus = ""
+                                    replyDrafts = emptyList()
+                                    replyStatus = ""
                                     conversationMenuOpen = false
                                 }
                             )
@@ -157,6 +250,8 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                                     selectedContact = person
                                     selectedConversation = null
                                     contextBundle = null
+                                    replyDrafts = emptyList()
+                                    replyStatus = ""
                                     replyDrafts = emptyList()
                                     replyStatus = ""
                                     contactMenuOpen = false
@@ -183,6 +278,9 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                         val person = selectedContact ?: return@Button
                         scope.launch {
                             preparing = true
+                            replyDrafts = emptyList()
+                            replyStatus = ""
+                            if (localModelState.ready) localModelRuntime.resetConversation()
                             contextStatus = "Preparing this person's linked history across chats…"
                             val bundle = withContext(Dispatchers.IO) {
                                 val messages = LocalDatabase.get(context).messageDao().contextMessagesForContact(person.contactId, 160)
@@ -205,6 +303,9 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                         val chosen = selectedConversation ?: return@Button
                         scope.launch {
                             preparing = true
+                            replyDrafts = emptyList()
+                            replyStatus = ""
+                            if (localModelState.ready) localModelRuntime.resetConversation()
                             contextStatus = "Preparing context locally…"
                             val bundle = withContext(Dispatchers.IO) {
                                 val messages = LocalDatabase.get(context).messageDao().contextMessages(chosen.conversationKey, 120)
@@ -232,7 +333,30 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                             }
                         }
                     }
-                    val latestIncoming = bundle.messages.lastOrNull { !it.isOutgoing }
+                    val latestIncoming = bundle.messages.lastOrNull()?.takeIf { !it.isOutgoing }
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                try {
+                                    localModelRuntime.resetConversation()
+                                    localModelRuntime.generate(LocalModelPromptBuilder.buildReplyPrompt(bundle.messages, focus))
+                                } catch (error: Exception) {
+                                    modelImportStatus = error.message ?: "Local generation failed."
+                                }
+                            }
+                        },
+                        enabled = latestIncoming != null && localModelState.ready && !localModelState.generating,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (localModelState.generating) "Generating on device…" else "Generate three replies with local AI") }
+                    if (localModelState.response.isNotBlank()) {
+                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("LOCAL AI DRAFTS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                Text(localModelState.response, style = MaterialTheme.typography.bodyMedium)
+                                Text("Generated on this device. Review and edit before using; nothing is sent.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
                     Button(
                         onClick = {
                             replyDrafts = latestIncoming?.let { OfflineReplyDraftEngine.create(it.body) }.orEmpty()
@@ -240,7 +364,7 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                         },
                         enabled = latestIncoming != null,
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("Create reply starters") }
+                    ) { Text("Use simple offline fallback starters") }
                     if (replyStatus.isNotBlank()) {
                         Text(replyStatus, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -252,7 +376,7 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                             }
                         }
                     }
-                    Text("Simple offline starter drafts, not AI-generated replies. Edit before using; nothing is sent.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Rule-based fallback drafts, not AI-generated. Edit before using; nothing is sent.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
