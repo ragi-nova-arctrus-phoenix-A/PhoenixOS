@@ -1,74 +1,566 @@
 package app.socialos
 
-import android.content.Intent
+import android.content.Context
+import android.net.Uri
 import android.os.Bundle
-import android.provider.Settings
+import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
-import app.socialos.data.MessageRepository
+import androidx.compose.ui.graphics.Color
+import androidx.room.withTransaction
+import app.socialos.connectors.ConnectorRegistry
+import app.socialos.connectors.ImplementationStatus
+import app.socialos.connectors.whatsapp.ImportedChatMessage
+import app.socialos.connectors.whatsapp.WhatsAppExportParser
+import app.socialos.data.ArchivedConversation
+import app.socialos.data.ConversationParticipant
+import app.socialos.data.MessageSource
+import app.socialos.data.ParticipantAlias
 import app.socialos.data.SocialMessage
+import app.socialos.data.SourceImport
+import app.socialos.data.UserIdentity
 import app.socialos.security.LocalDatabase
+import app.socialos.intelligence.CommunicationStyleAnalyzer
+import app.socialos.intelligence.CommunicationStyleProfile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.security.MessageDigest
+import java.util.UUID
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val repository = MessageRepository(LocalDatabase.get(this).messageDao())
-        setContent {
-            MaterialTheme {
-                PhoenixOSHome(
-                    onEnableCapture = { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
-                    loadMessages = { repository.latest() }
-                )
-            }
-        }
+        setContent { PhoenixOSHome() }
     }
 }
 
+private data class ConversationMatch(
+    val conversation: ArchivedConversation,
+    val selfSender: String?,
+    val matchPercent: Int,
+    val sharedParticipants: Int
+)
+
+private data class ImportPreview(
+    val label: String,
+    val messages: List<ImportedChatMessage>,
+    val conversationKey: String,
+    val contentHash: String,
+    val matches: List<ConversationMatch> = emptyList(),
+    val savedIdentityName: String? = null,
+    val savedSelfSender: String? = null
+) {
+    val participants: List<Pair<String, Int>>
+        get() = messages.groupingBy { it.sender }.eachCount().entries
+            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+            .map { it.key to it.value }
+}
+
+private data class ImportSaveResult(val insertedMessages: Int, val alreadyImported: Boolean)
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PhoenixOSHome(onEnableCapture: () -> Unit,
-                          loadMessages: suspend () -> List<SocialMessage>) {
-    var messages by remember { mutableStateOf(emptyList<SocialMessage>()) }
-    LaunchedEffect(Unit) { messages = loadMessages() }
-    Scaffold { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding).padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item {
-                Text("PhoenixOS", style = MaterialTheme.typography.headlineLarge)
-                Text("Your private social command centre")
-            }
-            item {
-                ElevatedCard {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Message capture", style = MaterialTheme.typography.titleMedium)
-                        Text("Grant notification access to collect supported incoming message notifications.")
-                        Button(onClick = onEnableCapture) { Text("Configure notification access") }
+private fun PhoenixOSHome() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var importStatus by remember { mutableStateOf("Choose a WhatsApp .txt export to inspect it privately.") }
+    var importing by remember { mutableStateOf(false) }
+    var importedCount by remember { mutableIntStateOf(0) }
+    var preview by remember { mutableStateOf<ImportPreview?>(null) }
+    var selectedSelf by remember { mutableStateOf("") }
+    var selectedExistingConversationKey by remember { mutableStateOf("") }
+    var preferredName by remember { mutableStateOf("") }
+    var appearanceMode by remember {
+        mutableStateOf(
+            context.getSharedPreferences("phoenixos_ui", Context.MODE_PRIVATE)
+                .getString("appearance_mode", null)
+                ?: if (context.getSharedPreferences("phoenixos_ui", Context.MODE_PRIVATE).getBoolean("dark_mode", true)) "dark" else "light"
+        )
+    }
+    val systemDarkMode = isSystemInDarkTheme()
+    val darkMode = when (appearanceMode) {
+        "light" -> false
+        "dark" -> true
+        else -> systemDarkMode
+    }
+    var styleProfile by remember { mutableStateOf<CommunicationStyleProfile?>(null) }
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    var selectedSection by remember { mutableStateOf("Local AI") }
+    val navigationItems = listOf("Local AI", "Conversations", "People", "Relationship Map", "Communication Profile", "Settings")
+
+    SideEffect {
+        context.getSharedPreferences("phoenixos_ui", Context.MODE_PRIVATE).edit()
+            .putString("appearance_mode", appearanceMode)
+            .apply()
+    }
+    LaunchedEffect(Unit) {
+        styleProfile = withContext(Dispatchers.IO) {
+            CommunicationStyleAnalyzer.analyze(LocalDatabase.get(context).messageDao().outgoingForStyleAnalysis())
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                importing = true
+                preview = null
+                importStatus = "Reading and identifying participants on this device…"
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val parsed = readWhatsAppExport(context, uri)
+                        val archive = LocalDatabase.get(context).archiveDao()
+                        val identity = archive.identity()
+                        val incomingLabels = parsed.participants.map { it.first }
+                        val incomingNormalized = incomingLabels.map(::normalizeParticipantLabel).toSet()
+                        val matches = archive.conversations()
+                            .filter { it.platform.equals("WhatsApp", ignoreCase = true) }
+                            .mapNotNull { conversation ->
+                                val existingLabels = archive.participants(conversation.conversationKey)
+                                    .map { it.senderLabel }
+                                val existingNormalized = existingLabels.map(::normalizeParticipantLabel).toSet()
+                                val shared = incomingNormalized.intersect(existingNormalized).size
+                                val union = incomingNormalized.union(existingNormalized).size
+                                val percent = if (union == 0) 0 else (shared * 100 / union)
+                                if (shared == 0 || percent < 50) null else {
+                                    ConversationMatch(
+                                        conversation = conversation,
+                                        selfSender = archive.aliasesForConversation(conversation.conversationKey)
+                                            .firstOrNull { it.isSelf }?.senderLabel,
+                                        matchPercent = percent,
+                                        sharedParticipants = shared
+                                    )
+                                }
+                            }
+                            .sortedWith(compareByDescending<ConversationMatch> { it.matchPercent }
+                                .thenByDescending { it.sharedParticipants }
+                                .thenByDescending { it.conversation.lastImportedAt })
+                            .take(5)
+                        parsed.copy(
+                            matches = matches,
+                            savedIdentityName = identity?.preferredName
+                        )
                     }
                 }
-            }
-            item { Text("Recent messages", style = MaterialTheme.typography.titleLarge) }
-            if (messages.isEmpty()) item {
-                Text("Nothing captured yet. New supported notifications will appear here.")
-            } else items(messages) { message ->
-                ElevatedCard {
-                    Column(Modifier.padding(14.dp)) {
-                        Text(message.sender, style = MaterialTheme.typography.titleMedium)
-                        Text(message.platform)
-                        Text(message.body)
-                    }
+                result.onSuccess { parsed ->
+                    preview = parsed
+                    selectedExistingConversationKey = if (parsed.matches.size == 1) parsed.matches.first().conversation.conversationKey else ""
+                    selectedSelf = parsed.matches.singleOrNull()?.selfSender.orEmpty()
+                    preferredName = parsed.savedIdentityName.orEmpty()
+                    importStatus = "Found ${parsed.messages.size} messages and ${parsed.participants.size} participant labels. Nothing has been saved yet."
+                }.onFailure { error ->
+                    importStatus = error.message ?: "Import preview failed. Please try another text export."
                 }
-            }
-            item {
-                Text("AI replies and automatic sending are not implemented in this foundation build. " +
-                    "They will be added only through local inference and platform-supported send actions.",
-                    style = MaterialTheme.typography.bodySmall)
+                importing = false
             }
         }
     }
+
+    val phoenixDark = darkColorScheme(primary = Color(0xFFFFB84D), onPrimary = Color(0xFF241500), secondary = Color(0xFFFF8057), background = Color(0xFF080D19), surface = Color(0xFF111A2B), surfaceVariant = Color(0xFF1B2740), onSurface = Color(0xFFF2F4FA), onSurfaceVariant = Color(0xFFB4BED1))
+    val phoenixLight = lightColorScheme(primary = Color(0xFF9A5700), secondary = Color(0xFFB64C2C), background = Color(0xFFF5F6FA), surface = Color(0xFFFFFFFF), surfaceVariant = Color(0xFFE8ECF4))
+    MaterialTheme(colorScheme = if (darkMode) phoenixDark else phoenixLight) {
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            ModalDrawerSheet {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp)) {
+                    Text("PhoenixOS", style = MaterialTheme.typography.headlineSmall)
+                    Text("Private intelligence, on your device", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                HorizontalDivider()
+                navigationItems.forEach { destination ->
+                    NavigationDrawerItem(
+                        label = { Text(destination) },
+                        selected = selectedSection == destination,
+                        onClick = {
+                            selectedSection = destination
+                            scope.launch { drawerState.close() }
+                        },
+                        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+                    )
+                }
+            }
+        }
+    ) {
+    Scaffold(containerColor = MaterialTheme.colorScheme.background, topBar = {
+        TopAppBar(
+            navigationIcon = { IconButton(onClick = { scope.launch { drawerState.open() } }) { Text("☰") } },
+            title = { Column { Text(selectedSection, style = MaterialTheme.typography.titleLarge); Text("PhoenixOS · private and on-device", style = MaterialTheme.typography.labelSmall) } },
+            actions = { TextButton(onClick = { selectedSection = "Settings" }) { Text("Settings") } },
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+        )
+    }) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            if (selectedSection == "Conversations") item {
+                ElevatedCard {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Import conversation history", style = MaterialTheme.typography.titleMedium)
+                        Text("Each selected export is added to your local archive. Earlier conversations are kept.")
+                        Button(
+                            onClick = { importLauncher.launch(arrayOf("text/plain", "application/octet-stream")) },
+                            enabled = !importing,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (importing) "Inspecting export…" else "Choose WhatsApp export") }
+                        if (importing) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        Text(importStatus, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+            if (selectedSection == "Conversations" && preview != null) {
+                val currentPreview = preview!!
+                item {
+                    ElevatedCard {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Confirm your identity in this chat", style = MaterialTheme.typography.titleMedium)
+                            Text("Participants below were extracted from the selected export. Choose the sender label that represents you.")
+                            if (currentPreview.matches.isNotEmpty()) {
+                                Text("Possible existing conversation", style = MaterialTheme.typography.titleSmall)
+                                Text("PhoenixOS compares participant labels and suggests possible matches. A match is never merged automatically; check the details before choosing an existing archive entry.")
+                                Row(
+                                    Modifier.fillMaxWidth().selectable(
+                                        selected = selectedExistingConversationKey.isBlank(),
+                                        onClick = { selectedExistingConversationKey = ""; selectedSelf = "" }
+                                    ).padding(vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    RadioButton(selected = selectedExistingConversationKey.isBlank(), onClick = { selectedExistingConversationKey = ""; selectedSelf = "" })
+                                    Text("Keep as a separate conversation")
+                                }
+                                currentPreview.matches.forEach { match ->
+                                    val key = match.conversation.conversationKey
+                                    Row(
+                                        Modifier.fillMaxWidth().selectable(
+                                            selected = selectedExistingConversationKey == key,
+                                            onClick = {
+                                                selectedExistingConversationKey = key
+                                                selectedSelf = match.selfSender.orEmpty()
+                                            }
+                                        ).padding(vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        RadioButton(
+                                            selected = selectedExistingConversationKey == key,
+                                            onClick = {
+                                                selectedExistingConversationKey = key
+                                                selectedSelf = match.selfSender.orEmpty()
+                                            }
+                                        )
+                                        Column(Modifier.weight(1f)) {
+                                            Text(match.conversation.displayLabel)
+                                            Text("${match.matchPercent}% participant-label overlap · ${match.sharedParticipants} shared labels", style = MaterialTheme.typography.bodySmall)
+                                            Text(if (match.selfSender != null) "Previously confirmed identity: ${match.selfSender}" else "Identity needs confirmation", style = MaterialTheme.typography.bodySmall)
+                                        }
+                                    }
+                                }
+                                HorizontalDivider()
+                            }
+                            if (selectedExistingConversationKey.isNotBlank()) {
+                                Text("Adding to the selected existing conversation.", style = MaterialTheme.typography.bodySmall)
+                            }
+                            currentPreview.participants
+                                .filterNot { (sender, _) -> selectedSelf.isNotBlank() && sender == selectedSelf }
+                                .forEach { (person, count) ->
+                                Row(
+                                    Modifier.fillMaxWidth()
+                                        .selectable(selected = selectedSelf == person, onClick = { selectedSelf = person })
+                                        .padding(vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    RadioButton(selected = selectedSelf == person, onClick = { selectedSelf = person })
+                                    Column(Modifier.weight(1f)) {
+                                        Text(person, style = MaterialTheme.typography.bodyLarge)
+                                        Text("$count messages", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                            HorizontalDivider()
+                            if (currentPreview.savedIdentityName == null) {
+                                Text("Set your identity once", style = MaterialTheme.typography.titleSmall)
+                                OutlinedTextField(
+                                    value = preferredName,
+                                    onValueChange = { preferredName = it },
+                                    label = { Text("Your preferred name") },
+                                    placeholder = { Text("What should PhoenixOS call you?") },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            } else {
+                                Text("PhoenixOS will keep using your saved identity: ${currentPreview.savedIdentityName}.")
+                            }
+                            Button(
+                                onClick = {
+                                    scope.launch {
+                                        importing = true
+                                        importStatus = "Adding this export to your encrypted archive…"
+                                        val result = withContext(Dispatchers.IO) {
+                                            runCatching {
+                                                saveWhatsAppImport(
+                                                    context,
+                                                    currentPreview,
+                                                    selectedSelf,
+                                                    preferredName.trim(),
+                                                    selectedExistingConversationKey
+                                                )
+                                            }
+                                        }
+                                        result.onSuccess { saved ->
+                                            importedCount = saved.insertedMessages
+                                            importStatus = when {
+                                                saved.alreadyImported -> "This exact export is already in your archive. No duplicate import was created."
+                                                saved.insertedMessages == 0 -> "Export recorded. All its messages were already present in the archive."
+                                                else -> "Added ${saved.insertedMessages} new messages from “${currentPreview.label}”. Previous chats remain stored."
+                                            }
+                                            preview = null
+                                            styleProfile = withContext(Dispatchers.IO) {
+                                                CommunicationStyleAnalyzer.analyze(LocalDatabase.get(context).messageDao().outgoingForStyleAnalysis())
+                                            }
+                                        }.onFailure { error ->
+                                            importStatus = error.message ?: "Could not save this conversation."
+                                        }
+                                        importing = false
+                                    }
+                                },
+                                enabled = !importing && selectedSelf.isNotBlank() &&
+                                    (currentPreview.savedIdentityName != null || preferredName.isNotBlank()),
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text(if (importing) "Saving…" else "Confirm and add to archive") }
+                            TextButton(onClick = { preview = null }) { Text("Cancel") }
+                        }
+                    }
+                }
+            }
+            if (selectedSection == "Conversations" && importedCount > 0) {
+                item { Text("$importedCount new messages added to the archive.", style = MaterialTheme.typography.labelMedium) }
+            }
+            if (selectedSection == "Local AI") item {
+                LocalAiHomeScreen(onImportHistory = { selectedSection = "Conversations" }, onNavigate = { destination -> selectedSection = destination })
+            }
+            if (selectedSection == "Communication Profile") item {
+                ElevatedCard {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Communication style profile", style = MaterialTheme.typography.titleMedium)
+                        val profile = styleProfile
+                        if (profile == null || profile.messageCount == 0) {
+                            Text("Import conversations and confirm your sender identity. PhoenixOS will build this profile from your outgoing messages only.")
+                        } else {
+                            Text("Based on ${profile.messageCount} of your messages. Aggregate signals only; message text is not included in this profile.")
+                            Text("Average length: ${profile.averageWords} words · Short messages: ${profile.shortMessagePercent}%")
+                            Text("Questions: ${profile.questionPercent}% · Exclamations: ${profile.exclamationPercent}%")
+                            Text("Emoji use: ${profile.emojiMessagePercent}% · Lowercase starts: ${profile.lowercaseStartPercent}%")
+                            Text("Greeting messages: ${profile.greetingPercent}%")
+                        }
+                    }
+                }
+            }
+            if (selectedSection == "Conversations") item { ConversationArchiveCard() }
+            if (selectedSection == "People") item { ContactsManagerCard() }
+            if (selectedSection == "Relationship Map") item { RelationshipMapCard() }
+            if (selectedSection == "Settings") item {
+                ElevatedCard {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Appearance", style = MaterialTheme.typography.titleMedium)
+                        Text("Choose how PhoenixOS should look.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        listOf("system" to "Follow system", "dark" to "Dark", "light" to "Light").forEach { (value, label) ->
+                            Row(
+                                Modifier.fillMaxWidth().selectable(
+                                    selected = appearanceMode == value,
+                                    onClick = { appearanceMode = value }
+                                ).padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(selected = appearanceMode == value, onClick = { appearanceMode = value })
+                                Text(label)
+                            }
+                        }
+                    }
+                }
+            }
+            if (selectedSection == "Settings") item { Text("Platform connectors", style = MaterialTheme.typography.titleLarge) }
+            if (selectedSection == "Settings") items(ConnectorRegistry.connectors) { connector ->
+                ElevatedCard {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(connector.displayName, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                when (connector.implementationStatus) {
+                                    ImplementationStatus.AVAILABLE -> "Available"
+                                    ImplementationStatus.PARTIAL -> "Partial"
+                                    ImplementationStatus.PLANNED -> "Planned"
+                                },
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                        Text(connector.capabilities.accessMode, style = MaterialTheme.typography.bodyMedium)
+                        Text(connector.capabilities.limitations, style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            "History: ${if (connector.capabilities.readHistory) "planned/supported" else "not available"} · " +
+                                "Live updates: ${if (connector.capabilities.receiveLiveUpdates) "planned/supported" else "not available"} · " +
+                                "Send: ${if (connector.capabilities.sendMessages) "optional" else "not enabled"}",
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
+            }
+            if (selectedSection == "Settings") item {
+                Text("Connector status describes the integration contract, not a claim that every platform connection is already implemented.", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+    }
+    }
+}
+
+private fun readWhatsAppExport(context: Context, uri: Uri): ImportPreview {
+    val displayName = context.contentResolver.query(
+        uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
+    )?.use { cursor ->
+        if (cursor.moveToFirst()) cursor.getString(0) else null
+    } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "WhatsApp chat"
+
+    val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+        val limit = 15 * 1024 * 1024
+        val output = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(8 * 1024)
+        var total = 0
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count
+            require(total <= limit) { "This export is larger than the 15 MB import limit." }
+            output.write(buffer, 0, count)
+        }
+        output.toByteArray()
+    } ?: error("PhoenixOS could not open the selected file.")
+
+    val text = bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF")
+    val parsed = WhatsAppExportParser.parse(text)
+    require(parsed.isNotEmpty()) {
+        "PhoenixOS couldn't recognise the timestamps or message format in this export. No messages were saved. If it happens again, share the exported .txt here so I can match its exact format."
+    }
+    val label = displayName.removeSuffix(".txt").ifBlank { "WhatsApp chat" }
+    val participants = parsed.map { it.sender }.distinct().sorted().joinToString("|")
+    val conversationKey = "whatsapp:${sha256("$label|$participants")}"
+    val contentHash = sha256(text)
+    return ImportPreview(label, parsed, conversationKey, contentHash)
+}
+
+private suspend fun saveWhatsAppImport(
+    context: Context,
+    preview: ImportPreview,
+    selectedSelf: String,
+    preferredName: String,
+    selectedConversationKey: String
+): ImportSaveResult {
+    require(selectedSelf.isNotBlank()) { "Select which participant is you." }
+    require(preview.participants.any { it.first == selectedSelf }) { "The selected identity is not in this export." }
+
+    val db = LocalDatabase.get(context)
+    val archive = db.archiveDao()
+    val now = System.currentTimeMillis()
+    val importId = UUID.randomUUID().toString()
+    val conversationKey = selectedConversationKey.ifBlank { preview.conversationKey }
+    val contentHash = sha256("$conversationKey|${preview.contentHash}")
+    val inserted = db.withTransaction {
+        val identity = archive.identity()
+        if (identity == null) {
+            require(preferredName.isNotBlank()) { "Enter the name PhoenixOS should use for you." }
+            archive.saveIdentity(UserIdentity(preferredName = preferredName, createdAt = now, updatedAt = now))
+        }
+
+        val importRow = archive.insertImport(
+            SourceImport(
+                importId = importId,
+                platform = "WhatsApp",
+                conversationKey = conversationKey,
+                sourceLabel = preview.label,
+                contentHash = contentHash,
+                importedAt = now,
+                messageCount = preview.messages.size
+            )
+        )
+        if (importRow == -1L) return@withTransaction ImportSaveResult(0, true)
+
+        archive.upsertConversation(
+            conversationKey = conversationKey,
+            platform = "WhatsApp",
+            displayLabel = preview.label,
+            firstImportedAt = now,
+            lastImportedAt = now
+        )
+
+        archive.saveAliases(
+            preview.participants.map { (sender, _) ->
+                ParticipantAlias(
+                    conversationKey = conversationKey,
+                    senderLabel = sender,
+                    isSelf = sender == selectedSelf,
+                    confirmedAt = now
+                )
+            }
+        )
+
+        var newlyInserted = 0
+        val messageDao = db.messageDao()
+        preview.messages.forEach { message ->
+            val row = SocialMessage(
+                platform = "WhatsApp",
+                sender = message.sender,
+                body = message.body,
+                receivedAt = message.timestampMillis,
+                conversationKey = conversationKey,
+                isOutgoing = message.sender == selectedSelf
+            )
+            val insertedId = messageDao.insert(row)
+            val messageId = if (insertedId == -1L) {
+                messageDao.findId(conversationKey, message.timestampMillis, message.sender, message.body)
+            } else {
+                newlyInserted++
+                insertedId
+            }
+            if (messageId != null) archive.linkMessageSource(MessageSource(messageId, importId))
+        }
+
+        archive.upsertParticipants(
+            messageDao.senderCounts(conversationKey).map { count ->
+                ConversationParticipant(
+                    conversationKey = conversationKey,
+                    senderLabel = count.senderLabel,
+                    messageCount = count.messageCount
+                )
+            }
+        )
+        ImportSaveResult(newlyInserted, false)
+    }
+    return inserted
+}
+
+private fun normalizeParticipantLabel(value: String): String =
+    java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFKC)
+        .lowercase(java.util.Locale.ROOT)
+        .replace(Regex("[\\u200B-\\u200F\\uFEFF]"), "")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+
+private fun sha256(value: String): String {
+    val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+    return digest.joinToString("") { byte -> "%02x".format(byte) }
 }

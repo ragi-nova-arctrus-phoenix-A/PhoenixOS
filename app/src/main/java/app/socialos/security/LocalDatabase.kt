@@ -4,23 +4,166 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import app.socialos.data.ArchiveDao
+import app.socialos.data.ArchivedConversation
+import app.socialos.data.ConversationParticipant
+import app.socialos.data.ContactIdentity
 import app.socialos.data.MessageDao
+import app.socialos.data.MessageSource
+import app.socialos.data.ParticipantAlias
+import app.socialos.data.ParticipantContactLink
+import app.socialos.data.RelationshipLink
 import app.socialos.data.SocialMessage
+import app.socialos.data.SourceImport
+import app.socialos.data.UserIdentity
 import net.sqlcipher.database.SupportFactory
 
-@Database(entities = [SocialMessage::class], version = 1, exportSchema = false)
+@Database(
+    entities = [
+        SocialMessage::class,
+        SourceImport::class,
+        ArchivedConversation::class,
+        ConversationParticipant::class,
+        UserIdentity::class,
+        ParticipantAlias::class,
+        MessageSource::class,
+        ContactIdentity::class,
+        ParticipantContactLink::class,
+        RelationshipLink::class
+    ],
+    version = 6,
+    exportSchema = false
+)
 abstract class SocialDatabase : RoomDatabase() {
     abstract fun messageDao(): MessageDao
+    abstract fun archiveDao(): ArchiveDao
 }
 
 object LocalDatabase {
+    private val MIGRATION_1_2 = object : Migration(1, 2) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            database.execSQL("ALTER TABLE social_messages ADD COLUMN isOutgoing INTEGER NOT NULL DEFAULT 0")
+            database.execSQL("DELETE FROM social_messages WHERE id NOT IN (SELECT MIN(id) FROM social_messages GROUP BY conversationKey, receivedAt, sender, body)")
+            database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_social_messages_conversationKey_receivedAt_sender_body ON social_messages(conversationKey, receivedAt, sender, body)")
+        }
+    }
+
+    private val MIGRATION_2_3 = object : Migration(2, 3) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            database.execSQL("""
+                CREATE TABLE IF NOT EXISTS source_imports (
+                    importId TEXT NOT NULL PRIMARY KEY,
+                    platform TEXT NOT NULL,
+                    conversationKey TEXT NOT NULL,
+                    sourceLabel TEXT NOT NULL,
+                    contentHash TEXT NOT NULL,
+                    importedAt INTEGER NOT NULL,
+                    messageCount INTEGER NOT NULL
+                )
+            """.trimIndent())
+            database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_source_imports_contentHash ON source_imports(contentHash)")
+            database.execSQL("""
+                CREATE TABLE IF NOT EXISTS conversations (
+                    conversationKey TEXT NOT NULL PRIMARY KEY,
+                    platform TEXT NOT NULL,
+                    displayLabel TEXT NOT NULL,
+                    firstImportedAt INTEGER NOT NULL,
+                    lastImportedAt INTEGER NOT NULL
+                )
+            """.trimIndent())
+            database.execSQL("""
+                CREATE TABLE IF NOT EXISTS conversation_participants (
+                    conversationKey TEXT NOT NULL,
+                    senderLabel TEXT NOT NULL,
+                    messageCount INTEGER NOT NULL,
+                    PRIMARY KEY(conversationKey, senderLabel)
+                )
+            """.trimIndent())
+            database.execSQL("""
+                CREATE TABLE IF NOT EXISTS user_identity (
+                    id INTEGER NOT NULL PRIMARY KEY,
+                    preferredName TEXT NOT NULL,
+                    createdAt INTEGER NOT NULL,
+                    updatedAt INTEGER NOT NULL
+                )
+            """.trimIndent())
+            database.execSQL("""
+                CREATE TABLE IF NOT EXISTS participant_aliases (
+                    conversationKey TEXT NOT NULL,
+                    senderLabel TEXT NOT NULL,
+                    isSelf INTEGER NOT NULL,
+                    confirmedAt INTEGER NOT NULL,
+                    PRIMARY KEY(conversationKey, senderLabel)
+                )
+            """.trimIndent())
+            database.execSQL("""
+                CREATE TABLE IF NOT EXISTS message_sources (
+                    messageId INTEGER NOT NULL,
+                    importId TEXT NOT NULL,
+                    PRIMARY KEY(messageId, importId)
+                )
+            """.trimIndent())
+        }
+    }
+
+    private val MIGRATION_3_4 = object : Migration(3, 4) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            database.execSQL("""
+                CREATE TABLE IF NOT EXISTS contact_identities (
+                    contactId TEXT NOT NULL PRIMARY KEY,
+                    displayName TEXT NOT NULL,
+                    createdAt INTEGER NOT NULL,
+                    updatedAt INTEGER NOT NULL
+                )
+            """.trimIndent())
+            database.execSQL("""
+                CREATE TABLE IF NOT EXISTS participant_contact_links (
+                    conversationKey TEXT NOT NULL,
+                    senderLabel TEXT NOT NULL,
+                    contactId TEXT NOT NULL,
+                    linkedAt INTEGER NOT NULL,
+                    confirmation TEXT NOT NULL,
+                    PRIMARY KEY(conversationKey, senderLabel)
+                )
+            """.trimIndent())
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_participant_contact_links_contactId ON participant_contact_links(contactId)")
+        }
+    }
+
+    private val MIGRATION_4_5 = object : Migration(4, 5) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            database.execSQL("""
+                CREATE TABLE IF NOT EXISTS relationship_links (
+                    personAId TEXT NOT NULL,
+                    personBId TEXT NOT NULL,
+                    relationshipLabel TEXT NOT NULL,
+                    note TEXT NOT NULL,
+                    createdAt INTEGER NOT NULL,
+                    PRIMARY KEY(personAId, personBId)
+                )
+            """.trimIndent())
+        }
+    }
+
+    private val MIGRATION_5_6 = object : Migration(5, 6) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            database.execSQL("ALTER TABLE contact_identities ADD COLUMN avatarKey TEXT NOT NULL DEFAULT 'phoenix'")
+        }
+    }
+
     @Volatile private var instance: SocialDatabase? = null
+
     fun get(context: Context): SocialDatabase = instance ?: synchronized(this) {
         instance ?: run {
             val passphrase = DatabaseKeyStore.getOrCreatePassphrase(context)
             val factory = SupportFactory(passphrase)
-            Room.databaseBuilder(context.applicationContext, SocialDatabase::class.java,
-                "phoenixos.db").openHelperFactory(factory).build().also { instance = it }
+            Room.databaseBuilder(context.applicationContext, SocialDatabase::class.java, "phoenixos.db")
+                .openHelperFactory(factory)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                .build()
+                .also { instance = it }
         }
     }
 }

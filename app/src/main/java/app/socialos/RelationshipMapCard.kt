@@ -1,0 +1,266 @@
+package app.socialos
+
+import android.graphics.Paint
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import app.socialos.data.ContactIdentity
+import app.socialos.data.RelationshipLink
+import app.socialos.security.LocalDatabase
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.sin
+
+private data class MapNode(val person: ContactIdentity, val point: Offset)
+
+private fun mapNodes(people: List<ContactIdentity>, width: Float, height: Float): List<MapNode> {
+    val center = Offset(width / 2f, height / 2f)
+    val unit = min(width, height)
+    return people.take(18).mapIndexed { index, person ->
+        val angle: Double
+        val radius: Float
+        if (index < 6) {
+            angle = (-90.0 + index * 60.0) * Math.PI / 180.0
+            radius = unit * 0.27f
+        } else {
+            val outerIndex = index - 6
+            angle = (-90.0 + outerIndex * 30.0) * Math.PI / 180.0
+            radius = unit * 0.41f
+        }
+        MapNode(person, Offset(center.x + cos(angle).toFloat() * radius, center.y + sin(angle).toFloat() * radius))
+    }
+}
+
+@Composable
+internal fun RelationshipMapCard() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var people by remember { mutableStateOf<List<ContactIdentity>>(emptyList()) }
+    var links by remember { mutableStateOf<List<RelationshipLink>>(emptyList()) }
+    var showAdd by remember { mutableStateOf(false) }
+    var firstId by remember { mutableStateOf("") }
+    var secondId by remember { mutableStateOf("") }
+    var relation by remember { mutableStateOf("Friend") }
+    var note by remember { mutableStateOf("") }
+    var selectedId by remember { mutableStateOf<String?>(null) }
+    var selectedLink by remember { mutableStateOf<RelationshipLink?>(null) }
+    var status by remember { mutableStateOf("Connections are only added when you confirm them.") }
+
+    suspend fun refresh() {
+        val data = withContext(Dispatchers.IO) {
+            val dao = LocalDatabase.get(context).archiveDao()
+            dao.contacts() to dao.relationshipLinks()
+        }
+        people = data.first
+        links = data.second
+        if (people.none { it.contactId == selectedId }) selectedId = null
+    }
+    LaunchedEffect(Unit) {
+        runCatching { refresh() }.onFailure { status = it.message ?: "Could not load relationship map." }
+    }
+
+    ElevatedCard {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Relationship map", style = MaterialTheme.typography.titleMedium)
+                    Text("A network built from confirmed connections", style = MaterialTheme.typography.bodySmall)
+                }
+                TextButton(onClick = { showAdd = true }, enabled = people.size >= 2) { Text("Add link") }
+            }
+            if (people.isEmpty()) {
+                Text("Add people in People & cross-chat identity first. Your own identity is excluded from this map.")
+            } else {
+                RelationshipNetwork(people, links, selectedId, selectedLink, { selectedId = it; selectedLink = null }, { selectedLink = it; selectedId = null })
+                selectedLink?.let { link ->
+                    val a = people.firstOrNull { it.contactId == link.personAId }
+                    val b = people.firstOrNull { it.contactId == link.personBId }
+                    Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Confirmed connection", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            Text((a?.displayName ?: "Unknown person") + " ↔ " + (b?.displayName ?: "Unknown person"), style = MaterialTheme.typography.titleSmall)
+                            Text(link.relationshipLabel, style = MaterialTheme.typography.bodyMedium)
+                            if (link.note.isNotBlank()) Text(link.note, style = MaterialTheme.typography.bodySmall)
+                            Text("Added manually · " + java.text.DateFormat.getDateInstance().format(java.util.Date(link.createdAt)), style = MaterialTheme.typography.labelSmall)
+                            TextButton(onClick = { selectedLink = null }) { Text("Close details") }
+                        }
+                    }
+                }
+                selectedId?.let { id ->
+                    people.firstOrNull { it.contactId == id }?.let { person ->
+                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
+                            Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                                Text(person.displayName, style = MaterialTheme.typography.titleSmall)
+                                Text("Confirmed connections: ${links.count { it.personAId == id || it.personBId == id }}", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    LegendDot(MaterialTheme.colorScheme.primary, "You")
+                    LegendDot(MaterialTheme.colorScheme.secondary, "People")
+                    LegendDot(MaterialTheme.colorScheme.tertiary, "Confirmed link")
+                    LegendDot(MaterialTheme.colorScheme.outline, "AI-inferred: not available yet")
+                }
+                HorizontalDivider()
+                Text("Confirmed connections · ${links.size}", style = MaterialTheme.typography.labelLarge)
+                if (links.isEmpty()) {
+                    Text("No connections confirmed yet. Shared group membership is not treated as proof of a relationship.", style = MaterialTheme.typography.bodySmall)
+                } else {
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 220.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(links, key = { "${it.personAId}:${it.personBId}" }) { link ->
+                            val a = people.firstOrNull { it.contactId == link.personAId }?.displayName ?: "Unknown person"
+                            val b = people.firstOrNull { it.contactId == link.personBId }?.displayName ?: "Unknown person"
+                            Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceVariant) {
+                                Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("$a ↔ $b")
+                                        Text(link.relationshipLabel + if (link.note.isNotBlank()) " · ${link.note}" else "", style = MaterialTheme.typography.bodySmall)
+                                        Text("Manually confirmed", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    }
+                                    TextButton(onClick = {
+                                        scope.launch {
+                                            withContext(Dispatchers.IO) { LocalDatabase.get(context).archiveDao().deleteRelationshipLink(link.personAId, link.personBId) }
+                                            status = "Connection removed."
+                                            refresh()
+                                        }
+                                    }) { Text("Remove") }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+
+    if (showAdd) {
+        AlertDialog(
+            onDismissRequest = { showAdd = false },
+            title = { Text("Confirm a connection") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Choose two people. This is stored as user-confirmed, not AI-inferred.")
+                    Text("First person", style = MaterialTheme.typography.labelMedium)
+                    people.forEach { person ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(firstId == person.contactId, onClick = { firstId = person.contactId })
+                            Text(person.displayName)
+                        }
+                    }
+                    HorizontalDivider()
+                    Text("Second person", style = MaterialTheme.typography.labelMedium)
+                    people.filter { it.contactId != firstId }.forEach { person ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(secondId == person.contactId, onClick = { secondId = person.contactId })
+                            Text(person.displayName)
+                        }
+                    }
+                    OutlinedTextField(relation, { relation = it }, label = { Text("Connection") }, singleLine = true)
+                    OutlinedTextField(note, { note = it }, label = { Text("Optional note") }, minLines = 2)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = firstId.isNotBlank() && secondId.isNotBlank() && firstId != secondId && relation.isNotBlank(), onClick = {
+                    scope.launch {
+                        val ordered = listOf(firstId, secondId).sorted()
+                        withContext(Dispatchers.IO) {
+                            LocalDatabase.get(context).archiveDao().saveRelationshipLink(RelationshipLink(ordered[0], ordered[1], relation.trim(), note.trim(), System.currentTimeMillis()))
+                        }
+                        showAdd = false; firstId = ""; secondId = ""; relation = "Friend"; note = ""
+                        status = "Connection saved as manually confirmed."
+                        refresh()
+                    }
+                }) { Text("Confirm link") }
+            },
+            dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Cancel") } }
+        )
+    }
+}
+
+@Composable
+private fun RelationshipNetwork(people: List<ContactIdentity>, links: List<RelationshipLink>, selectedId: String?, selectedLink: RelationshipLink?, onSelect: (String) -> Unit, onSelectLink: (RelationshipLink) -> Unit) {
+    val primary = MaterialTheme.colorScheme.primary
+    val secondary = MaterialTheme.colorScheme.secondary
+    val tertiary = MaterialTheme.colorScheme.tertiary
+    val surface = MaterialTheme.colorScheme.surfaceVariant
+    val textColor = MaterialTheme.colorScheme.onSurface
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val nodeRadius = with(density) { 25.dp.toPx() }
+    Canvas(Modifier.fillMaxWidth().height(420.dp).pointerInput(people) {
+        detectTapGestures { tap ->
+            val nodes = mapNodes(people, size.width.toFloat(), size.height.toFloat())
+            val nearestNode = nodes.minByOrNull { (it.point - tap).getDistance() }
+            if (nearestNode != null && (nearestNode.point - tap).getDistance() <= nodeRadius * 1.8f) {
+                onSelect(nearestNode.person.contactId)
+            } else {
+                val hit = links.mapNotNull { link ->
+                    val a = nodes.firstOrNull { it.person.contactId == link.personAId } ?: return@mapNotNull null
+                    val b = nodes.firstOrNull { it.person.contactId == link.personBId } ?: return@mapNotNull null
+                    link to distanceToSegment(tap, a.point, b.point)
+                }.minByOrNull { it.second }
+                hit?.takeIf { it.second <= 18.dp.toPx() }?.first?.let(onSelectLink)
+            }
+        }
+    }) {
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val nodes = mapNodes(people, size.width, size.height)
+        nodes.forEach { drawLine(primary.copy(alpha = 0.22f), center, it.point, strokeWidth = 1.5.dp.toPx()) }
+        links.forEach { link ->
+            val a = nodes.firstOrNull { it.person.contactId == link.personAId }
+            val b = nodes.firstOrNull { it.person.contactId == link.personBId }
+            if (a != null && b != null) {
+                val chosen = selectedLink?.let { it.personAId == link.personAId && it.personBId == link.personBId } == true
+                drawLine(tertiary, a.point, b.point, strokeWidth = if (chosen) 6.dp.toPx() else 3.dp.toPx())
+            }
+        }
+        nodes.forEach { node ->
+            val chosen = node.person.contactId == selectedId
+            drawCircle(if (chosen) primary else secondary, nodeRadius + if (chosen) 4.dp.toPx() else 0f, node.point)
+            drawCircle(surface, nodeRadius - 3.dp.toPx(), node.point)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = textColor.toArgb(); textAlign = Paint.Align.CENTER; textSize = 10.dp.toPx(); isFakeBoldText = chosen
+            }
+            drawContext.canvas.nativeCanvas.drawText(node.person.displayName.take(11), node.point.x, node.point.y + nodeRadius + 14.dp.toPx(), paint)
+        }
+        drawCircle(primary, nodeRadius * 1.18f, center)
+        val youPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(36, 21, 0); textAlign = Paint.Align.CENTER; textSize = 11.dp.toPx(); isFakeBoldText = true
+        }
+        drawContext.canvas.nativeCanvas.drawText("YOU", center.x, center.y + 4.dp.toPx(), youPaint)
+    }
+    if (people.size > 18) Text("Showing 18 people for now. Search and filters are part of the next map pass.", style = MaterialTheme.typography.labelSmall)
+}
+
+private fun distanceToSegment(point: Offset, start: Offset, end: Offset): Float {
+    val dx = end.x - start.x
+    val dy = end.y - start.y
+    val lengthSquared = dx * dx + dy * dy
+    if (lengthSquared == 0f) return (point - start).getDistance()
+    val projection = (((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared).coerceIn(0f, 1f)
+    val closest = Offset(start.x + projection * dx, start.y + projection * dy)
+    return (point - closest).getDistance()
+}
+@Composable
+private fun LegendDot(color: androidx.compose.ui.graphics.Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Surface(Modifier.size(9.dp), shape = MaterialTheme.shapes.small, color = color) {}
+        Text(label, style = MaterialTheme.typography.labelSmall)
+    }
+}
