@@ -94,3 +94,12 @@ data class LinkedParticipant(
     val contactName: String,
     val linkedAt: Long
 )
+
+data class ParticipantCandidate(
+    val conversationKey: String,
+    val conversationLabel: String,
+    val senderLabel: String,
+    val messageCount: Int,
+    val linkedContactId: String?,
+    val linkedContactName: String?
+)
