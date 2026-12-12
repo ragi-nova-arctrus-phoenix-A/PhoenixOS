@@ -13,6 +13,8 @@ import app.socialos.security.LocalDatabase
 import app.socialos.data.ArchivedConversation
 import app.socialos.intelligence.LocalContextBundle
 import app.socialos.intelligence.LocalContextEngine
+import app.socialos.intelligence.OfflineReplyDraftEngine
+import app.socialos.intelligence.ReplyDraft
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -33,6 +35,8 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
     var contextBundle by remember { mutableStateOf<LocalContextBundle?>(null) }
     var contextStatus by remember { mutableStateOf("Choose an archived conversation to prepare local context.") }
     var preparing by remember { mutableStateOf(false) }
+    var replyDrafts by remember { mutableStateOf<List<ReplyDraft>>(emptyList()) }
+    var replyStatus by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
         conversations = withContext(Dispatchers.IO) {
@@ -124,6 +128,8 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                                 onClick = {
                                     selectedConversation = conversation
                                     contextBundle = null
+                                    replyDrafts = emptyList()
+                                    replyStatus = ""
                                     conversationMenuOpen = false
                                 }
                             )
@@ -170,7 +176,27 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                             }
                         }
                     }
-                    Text("This is context preparation only. Reply generation is not connected yet.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val latestIncoming = bundle.messages.lastOrNull { !it.isOutgoing }
+                    Button(
+                        onClick = {
+                            replyDrafts = latestIncoming?.let { OfflineReplyDraftEngine.create(it.body) }.orEmpty()
+                            replyStatus = if (replyDrafts.isEmpty()) "No incoming message is available in this context window." else "Starter drafts based on the latest incoming message."
+                        },
+                        enabled = latestIncoming != null,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Create reply starters") }
+                    if (replyStatus.isNotBlank()) {
+                        Text(replyStatus, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    replyDrafts.forEach { draft ->
+                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text(draft.style.label.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                Text(draft.text, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
+                    Text("Simple offline starter drafts, not AI-generated replies. Edit before using; nothing is sent.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
