@@ -81,8 +81,7 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit) {
         Text("YOUR WORKSPACE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             WorkspaceTile(
-                title = "Conversation
-archive",
+                title = "Conversation archive",
                 detail = "Search imported chats",
                 modifier = Modifier.weight(1f)
             )
@@ -94,8 +93,7 @@ archive",
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             WorkspaceTile(
-                title = "Relationship
-map",
+                title = "Relationship map",
                 detail = "Explore confirmed links",
                 modifier = Modifier.weight(1f)
             )
