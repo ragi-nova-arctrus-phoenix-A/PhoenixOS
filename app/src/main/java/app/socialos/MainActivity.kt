@@ -132,7 +132,7 @@ private fun PhoenixOSHome() {
                                 value = preferredName,
                                 onValueChange = { preferredName = it },
                                 label = { Text("Your preferred name") },
-                                placeholder = { Text("e.g. Raghu, Rags, bro…") },
+                                placeholder = { Text("What should PhoenixOS call you?") },
                                 supportingText = { Text("This is the name PhoenixOS will use when speaking to you.") },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
@@ -221,9 +221,18 @@ private fun readWhatsAppExport(context: Context, uri: Uri): ImportPreview {
     } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "WhatsApp chat"
 
     val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
-        input.readBytes().also {
-            require(it.size <= 15 * 1024 * 1024) { "This export is larger than the 15 MB import limit." }
+        val limit = 15 * 1024 * 1024
+        val output = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(8 * 1024)
+        var total = 0
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count
+            require(total <= limit) { "This export is larger than the 15 MB import limit." }
+            output.write(buffer, 0, count)
         }
+        output.toByteArray()
     } ?: error("PhoenixOS could not open the selected file.")
 
     val text = bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF")
