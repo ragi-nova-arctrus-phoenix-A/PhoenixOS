@@ -38,7 +38,7 @@ data class LocalModelState(
  * Owns one LiteRT-LM Engine and Conversation on a single background thread.
  * Models are imported by the user; no download or network code exists here.
  */
-class LocalModelRuntime(context: Context) : Closeable {
+class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
     private val appContext = context.applicationContext
     private val executor = Executors.newSingleThreadExecutor()
     private val dispatcher = executor.asCoroutineDispatcher()
@@ -51,9 +51,9 @@ class LocalModelRuntime(context: Context) : Closeable {
     private var loadedPath: String? = null
 
     private val mutableState = MutableStateFlow(LocalModelState())
-    val state: StateFlow<LocalModelState> = mutableState.asStateFlow()
+    override val state: StateFlow<LocalModelState> = mutableState.asStateFlow()
 
-    suspend fun load(modelFile: File) = withContext(dispatcher) {
+    override suspend fun load(modelFile: File) = withContext(dispatcher) {
         mutex.withLock {
             check(!closed.get()) { "The local model runtime is closed." }
             require(modelFile.isFile && modelFile.length() >= 1024L * 1024L) {
@@ -99,7 +99,7 @@ class LocalModelRuntime(context: Context) : Closeable {
         }
     }
 
-    suspend fun generate(prompt: String) = withContext(dispatcher) {
+    override suspend fun generate(prompt: String) = withContext(dispatcher) {
         mutex.withLock {
             check(!closed.get()) { "The local model runtime is closed." }
             val active = conversation ?: run {
@@ -122,7 +122,7 @@ class LocalModelRuntime(context: Context) : Closeable {
         }
     }
 
-    suspend fun unload() = withContext(dispatcher) {
+    override suspend fun unload() = withContext(dispatcher) {
         mutex.withLock {
             check(!closed.get()) { "The local model runtime is closed." }
             releaseResources()
@@ -131,7 +131,7 @@ class LocalModelRuntime(context: Context) : Closeable {
     }
 
     /** Starts a clean conversation while keeping the model weights loaded. */
-    suspend fun resetConversation() = withContext(dispatcher) {
+    override suspend fun resetConversation() = withContext(dispatcher) {
         mutex.withLock {
             check(!closed.get()) { "The local model runtime is closed." }
             val activeEngine = engine ?: return@withLock
