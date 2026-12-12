@@ -19,7 +19,7 @@ import app.socialos.intelligence.LocalContextEngine
 import app.socialos.intelligence.OfflineReplyDraftEngine
 import app.socialos.intelligence.ReplyDraft
 import app.socialos.intelligence.LocalModelPromptBuilder
-import app.socialos.intelligence.LocalModelRuntime
+import app.socialos.intelligence.LocalModelProviderRegistry
 import app.socialos.intelligence.LocalModelStore
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.DropdownMenu
@@ -34,7 +34,7 @@ import androidx.compose.ui.unit.dp
 internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val localModelRuntime = remember(context) { LocalModelRuntime(context.applicationContext) }
+    val localModelRuntime = remember(context) { LocalModelProviderRegistry.createRuntime(context.applicationContext, "google-litert-lm") }
     val localModelState by localModelRuntime.state.collectAsState()
     var importedModel by remember(context) { mutableStateOf(LocalModelStore.importedModel(context)) }
     var modelImportStatus by remember { mutableStateOf(if (importedModel != null) "Previously imported local model found." else "No model imported yet.") }
@@ -172,7 +172,9 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(if (modelImporting) "Importing…" else "Import local model file") }
                 importedModel?.let { file ->
+                    val modelInfo = LocalModelProviderRegistry.inspect(file)
                     Text("Stored model: ${file.name} · ${file.length() / (1024L * 1024L)} MB", style = MaterialTheme.typography.labelMedium)
+                    Text(modelInfo.explanation, style = MaterialTheme.typography.labelSmall, color = if (modelInfo.compatible) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
                     Button(
                         onClick = {
                             scope.launch {
