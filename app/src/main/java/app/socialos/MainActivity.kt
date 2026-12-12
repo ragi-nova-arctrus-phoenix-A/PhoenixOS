@@ -337,7 +337,7 @@ private fun PhoenixOSHome() {
                 item { Text("$importedCount new messages added to the archive.", style = MaterialTheme.typography.labelMedium) }
             }
             if (selectedSection == "Local AI") item {
-                LocalAiHomeScreen(onImportHistory = { selectedSection = "Conversations" })
+                LocalAiHomeScreen(onImportHistory = { selectedSection = "Conversations" }, onNavigate = { destination -> selectedSection = destination })
             }
             if (selectedSection == "Communication Profile") item {
                 ElevatedCard {
