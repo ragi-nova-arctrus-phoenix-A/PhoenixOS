@@ -87,6 +87,9 @@ private fun PhoenixOSHome() {
     var preferredName by remember { mutableStateOf("") }
     var darkMode by remember { mutableStateOf(context.getSharedPreferences("phoenixos_ui", Context.MODE_PRIVATE).getBoolean("dark_mode", true)) }
     var styleProfile by remember { mutableStateOf<CommunicationStyleProfile?>(null) }
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    var selectedSection by remember { mutableStateOf("Local AI") }
+    val navigationItems = listOf("Local AI", "Conversations", "People", "Relationship Map", "Communication Profile", "Settings")
 
     SideEffect {
         context.getSharedPreferences("phoenixos_ui", Context.MODE_PRIVATE).edit().putBoolean("dark_mode", darkMode).apply()
@@ -156,16 +159,42 @@ private fun PhoenixOSHome() {
     val phoenixDark = darkColorScheme(primary = Color(0xFFFFB84D), onPrimary = Color(0xFF241500), secondary = Color(0xFFFF8057), background = Color(0xFF080D19), surface = Color(0xFF111A2B), surfaceVariant = Color(0xFF1B2740), onSurface = Color(0xFFF2F4FA), onSurfaceVariant = Color(0xFFB4BED1))
     val phoenixLight = lightColorScheme(primary = Color(0xFF9A5700), secondary = Color(0xFFB64C2C), background = Color(0xFFF5F6FA), surface = Color(0xFFFFFFFF), surfaceVariant = Color(0xFFE8ECF4))
     MaterialTheme(colorScheme = if (darkMode) phoenixDark else phoenixLight) {
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            ModalDrawerSheet {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp)) {
+                    Text("PhoenixOS", style = MaterialTheme.typography.headlineSmall)
+                    Text("Private intelligence, on your device", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                HorizontalDivider()
+                navigationItems.forEach { destination ->
+                    NavigationDrawerItem(
+                        label = { Text(destination) },
+                        selected = selectedSection == destination,
+                        onClick = {
+                            selectedSection = destination
+                            scope.launch { drawerState.close() }
+                        },
+                        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+                    )
+                }
+            }
+        }
+    ) {
     Scaffold(containerColor = MaterialTheme.colorScheme.background, topBar = {
-        TopAppBar(title = { Column { Text("PhoenixOS", style = MaterialTheme.typography.titleLarge); Text("Private intelligence, on your device", style = MaterialTheme.typography.labelSmall) } },
+        TopAppBar(
+            navigationIcon = { IconButton(onClick = { scope.launch { drawerState.open() } }) { Text("☰") } },
+            title = { Column { Text(selectedSection, style = MaterialTheme.typography.titleLarge); Text("PhoenixOS · private and on-device", style = MaterialTheme.typography.labelSmall) } },
             actions = { Text(if (darkMode) "Dark" else "Light", style = MaterialTheme.typography.labelSmall); Switch(checked = darkMode, onCheckedChange = { darkMode = it }, modifier = Modifier.padding(horizontal = 10.dp)) },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+        )
     }) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            item {
+            if (selectedSection == "Conversations") item {
                 ElevatedCard {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Import conversation history", style = MaterialTheme.typography.titleMedium)
@@ -180,7 +209,7 @@ private fun PhoenixOSHome() {
                     }
                 }
             }
-            if (preview != null) {
+            if (selectedSection == "Conversations" && preview != null) {
                 val currentPreview = preview!!
                 item {
                     ElevatedCard {
@@ -304,10 +333,20 @@ private fun PhoenixOSHome() {
                     }
                 }
             }
-            if (importedCount > 0) {
+            if (selectedSection == "Conversations" && importedCount > 0) {
                 item { Text("$importedCount new messages added to the archive.", style = MaterialTheme.typography.labelMedium) }
             }
-            item {
+            if (selectedSection == "Local AI") item {
+                ElevatedCard {
+                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Your private AI companion", style = MaterialTheme.typography.headlineSmall)
+                        Text("PhoenixOS is designed to understand your conversations locally and help you think through replies.")
+                        Text("The on-device AI engine is not connected yet. No replies are being generated or sent at this stage.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Button(onClick = { selectedSection = "Conversations" }, modifier = Modifier.fillMaxWidth()) { Text("Import conversation history") }
+                    }
+                }
+            }
+            if (selectedSection == "Local AI") item {
                 ElevatedCard {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Unified conversation intelligence", style = MaterialTheme.typography.titleMedium)
@@ -316,7 +355,7 @@ private fun PhoenixOSHome() {
                     }
                 }
             }
-            item {
+            if (selectedSection == "Communication Profile") item {
                 ElevatedCard {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Communication style profile", style = MaterialTheme.typography.titleMedium)
@@ -333,11 +372,11 @@ private fun PhoenixOSHome() {
                     }
                 }
             }
-            item { ConversationArchiveCard() }
-            item { ContactsManagerCard() }
-            item { RelationshipMapCard() }
-            item { Text("Platform connectors", style = MaterialTheme.typography.titleLarge) }
-            items(ConnectorRegistry.connectors) { connector ->
+            if (selectedSection == "Conversations") item { ConversationArchiveCard() }
+            if (selectedSection == "People") item { ContactsManagerCard() }
+            if (selectedSection == "Relationship Map") item { RelationshipMapCard() }
+            if (selectedSection == "Settings") item { Text("Platform connectors", style = MaterialTheme.typography.titleLarge) }
+            if (selectedSection == "Settings") items(ConnectorRegistry.connectors) { connector ->
                 ElevatedCard {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -362,10 +401,11 @@ private fun PhoenixOSHome() {
                     }
                 }
             }
-            item {
+            if (selectedSection == "Settings") item {
                 Text("Connector status describes the integration contract, not a claim that every platform connection is already implemented.", style = MaterialTheme.typography.bodySmall)
             }
         }
+    }
     }
     }
 }
