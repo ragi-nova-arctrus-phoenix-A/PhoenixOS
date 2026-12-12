@@ -19,6 +19,7 @@ object LocalDatabase {
     private val MIGRATION_1_2 = object : Migration(1, 2) {
         override fun migrate(database: SupportSQLiteDatabase) {
             database.execSQL("ALTER TABLE social_messages ADD COLUMN isOutgoing INTEGER NOT NULL DEFAULT 0")
+            database.execSQL("DELETE FROM social_messages WHERE id NOT IN (SELECT MIN(id) FROM social_messages GROUP BY conversationKey, receivedAt, sender, body)")
             database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_social_messages_conversationKey_receivedAt_sender_body ON social_messages(conversationKey, receivedAt, sender, body)")
         }
     }
