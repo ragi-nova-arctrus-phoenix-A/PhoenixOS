@@ -6,13 +6,33 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import app.socialos.data.ArchiveDao
+import app.socialos.data.ArchivedConversation
+import app.socialos.data.ConversationParticipant
 import app.socialos.data.MessageDao
+import app.socialos.data.MessageSource
+import app.socialos.data.ParticipantAlias
 import app.socialos.data.SocialMessage
+import app.socialos.data.SourceImport
+import app.socialos.data.UserIdentity
 import net.sqlcipher.database.SupportFactory
 
-@Database(entities = [SocialMessage::class], version = 2, exportSchema = false)
+@Database(
+    entities = [
+        SocialMessage::class,
+        SourceImport::class,
+        ArchivedConversation::class,
+        ConversationParticipant::class,
+        UserIdentity::class,
+        ParticipantAlias::class,
+        MessageSource::class
+    ],
+    version = 3,
+    exportSchema = false
+)
 abstract class SocialDatabase : RoomDatabase() {
     abstract fun messageDao(): MessageDao
+    abstract fun archiveDao(): ArchiveDao
 }
 
 object LocalDatabase {
@@ -24,6 +44,64 @@ object LocalDatabase {
         }
     }
 
+    private val MIGRATION_2_3 = object : Migration(2, 3) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            database.execSQL("""
+                CREATE TABLE IF NOT EXISTS source_imports (
+                    importId TEXT NOT NULL PRIMARY KEY,
+                    platform TEXT NOT NULL,
+                    conversationKey TEXT NOT NULL,
+                    sourceLabel TEXT NOT NULL,
+                    contentHash TEXT NOT NULL,
+                    importedAt INTEGER NOT NULL,
+                    messageCount INTEGER NOT NULL
+                )
+            """.trimIndent())
+            database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_source_imports_contentHash ON source_imports(contentHash)")
+            database.execSQL("""
+                CREATE TABLE IF NOT EXISTS conversations (
+                    conversationKey TEXT NOT NULL PRIMARY KEY,
+                    platform TEXT NOT NULL,
+                    displayLabel TEXT NOT NULL,
+                    firstImportedAt INTEGER NOT NULL,
+                    lastImportedAt INTEGER NOT NULL
+                )
+            """.trimIndent())
+            database.execSQL("""
+                CREATE TABLE IF NOT EXISTS conversation_participants (
+                    conversationKey TEXT NOT NULL,
+                    senderLabel TEXT NOT NULL,
+                    messageCount INTEGER NOT NULL,
+                    PRIMARY KEY(conversationKey, senderLabel)
+                )
+            """.trimIndent())
+            database.execSQL("""
+                CREATE TABLE IF NOT EXISTS user_identity (
+                    id INTEGER NOT NULL PRIMARY KEY,
+                    preferredName TEXT NOT NULL,
+                    createdAt INTEGER NOT NULL,
+                    updatedAt INTEGER NOT NULL
+                )
+            """.trimIndent())
+            database.execSQL("""
+                CREATE TABLE IF NOT EXISTS participant_aliases (
+                    conversationKey TEXT NOT NULL,
+                    senderLabel TEXT NOT NULL,
+                    isSelf INTEGER NOT NULL,
+                    confirmedAt INTEGER NOT NULL,
+                    PRIMARY KEY(conversationKey, senderLabel)
+                )
+            """.trimIndent())
+            database.execSQL("""
+                CREATE TABLE IF NOT EXISTS message_sources (
+                    messageId INTEGER NOT NULL,
+                    importId TEXT NOT NULL,
+                    PRIMARY KEY(messageId, importId)
+                )
+            """.trimIndent())
+        }
+    }
+
     @Volatile private var instance: SocialDatabase? = null
 
     fun get(context: Context): SocialDatabase = instance ?: synchronized(this) {
@@ -32,7 +110,7 @@ object LocalDatabase {
             val factory = SupportFactory(passphrase)
             Room.databaseBuilder(context.applicationContext, SocialDatabase::class.java, "phoenixos.db")
                 .openHelperFactory(factory)
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
                 .also { instance = it }
         }
