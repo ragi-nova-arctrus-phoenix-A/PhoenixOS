@@ -20,15 +20,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import androidx.room.withTransaction
 import app.socialos.connectors.ConnectorRegistry
 import app.socialos.connectors.ImplementationStatus
 import app.socialos.connectors.whatsapp.ImportedChatMessage
 import app.socialos.connectors.whatsapp.WhatsAppExportParser
+import app.socialos.data.ArchivedConversation
+import app.socialos.data.ConversationParticipant
+import app.socialos.data.MessageSource
+import app.socialos.data.ParticipantAlias
 import app.socialos.data.SocialMessage
+import app.socialos.data.SourceImport
+import app.socialos.data.UserIdentity
 import app.socialos.security.LocalDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.security.MessageDigest
+import java.util.UUID
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -39,13 +48,19 @@ class MainActivity : ComponentActivity() {
 
 private data class ImportPreview(
     val label: String,
-    val messages: List<ImportedChatMessage>
+    val messages: List<ImportedChatMessage>,
+    val conversationKey: String,
+    val contentHash: String,
+    val savedIdentityName: String? = null,
+    val savedSelfSender: String? = null
 ) {
     val participants: List<Pair<String, Int>>
         get() = messages.groupingBy { it.sender }.eachCount().entries
             .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
             .map { it.key to it.value }
 }
+
+private data class ImportSaveResult(val insertedMessages: Int, val alreadyImported: Boolean)
 
 @Composable
 private fun PhoenixOSHome() {
@@ -65,14 +80,23 @@ private fun PhoenixOSHome() {
                 preview = null
                 importStatus = "Reading and identifying participants on this device…"
                 val result = withContext(Dispatchers.IO) {
-                    runCatching { readWhatsAppExport(context, uri) }
+                    runCatching {
+                        val parsed = readWhatsAppExport(context, uri)
+                        val archive = LocalDatabase.get(context).archiveDao()
+                        val identity = archive.identity()
+                        val selfAlias = archive.aliasesForConversation(parsed.conversationKey)
+                            .firstOrNull { it.isSelf }?.senderLabel
+                        parsed.copy(
+                            savedIdentityName = identity?.preferredName,
+                            savedSelfSender = selfAlias
+                        )
+                    }
                 }
                 result.onSuccess { parsed ->
                     preview = parsed
-                    selectedSelf = ""
-                    preferredName = context.getSharedPreferences("phoenixos_profile", Context.MODE_PRIVATE)
-                        .getString("preferred_name", "") ?: ""
-                    importStatus = "Found ${parsed.messages.size} messages and ${parsed.participants.size} participant names. Nothing has been saved yet."
+                    selectedSelf = parsed.savedSelfSender.orEmpty()
+                    preferredName = parsed.savedIdentityName.orEmpty()
+                    importStatus = "Found ${parsed.messages.size} messages and ${parsed.participants.size} participant labels. Nothing has been saved yet."
                 }.onFailure { error ->
                     importStatus = error.message ?: "Import preview failed. Please try another text export."
                 }
@@ -94,7 +118,7 @@ private fun PhoenixOSHome() {
                 ElevatedCard {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Import conversation history", style = MaterialTheme.typography.titleMedium)
-                        Text("Choose a WhatsApp chat export. PhoenixOS first identifies the participants; you choose which name is yours before anything is saved.")
+                        Text("Each selected export is added to your local archive. Earlier conversations are kept.")
                         Button(
                             onClick = { importLauncher.launch(arrayOf("text/plain", "application/octet-stream")) },
                             enabled = !importing,
@@ -110,8 +134,11 @@ private fun PhoenixOSHome() {
                 item {
                     ElevatedCard {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("Who are you in this chat?", style = MaterialTheme.typography.titleMedium)
-                            Text("PhoenixOS found these participants in “${currentPreview.label}”. Select your name:")
+                            Text("Confirm your identity in this chat", style = MaterialTheme.typography.titleMedium)
+                            Text("Participants below were extracted from the selected export. Choose the sender label that represents you.")
+                            if (currentPreview.savedSelfSender != null) {
+                                Text("Previously confirmed for this conversation: ${currentPreview.savedSelfSender}")
+                            }
                             currentPreview.participants.forEach { (person, count) ->
                                 Row(
                                     Modifier.fillMaxWidth()
@@ -127,30 +154,42 @@ private fun PhoenixOSHome() {
                                 }
                             }
                             HorizontalDivider()
-                            Text("How should PhoenixOS refer to you?", style = MaterialTheme.typography.titleSmall)
-                            OutlinedTextField(
-                                value = preferredName,
-                                onValueChange = { preferredName = it },
-                                label = { Text("Your preferred name") },
-                                placeholder = { Text("What should PhoenixOS call you?") },
-                                supportingText = { Text("This is the name PhoenixOS will use when speaking to you.") },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                            if (currentPreview.savedIdentityName == null) {
+                                Text("Set your identity once", style = MaterialTheme.typography.titleSmall)
+                                OutlinedTextField(
+                                    value = preferredName,
+                                    onValueChange = { preferredName = it },
+                                    label = { Text("Your preferred name") },
+                                    placeholder = { Text("What should PhoenixOS call you?") },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            } else {
+                                Text("PhoenixOS will keep using your saved identity: ${currentPreview.savedIdentityName}.")
+                            }
                             Button(
                                 onClick = {
                                     scope.launch {
                                         importing = true
-                                        importStatus = "Saving messages to encrypted local storage…"
+                                        importStatus = "Adding this export to your encrypted archive…"
                                         val result = withContext(Dispatchers.IO) {
                                             runCatching {
-                                                saveWhatsAppImport(context, currentPreview, selectedSelf, preferredName.trim())
+                                                saveWhatsAppImport(
+                                                    context,
+                                                    currentPreview,
+                                                    selectedSelf,
+                                                    preferredName.trim()
+                                                )
                                             }
                                         }
-                                        result.onSuccess { count ->
-                                            importedCount = count
-                                            importStatus = "Imported $count messages from “${currentPreview.label}”. Your identity preference is saved on this device."
+                                        result.onSuccess { saved ->
+                                            importedCount = saved.insertedMessages
+                                            importStatus = when {
+                                                saved.alreadyImported -> "This exact export is already in your archive. No duplicate import was created."
+                                                saved.insertedMessages == 0 -> "Export recorded. All its messages were already present in the archive."
+                                                else -> "Added ${saved.insertedMessages} new messages from “${currentPreview.label}”. Previous chats remain stored."
+                                            }
                                             preview = null
                                         }.onFailure { error ->
                                             importStatus = error.message ?: "Could not save this conversation."
@@ -158,24 +197,23 @@ private fun PhoenixOSHome() {
                                         importing = false
                                     }
                                 },
-                                enabled = !importing && selectedSelf.isNotBlank() && preferredName.isNotBlank(),
+                                enabled = !importing && selectedSelf.isNotBlank() &&
+                                    (currentPreview.savedIdentityName != null || preferredName.isNotBlank()),
                                 modifier = Modifier.fillMaxWidth()
-                            ) { Text(if (importing) "Saving…" else "Confirm and import messages") }
+                            ) { Text(if (importing) "Saving…" else "Confirm and add to archive") }
                             TextButton(onClick = { preview = null }) { Text("Cancel") }
                         }
                     }
                 }
             }
             if (importedCount > 0) {
-                item {
-                    Text("$importedCount messages imported. Ready for local conversation-context processing.", style = MaterialTheme.typography.labelMedium)
-                }
+                item { Text("$importedCount new messages added to the archive.", style = MaterialTheme.typography.labelMedium) }
             }
             item {
                 ElevatedCard {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Understand your conversations", style = MaterialTheme.typography.titleMedium)
-                        Text("PhoenixOS is being built around local conversation history, context analysis and reply recommendations. It will not send messages automatically.")
+                        Text("Unified conversation intelligence", style = MaterialTheme.typography.titleMedium)
+                        Text("Imported histories are stored together. PhoenixOS can build a communication profile across conversations while retaining each message's conversation and import source.")
                         Text("No cloud AI. No PhoenixOS message server. No notification capture.")
                     }
                 }
@@ -207,7 +245,7 @@ private fun PhoenixOSHome() {
                 }
             }
             item {
-                Text("Connector status describes the planned integration contract, not a claim that the platform connection is already implemented.", style = MaterialTheme.typography.bodySmall)
+                Text("Connector status describes the integration contract, not a claim that every platform connection is already implemented.", style = MaterialTheme.typography.bodySmall)
             }
         }
     }
@@ -240,7 +278,11 @@ private fun readWhatsAppExport(context: Context, uri: Uri): ImportPreview {
     require(parsed.isNotEmpty()) {
         "PhoenixOS couldn't recognise the timestamps or message format in this export. No messages were saved. If it happens again, share the exported .txt here so I can match its exact format."
     }
-    return ImportPreview(displayName.removeSuffix(".txt"), parsed)
+    val label = displayName.removeSuffix(".txt").ifBlank { "WhatsApp chat" }
+    val participants = parsed.map { it.sender }.distinct().sorted().joinToString("|")
+    val conversationKey = "whatsapp:${sha256("$label|$participants")}"
+    val contentHash = sha256("$conversationKey|$text")
+    return ImportPreview(label, parsed, conversationKey, contentHash)
 }
 
 private suspend fun saveWhatsAppImport(
@@ -248,25 +290,91 @@ private suspend fun saveWhatsAppImport(
     preview: ImportPreview,
     selectedSelf: String,
     preferredName: String
-): Int {
+): ImportSaveResult {
     require(selectedSelf.isNotBlank()) { "Select which participant is you." }
-    require(preferredName.isNotBlank()) { "Enter the name PhoenixOS should use for you." }
+    require(preview.participants.any { it.first == selectedSelf }) { "The selected identity is not in this export." }
 
-    val key = "whatsapp:${preview.label}"
-    val messages = preview.messages.map { message ->
-        SocialMessage(
-            platform = "WhatsApp",
-            sender = message.sender,
-            body = message.body,
-            receivedAt = message.timestampMillis,
-            conversationKey = key,
-            isOutgoing = message.sender == selectedSelf
+    val db = LocalDatabase.get(context)
+    val archive = db.archiveDao()
+    val now = System.currentTimeMillis()
+    val importId = UUID.randomUUID().toString()
+    val inserted = db.withTransaction {
+        val identity = archive.identity()
+        if (identity == null) {
+            require(preferredName.isNotBlank()) { "Enter the name PhoenixOS should use for you." }
+            archive.saveIdentity(UserIdentity(preferredName = preferredName, createdAt = now, updatedAt = now))
+        }
+
+        val importRow = archive.insertImport(
+            SourceImport(
+                importId = importId,
+                platform = "WhatsApp",
+                conversationKey = preview.conversationKey,
+                sourceLabel = preview.label,
+                contentHash = preview.contentHash,
+                importedAt = now,
+                messageCount = preview.messages.size
+            )
         )
+        if (importRow == -1L) return@withTransaction ImportSaveResult(0, true)
+
+        archive.upsertConversation(
+            ArchivedConversation(
+                conversationKey = preview.conversationKey,
+                platform = "WhatsApp",
+                displayLabel = preview.label,
+                firstImportedAt = now,
+                lastImportedAt = now
+            )
+        )
+
+        archive.saveAliases(
+            preview.participants.map { (sender, _) ->
+                ParticipantAlias(
+                    conversationKey = preview.conversationKey,
+                    senderLabel = sender,
+                    isSelf = sender == selectedSelf,
+                    confirmedAt = now
+                )
+            }
+        )
+
+        var newlyInserted = 0
+        val messageDao = db.messageDao()
+        preview.messages.forEach { message ->
+            val row = SocialMessage(
+                platform = "WhatsApp",
+                sender = message.sender,
+                body = message.body,
+                receivedAt = message.timestampMillis,
+                conversationKey = preview.conversationKey,
+                isOutgoing = message.sender == selectedSelf
+            )
+            val insertedId = messageDao.insert(row)
+            val messageId = if (insertedId == -1L) {
+                messageDao.findId(preview.conversationKey, message.timestampMillis, message.sender, message.body)
+            } else {
+                newlyInserted++
+                insertedId
+            }
+            if (messageId != null) archive.linkMessageSource(MessageSource(messageId, importId))
+        }
+
+        archive.upsertParticipants(
+            messageDao.senderCounts(preview.conversationKey).map { count ->
+                ConversationParticipant(
+                    conversationKey = preview.conversationKey,
+                    senderLabel = count.senderLabel,
+                    messageCount = count.messageCount
+                )
+            }
+        )
+        ImportSaveResult(newlyInserted, false)
     }
-    LocalDatabase.get(context).messageDao().insertAll(messages)
-    context.getSharedPreferences("phoenixos_profile", Context.MODE_PRIVATE)
-        .edit()
-        .putString("preferred_name", preferredName)
-        .apply()
-    return messages.size
+    return inserted
+}
+
+private fun sha256(value: String): String {
+    val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+    return digest.joinToString("") { byte -> "%02x".format(byte) }
 }
