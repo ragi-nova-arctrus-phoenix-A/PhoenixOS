@@ -11,14 +11,9 @@ data class ImportedChatMessage(
     val timestampMillis: Long
 )
 
-/**
- * Parses common Android/iOS WhatsApp plain-text exports.
- * Unicode spacing and direction marks are normalised because Android exports
- * often use a narrow no-break space before AM/PM.
- */
 object WhatsAppExportParser {
     private val messageStart = Regex(
-        """^\\[?(\\d{1,2}[/-]\\d{1,2}[/-]\\d{2,4},\\s*\\d{1,2}:\\d{2}(?::\\d{2})?(?:\\s*[AaPp][Mm])?)\\]?\\s*(?:-\\s*|\\s+)(.*)$"""
+        """^\[?(\d{1,2}[/-]\d{1,2}[/-]\d{2,4},\s*\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AaPp][Mm])?)\]?\s*(?:-\s*|\s+)(.*)$"""
     )
 
     private val datePatterns = listOf(
@@ -38,11 +33,11 @@ object WhatsAppExportParser {
 
     fun parse(exportText: String): List<ImportedChatMessage> {
         val normalised = exportText
-            .replace('\\u00A0', ' ')
-            .replace('\\u202F', ' ')
-            .replace('\\u2007', ' ')
+            .replace('\u00A0', ' ')
+            .replace('\u202F', ' ')
+            .replace('\u2007', ' ')
             .replace(Regex("[\\u200E\\u200F\\u202A-\\u202E\\u2066-\\u2069]"), "")
-            .removePrefix("\\uFEFF")
+            .removePrefix("\uFEFF")
 
         val result = mutableListOf<ImportedChatMessage>()
         var currentSender: String? = null
@@ -75,10 +70,10 @@ object WhatsAppExportParser {
                         }
                     }
                 } else if (currentSender != null) {
-                    currentBody.append('\\n').append(line)
+                    currentBody.append('\n').append(line)
                 }
             } else if (currentSender != null) {
-                currentBody.append('\\n').append(line)
+                currentBody.append('\n').append(line)
             }
         }
         flush()
