@@ -66,4 +66,40 @@ interface ArchiveDao {
 
     @Query("SELECT COUNT(*) FROM source_imports WHERE contentHash = :hash")
     suspend fun hasImport(hash: String): Int
+
+    // These records are created only through explicit user confirmation.
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun createContact(contact: ContactIdentity): Long
+
+    @Query("SELECT * FROM contact_identities ORDER BY displayName COLLATE NOCASE")
+    suspend fun contacts(): List<ContactIdentity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun confirmParticipantContactLink(link: ParticipantContactLink)
+
+    @Query("""
+        SELECT l.conversationKey AS conversationKey,
+               c.displayLabel AS conversationLabel,
+               l.senderLabel AS senderLabel,
+               l.contactId AS contactId,
+               p.displayName AS contactName,
+               l.linkedAt AS linkedAt
+        FROM participant_contact_links l
+        INNER JOIN conversations c ON c.conversationKey = l.conversationKey
+        INNER JOIN contact_identities p ON p.contactId = l.contactId
+        ORDER BY p.displayName COLLATE NOCASE, c.displayLabel COLLATE NOCASE
+    """)
+    suspend fun linkedParticipants(): List<LinkedParticipant>
+
+    @Query("SELECT * FROM participant_contact_links WHERE conversationKey = :conversationKey AND senderLabel = :senderLabel LIMIT 1")
+    suspend fun contactLinkForParticipant(conversationKey: String, senderLabel: String): ParticipantContactLink?
+
+    @Query("DELETE FROM participant_contact_links WHERE conversationKey = :conversationKey AND senderLabel = :senderLabel")
+    suspend fun unlinkParticipant(conversationKey: String, senderLabel: String)
+
+    @Query("UPDATE contact_identities SET displayName = :displayName, updatedAt = :updatedAt WHERE contactId = :contactId")
+    suspend fun renameContact(contactId: String, displayName: String, updatedAt: Long)
+
+    @Query("DELETE FROM contact_identities WHERE contactId = :contactId")
+    suspend fun deleteContact(contactId: String)
 }
