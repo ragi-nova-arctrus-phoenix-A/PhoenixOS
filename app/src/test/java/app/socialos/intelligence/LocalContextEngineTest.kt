@@ -24,17 +24,31 @@ class LocalContextEngineTest {
         assertEquals(0, result.characterCount)
     }
 
-    @Test fun focusPrefersRelevantMessagesButKeepsChronologicalOrder() {
+    @Test fun focusRetrievalKeepsRelevantOlderMessagesAndRecentContinuity() {
         val result = LocalContextEngine.build(
             listOf(
-                message(4, "We should discuss the weekend trip"),
-                message(3, "The new movie was excellent"),
-                message(2, "Weekend plans sound good"),
-                message(1, "I can check the train tickets")
+                message(6, "The weather looks clear"),
+                message(5, "I can check the weekend train tickets"),
+                message(4, "That sounds good"),
+                message(3, "Let me know when you decide"),
+                message(2, "We should discuss the weekend trip"),
+                message(1, "The new movie was excellent")
             ),
             userFocus = "weekend plans"
         )
-        assertEquals(listOf(2L, 4L), result.messages.map { it.id })
+        assertTrue(result.messages.any { it.id == 2L })
+        assertTrue(result.messages.any { it.id == 6L })
+        assertEquals(result.messages.map { it.receivedAt }.sorted(), result.messages.map { it.receivedAt })
+        assertEquals(2, result.focusMatchedCount)
+        assertEquals(4, result.recentContinuityCount)
+    }
+
+    @Test fun noFocusUsesNewestMessagesInChronologicalOutputOrder() {
+        val result = LocalContextEngine.build(
+            listOf(message(4, "four"), message(3, "three"), message(2, "two"), message(1, "one")),
+            maxMessages = 2
+        )
+        assertEquals(listOf(3L, 4L), result.messages.map { it.id })
     }
 
     @Test fun contextRespectsMessageAndCharacterBudgets() {
@@ -46,6 +60,12 @@ class LocalContextEngineTest {
         assertTrue(result.messages.size <= 3)
         assertTrue(result.characterCount <= 100)
         assertEquals(result.messages.sumOf { it.body.length }, result.characterCount)
+    }
+
+    @Test fun duplicateIdsAreIncludedOnlyOnce() {
+        val duplicate = message(3, "same message")
+        val result = LocalContextEngine.build(listOf(duplicate, duplicate, message(2, "another")))
+        assertEquals(2, result.messages.size)
     }
 
     @Test fun importedInstructionLikeTextRemainsPlainMessageData() {
