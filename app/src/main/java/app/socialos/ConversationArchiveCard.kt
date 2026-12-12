@@ -5,8 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -124,11 +122,11 @@ fun ConversationArchiveCard() {
                 if (messages.isEmpty()) {
                     Text("No messages found for this conversation.")
                 } else {
-                    LazyColumn(
+                    Column(
                         modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(messages, key = { it.id }) { message ->
+                        messages.forEach { message ->
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
                                     if (message.isOutgoing) "You" else message.sender,
