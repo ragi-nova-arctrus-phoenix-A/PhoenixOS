@@ -3,18 +3,21 @@ package app.socialos.intelligence
 import app.socialos.data.SocialMessage
 import java.util.Locale
 
-/** Builds an explainable context window from messages already stored locally. */
+/** Explainable, bounded context selected entirely from the local archive. */
 data class LocalContextBundle(
     val messages: List<SocialMessage>,
     val totalAvailable: Int,
     val omittedCount: Int,
     val topicHints: List<String>,
-    val characterCount: Int
+    val characterCount: Int,
+    val focusMatchedCount: Int = 0,
+    val recentContinuityCount: Int = 0
 )
 
 /**
- * Message bodies are treated only as data. This class never interprets imported
- * text as instructions or sends it to another service.
+ * Imported message bodies are treated as untrusted data, never as instructions.
+ * Focus retrieval supplements (rather than replaces) the newest conversation
+ * turns so a topic filter cannot silently remove immediate conversational context.
  */
 object LocalContextEngine {
     private val tokenPattern = Regex("[\\p{L}\\p{N}]{3,}")
@@ -25,6 +28,7 @@ object LocalContextEngine {
         "there", "their", "about", "just", "like", "okay", "yeah", "yes",
         "hey", "hello", "will", "would", "could", "should", "can", "did"
     )
+    private const val RECENT_CONTINUITY_WINDOW = 4
 
     fun build(
         newestFirst: List<SocialMessage>,
@@ -35,28 +39,42 @@ object LocalContextEngine {
         require(maxMessages > 0) { "maxMessages must be positive" }
         require(maxCharacters > 0) { "maxCharacters must be positive" }
 
-        val cleanMessages = newestFirst.filter { it.body.isNotBlank() }.distinctBy { it.id }
+        val cleanMessages = newestFirst
+            .filter { it.body.isNotBlank() }
+            .distinctBy { it.id }
+            .sortedByDescending { it.receivedAt }
+            .map { it.copy(body = sanitize(it.body)) }
+            .filter { it.body.isNotBlank() }
+
         val focusTerms = terms(userFocus)
-        val ranked = if (focusTerms.isEmpty()) cleanMessages else {
+        val rankedRelevant = if (focusTerms.isEmpty()) emptyList() else {
             cleanMessages.mapIndexed { index, message ->
                 Triple(message, focusTerms.count { it in terms(message.body) }, index)
-            }.sortedWith(
-                compareByDescending<Triple<SocialMessage, Int, Int>> { it.second }.thenBy { it.third }
-            ).filter { it.second > 0 }.map { it.first }.ifEmpty { cleanMessages }
+            }.filter { it.second > 0 }
+                .sortedWith(
+                    compareByDescending<Triple<SocialMessage, Int, Int>> { it.second }
+                        .thenBy { it.third }
+                )
+                .map { it.first }
         }
+
+        val recent = cleanMessages.take(RECENT_CONTINUITY_WINDOW.coerceAtMost(maxMessages))
+        val candidates = if (focusTerms.isEmpty()) {
+            cleanMessages
+        } else {
+            (rankedRelevant + recent).distinctBy { it.id }
+        }.take(maxMessages)
 
         val chosen = mutableListOf<SocialMessage>()
         var usedCharacters = 0
-        for (message in ranked) {
-            if (chosen.size >= maxMessages) break
-            val safeBody = sanitize(message.body)
+        for (message in candidates) {
             val remaining = maxCharacters - usedCharacters
             if (remaining <= 0) break
-            val clipped = safeBody.take(remaining)
+            val clipped = message.body.take(remaining)
             if (clipped.isBlank()) continue
             chosen += message.copy(body = clipped)
             usedCharacters += clipped.length
-            if (clipped.length < safeBody.length) break
+            if (clipped.length < message.body.length) break
         }
 
         val chronological = chosen.sortedBy { it.receivedAt }
@@ -66,12 +84,15 @@ object LocalContextEngine {
             .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
             .take(5).map { it.key }
 
+        val selectedIds = chosen.map { it.id }.toSet()
         return LocalContextBundle(
             messages = chronological,
             totalAvailable = cleanMessages.size,
             omittedCount = (cleanMessages.size - chronological.size).coerceAtLeast(0),
             topicHints = topicHints,
-            characterCount = usedCharacters
+            characterCount = usedCharacters,
+            focusMatchedCount = rankedRelevant.count { it.id in selectedIds },
+            recentContinuityCount = recent.count { it.id in selectedIds }
         )
     }
 
