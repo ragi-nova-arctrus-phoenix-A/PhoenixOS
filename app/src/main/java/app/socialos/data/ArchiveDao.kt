@@ -87,6 +87,9 @@ interface ArchiveDao {
         FROM participant_contact_links l
         INNER JOIN conversations c ON c.conversationKey = l.conversationKey
         INNER JOIN contact_identities p ON p.contactId = l.contactId
+        LEFT JOIN participant_aliases a
+          ON a.conversationKey = l.conversationKey AND a.senderLabel = l.senderLabel
+        WHERE COALESCE(a.isSelf, 0) = 0
         ORDER BY p.displayName COLLATE NOCASE, c.displayLabel COLLATE NOCASE
     """)
     suspend fun linkedParticipants(): List<LinkedParticipant>
@@ -118,7 +121,19 @@ interface ArchiveDao {
         LEFT JOIN participant_contact_links l
           ON l.conversationKey = p.conversationKey AND l.senderLabel = p.senderLabel
         LEFT JOIN contact_identities ci ON ci.contactId = l.contactId
+        LEFT JOIN participant_aliases a
+          ON a.conversationKey = p.conversationKey AND a.senderLabel = p.senderLabel
+        WHERE COALESCE(a.isSelf, 0) = 0
         ORDER BY c.displayLabel COLLATE NOCASE, p.senderLabel COLLATE NOCASE
     """)
     suspend fun participantCandidates(): List<ParticipantCandidate>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveRelationshipLink(link: RelationshipLink)
+
+    @Query("SELECT * FROM relationship_links ORDER BY createdAt DESC")
+    suspend fun relationshipLinks(): List<RelationshipLink>
+
+    @Query("DELETE FROM relationship_links WHERE personAId = :personAId AND personBId = :personBId")
+    suspend fun deleteRelationshipLink(personAId: String, personBId: String)
 }
