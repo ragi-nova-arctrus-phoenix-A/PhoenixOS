@@ -12,22 +12,23 @@ PhoenixOS is an Android app foundation for analysing conversations locally and r
 
 ## Platform plan
 - **Telegram:** planned direct, user-authorised TDLib integration for personal-account history and updates. Sending is optional and requires explicit user action.
-- **WhatsApp:** investigate safe personal-account history import. A chat export is a snapshot; no general public personal-inbox sync API is assumed. No business-account conversion required.
+- **WhatsApp:** user-selected plain-text chat exports can now be imported locally. This is a snapshot, not live personal-inbox synchronisation. No business-account conversion is required.
 - **Google Messages:** keep Google Messages as default. Do not claim RCS history access. SMS/RCS reading and sending are not enabled; any future integration requires a separate Android/API and distribution-policy review.
 
 Each connector declares its own history, live-update, attachment and sending capabilities. Planned capabilities are not presented as implemented features.
 
-## Current implementation foundation
+## Implemented foundation
 - Kotlin + Jetpack Compose Android shell.
-- Room + SQLCipher local storage and Android Keystore key wrapping from the starter scaffold.
-- Connector capability registry.
-- Bounded conversation-context builder for local inference.
-- Local reply-engine interface; no cloud implementation.
+- SQLCipher-encrypted Room database with Android Keystore-wrapped key.
+- WhatsApp plain-text export picker and on-device parser.
+- Imported messages retain sender, timestamp, multiline body and outgoing/incoming classification.
+- Duplicate messages from repeated imports are ignored using a local uniqueness index.
+- Bounded conversation-context builder and local reply-engine interface.
 - No INTERNET permission in the app manifest.
-- Notification listener removed from the privacy-first branch.
+- No notification listener.
 
 ## Current limitations
-This is an architecture and application foundation, not a complete messaging integration or finished AI product. TDLib authentication/synchronisation, WhatsApp import parsing, Google Messages support, local model runtime, reply generation, retention controls and automated tests still need implementation and device testing.
+WhatsApp import currently supports text exports only, with a 15 MB file limit. It does not import media, sync new messages automatically, or connect to WhatsApp's private inbox. The sender name entered during import is used to mark outgoing messages. TDLib authentication/synchronisation, Google Messages support, local model runtime, reply generation, retention controls and automated tests still need implementation and device testing.
 
 ## Build
 Open in Android Studio with JDK 17, sync Gradle and build the app configuration. GitHub Actions can build a debug APK after the workflow is configured for this branch. A debug APK is for testing, not Play Store distribution.
