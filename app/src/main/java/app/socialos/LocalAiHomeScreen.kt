@@ -229,8 +229,6 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                                     contextBundle = null
                                     replyDrafts = emptyList()
                                     replyStatus = ""
-                                    replyDrafts = emptyList()
-                                    replyStatus = ""
                                     conversationMenuOpen = false
                                 }
                             )
@@ -250,8 +248,6 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                                     selectedContact = person
                                     selectedConversation = null
                                     contextBundle = null
-                                    replyDrafts = emptyList()
-                                    replyStatus = ""
                                     replyDrafts = emptyList()
                                     replyStatus = ""
                                     contactMenuOpen = false
@@ -280,19 +276,25 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                             preparing = true
                             replyDrafts = emptyList()
                             replyStatus = ""
-                            if (localModelState.ready) localModelRuntime.resetConversation()
-                            contextStatus = "Preparing this person's linked history across chats…"
-                            val bundle = withContext(Dispatchers.IO) {
-                                val messages = LocalDatabase.get(context).messageDao().contextMessagesForContact(person.contactId, 160)
-                                LocalContextEngine.build(messages, focus, maxMessages = 32, maxCharacters = 8_000)
+                            try {
+                                if (localModelState.ready) localModelRuntime.resetConversation()
+                                contextStatus = "Preparing this person's linked history across chats…"
+                                val bundle = withContext(Dispatchers.IO) {
+                                    val messages = LocalDatabase.get(context).messageDao().contextMessagesForContact(person.contactId, 160)
+                                    LocalContextEngine.build(messages, focus, maxMessages = 32, maxCharacters = 8_000)
+                                }
+                                contextBundle = bundle
+                                contextStatus = if (bundle.messages.isEmpty()) {
+                                    "No messages found for this person. Check that their sender labels are linked in People."
+                                } else {
+                                    "Prepared " + bundle.messages.size + " messages across " + bundle.messages.map { it.conversationKey }.distinct().size + " linked conversations."
+                                }
+                            } catch (error: Exception) {
+                                contextBundle = null
+                                contextStatus = error.message ?: "Couldn't prepare this person's conversation context."
+                            } finally {
+                                preparing = false
                             }
-                            contextBundle = bundle
-                            contextStatus = if (bundle.messages.isEmpty()) {
-                                "No messages found for this person. Check that their sender labels are linked in People."
-                            } else {
-                                "Prepared ${bundle.messages.size} messages across ${bundle.messages.map { it.conversationKey }.distinct().size} linked conversations."
-                            }
-                            preparing = false
                         }
                     },
                     enabled = selectedContact != null && !preparing,
@@ -305,15 +307,21 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                             preparing = true
                             replyDrafts = emptyList()
                             replyStatus = ""
-                            if (localModelState.ready) localModelRuntime.resetConversation()
-                            contextStatus = "Preparing context locally…"
-                            val bundle = withContext(Dispatchers.IO) {
-                                val messages = LocalDatabase.get(context).messageDao().contextMessages(chosen.conversationKey, 120)
-                                LocalContextEngine.build(messages, focus)
+                            try {
+                                if (localModelState.ready) localModelRuntime.resetConversation()
+                                contextStatus = "Preparing context locally…"
+                                val bundle = withContext(Dispatchers.IO) {
+                                    val messages = LocalDatabase.get(context).messageDao().contextMessages(chosen.conversationKey, 120)
+                                    LocalContextEngine.build(messages, focus)
+                                }
+                                contextBundle = bundle
+                                contextStatus = if (bundle.messages.isEmpty()) "No usable messages found in this conversation." else "Prepared " + bundle.messages.size + " messages from " + bundle.totalAvailable + " available messages."
+                            } catch (error: Exception) {
+                                contextBundle = null
+                                contextStatus = error.message ?: "Couldn't prepare this conversation's context."
+                            } finally {
+                                preparing = false
                             }
-                            contextBundle = bundle
-                            contextStatus = if (bundle.messages.isEmpty()) "No usable messages found in this conversation." else "Prepared ${bundle.messages.size} messages from ${bundle.totalAvailable} available messages."
-                            preparing = false
                         }
                     },
                     enabled = selectedConversation != null && !preparing,
