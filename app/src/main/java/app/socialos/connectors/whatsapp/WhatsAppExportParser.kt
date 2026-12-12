@@ -12,12 +12,13 @@ data class ImportedChatMessage(
 )
 
 /**
- * Parses WhatsApp's plain-text chat export formats. It deliberately treats
- * message bodies as untrusted text and performs no interpretation or execution.
+ * Parses common Android/iOS WhatsApp plain-text exports.
+ * Unicode spacing and direction marks are normalised because Android exports
+ * often use a narrow no-break space before AM/PM.
  */
 object WhatsAppExportParser {
     private val messageStart = Regex(
-        """^\[?(\d{1,2}/\d{1,2}/\d{2,4},\s*\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AaPp][Mm])?)\]?\s*(?:-\s*)?(.*)$"""
+        """^\\[?(\\d{1,2}[/-]\\d{1,2}[/-]\\d{2,4},\\s*\\d{1,2}:\\d{2}(?::\\d{2})?(?:\\s*[AaPp][Mm])?)\\]?\\s*(?:-\\s*|\\s+)(.*)$"""
     )
 
     private val datePatterns = listOf(
@@ -28,10 +29,21 @@ object WhatsAppExportParser {
         "M/d/yy, h:mm:ss a", "M/d/yy, h:mm a",
         "M/d/yyyy, h:mm:ss a", "M/d/yyyy, h:mm a",
         "M/d/yy, HH:mm:ss", "M/d/yy, HH:mm",
-        "M/d/yyyy, HH:mm:ss", "M/d/yyyy, HH:mm"
+        "M/d/yyyy, HH:mm:ss", "M/d/yyyy, HH:mm",
+        "d-M-yy, h:mm:ss a", "d-M-yy, h:mm a",
+        "d-M-yyyy, h:mm:ss a", "d-M-yyyy, h:mm a",
+        "d-M-yy, HH:mm:ss", "d-M-yy, HH:mm",
+        "d-M-yyyy, HH:mm:ss", "d-M-yyyy, HH:mm"
     )
 
     fun parse(exportText: String): List<ImportedChatMessage> {
+        val normalised = exportText
+            .replace('\\u00A0', ' ')
+            .replace('\\u202F', ' ')
+            .replace('\\u2007', ' ')
+            .replace(Regex("[\\u200E\\u200F\\u202A-\\u202E\\u2066-\\u2069]"), "")
+            .removePrefix("\\uFEFF")
+
         val result = mutableListOf<ImportedChatMessage>()
         var currentSender: String? = null
         var currentTimestamp = 0L
@@ -40,31 +52,33 @@ object WhatsAppExportParser {
         fun flush() {
             val sender = currentSender ?: return
             val body = currentBody.toString().trim()
-            if (body.isNotEmpty()) {
-                result += ImportedChatMessage(sender, body, currentTimestamp)
-            }
+            if (body.isNotEmpty()) result += ImportedChatMessage(sender, body, currentTimestamp)
             currentSender = null
             currentBody.clear()
         }
 
-        exportText.lineSequence().forEach { line ->
+        normalised.lineSequence().forEach { line ->
             val match = messageStart.matchEntire(line)
             if (match != null) {
                 val timestamp = parseTimestamp(match.groupValues[1])
                 if (timestamp != null) {
                     flush()
                     val payload = match.groupValues[2]
-                    val separator = payload.indexOf(": ")
+                    val separator = payload.indexOf(':')
                     if (separator > 0) {
-                        currentSender = payload.substring(0, separator).trim()
-                        currentTimestamp = timestamp
-                        currentBody.append(payload.substring(separator + 2))
+                        val sender = payload.substring(0, separator).trim()
+                        val body = payload.substring(separator + 1).removePrefix(" ").trimEnd()
+                        if (sender.isNotBlank()) {
+                            currentSender = sender
+                            currentTimestamp = timestamp
+                            currentBody.append(body)
+                        }
                     }
                 } else if (currentSender != null) {
-                    currentBody.append('\n').append(line)
+                    currentBody.append('\\n').append(line)
                 }
             } else if (currentSender != null) {
-                currentBody.append('\n').append(line)
+                currentBody.append('\\n').append(line)
             }
         }
         flush()
@@ -72,14 +86,15 @@ object WhatsAppExportParser {
     }
 
     private fun parseTimestamp(value: String): Long? {
+        val cleaned = value.trim().replace(Regex("\\s+"), " ")
         for (pattern in datePatterns) {
             val format = SimpleDateFormat(pattern, Locale.ENGLISH).apply {
                 isLenient = false
                 timeZone = TimeZone.getDefault()
             }
             val position = ParsePosition(0)
-            val date = format.parse(value.trim(), position)
-            if (date != null && position.index == value.trim().length) return date.time
+            val date = format.parse(cleaned, position)
+            if (date != null && position.index == cleaned.length) return date.time
         }
         return null
     }
