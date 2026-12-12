@@ -14,6 +14,8 @@ import app.socialos.data.ContactIdentity
 import app.socialos.data.ParticipantCandidate
 import app.socialos.data.ParticipantContactLink
 import app.socialos.data.RelationshipLink
+import app.socialos.data.PersonInsight
+import app.socialos.data.PersonInsightEvidence
 import app.socialos.security.LocalDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -37,6 +39,9 @@ internal fun ContactsManagerCard() {
     var viewingProfile by remember { mutableStateOf<ContactIdentity?>(null) }
     var profileMessages by remember { mutableStateOf<List<app.socialos.data.ContactMessagePreview>>(emptyList()) }
     var profileMessagesLoading by remember { mutableStateOf(false) }
+    var profileInsights by remember { mutableStateOf<List<PersonInsight>>(emptyList()) }
+    var profileEvidence by remember { mutableStateOf<Map<String, List<PersonInsightEvidence>>>(emptyMap()) }
+    var profileInsightsLoading by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("People are linked only when you confirm the match.") }
 
     suspend fun refresh() {
@@ -60,6 +65,17 @@ internal fun ContactsManagerCard() {
             }
         }.getOrDefault(emptyList())
         profileMessagesLoading = false
+        profileInsightsLoading = contactId != null
+        val insightData = if (contactId == null) emptyList<PersonInsight>() to emptyMap() else runCatching {
+            withContext(Dispatchers.IO) {
+                val dao = LocalDatabase.get(context).archiveDao()
+                val insights = dao.activePersonInsights(contactId)
+                insights to insights.associate { insight -> insight.insightId to dao.evidenceForInsight(insight.insightId) }
+            }
+        }.getOrDefault(emptyList<PersonInsight>() to emptyMap())
+        profileInsights = insightData.first
+        profileEvidence = insightData.second
+        profileInsightsLoading = false
     }
 
     ElevatedCard {
@@ -191,6 +207,38 @@ internal fun ContactsManagerCard() {
                                 Text(entries.first().conversationLabel, style = MaterialTheme.typography.labelLarge)
                                 entries.forEach { entry ->
                                     Text("${entry.senderLabel} · ${entry.messageCount} messages", style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                    HorizontalDivider()
+                    HorizontalDivider()
+                    Text("Local AI insights", style = MaterialTheme.typography.titleSmall)
+                    when {
+                        profileInsightsLoading -> Text("Loading saved local insights…", style = MaterialTheme.typography.bodySmall)
+                        profileInsights.isEmpty() -> Text(
+                            "No AI observations have been generated for this person yet. Insights will appear here only when PhoenixOS can attach supporting imported-message evidence.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        else -> profileInsights.forEach { insight ->
+                            val evidence = profileEvidence[insight.insightId].orEmpty()
+                            val sourceNames = evidence.mapNotNull { item -> candidates.firstOrNull { it.conversationKey == item.conversationKey }?.conversationLabel }.distinct()
+                            Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
+                                Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(insight.category, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                                        Text("${(insight.confidence.coerceIn(0f, 1f) * 100).toInt()}% confidence", style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    Text(insight.statement, style = MaterialTheme.typography.bodyMedium)
+                                    Text((if (insight.origin == "user_confirmed") "You confirmed" else if (insight.origin == "observed") "Observed pattern" else "AI hypothesis") + " · ${evidence.size} evidence item(s)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    if (sourceNames.isNotEmpty()) Text("Sources: ${sourceNames.joinToString()}", style = MaterialTheme.typography.bodySmall)
+                                    Text("Last observed · " + java.text.DateFormat.getDateInstance().format(java.util.Date(insight.lastObservedAt)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    TextButton(onClick = {
+                                        scope.launch {
+                                            withContext(Dispatchers.IO) { LocalDatabase.get(context).archiveDao().reviewPersonInsight(insight.insightId, "dismissed", insight.statement, System.currentTimeMillis()) }
+                                            profileInsights = profileInsights.filterNot { it.insightId == insight.insightId }
+                                        }
+                                    }) { Text("Dismiss insight") }
                                 }
                             }
                         }
