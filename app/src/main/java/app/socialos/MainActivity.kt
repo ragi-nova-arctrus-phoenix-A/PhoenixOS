@@ -48,11 +48,17 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private data class ConversationMatch(
+    val conversation: ArchivedConversation,
+    val selfSender: String?
+)
+
 private data class ImportPreview(
     val label: String,
     val messages: List<ImportedChatMessage>,
     val conversationKey: String,
     val contentHash: String,
+    val matches: List<ConversationMatch> = emptyList(),
     val savedIdentityName: String? = null,
     val savedSelfSender: String? = null
 ) {
@@ -73,6 +79,7 @@ private fun PhoenixOSHome() {
     var importedCount by remember { mutableIntStateOf(0) }
     var preview by remember { mutableStateOf<ImportPreview?>(null) }
     var selectedSelf by remember { mutableStateOf("") }
+    var selectedExistingConversationKey by remember { mutableStateOf("") }
     var preferredName by remember { mutableStateOf("") }
     var darkMode by remember { mutableStateOf(context.getSharedPreferences("phoenixos_ui", Context.MODE_PRIVATE).getBoolean("dark_mode", true)) }
     var styleProfile by remember { mutableStateOf<CommunicationStyleProfile?>(null) }
@@ -97,17 +104,27 @@ private fun PhoenixOSHome() {
                         val parsed = readWhatsAppExport(context, uri)
                         val archive = LocalDatabase.get(context).archiveDao()
                         val identity = archive.identity()
-                        val selfAlias = archive.aliasesForConversation(parsed.conversationKey)
-                            .firstOrNull { it.isSelf }?.senderLabel
+                        val matches = archive.matchingConversations(
+                            platform = "WhatsApp",
+                            senderLabels = parsed.participants.map { it.first },
+                            participantCount = parsed.participants.size
+                        ).map { conversation ->
+                            ConversationMatch(
+                                conversation = conversation,
+                                selfSender = archive.aliasesForConversation(conversation.conversationKey)
+                                    .firstOrNull { it.isSelf }?.senderLabel
+                            )
+                        }
                         parsed.copy(
-                            savedIdentityName = identity?.preferredName,
-                            savedSelfSender = selfAlias
+                            matches = matches,
+                            savedIdentityName = identity?.preferredName
                         )
                     }
                 }
                 result.onSuccess { parsed ->
                     preview = parsed
-                    selectedSelf = parsed.savedSelfSender.orEmpty()
+                    selectedExistingConversationKey = if (parsed.matches.size == 1) parsed.matches.first().conversation.conversationKey else ""
+                    selectedSelf = parsed.matches.singleOrNull()?.selfSender.orEmpty()
                     preferredName = parsed.savedIdentityName.orEmpty()
                     importStatus = "Found ${parsed.messages.size} messages and ${parsed.participants.size} participant labels. Nothing has been saved yet."
                 }.onFailure { error ->
@@ -158,8 +175,48 @@ private fun PhoenixOSHome() {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("Confirm your identity in this chat", style = MaterialTheme.typography.titleMedium)
                             Text("Participants below were extracted from the selected export. Choose the sender label that represents you.")
-                            if (currentPreview.savedSelfSender != null) {
-                                Text("Previously confirmed for this conversation: ${currentPreview.savedSelfSender}")
+                            if (currentPreview.matches.isNotEmpty()) {
+                                Text("Possible existing conversation", style = MaterialTheme.typography.titleSmall)
+                                Text("PhoenixOS found an exact participant match. Choose an existing archive entry to add these messages to it, or keep this as a separate conversation. Matches are never merged automatically.")
+                                Row(
+                                    Modifier.fillMaxWidth().selectable(
+                                        selected = selectedExistingConversationKey.isBlank(),
+                                        onClick = { selectedExistingConversationKey = ""; selectedSelf = "" }
+                                    ).padding(vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    RadioButton(selected = selectedExistingConversationKey.isBlank(), onClick = { selectedExistingConversationKey = ""; selectedSelf = "" })
+                                    Text("Keep as a separate conversation")
+                                }
+                                currentPreview.matches.forEach { match ->
+                                    val key = match.conversation.conversationKey
+                                    Row(
+                                        Modifier.fillMaxWidth().selectable(
+                                            selected = selectedExistingConversationKey == key,
+                                            onClick = {
+                                                selectedExistingConversationKey = key
+                                                selectedSelf = match.selfSender.orEmpty()
+                                            }
+                                        ).padding(vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        RadioButton(
+                                            selected = selectedExistingConversationKey == key,
+                                            onClick = {
+                                                selectedExistingConversationKey = key
+                                                selectedSelf = match.selfSender.orEmpty()
+                                            }
+                                        )
+                                        Column(Modifier.weight(1f)) {
+                                            Text(match.conversation.displayLabel)
+                                            Text(if (match.selfSender != null) "Previously confirmed identity: ${match.selfSender}" else "Identity needs confirmation", style = MaterialTheme.typography.bodySmall)
+                                        }
+                                    }
+                                }
+                                HorizontalDivider()
+                            }
+                            if (selectedExistingConversationKey.isNotBlank()) {
+                                Text("Adding to the selected existing conversation.", style = MaterialTheme.typography.bodySmall)
                             }
                             currentPreview.participants.forEach { (person, count) ->
                                 Row(
@@ -201,7 +258,8 @@ private fun PhoenixOSHome() {
                                                     context,
                                                     currentPreview,
                                                     selectedSelf,
-                                                    preferredName.trim()
+                                                    preferredName.trim(),
+                                                    selectedExistingConversationKey
                                                 )
                                             }
                                         }
@@ -324,7 +382,7 @@ private fun readWhatsAppExport(context: Context, uri: Uri): ImportPreview {
     val label = displayName.removeSuffix(".txt").ifBlank { "WhatsApp chat" }
     val participants = parsed.map { it.sender }.distinct().sorted().joinToString("|")
     val conversationKey = "whatsapp:${sha256("$label|$participants")}"
-    val contentHash = sha256("$conversationKey|$text")
+    val contentHash = sha256(text)
     return ImportPreview(label, parsed, conversationKey, contentHash)
 }
 
@@ -332,7 +390,8 @@ private suspend fun saveWhatsAppImport(
     context: Context,
     preview: ImportPreview,
     selectedSelf: String,
-    preferredName: String
+    preferredName: String,
+    selectedConversationKey: String
 ): ImportSaveResult {
     require(selectedSelf.isNotBlank()) { "Select which participant is you." }
     require(preview.participants.any { it.first == selectedSelf }) { "The selected identity is not in this export." }
@@ -341,6 +400,8 @@ private suspend fun saveWhatsAppImport(
     val archive = db.archiveDao()
     val now = System.currentTimeMillis()
     val importId = UUID.randomUUID().toString()
+    val conversationKey = selectedConversationKey.ifBlank { preview.conversationKey }
+    val contentHash = sha256("$conversationKey|${preview.contentHash}")
     val inserted = db.withTransaction {
         val identity = archive.identity()
         if (identity == null) {
@@ -352,9 +413,9 @@ private suspend fun saveWhatsAppImport(
             SourceImport(
                 importId = importId,
                 platform = "WhatsApp",
-                conversationKey = preview.conversationKey,
+                conversationKey = conversationKey,
                 sourceLabel = preview.label,
-                contentHash = preview.contentHash,
+                contentHash = contentHash,
                 importedAt = now,
                 messageCount = preview.messages.size
             )
@@ -362,7 +423,7 @@ private suspend fun saveWhatsAppImport(
         if (importRow == -1L) return@withTransaction ImportSaveResult(0, true)
 
         archive.upsertConversation(
-            conversationKey = preview.conversationKey,
+            conversationKey = conversationKey,
             platform = "WhatsApp",
             displayLabel = preview.label,
             firstImportedAt = now,
@@ -372,7 +433,7 @@ private suspend fun saveWhatsAppImport(
         archive.saveAliases(
             preview.participants.map { (sender, _) ->
                 ParticipantAlias(
-                    conversationKey = preview.conversationKey,
+                    conversationKey = conversationKey,
                     senderLabel = sender,
                     isSelf = sender == selectedSelf,
                     confirmedAt = now
@@ -388,12 +449,12 @@ private suspend fun saveWhatsAppImport(
                 sender = message.sender,
                 body = message.body,
                 receivedAt = message.timestampMillis,
-                conversationKey = preview.conversationKey,
+                conversationKey = conversationKey,
                 isOutgoing = message.sender == selectedSelf
             )
             val insertedId = messageDao.insert(row)
             val messageId = if (insertedId == -1L) {
-                messageDao.findId(preview.conversationKey, message.timestampMillis, message.sender, message.body)
+                messageDao.findId(conversationKey, message.timestampMillis, message.sender, message.body)
             } else {
                 newlyInserted++
                 insertedId
@@ -404,7 +465,7 @@ private suspend fun saveWhatsAppImport(
         archive.upsertParticipants(
             messageDao.senderCounts(preview.conversationKey).map { count ->
                 ConversationParticipant(
-                    conversationKey = preview.conversationKey,
+                    conversationKey = conversationKey,
                     senderLabel = count.senderLabel,
                     messageCount = count.messageCount
                 )
