@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import app.socialos.data.ContactIdentity
 import app.socialos.data.ParticipantCandidate
 import app.socialos.data.ParticipantContactLink
+import app.socialos.data.RelationshipLink
 import app.socialos.security.LocalDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
