@@ -10,8 +10,20 @@ interface ArchiveDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertImport(record: SourceImport): Long
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertConversation(conversation: ArchivedConversation)
+    @Query("""
+        INSERT INTO conversations (conversationKey, platform, displayLabel, firstImportedAt, lastImportedAt)
+        VALUES (:conversationKey, :platform, :displayLabel, :firstImportedAt, :lastImportedAt)
+        ON CONFLICT(conversationKey) DO UPDATE SET
+            displayLabel = excluded.displayLabel,
+            lastImportedAt = excluded.lastImportedAt
+    """)
+    suspend fun upsertConversation(
+        conversationKey: String,
+        platform: String,
+        displayLabel: String,
+        firstImportedAt: Long,
+        lastImportedAt: Long
+    )
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertParticipants(participants: List<ConversationParticipant>)
