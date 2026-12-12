@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
 import androidx.room.withTransaction
 import app.socialos.connectors.ConnectorRegistry
 import app.socialos.connectors.ImplementationStatus
@@ -72,6 +73,7 @@ private data class ImportPreview(
 
 private data class ImportSaveResult(val insertedMessages: Int, val alreadyImported: Boolean)
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PhoenixOSHome() {
     val context = LocalContext.current
@@ -151,24 +153,18 @@ private fun PhoenixOSHome() {
         }
     }
 
-    MaterialTheme(colorScheme = if (darkMode) darkColorScheme() else lightColorScheme()) {
-    Scaffold { padding ->
+    val phoenixDark = darkColorScheme(primary = Color(0xFFFFB84D), onPrimary = Color(0xFF241500), secondary = Color(0xFFFF8057), background = Color(0xFF080D19), surface = Color(0xFF111A2B), surfaceVariant = Color(0xFF1B2740), onSurface = Color(0xFFF2F4FA), onSurfaceVariant = Color(0xFFB4BED1))
+    val phoenixLight = lightColorScheme(primary = Color(0xFF9A5700), secondary = Color(0xFFB64C2C), background = Color(0xFFF5F6FA), surface = Color(0xFFFFFFFF), surfaceVariant = Color(0xFFE8ECF4))
+    MaterialTheme(colorScheme = if (darkMode) phoenixDark else phoenixLight) {
+    Scaffold(containerColor = MaterialTheme.colorScheme.background, topBar = {
+        TopAppBar(title = { Column { Text("PhoenixOS", style = MaterialTheme.typography.titleLarge); Text("Private intelligence, on your device", style = MaterialTheme.typography.labelSmall) } },
+            actions = { Text(if (darkMode) "Dark" else "Light", style = MaterialTheme.typography.labelSmall); Switch(checked = darkMode, onCheckedChange = { darkMode = it }, modifier = Modifier.padding(horizontal = 10.dp)) },
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
+    }) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            item {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Column {
-                        Text("PhoenixOS", style = MaterialTheme.typography.headlineLarge)
-                        Text("Private, on-device conversation intelligence")
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (darkMode) "Dark" else "Light", style = MaterialTheme.typography.labelSmall)
-                        Switch(checked = darkMode, onCheckedChange = { darkMode = it })
-                    }
-                }
-            }
             item {
                 ElevatedCard {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
