@@ -105,4 +105,20 @@ interface ArchiveDao {
 
     @Query("DELETE FROM contact_identities WHERE contactId = :contactId")
     suspend fun deleteContact(contactId: String)
+
+    @Query("""
+        SELECT p.conversationKey AS conversationKey,
+               c.displayLabel AS conversationLabel,
+               p.senderLabel AS senderLabel,
+               p.messageCount AS messageCount,
+               l.contactId AS linkedContactId,
+               ci.displayName AS linkedContactName
+        FROM conversation_participants p
+        INNER JOIN conversations c ON c.conversationKey = p.conversationKey
+        LEFT JOIN participant_contact_links l
+          ON l.conversationKey = p.conversationKey AND l.senderLabel = p.senderLabel
+        LEFT JOIN contact_identities ci ON ci.contactId = l.contactId
+        ORDER BY c.displayLabel COLLATE NOCASE, p.senderLabel COLLATE NOCASE
+    """)
+    suspend fun participantCandidates(): List<ParticipantCandidate>
 }
