@@ -231,7 +231,9 @@ private fun PhoenixOSHome() {
                             if (selectedExistingConversationKey.isNotBlank()) {
                                 Text("Adding to the selected existing conversation.", style = MaterialTheme.typography.bodySmall)
                             }
-                            currentPreview.participants.forEach { (person, count) ->
+                            currentPreview.participants
+                                .filterNot { (sender, _) -> selectedSelf.isNotBlank() && sender == selectedSelf }
+                                .forEach { (person, count) ->
                                 Row(
                                     Modifier.fillMaxWidth()
                                         .selectable(selected = selectedSelf == person, onClick = { selectedSelf = person })
