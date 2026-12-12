@@ -42,4 +42,9 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     implementation("net.zetetic:android-database-sqlcipher:4.5.4")
     implementation("androidx.sqlite:sqlite-ktx:2.4.0")
+
+    // On-device language model runtime. Model files are imported by the user
+    // and stored locally; no model is bundled in the APK or downloaded.
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.19.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 }
