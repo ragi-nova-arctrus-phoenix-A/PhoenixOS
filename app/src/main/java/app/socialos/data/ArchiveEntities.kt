@@ -125,3 +125,47 @@ data class RelationshipLink(
     val note: String,
     val createdAt: Long
 )
+
+
+/** Locally generated or user-confirmed person statement with reviewable provenance. */
+@Entity(
+    tableName = "person_insights",
+    foreignKeys = [androidx.room.ForeignKey(
+        entity = ContactIdentity::class,
+        parentColumns = ["contactId"],
+        childColumns = ["contactId"],
+        onDelete = androidx.room.ForeignKey.CASCADE
+    )],
+    indices = [Index(value = ["contactId"]), Index(value = ["status", "updatedAt"])]
+)
+data class PersonInsight(
+    @PrimaryKey val insightId: String,
+    val contactId: String,
+    val category: String,
+    val statement: String,
+    val confidence: Float,
+    val origin: String,
+    val status: String,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val lastObservedAt: Long
+)
+
+/** Exact archived-message provenance for a person insight. */
+@Entity(
+    tableName = "person_insight_evidence",
+    primaryKeys = ["insightId", "messageId"],
+    foreignKeys = [androidx.room.ForeignKey(
+        entity = PersonInsight::class,
+        parentColumns = ["insightId"],
+        childColumns = ["insightId"],
+        onDelete = androidx.room.ForeignKey.CASCADE
+    )],
+    indices = [Index(value = ["messageId"]), Index(value = ["insightId"])]
+)
+data class PersonInsightEvidence(
+    val insightId: String,
+    val messageId: Long,
+    val conversationKey: String,
+    val observedAt: Long
+)
