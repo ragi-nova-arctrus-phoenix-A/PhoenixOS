@@ -1,73 +1,76 @@
 package app.socialos
 
-import android.content.Intent
 import android.os.Bundle
-import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import app.socialos.data.MessageRepository
-import app.socialos.data.SocialMessage
-import app.socialos.security.LocalDatabase
+import app.socialos.connectors.ConnectorRegistry
+import app.socialos.connectors.ImplementationStatus
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val repository = MessageRepository(LocalDatabase.get(this).messageDao())
-        setContent {
-            MaterialTheme {
-                PhoenixOSHome(
-                    onEnableCapture = { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
-                    loadMessages = { repository.latest() }
-                )
-            }
-        }
+        setContent { MaterialTheme { PhoenixOSHome() } }
     }
 }
 
 @Composable
-private fun PhoenixOSHome(onEnableCapture: () -> Unit,
-                          loadMessages: suspend () -> List<SocialMessage>) {
-    var messages by remember { mutableStateOf(emptyList<SocialMessage>()) }
-    LaunchedEffect(Unit) { messages = loadMessages() }
+private fun PhoenixOSHome() {
     Scaffold { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding).padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
             item {
                 Text("PhoenixOS", style = MaterialTheme.typography.headlineLarge)
-                Text("Your private social command centre")
+                Text("Private, on-device conversation intelligence")
             }
             item {
                 ElevatedCard {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Message capture", style = MaterialTheme.typography.titleMedium)
-                        Text("Grant notification access to collect supported incoming message notifications.")
-                        Button(onClick = onEnableCapture) { Text("Configure notification access") }
+                        Text("Understand your conversations", style = MaterialTheme.typography.titleMedium)
+                        Text("PhoenixOS is being rebuilt around local conversation history, context analysis and reply recommendations. It will not send messages automatically.")
+                        Text("No cloud AI. No PhoenixOS message server. No notification capture in this build.")
                     }
                 }
             }
-            item { Text("Recent messages", style = MaterialTheme.typography.titleLarge) }
-            if (messages.isEmpty()) item {
-                Text("Nothing captured yet. New supported notifications will appear here.")
-            } else items(messages) { message ->
+            item { Text("Platform connectors", style = MaterialTheme.typography.titleLarge) }
+            items(ConnectorRegistry.connectors) { connector ->
                 ElevatedCard {
-                    Column(Modifier.padding(14.dp)) {
-                        Text(message.sender, style = MaterialTheme.typography.titleMedium)
-                        Text(message.platform)
-                        Text(message.body)
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(connector.displayName, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                when (connector.implementationStatus) {
+                                    ImplementationStatus.AVAILABLE -> "Available"
+                                    ImplementationStatus.PARTIAL -> "Partial"
+                                    ImplementationStatus.PLANNED -> "Planned"
+                                },
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                        Text(connector.capabilities.accessMode, style = MaterialTheme.typography.bodyMedium)
+                        Text(connector.capabilities.limitations, style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            "History: ${if (connector.capabilities.readHistory) "planned/supported" else "not available"} · " +
+                                "Live updates: ${if (connector.capabilities.receiveLiveUpdates) "planned/supported" else "not available"} · " +
+                                "Send: ${if (connector.capabilities.sendMessages) "optional" else "not enabled"}",
+                            style = MaterialTheme.typography.labelSmall
+                        )
                     }
                 }
             }
             item {
-                Text("AI replies and automatic sending are not implemented in this foundation build. " +
-                    "They will be added only through local inference and platform-supported send actions.",
-                    style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "Connector status describes the planned integration contract, not a claim that the platform connection is already implemented.",
+                    style = MaterialTheme.typography.bodySmall
+                )
             }
         }
     }
