@@ -183,7 +183,7 @@ private fun RelationshipNetwork(people: List<ContactIdentity>, links: List<Relat
     val nodeRadius = with(density) { 25.dp.toPx() }
     Canvas(Modifier.fillMaxWidth().height(320.dp).pointerInput(people) {
         detectTapGestures { tap ->
-            mapNodes(people, size.width, size.height).minByOrNull { (it.point - tap).getDistance() }
+            mapNodes(people, size.width.toFloat(), size.height.toFloat()).minByOrNull { (it.point - tap).getDistance() }
                 ?.takeIf { (it.point - tap).getDistance() <= nodeRadius * 1.8f }
                 ?.let { onSelect(it.person.contactId) }
         }
