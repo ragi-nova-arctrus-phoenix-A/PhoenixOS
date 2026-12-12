@@ -33,7 +33,7 @@ import net.sqlcipher.database.SupportFactory
         ParticipantContactLink::class,
         RelationshipLink::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class SocialDatabase : RoomDatabase() {
@@ -147,6 +147,12 @@ object LocalDatabase {
         }
     }
 
+    private val MIGRATION_5_6 = object : Migration(5, 6) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            database.execSQL("ALTER TABLE contact_identities ADD COLUMN avatarKey TEXT NOT NULL DEFAULT 'phoenix'")
+        }
+    }
+
     @Volatile private var instance: SocialDatabase? = null
 
     fun get(context: Context): SocialDatabase = instance ?: synchronized(this) {
@@ -155,7 +161,7 @@ object LocalDatabase {
             val factory = SupportFactory(passphrase)
             Room.databaseBuilder(context.applicationContext, SocialDatabase::class.java, "phoenixos.db")
                 .openHelperFactory(factory)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .build()
                 .also { instance = it }
         }
