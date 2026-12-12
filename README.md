@@ -34,3 +34,5 @@ Open this folder in Android Studio (JDK 17 recommended), allow Gradle sync, then
 
 ## Build an APK with GitHub Actions
 A push to `main` triggers the **Build Android APK** workflow. The workflow creates a debug APK artifact named `PhoenixOS-debug-apk`. This is a testing build, not a signed release APK.
+
+<!-- CI trigger commit: workflow added; validate debug APK build. -->
