@@ -10,6 +10,9 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
+class DatabaseKeyUnavailableException(message: String, cause: Throwable? = null) :
+    IllegalStateException(message, cause)
+
 /** Wraps a random SQLCipher passphrase with an Android Keystore AES-GCM key. */
 object DatabaseKeyStore {
     private const val PREFS = "phoenixos_secure"
@@ -19,7 +22,29 @@ object DatabaseKeyStore {
     fun getOrCreatePassphrase(context: Context): ByteArray {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val wrapped = prefs.getString(VALUE, null)
-        if (wrapped != null) return decrypt(Base64.decode(wrapped, Base64.NO_WRAP))
+        if (wrapped != null) {
+            // Never create a replacement wrapping key when encrypted database material
+            // already exists. A replacement key cannot decrypt the user's old passphrase.
+            val existingKey = try {
+                getExistingAesKey()
+            } catch (error: Exception) {
+                throw DatabaseKeyUnavailableException(
+                    "PhoenixOS could not access the existing encryption key. Your encrypted archive has not been reset. Do not clear app storage or reinstall; restore access to the original device/key or use a verified backup.",
+                    error
+                )
+            } ?: throw DatabaseKeyUnavailableException(
+                "PhoenixOS found encrypted database settings but the original Android Keystore key is missing. Your archive has not been reset. Do not clear app storage or reinstall; recovery requires the original key or a verified backup."
+            )
+            return try {
+                decrypt(Base64.decode(wrapped, Base64.NO_WRAP), existingKey)
+            } catch (error: Exception) {
+                throw DatabaseKeyUnavailableException(
+                    "PhoenixOS could not unlock the existing encrypted archive. It has not created a replacement database. Keep app data intact and use the recovery process rather than clearing storage.",
+                    error
+                )
+            }
+        }
+
         val raw = ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateAesKey())
@@ -29,17 +54,22 @@ object DatabaseKeyStore {
         return raw
     }
 
-    private fun decrypt(combined: ByteArray): ByteArray {
+    private fun decrypt(combined: ByteArray, key: SecretKey): ByteArray {
+        require(combined.size > 12) { "Encrypted database key data is incomplete." }
         val iv = combined.copyOfRange(0, 12)
         val ciphertext = combined.copyOfRange(12, combined.size)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, getOrCreateAesKey(), GCMParameterSpec(128, iv))
+        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
         return cipher.doFinal(ciphertext)
     }
 
-    private fun getOrCreateAesKey(): SecretKey {
+    private fun getExistingAesKey(): SecretKey? {
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (keyStore.getKey(ALIAS, null) as? SecretKey)?.let { return it }
+        return keyStore.getKey(ALIAS, null) as? SecretKey
+    }
+
+    private fun getOrCreateAesKey(): SecretKey {
+        getExistingAesKey()?.let { return it }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
         generator.init(KeyGenParameterSpec.Builder(ALIAS,
             KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
