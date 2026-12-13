@@ -35,11 +35,11 @@ jobs:
       - name: Run database migration instrumentation tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: 34
           arch: x86_64
           profile: pixel_2
           emulator-boot-timeout: 900
-          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none -memory 2048 -cores 2
           disable-animations: true
           script: gradle --no-daemon -PciEmulator=true :app:connectedDebugAndroidTest
       - name: Report APK size and packaged native ABIs
