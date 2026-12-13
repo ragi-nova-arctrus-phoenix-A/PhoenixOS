@@ -288,3 +288,18 @@ object ScreenshotChatSequenceEditor {
         return messages.toMutableList().also { rows -> rows.removeAt(index) }
     }
 }
+
+/** Deterministic adjacent-page ordering; invalid moves leave the list unchanged. */
+object ScreenshotPageOrderEditor {
+    fun <T> move(pages: List<T>, fromIndex: Int, offset: Int): List<T> {
+        require(offset == -1 || offset == 1) { "Move offset must be -1 or 1." }
+        if (fromIndex !in pages.indices) return pages
+        val destination = fromIndex + offset
+        if (destination !in pages.indices) return pages
+        return pages.toMutableList().also { ordered ->
+            val moving = ordered.removeAt(fromIndex)
+            ordered.add(destination, moving)
+        }
+    }
+}
+
