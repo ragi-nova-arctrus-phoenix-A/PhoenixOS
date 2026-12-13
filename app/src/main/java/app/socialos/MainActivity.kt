@@ -673,7 +673,7 @@ private fun PhoenixOSHome() {
                                     Text("Select One-to-one or Group before importing.", style = MaterialTheme.typography.bodySmall)
                                 }
                                 Text(
-                                    "Review each detected message and its side. You can edit the text and cycle the side label. Screenshot timestamps are not reliably imported; message order is preserved instead.",
+                                    "Review each detected message and its side. Edit text, correct sender side, and move rows up or down to fix chronology. Screenshot timestamps are not reliably imported.",
                                     style = MaterialTheme.typography.bodySmall
                                 )
                                 screenshotReviewedMessages.forEachIndexed { index, message ->
@@ -710,6 +710,26 @@ private fun PhoenixOSHome() {
                                                     app.socialos.intelligence.ScreenshotMessageSide.UNCERTAIN -> "Uncertain · tap to resolve"
                                                 }
                                             )
+                                        }
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            TextButton(
+                                                onClick = {
+                                                    screenshotReviewedMessages =
+                                                        app.socialos.intelligence.ScreenshotChatSequenceEditor.move(
+                                                            screenshotReviewedMessages, index, -1
+                                                        )
+                                                },
+                                                enabled = index > 0
+                                            ) { Text("Move up") }
+                                            TextButton(
+                                                onClick = {
+                                                    screenshotReviewedMessages =
+                                                        app.socialos.intelligence.ScreenshotChatSequenceEditor.move(
+                                                            screenshotReviewedMessages, index, 1
+                                                        )
+                                                },
+                                                enabled = index < screenshotReviewedMessages.lastIndex
+                                            ) { Text("Move down") }
                                         }
                                     }
                                 }
