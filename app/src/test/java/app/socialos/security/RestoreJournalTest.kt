@@ -140,6 +140,6 @@ class RestoreJournalTest {
         ).joinToString("|")
 
         assertEquals(4, serializedFields.split("|").size)
-        assertTrue(serializedFields.none { it == "plaintext-passphrase" })
+        assertTrue(!serializedFields.contains("plaintext-passphrase"))
     }
 }
