@@ -21,12 +21,25 @@ data class OfflineSpeechModel(
     val quantization: String?,
     val requiresNetwork: Boolean = false
 ) {
-    fun validateForLocalUse(): Boolean =
-        modelId.isNotBlank() &&
-            engineId.isNotBlank() &&
-            modelDirectory.isDirectory &&
-            modelDirectory.canonicalPath.startsWith(modelDirectory.parentFile?.canonicalPath.orEmpty()) &&
-            !requiresNetwork
+    /**
+     * A model pack must live below the app's dedicated model root. Canonical-path
+     * checks prevent path-prefix tricks and symlinks escaping that root.
+     */
+    fun validateForLocalUse(allowedRoot: File): Boolean = runCatching {
+        if (modelId.isBlank() || displayName.isBlank() || engineId.isBlank() || requiresNetwork) {
+            return@runCatching false
+        }
+        if (!allowedRoot.isDirectory || !modelDirectory.isDirectory) return@runCatching false
+        val root = allowedRoot.canonicalFile
+        val model = modelDirectory.canonicalFile
+        val rootPath = root.path.trimEnd(File.separatorChar) + File.separator
+        if (!model.path.startsWith(rootPath)) return@runCatching false
+        val modelPrefix = model.path.trimEnd(File.separatorChar) + File.separator
+        model.walkTopDown().all { entry ->
+            val canonical = entry.canonicalPath
+            canonical == model.path || canonical.startsWith(modelPrefix)
+        }
+    }.getOrDefault(false)
 }
 
 /**
@@ -39,11 +52,13 @@ object OfflineSpeechRecognizerRegistry {
 
     fun current(): OfflineSpeechRecognizer? = recognizer
 
+    @Synchronized
     fun register(provider: OfflineSpeechRecognizer) {
         require(provider.engineId.isNotBlank() && provider.modelId.isNotBlank())
         recognizer = provider
     }
 
+    @Synchronized
     fun clear() {
         recognizer = null
     }
