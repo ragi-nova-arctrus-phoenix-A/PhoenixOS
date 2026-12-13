@@ -49,6 +49,34 @@ class WhatsAppMediaZipReaderTest {
     }
 
     @Test
+    fun unrelatedOversizedFilesDoNotBlockAValidRequestedAttachment() {
+        val dir = Files.createTempDirectory("phoenix-zip-test").toFile()
+        try {
+            val zip = createZip(dir, "wanted.jpg" to "1234", "unrelated.bin" to "123456")
+            val result = WhatsAppMediaZipReader.inspect(
+                zip, listOf("wanted.jpg"), maxEntryBytes = 4, maxTotalExpandedBytes = 100
+            )
+            assertEquals(MediaZipMatch.Available("wanted.jpg", 4L), result["wanted.jpg"])
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun reportsRequestedOversizedAttachmentAsRejected() {
+        val dir = Files.createTempDirectory("phoenix-zip-test").toFile()
+        try {
+            val zip = createZip(dir, "large.jpg" to "123456")
+            val result = WhatsAppMediaZipReader.inspect(
+                zip, listOf("large.jpg"), maxEntryBytes = 4, maxTotalExpandedBytes = 100
+            )
+            assertTrue(result["large.jpg"] is MediaZipMatch.Rejected)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun processesMatchedEntryThroughTemporaryStagingAndDeletesIt() = runBlocking {
         val dir = Files.createTempDirectory("phoenix-zip-test").toFile()
         val cache = File(dir, "cache").apply { mkdirs() }
