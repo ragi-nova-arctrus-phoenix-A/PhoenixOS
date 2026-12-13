@@ -47,6 +47,7 @@ internal fun ContactsManagerCard() {
     var profileMessages by remember { mutableStateOf<List<app.socialos.data.ContactMessagePreview>>(emptyList()) }
     var profileMessagesLoading by remember { mutableStateOf(false) }
     var communicationPatterns by remember { mutableStateOf<CommunicationPatternSummary?>(null) }
+    var communicationPatternExamples by remember { mutableStateOf<List<SocialMessage>>(emptyList()) }
     var communicationPatternsLoading by remember { mutableStateOf(false) }
     var profileInsights by remember { mutableStateOf<List<PersonInsight>>(emptyList()) }
     var profileEvidence by remember { mutableStateOf<Map<String, List<PersonInsightEvidence>>>(emptyMap()) }
@@ -83,12 +84,17 @@ internal fun ContactsManagerCard() {
         }.getOrDefault(emptyList())
         profileMessagesLoading = false
         communicationPatternsLoading = contactId != null
-        communicationPatterns = if (contactId == null) null else runCatching {
+        val communicationData = if (contactId == null) null else runCatching {
             withContext(Dispatchers.IO) {
-                val thread = LocalDatabase.get(context).messageDao().contextMessagesForContact(contactId, 500)
-                CommunicationPatternAnalyzer.analyse(thread)
+                val messageDao = LocalDatabase.get(context).messageDao()
+                val thread = messageDao.contextMessagesForContact(contactId, 500)
+                val summary = CommunicationPatternAnalyzer.analyse(thread)
+                val examples = if (summary.sampleMessageIds.isEmpty()) emptyList() else messageDao.messagesByIds(summary.sampleMessageIds)
+                summary to examples.sortedByDescending { it.receivedAt }
             }
         }.getOrNull()
+        communicationPatterns = communicationData?.first
+        communicationPatternExamples = communicationData?.second.orEmpty()
         communicationPatternsLoading = false
         profileInsightsLoading = contactId != null
         val insightData = if (contactId == null) Triple(emptyList<PersonInsight>(), emptyMap<String, List<PersonInsightEvidence>>(), emptyList<PendingPersonInsightUpdate>() to (emptyMap<String, List<PendingPersonInsightUpdateEvidence>>() to emptyMap<Long, SocialMessage>())) else runCatching {
@@ -257,6 +263,17 @@ internal fun ContactsManagerCard() {
                                 ProfileStat("Emoji use", "${pattern.personEmojiPercent}%", Modifier.weight(1f))
                             }
                             Text("These are observable message statistics, not personality, mood, intent or identity conclusions.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (communicationPatternExamples.isNotEmpty()) {
+                                Text("Recent examples from the linked sender", style = MaterialTheme.typography.labelLarge)
+                                communicationPatternExamples.forEach { example ->
+                                    Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.small) {
+                                        Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(example.receivedAt)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(example.body, style = MaterialTheme.typography.bodySmall, maxLines = 3)
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                     HorizontalDivider()
