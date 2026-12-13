@@ -95,14 +95,39 @@ class LocalModelPromptBuilderTest {
     }
 
 
-    @Test fun requiresEnglishRepliesWhileUnderstandingHindiAndHinglish() {
+    @Test fun defaultsToEnglishWhileUnderstandingHindiAndHinglish() {
         val prompt = LocalModelPromptBuilder.buildReplyPrompt(
             listOf(message(1, "Kal milte hain? Let's meet tomorrow."))
         )
         assertTrue(prompt.contains("Understand English, Hindi and Hinglish"))
-        assertTrue(prompt.contains("write every reply in English only"))
-        assertTrue(prompt.contains("Never reply in Hindi or Hinglish"))
-        assertTrue(prompt.contains("three reply options in English"))
+        assertTrue(prompt.contains("natural English only"))
+        assertTrue(prompt.contains("three reply options in the selected response language"))
+    }
+
+    @Test fun explicitHinglishRequestOverridesEnglishDefaultForOneReply() {
+        val prompt = LocalModelPromptBuilder.buildReplyPrompt(
+            listOf(message(1, "Kal milte hain?")),
+            focus = "Please reply in Hinglish."
+        )
+        assertTrue(prompt.contains("natural, conversational Hinglish"))
+    }
+
+    @Test fun explicitHindiRequestIsDetected() {
+        val prompt = LocalModelPromptBuilder.buildReplyPrompt(
+            listOf(message(1, "Kal milte hain?")),
+            focus = "Reply in Hindi."
+        )
+        assertTrue(prompt.contains("natural Hindi using Devanagari"))
+    }
+
+    @Test fun explicitLanguageSelectionOverridesFocusDetection() {
+        val prompt = LocalModelPromptBuilder.buildReplyPrompt(
+            listOf(message(1, "Kal milte hain?")),
+            focus = "Reply in Hinglish.",
+            replyLanguage = ReplyLanguagePreference.ENGLISH
+        )
+        assertTrue(prompt.contains("natural English only"))
+        assertFalse(prompt.contains("natural, conversational Hinglish"))
     }
 
     @Test fun rejectsEmptyContext() {
