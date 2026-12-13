@@ -65,6 +65,7 @@ dependencies {
 
     // Bundled ML Kit models run locally without cloud processing.
     implementation("com.google.mlkit:text-recognition:16.0.1")
+    implementation("com.google.mlkit:text-recognition-devanagari:16.0.1")
     implementation("com.google.mlkit:image-labeling:17.0.9")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 }
