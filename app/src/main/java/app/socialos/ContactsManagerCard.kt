@@ -283,7 +283,7 @@ internal fun ContactsManagerCard() {
                                     pendingUpdateEvidence = data.third.third.first
                                     pendingUpdateMessages = data.third.third.second
                                     val evidenceCount = data.second.values.sumOf { it.size }
-                                    analysisStatus = if (data.first.isEmpty()) "No recurring topics met the minimum evidence threshold yet. At least three separate matching messages are required." else "Updated " + data.first.size + " observation(s) from " + evidenceCount + " supporting message(s)." + if (data.third.second.isNotEmpty()) " · ${data.third.second.size} update(s) await your review." else ""
+                                    analysisStatus = if (data.first.isEmpty()) "No recurring topics met the minimum evidence threshold yet. At least three separate matching messages are required." else "Updated " + data.first.size + " observation(s) from " + evidenceCount + " supporting message(s)." + (if (data.third.second.isNotEmpty()) " · ${data.third.second.size} update(s) await your review." else "")
                                 }.onFailure { error ->
                                     analysisStatus = error.message ?: "Could not analyse linked messages."
                                 }
