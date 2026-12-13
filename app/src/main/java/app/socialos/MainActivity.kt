@@ -137,6 +137,7 @@ private fun PhoenixOSHome() {
     var screenshotOcrBusy by remember { mutableStateOf(false) }
     var speechModelInstalled by remember { mutableStateOf(false) }
     var speechTranscriptionEnabled by remember { mutableStateOf(false) }
+    var speechLanguage by remember { mutableStateOf("auto") }
     var speechModelBusy by remember { mutableStateOf(false) }
     var speechModelStatus by remember { mutableStateOf("Speech transcription is off until you install a local model and enable it.") }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
@@ -193,6 +194,7 @@ private fun PhoenixOSHome() {
             LocalSpeechModelManager.isModelInstalled(context)
         }
         speechTranscriptionEnabled = LocalSpeechModelManager.restoreIfEnabled(context)
+        speechLanguage = LocalSpeechModelManager.selectedLanguage(context)
         speechModelStatus = when {
             speechTranscriptionEnabled -> "Offline speech transcription is enabled."
             speechModelInstalled -> "Multilingual Whisper Tiny is installed. Transcription remains off until enabled."
@@ -446,7 +448,7 @@ private fun PhoenixOSHome() {
                                                     ) { staged ->
                                                         when {
                                                             LocalAudioTranscriptionAnalyzer.supportsAudio(attachment.mimeType, fileName) ->
-                                                                LocalAudioTranscriptionAnalyzer.analyse(staged, attachment.mimeType, fileName)
+                                                                LocalAudioTranscriptionAnalyzer.analyse(staged, attachment.mimeType, fileName, LocalSpeechModelManager.selectedLanguage(context))
                                                             LocalDocumentTextExtractor.supportsDocument(attachment.mimeType, fileName) ->
                                                                 LocalDocumentTextExtractor.analyse(staged, attachment.mimeType, fileName)
                                                             LocalMediaVideoAnalyzer.supportsVideo(attachment.mimeType) -> {
@@ -854,6 +856,28 @@ private fun PhoenixOSHome() {
                             )
                         }
                         if (speechModelInstalled) {
+                            Text("Transcription language", style = MaterialTheme.typography.titleSmall)
+                            listOf("auto" to "Automatic detection", "en" to "English", "hi" to "Hindi").forEach { (code, label) ->
+                                Row(
+                                    Modifier.fillMaxWidth().selectable(
+                                        selected = speechLanguage == code,
+                                        onClick = {
+                                            speechLanguage = code
+                                            LocalSpeechModelManager.setLanguage(context, code)
+                                        }
+                                    ).padding(vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    RadioButton(
+                                        selected = speechLanguage == code,
+                                        onClick = {
+                                            speechLanguage = code
+                                            LocalSpeechModelManager.setLanguage(context, code)
+                                        }
+                                    )
+                                    Text(label)
+                                }
+                            }
                             TextButton(
                                 enabled = !speechModelBusy,
                                 onClick = {
