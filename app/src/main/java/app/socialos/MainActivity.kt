@@ -730,6 +730,14 @@ private fun PhoenixOSHome() {
                                                 },
                                                 enabled = index < screenshotReviewedMessages.lastIndex
                                             ) { Text("Move down") }
+                                            TextButton(
+                                                onClick = {
+                                                    screenshotReviewedMessages =
+                                                        app.socialos.intelligence.ScreenshotChatSequenceEditor.remove(
+                                                            screenshotReviewedMessages, index
+                                                        )
+                                                }
+                                            ) { Text("Remove row") }
                                         }
                                     }
                                 }

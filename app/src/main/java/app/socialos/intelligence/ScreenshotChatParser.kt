@@ -278,4 +278,13 @@ object ScreenshotChatSequenceEditor {
             rows.add(destination, moving)
         }
     }
+
+    /** Removes one reviewed OCR row; invalid indices leave the original list unchanged. */
+    fun remove(
+        messages: List<ScreenshotReviewedMessage>,
+        index: Int
+    ): List<ScreenshotReviewedMessage> {
+        if (index !in messages.indices) return messages
+        return messages.toMutableList().also { rows -> rows.removeAt(index) }
+    }
 }

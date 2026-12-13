@@ -166,4 +166,17 @@ class ScreenshotChatParserTest {
         }
     }
 
+    @Test fun sequenceEditorRemovesOnlyTheSelectedReviewedRow() {
+        val rows = listOf(
+            ScreenshotReviewedMessage("First", ScreenshotMessageSide.INCOMING),
+            ScreenshotReviewedMessage("False OCR", ScreenshotMessageSide.UNCERTAIN),
+            ScreenshotReviewedMessage("Last", ScreenshotMessageSide.OUTGOING)
+        )
+        val remaining = ScreenshotChatSequenceEditor.remove(rows, 1)
+        assertEquals(listOf("First", "Last"), remaining.map { it.text })
+        assertEquals(ScreenshotMessageSide.OUTGOING, remaining.last().side)
+        assertEquals(rows, ScreenshotChatSequenceEditor.remove(rows, -1))
+        assertEquals(rows, ScreenshotChatSequenceEditor.remove(rows, rows.size))
+    }
+
 }
