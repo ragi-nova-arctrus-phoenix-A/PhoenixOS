@@ -97,7 +97,7 @@ object ConversationMemoryIndexer {
     internal fun signalTypesForQuery(query: String): List<String> {
         val text = query.lowercase(Locale.ROOT)
         return buildList {
-            if (listOf("plan", "planning", "meet", "meeting", "trip", "schedule", "visit", "milte", "jana", "जाना", "मिलना").any(text::contains)) add("plan")
+            if (listOf("plan", "planning", "meet", "meeting", "trip", "schedule", "visit", "milte", "jana", "जाना", "मिलना").any { text.contains(it) }) add("plan")
             if (listOf("promise", "commit", "will", "send", "share", "call", "bhej", "karunga", "कर दू", "भेज दू").any(text::contains)) add("commitment")
             if (listOf("decide", "decision", "agree", "agreed", "final", "confirm", "तय", "सहमत", "फाइनल").any(text::contains)) add("decision")
             if (listOf("when", "date", "tomorrow", "today", "tonight", "next week", "weekend", "deadline", "kal", "parso", "कल", "परसों", "हफ्ते").any(text::contains)) add("date")
