@@ -468,6 +468,175 @@ private fun PhoenixOSHome() {
                     }
                 }
             }
+            if (selectedSection == "Conversations") item {
+                ElevatedCard {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Import a chat screenshot", style = MaterialTheme.typography.titleMedium)
+                        Text("OCR and chat-layout detection run locally. PhoenixOS will not save the screenshot image; only the message text you review will be added to the encrypted archive.")
+                        Button(
+                            onClick = { screenshotLauncher.launch("image/*") },
+                            enabled = !screenshotOcrBusy && !screenshotChatImportBusy,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (screenshotOcrBusy) "Reading screenshot…" else "Choose screenshot") }
+                        if (screenshotOcrStatus.isNotBlank()) Text(screenshotOcrStatus, style = MaterialTheme.typography.bodySmall)
+                        screenshotChatParse?.let { parsed ->
+                            if (!parsed.isLikelyChat) {
+                                parsed.warnings.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                            } else {
+                                OutlinedTextField(
+                                    value = screenshotChatTitle,
+                                    onValueChange = { screenshotChatTitle = it },
+                                    label = { Text("Conversation title / chat header") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Text("Confirm the conversation type. PhoenixOS does not infer group membership from names or profile pictures.")
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilterChip(
+                                        selected = screenshotChatKind == "one_to_one",
+                                        onClick = { screenshotChatKind = "one_to_one" },
+                                        label = { Text("One-to-one") }
+                                    )
+                                    FilterChip(
+                                        selected = screenshotChatKind == "group",
+                                        onClick = { screenshotChatKind = "group" },
+                                        label = { Text("Group") }
+                                    )
+                                }
+                                if (screenshotChatKind == "one_to_one") {
+                                    Text("Choose the person represented by incoming messages. A match is never applied automatically.")
+                                    Box {
+                                        Button(onClick = { screenshotContactMenuExpanded = true }) {
+                                            Text(
+                                                screenshotChatContacts.firstOrNull { it.contactId == screenshotSelectedContactId }?.displayName
+                                                    ?: "Choose existing person"
+                                            )
+                                        }
+                                        DropdownMenu(
+                                            expanded = screenshotContactMenuExpanded,
+                                            onDismissRequest = { screenshotContactMenuExpanded = false }
+                                        ) {
+                                            screenshotChatContacts.forEach { person ->
+                                                DropdownMenuItem(
+                                                    text = { Text(person.displayName) },
+                                                    onClick = {
+                                                        screenshotSelectedContactId = person.contactId
+                                                        screenshotNewPersonName = ""
+                                                        screenshotContactMenuExpanded = false
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    }
+                                    OutlinedTextField(
+                                        value = screenshotNewPersonName,
+                                        onValueChange = {
+                                            screenshotNewPersonName = it
+                                            if (it.isNotBlank()) screenshotSelectedContactId = ""
+                                        },
+                                        label = { Text("Or create a new People profile") },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                } else if (screenshotChatKind == "group") {
+                                    Text(
+                                        "Group import is supported, but incoming senders remain 'Unassigned participant' unless you later link them manually. This prevents messages from different group members being attributed to one person.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                } else {
+                                    Text("Select One-to-one or Group before importing.", style = MaterialTheme.typography.bodySmall)
+                                }
+                                Text(
+                                    "Review each detected message and its side. You can edit the text and cycle the side label. Screenshot timestamps are not reliably imported; message order is preserved instead.",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                screenshotReviewedMessages.forEachIndexed { index, message ->
+                                    Column(
+                                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        OutlinedTextField(
+                                            value = message.text,
+                                            onValueChange = { edited ->
+                                                screenshotReviewedMessages = screenshotReviewedMessages.toMutableList().also {
+                                                    it[index] = it[index].copy(text = edited)
+                                                }
+                                            },
+                                            label = { Text("Message ${index + 1}") },
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                        TextButton(
+                                            onClick = {
+                                                val next = when (message.side) {
+                                                    app.socialos.intelligence.ScreenshotMessageSide.INCOMING -> app.socialos.intelligence.ScreenshotMessageSide.OUTGOING
+                                                    app.socialos.intelligence.ScreenshotMessageSide.OUTGOING -> app.socialos.intelligence.ScreenshotMessageSide.UNCERTAIN
+                                                    app.socialos.intelligence.ScreenshotMessageSide.UNCERTAIN -> app.socialos.intelligence.ScreenshotMessageSide.INCOMING
+                                                }
+                                                screenshotReviewedMessages = screenshotReviewedMessages.toMutableList().also {
+                                                    it[index] = it[index].copy(side = next)
+                                                }
+                                            }
+                                        ) {
+                                            Text(
+                                                when (message.side) {
+                                                    app.socialos.intelligence.ScreenshotMessageSide.INCOMING -> "Incoming side · tap to change"
+                                                    app.socialos.intelligence.ScreenshotMessageSide.OUTGOING -> "Outgoing side · tap to change"
+                                                    app.socialos.intelligence.ScreenshotMessageSide.UNCERTAIN -> "Uncertain · tap to resolve"
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                                Button(
+                                    onClick = {
+                                        scope.launch {
+                                            screenshotChatImportBusy = true
+                                            screenshotChatImportStatus = "Saving reviewed messages to the encrypted local archive…"
+                                            val result = runCatching {
+                                                withContext(Dispatchers.IO) {
+                                                    saveScreenshotChatImport(
+                                                        context,
+                                                        screenshotChatTitle,
+                                                        screenshotChatKind,
+                                                        screenshotReviewedMessages,
+                                                        screenshotSelectedContactId,
+                                                        screenshotNewPersonName
+                                                    )
+                                                }
+                                            }
+                                            result.onSuccess { saved ->
+                                                screenshotChatImportStatus = if (saved.alreadyImported) {
+                                                    "This screenshot conversation has already been imported."
+                                                } else {
+                                                    "Imported ${saved.insertedMessages} reviewed messages. Original screenshot bytes were not retained."
+                                                }
+                                                screenshotChatContacts = withContext(Dispatchers.IO) {
+                                                    LocalDatabase.get(context).archiveDao().contacts()
+                                                }
+                                            }.onFailure {
+                                                screenshotChatImportStatus = it.message ?: "Could not import this screenshot conversation."
+                                            }
+                                            screenshotChatImportBusy = false
+                                        }
+                                    },
+                                    enabled = !screenshotChatImportBusy &&
+                                        screenshotChatKind in setOf("one_to_one", "group") &&
+                                        screenshotReviewedMessages.count { it.text.isNotBlank() } >= 2 &&
+                                        screenshotReviewedMessages.none { it.side == app.socialos.intelligence.ScreenshotMessageSide.UNCERTAIN } &&
+                                        (screenshotChatKind == "group" || screenshotSelectedContactId.isNotBlank() || screenshotNewPersonName.isNotBlank()),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(if (screenshotChatImportBusy) "Importing…" else "Confirm and import reviewed chat")
+                                }
+                            }
+                        }
+                        if (screenshotChatImportStatus.isNotBlank()) {
+                            Text(screenshotChatImportStatus, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
             if (selectedSection == "Conversations" && pendingMedia.isNotEmpty()) item {
                 ElevatedCard {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
