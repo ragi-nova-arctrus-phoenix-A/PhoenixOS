@@ -1,6 +1,7 @@
 package app.socialos.intelligence
 
 import android.content.Context
+import android.app.ActivityManager
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.Conversation
@@ -60,6 +61,16 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
                 "Import a valid .litertlm model file first."
             }
             if (loadedPath == modelFile.absolutePath && engine != null && conversation != null) return@withLock
+
+            val activityManager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            val memoryInfo = ActivityManager.MemoryInfo()
+            activityManager.getMemoryInfo(memoryInfo)
+            val memoryDecision = LocalModelMemoryPolicy.evaluate(
+                modelBytes = modelFile.length(),
+                availableBytes = memoryInfo.availMem,
+                lowMemory = memoryInfo.lowMemory
+            )
+            require(memoryDecision.accepted) { memoryDecision.explanation }
 
             mutableState.value = LocalModelState(loading = true, modelName = modelFile.name)
             releaseResources()
