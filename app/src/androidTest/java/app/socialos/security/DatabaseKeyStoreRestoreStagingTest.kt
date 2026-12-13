@@ -75,9 +75,7 @@ class DatabaseKeyStoreRestoreStagingTest {
 
             // Replaying the key-commit step after a crash between preference commit and
             // journal checkpoint must be harmless.
-            isolated.store.commitStagedRestoredPassphrase(
-                isolated.context, transactionId, candidateFingerprint
-            )
+            isolated.store.commitStagedRestoredPassphrase(isolated.context, transactionId)
             assertArrayEquals(candidate, isolated.store.getOrCreatePassphrase(isolated.context))
 
             isolated.store.restorePreviousPassphrase(
