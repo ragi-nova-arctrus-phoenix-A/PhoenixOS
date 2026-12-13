@@ -108,4 +108,13 @@ interface ArchiveDao {
  ON CONFLICT(conversationKey) DO UPDATE SET lastIndexedMessageId=MAX(lastIndexedMessageId,excluded.lastIndexedMessageId),indexedMessageCount=indexedMessageCount+1,updatedAt=excluded.updatedAt""")
  suspend fun advanceConversationMemoryIndex(conversationKey:String,messageId:Long,updatedAt:Long)
 
+ @androidx.room.Transaction
+ suspend fun recordConversationMemoryMessage(conversationKey:String,messageId:Long,observedAt:Long,terms:List<String>) {
+    terms.distinct().forEach { term ->
+        val inserted = insertConversationMemoryEvidence(ConversationMemoryEvidence(conversationKey,term,messageId,observedAt))
+        if (inserted != -1L) incrementConversationMemoryTerm(conversationKey,term,messageId,observedAt)
+    }
+    advanceConversationMemoryIndex(conversationKey,messageId,System.currentTimeMillis())
+ }
+
 }
