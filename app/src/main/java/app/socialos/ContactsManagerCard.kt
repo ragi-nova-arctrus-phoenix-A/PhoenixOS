@@ -46,6 +46,8 @@ internal fun ContactsManagerCard() {
     var profileEvidenceMessages by remember { mutableStateOf<Map<Long, SocialMessage>>(emptyMap()) }
     var analysingProfile by remember { mutableStateOf(false) }
     var analysisStatus by remember { mutableStateOf("") }
+    var editingInsight by remember { mutableStateOf<PersonInsight?>(null) }
+    var editedInsightStatement by remember { mutableStateOf("") }
     var profileInsightsLoading by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("People are linked only when you confirm the match.") }
 
@@ -265,7 +267,7 @@ internal fun ContactsManagerCard() {
                     when {
                         profileInsightsLoading -> Text("Loading saved local insights…", style = MaterialTheme.typography.bodySmall)
                         profileInsights.isEmpty() -> Text(
-                            "No AI observations have been generated for this person yet. Insights will appear here only when PhoenixOS can attach supporting imported-message evidence.",
+                            "No local observations have been generated for this person yet. PhoenixOS shows an observation only when it can attach supporting imported-message evidence.",
                             style = MaterialTheme.typography.bodySmall
                         )
                         else -> profileInsights.forEach { insight ->
@@ -275,7 +277,7 @@ internal fun ContactsManagerCard() {
                                 Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(insight.category, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-                                        Text("${(insight.confidence.coerceIn(0f, 1f) * 100).toInt()}% confidence", style = MaterialTheme.typography.labelSmall)
+                                        Text("${(insight.confidence.coerceIn(0f, 1f) * 100).toInt()}% of linked messages", style = MaterialTheme.typography.labelSmall)
                                     }
                                     Text(insight.statement, style = MaterialTheme.typography.bodyMedium)
                                     Text((if (insight.origin == "user_confirmed") "You confirmed" else if (insight.origin == "observed") "Observed pattern" else "AI hypothesis") + " · ${evidence.size} evidence item(s)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
@@ -291,12 +293,22 @@ internal fun ContactsManagerCard() {
                                         }
                                     }
                                     Text("Last observed · " + java.text.DateFormat.getDateInstance().format(java.util.Date(insight.lastObservedAt)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                    TextButton(onClick = { editingInsight = insight; editedInsightStatement = insight.statement }) { Text("Correct") }
                                     TextButton(onClick = {
                                         scope.launch {
                                             withContext(Dispatchers.IO) { LocalDatabase.get(context).archiveDao().reviewPersonInsight(insight.insightId, "dismissed", insight.statement, System.currentTimeMillis()) }
                                             profileInsights = profileInsights.filterNot { it.insightId == insight.insightId }
                                         }
-                                    }) { Text("Dismiss insight") }
+                                    }) { Text("Dismiss") }
+                                    TextButton(onClick = {
+                                        scope.launch {
+                                            withContext(Dispatchers.IO) { LocalDatabase.get(context).archiveDao().deletePersonInsight(insight.insightId) }
+                                            profileInsights = profileInsights.filterNot { it.insightId == insight.insightId }
+                                            profileEvidence = profileEvidence - insight.insightId
+                                        }
+                                    }) { Text("Delete") }
+                                    }
                                 }
                             }
                         }
@@ -409,6 +421,43 @@ internal fun ContactsManagerCard() {
                 }
             },
             confirmButton = { TextButton(onClick = { avatarEditing = null }) { Text("Close") } }
+        )
+    }
+
+    editingInsight?.let { insight ->
+        AlertDialog(
+            onDismissRequest = { editingInsight = null },
+            title = { Text("Correct observation") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Edit the wording to reflect what you believe the messages actually support. Saving marks this as user-confirmed.")
+                    OutlinedTextField(
+                        value = editedInsightStatement,
+                        onValueChange = { editedInsightStatement = it },
+                        label = { Text("Observation") },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = editedInsightStatement.isNotBlank(),
+                    onClick = {
+                        val corrected = editedInsightStatement.trim()
+                        scope.launch {
+                            withContext(Dispatchers.IO) {
+                                LocalDatabase.get(context).archiveDao().confirmPersonInsight(insight.insightId, corrected, System.currentTimeMillis())
+                            }
+                            profileInsights = profileInsights.map {
+                                if (it.insightId == insight.insightId) it.copy(statement = corrected, origin = "user_confirmed", updatedAt = System.currentTimeMillis()) else it
+                            }
+                            editingInsight = null
+                        }
+                    }
+                ) { Text("Save correction") }
+            },
+            dismissButton = { TextButton(onClick = { editingInsight = null }) { Text("Cancel") } }
         )
     }
 
