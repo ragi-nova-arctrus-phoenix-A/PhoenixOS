@@ -13,16 +13,11 @@ object LocalSpeechModelManager {
     private const val KEY_ENABLED = "transcription_enabled"
     private const val KEY_LANGUAGE = "transcription_language"
 
-    fun selectedLanguage(context: Context): String =
-        context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
-            .getString(KEY_LANGUAGE, "auto")
-            ?.takeIf { it in setOf("auto", "en", "hi") }
-            ?: "auto"
+    fun selectedLanguage(context: Context): String = "auto"
 
+    /** Always auto-detect so Hindi, English and Hinglish can be mixed in one recording. */
     fun setLanguage(context: Context, language: String) {
-        require(language in setOf("auto", "en", "hi"))
-        context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
-            .edit().putString(KEY_LANGUAGE, language).apply()
+        require(language == "auto")
     }
 
     fun modelRoot(context: Context): File = File(context.filesDir, "offline-models")
