@@ -6,7 +6,6 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import java.security.KeyStore
 import java.security.MessageDigest
-import java.nio.charset.StandardCharsets
 import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -66,6 +65,8 @@ internal class DatabaseKeyStoreBackend(
         const val ROLLBACK_TRANSACTION_ID = "restore_rollback_transaction_id"
         const val PASSPHRASE_BYTES = 32
         const val GCM_NONCE_BYTES = 12
+        val TRANSACTION_ID = Regex("^[A-Za-z0-9._-]{1,128}$")
+        val SHA256_HEX = Regex("^[0-9a-f]{64}$")
     }
 
     @Synchronized
@@ -403,11 +404,6 @@ internal class DatabaseKeyStoreBackend(
         } finally {
             wrapped.fill(0)
         }
-    }
-
-    private companion object Validation {
-        val TRANSACTION_ID = Regex("^[A-Za-z0-9._-]{1,128}$")
-        val SHA256_HEX = Regex("^[0-9a-f]{64}$")
     }
 
     private fun encrypt(passphrase: ByteArray, key: SecretKey): ByteArray {
