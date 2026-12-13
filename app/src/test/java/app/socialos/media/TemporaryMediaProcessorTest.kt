@@ -7,11 +7,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.nio.file.Files
 
 class TemporaryMediaProcessorTest {
     @Test
     fun deletesStagedFileAfterSuccessfulAnalysis() = runBlocking {
-        val cache = createTempDir(prefix = "phoenix-media-test")
+        val cache = Files.createTempDirectory("phoenix-media-test").toFile()
         try {
             val result = TemporaryMediaProcessor.stageAndProcess(
                 ByteArrayInputStream("media".toByteArray()), cache
