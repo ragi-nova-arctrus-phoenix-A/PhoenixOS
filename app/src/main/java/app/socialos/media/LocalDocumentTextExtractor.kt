@@ -140,7 +140,7 @@ object LocalDocumentTextExtractor {
 
     private fun decodeXmlText(value: String): String {
         val named = value.replace("&amp;", "&").replace("&lt;", "<")
-            .replace("&gt;", ">").replace("&quot;", "\\\"").replace("&apos;", "'")
+            .replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'")
         return Regex("&#(x[0-9a-fA-F]+|[0-9]+);").replace(named) { match ->
             val token = match.groupValues[1]
             val codePoint = if (token.startsWith("x", true)) token.drop(1).toIntOrNull(16) else token.toIntOrNull()
