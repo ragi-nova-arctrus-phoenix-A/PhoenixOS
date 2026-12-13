@@ -14,6 +14,7 @@ PhoenixOS now has a resumable, local-only indexing path for imported conversatio
 - Cross-chat person context indexes conversations only after the user has explicitly linked the sender labels. Historical group-chat results are filtered to the selected person's sender labels plus the user's own outgoing messages.
 - A separate evidence-linked signal index marks candidate plans, commitments, decisions and date mentions using conservative English, Hindi and Hinglish phrase patterns. These markers store only the signal type, confidence and source message ID; they are not verified facts.
 - Questions about plans, promises, decisions or dates can retrieve matching older source messages in both conversation and explicitly linked People context.
+- Event signals use a separate resumable cursor. When a future app version introduces a new signal index, it can backfill already-imported histories without deleting the existing keyword index or rescanning the entire archive into memory.
 - The context engine still applies a bounded selection. The reply prompt preserves up to eight recent turns and samples older selected evidence across the available time span, within a 12-message prompt budget.
 
 ## Important limitations
