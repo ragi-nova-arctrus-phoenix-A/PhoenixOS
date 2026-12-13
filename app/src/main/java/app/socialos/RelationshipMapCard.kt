@@ -201,7 +201,7 @@ internal fun RelationshipMapCard() {
                         status = if (wasEditing) "Confirmed connection updated." else "Connection saved as manually confirmed."
                         refresh()
                     }
-                }) { Text("Confirm link") }
+                }) { Text(if (editingLink == null) "Confirm link" else "Save changes") }
             },
             dismissButton = { TextButton(onClick = { showAdd = false; editingLink = null }) { Text("Cancel") } }
         )
