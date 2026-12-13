@@ -37,6 +37,8 @@ import app.socialos.data.UserIdentity
 import app.socialos.security.LocalDatabase
 import app.socialos.intelligence.CommunicationStyleAnalyzer
 import app.socialos.intelligence.CommunicationStyleProfile
+import app.socialos.intelligence.WritingStyleDeviation
+import app.socialos.intelligence.WritingStyleDeviationAnalyzer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -100,6 +102,12 @@ private fun PhoenixOSHome() {
         else -> systemDarkMode
     }
     var styleProfile by remember { mutableStateOf<CommunicationStyleProfile?>(null) }
+    var styleScanConversations by remember { mutableStateOf<List<ArchivedConversation>>(emptyList()) }
+    var selectedStyleScanKey by remember { mutableStateOf("") }
+    var styleScanMenuExpanded by remember { mutableStateOf(false) }
+    var styleDeviation by remember { mutableStateOf<WritingStyleDeviation?>(null) }
+    var styleScanStatus by remember { mutableStateOf("") }
+    var styleScanning by remember { mutableStateOf(false) }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     var selectedSection by remember { mutableStateOf("Local AI") }
     val navigationItems = listOf("Local AI", "Conversations", "People", "Relationship Map", "Communication Profile", "Settings")
@@ -112,6 +120,15 @@ private fun PhoenixOSHome() {
     LaunchedEffect(Unit) {
         styleProfile = withContext(Dispatchers.IO) {
             CommunicationStyleAnalyzer.analyze(LocalDatabase.get(context).messageDao().outgoingForStyleAnalysis())
+        }
+    }
+
+    LaunchedEffect(selectedSection) {
+        if (selectedSection == "Communication Profile") {
+            styleScanConversations = withContext(Dispatchers.IO) {
+                LocalDatabase.get(context).archiveDao().conversations()
+            }
+            if (selectedStyleScanKey.isBlank()) selectedStyleScanKey = styleScanConversations.firstOrNull()?.conversationKey.orEmpty()
         }
     }
 
@@ -360,13 +377,69 @@ private fun PhoenixOSHome() {
                         Text("Communication style profile", style = MaterialTheme.typography.titleMedium)
                         val profile = styleProfile
                         if (profile == null || profile.messageCount == 0) {
-                            Text("Import conversations and confirm your sender identity. PhoenixOS will build this profile from your outgoing messages only.")
+                            Text("Import conversations and confirm your sender identity. PhoenixOS builds a baseline from your outgoing messages only.")
                         } else {
-                            Text("Based on ${profile.messageCount} of your messages. Aggregate signals only; message text is not included in this profile.")
+                            Text("Baseline from ${profile.messageCount} outgoing messages. Aggregate signals only; message text is not stored in this profile.")
                             Text("Average length: ${profile.averageWords} words · Short messages: ${profile.shortMessagePercent}%")
                             Text("Questions: ${profile.questionPercent}% · Exclamations: ${profile.exclamationPercent}%")
                             Text("Emoji use: ${profile.emojiMessagePercent}% · Lowercase starts: ${profile.lowercaseStartPercent}%")
                             Text("Greeting messages: ${profile.greetingPercent}%")
+                        }
+                        HorizontalDivider()
+                        Text("Check a conversation for writing-style differences", style = MaterialTheme.typography.titleSmall)
+                        Text("Choose a conversation. PhoenixOS compares its outgoing messages with your outgoing messages from other conversations, so the conversation being checked is not used to build its own baseline.", style = MaterialTheme.typography.bodySmall)
+                        Box {
+                            TextButton(onClick = { styleScanMenuExpanded = true }, enabled = styleScanConversations.isNotEmpty()) {
+                                Text(styleScanConversations.firstOrNull { it.conversationKey == selectedStyleScanKey }?.displayLabel ?: "Choose conversation")
+                            }
+                            DropdownMenu(expanded = styleScanMenuExpanded, onDismissRequest = { styleScanMenuExpanded = false }) {
+                                styleScanConversations.forEach { conversation ->
+                                    DropdownMenuItem(
+                                        text = { Text(conversation.displayLabel) },
+                                        onClick = {
+                                            selectedStyleScanKey = conversation.conversationKey
+                                            styleDeviation = null
+                                            styleScanStatus = ""
+                                            styleScanMenuExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    styleScanning = true
+                                    styleDeviation = null
+                                    styleScanStatus = "Comparing message patterns locally…"
+                                    val result = runCatching {
+                                        withContext(Dispatchers.IO) {
+                                            val dao = LocalDatabase.get(context).messageDao()
+                                            val baseline = dao.outgoingForStyleAnalysisExcluding(selectedStyleScanKey)
+                                            val sample = dao.outgoingMessagesForStyleCheck(selectedStyleScanKey)
+                                            WritingStyleDeviationAnalyzer.compare(baseline, sample)
+                                        }
+                                    }
+                                    result.onSuccess { deviation ->
+                                        styleDeviation = deviation
+                                        styleScanStatus = when {
+                                            deviation == null -> "Not enough data. PhoenixOS needs at least 30 baseline messages and 8 messages in the selected conversation."
+                                            deviation.needsReview -> "This batch differs from the baseline enough to review. It does not prove someone else wrote these messages."
+                                            else -> "No strong writing-style difference was detected in this batch."
+                                        }
+                                    }.onFailure { styleScanStatus = it.message ?: "Could not compare writing styles." }
+                                    styleScanning = false
+                                }
+                            },
+                            enabled = selectedStyleScanKey.isNotBlank() && !styleScanning && (styleProfile?.messageCount ?: 0) >= 30,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (styleScanning) "Checking…" else "Check selected conversation") }
+                        if (styleScanStatus.isNotBlank()) Text(styleScanStatus, style = MaterialTheme.typography.bodySmall)
+                        styleDeviation?.let { result ->
+                            Text("Difference score: ${result.differenceScore}/100 · Review threshold: 30", style = MaterialTheme.typography.titleSmall)
+                            Text("Compared ${result.sampleMessageCount} messages against ${result.baselineMessageCount} baseline messages.", style = MaterialTheme.typography.bodySmall)
+                            if (result.notableDifferences.isNotEmpty()) Text("Largest differences: ${result.notableDifferences.joinToString()}", style = MaterialTheme.typography.bodySmall)
+                            Text("Treat this as a prompt to inspect the messages. A different topic, mood, language, device, or context can change writing style; PhoenixOS cannot identify the actual author with certainty.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
