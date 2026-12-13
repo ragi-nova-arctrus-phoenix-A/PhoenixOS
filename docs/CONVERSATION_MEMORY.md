@@ -12,11 +12,13 @@ PhoenixOS now has a resumable, local-only indexing path for imported conversatio
 - Index and evidence rows are stored in the existing SQLCipher-encrypted Room database.
 - A focused context request can retrieve older messages associated with the user's focus terms. If no focus is supplied, the latest incoming message is used as the retrieval hint.
 - Cross-chat person context indexes conversations only after the user has explicitly linked the sender labels. Historical group-chat results are filtered to the selected person's sender labels plus the user's own outgoing messages.
+- A separate evidence-linked signal index marks candidate plans, commitments, decisions and date mentions using conservative English, Hindi and Hinglish phrase patterns. These markers store only the signal type, confidence and source message ID; they are not verified facts.
+- Questions about plans, promises, decisions or dates can retrieve matching older source messages in both conversation and explicitly linked People context.
 - The context engine still applies a bounded selection. The reply prompt preserves up to eight recent turns and samples older selected evidence across the available time span, within a 12-message prompt budget.
 
 ## Important limitations
 
-This is an extractive keyword index, not a semantic understanding system. It can find recurring words and retrieve messages that share those words, but it does not yet reliably understand paraphrases, implied meaning, plans, dates, decisions, sarcasm, or long-term relationship changes. Topic signals are retrieval hints, not claims about a person's personality or intent.
+This is an extractive keyword and phrase-signal index, not a semantic understanding system. Event markers are candidate retrieval hints only; a phrase match does not prove that a plan happened, a commitment was fulfilled, or a decision remained current. It can find recurring words and retrieve messages that share those words, but it does not yet reliably understand paraphrases, implied meaning, plans, dates, decisions, sarcasm, or long-term relationship changes. Topic signals are retrieval hints, not claims about a person's personality or intent.
 
 Persistent AI-generated summaries, event/plan extraction, contradiction handling, confidence scoring, and richer semantic retrieval remain future work. The app must keep source-message provenance for every derived observation and must never silently overwrite user-confirmed information.
 
