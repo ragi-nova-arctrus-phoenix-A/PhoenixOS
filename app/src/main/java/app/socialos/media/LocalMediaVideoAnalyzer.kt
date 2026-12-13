@@ -2,6 +2,7 @@ package app.socialos.media
 
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
+import android.os.Build
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.label.ImageLabeling
@@ -57,21 +58,41 @@ object LocalMediaVideoAnalyzer {
                 "Local video analysis is limited to videos up to three minutes."
             }
 
+            val sourceWidth = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+                ?.toIntOrNull() ?: error("PhoenixOS could not read this video's width.")
+            val sourceHeight = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+                ?.toIntOrNull() ?: error("PhoenixOS could not read this video's height.")
+            require(sourceWidth > 0 && sourceHeight > 0) { "This video has invalid frame dimensions." }
+            val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)
+                ?.toIntOrNull() ?: 0
+            val swapsDimensions = rotation % 180 != 0
+            val orientedWidth = if (swapsDimensions) sourceHeight else sourceWidth
+            val orientedHeight = if (swapsDimensions) sourceWidth else sourceHeight
+            val sourcePixels = orientedWidth.toLong() * orientedHeight.toLong()
+            val scale = minOf(1.0, kotlin.math.sqrt(MAX_DECODED_PIXELS.toDouble() / sourcePixels))
+            val targetWidth = max(1, (orientedWidth * scale).toInt())
+            val targetHeight = max(1, (orientedHeight * scale).toInt())
+
             val labeler = ImageLabeling.getClient(ImageLabelerOptions.DEFAULT_OPTIONS)
             val combined = linkedMapOf<String, Float>()
             val times = sampledVideoFrameTimes(duration)
             try {
                 times.forEach { timeMillis ->
-                    val decoded = retriever.getFrameAtTime(
-                        timeMillis * 1_000L,
-                        MediaMetadataRetriever.OPTION_CLOSEST_SYNC
-                    ) ?: error("PhoenixOS could not decode a representative video frame.")
-                    val pixels = decoded.width.toLong() * decoded.height.toLong()
-                    val scale = minOf(1.0, kotlin.math.sqrt(MAX_DECODED_PIXELS.toDouble() / pixels))
-                    val width = max(1, (decoded.width * scale).toInt())
-                    val height = max(1, (decoded.height * scale).toInt())
-                    val bounded = if (width == decoded.width && height == decoded.height) decoded
-                    else Bitmap.createScaledBitmap(decoded, width, height, true).also { decoded.recycle() }
+                    val decoded = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                        retriever.getScaledFrameAtTime(
+                            timeMillis * 1_000L,
+                            MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                            targetWidth,
+                            targetHeight
+                        )
+                    } else {
+                        retriever.getFrameAtTime(
+                            timeMillis * 1_000L,
+                            MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+                        )
+                    } ?: error("PhoenixOS could not decode a representative video frame.")
+                    val bounded = if (decoded.width <= targetWidth && decoded.height <= targetHeight) decoded
+                    else Bitmap.createScaledBitmap(decoded, targetWidth, targetHeight, true).also { decoded.recycle() }
                     try {
                         val labels = Tasks.await(labeler.process(InputImage.fromBitmap(bounded, 0)))
                         labels.forEach { label ->
