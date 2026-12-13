@@ -26,6 +26,7 @@ import app.socialos.data.MediaObservation
 import app.socialos.data.ConversationMemoryIndex
 import app.socialos.data.ConversationMemoryTerm
 import app.socialos.data.ConversationMemoryEvidence
+import app.socialos.data.ConversationMemorySignal
 import app.socialos.data.SocialMessage
 import app.socialos.data.SourceImport
 import app.socialos.data.UserIdentity
@@ -52,9 +53,10 @@ import net.sqlcipher.database.SupportFactory
         MediaObservation::class,
         ConversationMemoryIndex::class,
         ConversationMemoryTerm::class,
-        ConversationMemoryEvidence::class
+        ConversationMemoryEvidence::class,
+        ConversationMemorySignal::class
     ],
-    version = 11,
+    version = 12,
     exportSchema = false
 )
 abstract class SocialDatabase : RoomDatabase() {
@@ -342,6 +344,24 @@ object LocalDatabase {
         }
     }
 
+
+    /** Adds source-linked event/plan/decision candidate markers without copying message text. */
+    private val MIGRATION_11_12 = object : Migration(11, 12) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            database.execSQL("""CREATE TABLE IF NOT EXISTS conversation_memory_signals (
+                conversationKey TEXT NOT NULL,
+                signalType TEXT NOT NULL,
+                messageId INTEGER NOT NULL,
+                observedAt INTEGER NOT NULL,
+                confidence REAL NOT NULL,
+                PRIMARY KEY(conversationKey, signalType, messageId),
+                FOREIGN KEY(messageId) REFERENCES social_messages(id) ON UPDATE NO ACTION ON DELETE CASCADE
+            )""".trimIndent())
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_conversation_memory_signals_messageId ON conversation_memory_signals(messageId)")
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_conversation_memory_signals_conversationKey_signalType_observedAt ON conversation_memory_signals(conversationKey, signalType, observedAt)")
+        }
+    }
+
     @Volatile private var instance: SocialDatabase? = null
 
     fun get(context: Context): SocialDatabase = instance ?: synchronized(this) {
@@ -350,7 +370,7 @@ object LocalDatabase {
             val factory = SupportFactory(passphrase)
             Room.databaseBuilder(context.applicationContext, SocialDatabase::class.java, "phoenixos.db")
                 .openHelperFactory(factory)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
                 .build()
                 .also { instance = it }
         }
