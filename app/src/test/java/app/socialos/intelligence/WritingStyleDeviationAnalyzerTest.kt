@@ -25,6 +25,50 @@ class WritingStyleDeviationAnalyzerTest {
         assertEquals(0, result.differenceScore)
     }
 
+    @Test fun trustedBaselineUsesOnlyExplicitlyApprovedOutgoingMessageIds() {
+        val trusted = messages(30) { "hey there how are you?" }.mapIndexed { index, message ->
+            message.copy(id = index + 1L, receivedAt = index.toLong())
+        }
+        val unreviewedAndIncoming = messages(30) { "COMPLETELY DIFFERENT STYLE!!!" }.mapIndexed { index, message ->
+            message.copy(id = index + 101L, isOutgoing = index % 2 == 0)
+        }
+        val sample = messages(8) { "hey there how are you?" }
+        val result = WritingStyleDeviationAnalyzer.compareTrustedBaseline(
+            availableMessages = trusted + unreviewedAndIncoming,
+            trustedMessageIds = trusted.map { it.id }.toSet(),
+            sampleMessages = sample
+        )
+        assertTrue(result != null)
+        assertEquals(0, result!!.differenceScore)
+    }
+
+    @Test fun emptyTrustedSelectionDoesNotFallBackToAllOutgoingMessages() {
+        val archive = messages(40) { "ordinary outgoing message" }.mapIndexed { index, message ->
+            message.copy(id = index + 1L)
+        }
+        assertNull(
+            WritingStyleDeviationAnalyzer.compareTrustedBaseline(
+                availableMessages = archive,
+                trustedMessageIds = emptySet(),
+                sampleMessages = messages(10) { "different sample" }
+            )
+        )
+    }
+
+    @Test fun trustedBaselineRejectsIncomingAndInvalidIds() {
+        val candidates = messages(40) { "hello there" }.mapIndexed { index, message ->
+            message.copy(id = if (index == 0) 0L else index.toLong(), isOutgoing = index != 1)
+        }
+        val ids = candidates.map { it.id }.toSet()
+        assertNull(
+            WritingStyleDeviationAnalyzer.compareTrustedBaseline(
+                availableMessages = candidates,
+                trustedMessageIds = ids,
+                sampleMessages = messages(8) { "hello" }
+            )
+        )
+    }
+
     @Test fun stronglyDifferentBatchIsFlaggedAsReviewSignal() {
         val baseline = messages(40) { "hey 😊" }
         val sample = messages(10) { "GOOD AFTERNOON! I WOULD LIKE TO DISCUSS THE PROJECT DETAILS IN DEPTH." }
