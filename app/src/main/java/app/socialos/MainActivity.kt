@@ -43,6 +43,7 @@ import app.socialos.intelligence.CommunicationStyleAnalyzer
 import app.socialos.intelligence.CommunicationStyleProfile
 import app.socialos.intelligence.WritingStyleDeviation
 import app.socialos.intelligence.WritingStyleDeviationAnalyzer
+import app.socialos.media.TemporaryMediaProcessor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -125,6 +126,9 @@ private fun PhoenixOSHome() {
             .apply()
     }
     LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            TemporaryMediaProcessor.deleteAbandonedTemporaryFiles(context.cacheDir)
+        }
         styleProfile = withContext(Dispatchers.IO) {
             CommunicationStyleAnalyzer.analyze(LocalDatabase.get(context).messageDao().outgoingForStyleAnalysis())
         }
