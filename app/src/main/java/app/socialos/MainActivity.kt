@@ -332,6 +332,78 @@ private fun PhoenixOSHome() {
                     }
                 }
             }
+            if (selectedSection == "Conversations" && pendingMedia.isNotEmpty()) item {
+                ElevatedCard {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Matched media ready for local analysis", style = MaterialTheme.typography.titleMedium)
+                        Text("PhoenixOS processes each selected file in temporary cache, saves only a short description and source link, then deletes the temporary media. Photos use bundled on-device image labelling; GIFs use their first frame. Other formats are marked metadata-only until their local analyser is added.", style = MaterialTheme.typography.bodySmall)
+                        pendingMedia.take(20).forEach { attachment ->
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(attachment.fileName ?: "Unnamed attachment", style = MaterialTheme.typography.bodyMedium)
+                                Text("Sender label: ${attachment.senderLabel} · ${attachment.mimeType}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Button(
+                                    onClick = {
+                                        scope.launch {
+                                            mediaAnalysisBusyId = attachment.attachmentId
+                                            mediaAnalysisStatus = "Analysing ${attachment.fileName ?: "attachment"} locally…"
+                                            val result = withContext(Dispatchers.IO) {
+                                                runCatching {
+                                                    val source = attachment.sourceUri ?: error("The selected ZIP is no longer available. Re-import it and choose the companion ZIP.")
+                                                    val fileName = attachment.fileName ?: error("This attachment has no filename to match.")
+                                                    val analysis = WhatsAppMediaZipImport.process(
+                                                        context = context,
+                                                        uri = Uri.parse(source),
+                                                        requestedFileName = fileName,
+                                                        cacheDirectory = context.cacheDir
+                                                    ) { staged ->
+                                                        LocalMediaImageAnalyzer.analyse(staged, attachment.mimeType)
+                                                    }
+                                                    val now = System.currentTimeMillis()
+                                                    val db = LocalDatabase.get(context)
+                                                    db.withTransaction {
+                                                        db.archiveDao().saveMediaObservation(
+                                                            MediaObservation(
+                                                                observationId = UUID.randomUUID().toString(),
+                                                                attachmentId = attachment.attachmentId,
+                                                                category = analysis.category,
+                                                                description = analysis.description,
+                                                                transcript = null,
+                                                                analyzerId = analysis.analyzerId,
+                                                                createdAt = now
+                                                            )
+                                                        )
+                                                        db.archiveDao().updateAttachmentAnalysisState(
+                                                            attachment.attachmentId,
+                                                            if (analysis.category == "media_metadata") "metadata_only" else "analysed"
+                                                        )
+                                                    }
+                                                    analysis
+                                                }
+                                            }
+                                            result.onSuccess { analysis ->
+                                                mediaAnalysisStatus = analysis.description
+                                                mediaRefreshToken++
+                                            }.onFailure { error ->
+                                                withContext(Dispatchers.IO) {
+                                                    LocalDatabase.get(context).archiveDao()
+                                                        .updateAttachmentAnalysisState(attachment.attachmentId, "analysis_failed")
+                                                }
+                                                mediaAnalysisStatus = error.message ?: "Could not analyse this attachment."
+                                                mediaRefreshToken++
+                                            }
+                                            mediaAnalysisBusyId = null
+                                        }
+                                    },
+                                    enabled = mediaAnalysisBusyId == null,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text(if (mediaAnalysisBusyId == attachment.attachmentId) "Analysing…" else "Analyse locally") }
+                            }
+                            HorizontalDivider()
+                        }
+                        if (mediaAnalysisStatus.isNotBlank()) Text(mediaAnalysisStatus, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
             if (selectedSection == "Conversations" && preview != null) {
                 val currentPreview = preview!!
                 item {
@@ -401,7 +473,7 @@ private fun PhoenixOSHome() {
                             }
                             HorizontalDivider()
                             Text("Optional media files", style = MaterialTheme.typography.titleSmall)
-                            Text("Choose the companion WhatsApp ZIP. PhoenixOS checks filenames without extracting media. Original files are not added to the database or kept in app storage.", style = MaterialTheme.typography.bodySmall)
+                            Text("Choose the companion WhatsApp ZIP. PhoenixOS temporarily copies it to app cache for bounded inspection, then deletes that copy. Media entries are never permanently extracted or retained.", style = MaterialTheme.typography.bodySmall)
                             OutlinedButton(
                                 onClick = { mediaZipLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
                                 enabled = !importing,
@@ -450,6 +522,7 @@ private fun PhoenixOSHome() {
                                             }
                                             preview = null
                                             mediaZipUri = null
+                                            mediaRefreshToken++
                                             mediaZipMatches = emptyMap()
                                             styleProfile = withContext(Dispatchers.IO) {
                                                 CommunicationStyleAnalyzer.analyze(LocalDatabase.get(context).messageDao().outgoingForStyleAnalysis())

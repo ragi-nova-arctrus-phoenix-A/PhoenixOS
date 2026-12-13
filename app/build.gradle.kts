@@ -62,5 +62,7 @@ dependencies {
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.19.1")
     // Bundled ML Kit model: screenshot OCR runs locally without a cloud request.
     implementation("com.google.mlkit:text-recognition:16.0.1")
+    // Bundled default image-labeling model: available offline without Play Services model downloads.
+    implementation("com.google.mlkit:image-labeling:17.0.9")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 }
