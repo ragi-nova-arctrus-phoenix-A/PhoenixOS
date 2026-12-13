@@ -52,15 +52,36 @@ interface MessageDao {
     """)
     suspend fun trustedOutgoingForStyleAnalysis(): List<SocialMessage>
 
-    /** Outgoing messages awaiting explicit classification; bounded for a manageable review queue. */
+    /** Fetch one bounded page plus one look-ahead row for the review queue. */
     @Query("""
         SELECT m.* FROM social_messages m
         LEFT JOIN writing_style_reviews r ON r.messageId = m.id
         WHERE m.isOutgoing = 1 AND r.messageId IS NULL
-        ORDER BY m.receivedAt DESC
-        LIMIT 100
+        ORDER BY m.receivedAt DESC, m.id DESC
+        LIMIT 21
     """)
-    suspend fun unreviewedOutgoingForStyleReview(): List<SocialMessage>
+    suspend fun firstUnreviewedOutgoingStyleReviewPage(): List<SocialMessage>
+
+    /** Cursor pagination remains stable when earlier rows are reviewed or removed. */
+    @Query("""
+        SELECT m.* FROM social_messages m
+        LEFT JOIN writing_style_reviews r ON r.messageId = m.id
+        WHERE m.isOutgoing = 1 AND r.messageId IS NULL
+          AND (m.receivedAt < :beforeReceivedAt
+               OR (m.receivedAt = :beforeReceivedAt AND m.id < :beforeMessageId))
+        ORDER BY m.receivedAt DESC, m.id DESC
+        LIMIT 21
+    """)
+    suspend fun unreviewedOutgoingStyleReviewPageAfter(beforeReceivedAt: Long, beforeMessageId: Long): List<SocialMessage>
+
+    @Query("""
+        SELECT m.* FROM social_messages m
+        INNER JOIN writing_style_reviews r ON r.messageId = m.id
+        WHERE m.isOutgoing = 1
+        ORDER BY r.reviewedAt DESC, m.id DESC
+        LIMIT 30
+    """)
+    suspend fun recentlyReviewedOutgoingForStyleReview(): List<SocialMessage>
 
     @Query("SELECT * FROM writing_style_reviews")
     suspend fun writingStyleReviews(): List<WritingStyleReview>

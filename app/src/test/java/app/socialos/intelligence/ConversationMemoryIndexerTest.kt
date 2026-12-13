@@ -41,6 +41,13 @@ class ConversationMemoryIndexerTest {
         assertTrue(types.contains("date"))
     }
 
+    @Test fun expandsEnglishHinglishAndHindiQueryTermsDeterministically() {
+        val expanded = ConversationMemoryIndexer.expandQueryTerms("trip")
+        assertTrue(expanded.containsAll(listOf("trip", "travel", "journey", "safar", "यात्रा")))
+        assertEquals(expanded, ConversationMemoryIndexer.expandQueryTerms("trip"))
+        assertTrue(ConversationMemoryIndexer.expandQueryTerms("पैसा").contains("money"))
+    }
+
     @Test fun ignoresNumericNoiseAndShortTokens() {
         val terms = ConversationMemoryIndexer.extractTerms("ok 123 45 x2 plan 2026")
         assertFalse(terms.contains("123"))
