@@ -27,6 +27,13 @@ class TemporaryMediaCacheCleanupTest {
         }
     }
 
+    @Test fun gifSamplingUsesAtMostThreeRepresentativeTimes() {
+        assertEquals(listOf(0), LocalMediaImageAnalyzer.sampledGifFrameTimes(0))
+        assertEquals(listOf(0), LocalMediaImageAnalyzer.sampledGifFrameTimes(1))
+        assertEquals(listOf(0, 500, 999), LocalMediaImageAnalyzer.sampledGifFrameTimes(1000))
+        assertEquals(listOf(0, 1, 2), LocalMediaImageAnalyzer.sampledGifFrameTimes(3))
+    }
+
     @Test fun visualAnalyserSupportsOnlyKnownStillImageMimeTypes() {
         assertTrue(LocalMediaImageAnalyzer.supportsVisualLabels("image/jpeg"))
         assertTrue(LocalMediaImageAnalyzer.supportsVisualLabels("image/png"))
