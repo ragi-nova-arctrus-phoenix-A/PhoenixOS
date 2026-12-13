@@ -20,6 +20,7 @@ import app.socialos.data.PendingPersonInsightUpdate
 import app.socialos.data.PendingPersonInsightUpdateEvidence
 import app.socialos.data.SocialMessage
 import app.socialos.intelligence.LocalPersonInsightAnalyzer
+import app.socialos.intelligence.PersonInsightUpdatePolicy
 import app.socialos.security.LocalDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -254,10 +255,9 @@ internal fun ContactsManagerCard() {
                                                 draft.evidence.forEach { archive.addPersonInsightEvidence(it) }
                                             } else if (existing.status == "active" && existing.origin == "user_confirmed") {
                                                 val oldEvidence = archive.evidenceForInsight(draft.insight.insightId)
-                                                val oldFingerprint = oldEvidence.map { it.messageId }.sorted().joinToString(",")
-                                                val newFingerprint = draft.evidence.map { it.messageId }.sorted().joinToString(",")
                                                 val priorProposal = archive.pendingUpdateForInsight(draft.insight.insightId)
-                                                if (newFingerprint != oldFingerprint && newFingerprint.isNotBlank() && (priorProposal == null || priorProposal.fingerprint != newFingerprint)) {
+                                                val newFingerprint = PersonInsightUpdatePolicy.fingerprint(draft.evidence.map { it.messageId })
+                                                if (PersonInsightUpdatePolicy.shouldCreateProposal(oldEvidence.map { it.messageId }, draft.evidence.map { it.messageId }, priorProposal?.fingerprint)) {
                                                     archive.deletePendingUpdateEvidence(draft.insight.insightId)
                                                     archive.savePendingPersonInsightUpdate(PendingPersonInsightUpdate(draft.insight.insightId,draft.insight.statement,draft.insight.confidence,newFingerprint,draft.insight.lastObservedAt,"pending"))
                                                     archive.savePendingPersonInsightUpdateEvidence(draft.evidence.map { PendingPersonInsightUpdateEvidence(it.insightId,it.messageId,it.conversationKey,it.observedAt) })
