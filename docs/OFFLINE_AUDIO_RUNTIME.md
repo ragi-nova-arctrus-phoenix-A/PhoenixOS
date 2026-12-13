@@ -18,7 +18,7 @@ For local builds, run `bash scripts/fetch-sherpa-onnx-runtime.sh` before Gradle.
 
 ## Candidate models
 
-- Multilingual Whisper Tiny int8 is the first candidate because it offers broad language coverage and language hints. English-only Tiny is not sufficient for multilingual conversations.
+- Multilingual Whisper Tiny int8 is the first candidate because it offers broad language coverage and per-stream language hints. The upstream model pack contains `tiny-encoder.int8.onnx`, `tiny-decoder.int8.onnx`, and `tiny-tokens.txt`; PhoenixOS expects a ZIP containing those extracted files. The upstream release distributes the original model pack as a compressed tar archive, so the user must extract it and create/select a ZIP of the three required files. English-only Tiny is not sufficient for multilingual conversations.
 - Qwen3-ASR is a later comparison candidate; its model size and CPU/RAM requirements need direct measurement before considering it on the 4 GB POCO.
 - Model files remain user-installed, stored in the app's dedicated local model directory, and never bundled in the APK or automatically downloaded.
 - Language choice must be explicit or safely auto-detected by the selected model. PhoenixOS must not claim support for a language based only on the runtime API.
@@ -42,7 +42,7 @@ No network access is needed for inference. Do not fetch models automatically. Do
 
 - `SherpaOnnxWhisperTinyRecognizer` uses the official Kotlin API with CPU provider, 16 kHz mono input, greedy decoding, a bounded 1–4 thread setting (currently 2), and serialized inference/close lifecycle.
 - Multilingual Whisper model files are expected to be `tiny-encoder.int8.onnx`, `tiny-decoder.int8.onnx`, and `tiny-tokens.txt`, as published by the upstream sherpa-onnx model pack.
-- Per-stream language hints support automatic detection (default) and the initial English/Hindi choices. Hindi and code-switched quality still require real-device testing; language support is not an accuracy guarantee.
+- Per-stream language hints support automatic detection (default) and the initial English/Hindi choices, selected in Settings. Hindi and code-switched quality still require real-device testing; language support is not an accuracy guarantee.
 - ZIP import accepts only the three model files, ignores only small bounded documentation files, limits archive entries and expanded bytes, rejects traversal/duplicate required files, and validates plausible model file sizes.
 - Model activation is opt-in and performs a conservative available-memory check before loading. If the device is under memory pressure, the app leaves transcription disabled and preserves metadata-only handling.
 - The adapter/model installer unit tests and the AAR-backed Android build still need a successful CI run after these commits. No device inference has been performed yet.
