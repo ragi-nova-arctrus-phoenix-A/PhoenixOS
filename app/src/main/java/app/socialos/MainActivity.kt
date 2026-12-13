@@ -60,6 +60,7 @@ import app.socialos.intelligence.ScreenshotChatParseResult
 import app.socialos.intelligence.ScreenshotReviewedMessage
 import app.socialos.intelligence.ScreenshotChatImportMapper
 import app.socialos.intelligence.ScreenshotPageProcessor
+import app.socialos.intelligence.ScreenshotPageOrderEditor
 import app.socialos.media.TemporaryMediaProcessor
 import app.socialos.media.MediaZipMatch
 import app.socialos.media.WhatsAppMediaZipImport
@@ -541,19 +542,13 @@ private fun PhoenixOSHome() {
                                     Text("Page ${index + 1}", modifier = Modifier.weight(1f))
                                     TextButton(
                                         onClick = {
-                                            screenshotPages = screenshotPages.toMutableList().also { pages ->
-                                                val moving = pages.removeAt(index)
-                                                pages.add(index - 1, moving)
-                                            }
+                                            screenshotPages = ScreenshotPageOrderEditor.move(screenshotPages, index, -1)
                                         },
                                         enabled = index > 0 && !screenshotOcrBusy
                                     ) { Text("Up") }
                                     TextButton(
                                         onClick = {
-                                            screenshotPages = screenshotPages.toMutableList().also { pages ->
-                                                val moving = pages.removeAt(index)
-                                                pages.add(index + 1, moving)
-                                            }
+                                            screenshotPages = ScreenshotPageOrderEditor.move(screenshotPages, index, 1)
                                         },
                                         enabled = index < screenshotPages.lastIndex && !screenshotOcrBusy
                                     ) { Text("Down") }
