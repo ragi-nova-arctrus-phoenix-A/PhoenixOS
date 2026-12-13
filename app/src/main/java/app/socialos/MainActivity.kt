@@ -494,7 +494,31 @@ private fun PhoenixOSHome() {
             }
         }
     ) {
-    Scaffold(containerColor = MaterialTheme.colorScheme.background, topBar = {
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        bottomBar = {
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                listOf("Local AI", "People", "Relationship Map").forEach { destination ->
+                    NavigationBarItem(
+                        selected = selectedSection == destination,
+                        onClick = { selectedSection = destination },
+                        icon = {
+                            Text(when (destination) {
+                                "Local AI" -> "✦"
+                                "People" -> "◎"
+                                else -> "⌖"
+                            }, color = if (selectedSection == destination) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                        },
+                        label = { Text(when (destination) {
+                            "Local AI" -> "Home"
+                            "People" -> "People"
+                            else -> "Map"
+                        }) }
+                    )
+                }
+            }
+        },
+        topBar = {
         TopAppBar(
             navigationIcon = { IconButton(onClick = { scope.launch { drawerState.open() } }) { Text("☰") } },
             title = { Column { Text(selectedSection, style = MaterialTheme.typography.titleLarge); Text("PhoenixOS · private and on-device", style = MaterialTheme.typography.labelSmall) } },
