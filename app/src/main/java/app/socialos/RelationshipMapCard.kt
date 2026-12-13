@@ -53,6 +53,7 @@ internal fun RelationshipMapCard() {
     var people by remember { mutableStateOf<List<ContactIdentity>>(emptyList()) }
     var links by remember { mutableStateOf<List<RelationshipLink>>(emptyList()) }
     var showAdd by remember { mutableStateOf(false) }
+    var editingLink by remember { mutableStateOf<RelationshipLink?>(null) }
     var firstId by remember { mutableStateOf("") }
     var secondId by remember { mutableStateOf("") }
     var relation by remember { mutableStateOf("Friend") }
@@ -81,7 +82,7 @@ internal fun RelationshipMapCard() {
                     Text("Relationship map", style = MaterialTheme.typography.titleMedium)
                     Text("A network built from confirmed connections", style = MaterialTheme.typography.bodySmall)
                 }
-                TextButton(onClick = { showAdd = true }, enabled = people.size >= 2) { Text("Add link") }
+                TextButton(onClick = { editingLink = null; firstId = ""; secondId = ""; relation = "Friend"; note = ""; showAdd = true }, enabled = people.size >= 2) { Text("Add link") }
             }
             if (people.isEmpty()) {
                 Text("Add people in People & cross-chat identity first. Your own identity is excluded from this map.")
@@ -133,13 +134,24 @@ internal fun RelationshipMapCard() {
                                         Text(link.relationshipLabel + if (link.note.isNotBlank()) " · ${link.note}" else "", style = MaterialTheme.typography.bodySmall)
                                         Text("Manually confirmed", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                     }
-                                    TextButton(onClick = {
-                                        scope.launch {
-                                            withContext(Dispatchers.IO) { LocalDatabase.get(context).archiveDao().deleteRelationshipLink(link.personAId, link.personBId) }
-                                            status = "Connection removed."
-                                            refresh()
-                                        }
-                                    }) { Text("Remove") }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        TextButton(onClick = {
+                                            editingLink = link
+                                            firstId = link.personAId
+                                            secondId = link.personBId
+                                            relation = link.relationshipLabel
+                                            note = link.note
+                                            showAdd = true
+                                        }) { Text("Edit") }
+                                        TextButton(onClick = {
+                                            scope.launch {
+                                                withContext(Dispatchers.IO) { LocalDatabase.get(context).archiveDao().deleteRelationshipLink(link.personAId, link.personBId) }
+                                                if (selectedLink?.personAId == link.personAId && selectedLink?.personBId == link.personBId) selectedLink = null
+                                                status = "Connection removed."
+                                                refresh()
+                                            }
+                                        }) { Text("Remove") }
+                                    }
                                 }
                             }
                         }
@@ -153,10 +165,10 @@ internal fun RelationshipMapCard() {
     if (showAdd) {
         AlertDialog(
             onDismissRequest = { showAdd = false },
-            title = { Text("Confirm a connection") },
+            title = { Text(if (editingLink == null) "Confirm a connection" else "Edit confirmed connection") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Choose two people. This is stored as user-confirmed, not AI-inferred.")
+                    Text(if (editingLink == null) "Choose two people. This is stored as user-confirmed, not AI-inferred." else "Correct the people or relationship details. Your change remains user-confirmed.")
                     Text("First person", style = MaterialTheme.typography.labelMedium)
                     people.forEach { person ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -180,16 +192,17 @@ internal fun RelationshipMapCard() {
                 TextButton(enabled = firstId.isNotBlank() && secondId.isNotBlank() && firstId != secondId && relation.isNotBlank(), onClick = {
                     scope.launch {
                         val ordered = listOf(firstId, secondId).sorted()
+                        val savedAt = editingLink?.createdAt ?: System.currentTimeMillis()
                         withContext(Dispatchers.IO) {
-                            LocalDatabase.get(context).archiveDao().saveRelationshipLink(RelationshipLink(ordered[0], ordered[1], relation.trim(), note.trim(), System.currentTimeMillis()))
+                            LocalDatabase.get(context).archiveDao().saveRelationshipLink(RelationshipLink(ordered[0], ordered[1], relation.trim(), note.trim(), savedAt))
                         }
-                        showAdd = false; firstId = ""; secondId = ""; relation = "Friend"; note = ""
-                        status = "Connection saved as manually confirmed."
+                        showAdd = false; editingLink = null; firstId = ""; secondId = ""; relation = "Friend"; note = ""
+                        status = if (editingLink == null) "Connection saved as manually confirmed." else "Confirmed connection updated."
                         refresh()
                     }
                 }) { Text("Confirm link") }
             },
-            dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { showAdd = false; editingLink = null }) { Text("Cancel") } }
         )
     }
 }
