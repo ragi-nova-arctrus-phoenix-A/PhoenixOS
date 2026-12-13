@@ -50,6 +50,7 @@ import app.socialos.media.TemporaryMediaProcessor
 import app.socialos.media.MediaZipMatch
 import app.socialos.media.WhatsAppMediaZipImport
 import app.socialos.media.LocalMediaImageAnalyzer
+import app.socialos.media.LocalMediaVideoAnalyzer
 import app.socialos.media.TemporaryMediaCacheCleanup
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -362,7 +363,7 @@ private fun PhoenixOSHome() {
                 ElevatedCard {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Matched media ready for local analysis", style = MaterialTheme.typography.titleMedium)
-                        Text("PhoenixOS processes each selected file in temporary cache, saves only a short description and source link, then deletes the temporary media. Photos use bundled on-device image labelling; GIFs are sampled at up to three representative frames. Other formats are marked metadata-only until their local analyser is added.", style = MaterialTheme.typography.bodySmall)
+                        Text("PhoenixOS processes each selected file in temporary cache, saves only a short description and source link, then deletes the temporary media. Photos use bundled on-device image labelling; GIFs and supported videos are sampled at up to three representative frames. Videos longer than three minutes and other formats remain metadata-only.", style = MaterialTheme.typography.bodySmall)
                         pendingMedia.take(20).forEach { attachment ->
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(attachment.fileName ?: "Unnamed attachment", style = MaterialTheme.typography.bodyMedium)
@@ -382,7 +383,7 @@ private fun PhoenixOSHome() {
                                                         requestedFileName = fileName,
                                                         cacheDirectory = context.cacheDir
                                                     ) { staged ->
-                                                        LocalMediaImageAnalyzer.analyse(staged, attachment.mimeType)
+                                                        if (LocalMediaVideoAnalyzer.supportsVideo(attachment.mimeType)) {\n                                                            val video = LocalMediaVideoAnalyzer.analyse(staged, attachment.mimeType)\n                                                            app.socialos.media.LocalMediaAnalysis(video.category, video.description, video.analyzerId)\n                                                        } else LocalMediaImageAnalyzer.analyse(staged, attachment.mimeType)
                                                     }
                                                     val now = System.currentTimeMillis()
                                                     val db = LocalDatabase.get(context)

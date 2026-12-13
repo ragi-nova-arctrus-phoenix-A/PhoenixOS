@@ -34,6 +34,21 @@ class TemporaryMediaCacheCleanupTest {
         assertEquals(listOf(0, 1, 2), LocalMediaImageAnalyzer.sampledGifFrameTimes(3))
     }
 
+    @Test fun videoSamplingUsesAtMostThreeRepresentativeTimes() {
+        assertEquals(listOf(0L), LocalMediaVideoAnalyzer.sampledVideoFrameTimes(0L))
+        assertEquals(listOf(0L), LocalMediaVideoAnalyzer.sampledVideoFrameTimes(1L))
+        assertEquals(listOf(0L, 15_000L, 29_999L), LocalMediaVideoAnalyzer.sampledVideoFrameTimes(30_000L))
+        assertEquals(listOf(0L, 1L, 2L), LocalMediaVideoAnalyzer.sampledVideoFrameTimes(3L))
+    }
+
+    @Test fun videoAnalyserSupportsOnlyKnownLocalVideoMimeTypes() {
+        assertTrue(LocalMediaVideoAnalyzer.supportsVideo("video/mp4"))
+        assertTrue(LocalMediaVideoAnalyzer.supportsVideo("video/quicktime"))
+        assertTrue(LocalMediaVideoAnalyzer.supportsVideo("video/3gpp"))
+        assertTrue(!LocalMediaVideoAnalyzer.supportsVideo("video/x-matroska"))
+        assertTrue(!LocalMediaVideoAnalyzer.supportsVideo("image/gif"))
+    }
+
     @Test fun visualAnalyserSupportsOnlyKnownStillImageMimeTypes() {
         assertTrue(LocalMediaImageAnalyzer.supportsVisualLabels("image/jpeg"))
         assertTrue(LocalMediaImageAnalyzer.supportsVisualLabels("image/png"))
