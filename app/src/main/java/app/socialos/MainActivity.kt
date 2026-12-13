@@ -736,6 +736,37 @@ private fun PhoenixOSHome() {
                             modifier = Modifier.fillMaxWidth()
                         ) { Text(if (screenshotOcrBusy) "Reading screenshot…" else "Choose chat screenshot") }
                         if (screenshotOcrStatus.isNotBlank()) Text(screenshotOcrStatus, style = MaterialTheme.typography.bodySmall)
+                        screenshotChatParse?.let { parsed ->
+                            if (parsed.messages.isNotEmpty()) {
+                                Card(modifier = Modifier.fillMaxWidth()) {
+                                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text("Chat structure preview", style = MaterialTheme.typography.titleSmall)
+                                        Text(
+                                            "Header candidate: ${parsed.headerCandidate ?: "Not identified"} · ${parsed.messages.size} message rows · ${(parsed.confidence * 100).toInt()}% layout confidence",
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                        Text(
+                                            "Incoming-side: ${parsed.incomingCount} · Outgoing-side: ${parsed.outgoingCount} · Uncertain: ${parsed.uncertainCount}",
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                        parsed.messages.take(12).forEach { message ->
+                                            val side = when (message.side) {
+                                                app.socialos.intelligence.ScreenshotMessageSide.INCOMING -> "Incoming side"
+                                                app.socialos.intelligence.ScreenshotMessageSide.OUTGOING -> "Outgoing side"
+                                                app.socialos.intelligence.ScreenshotMessageSide.UNCERTAIN -> "Uncertain side"
+                                            }
+                                            Text("$side · ${message.text}", style = MaterialTheme.typography.bodySmall)
+                                        }
+                                        if (parsed.messages.size > 12) {
+                                            Text("${parsed.messages.size - 12} more rows detected.", style = MaterialTheme.typography.bodySmall)
+                                        }
+                                        parsed.warnings.forEach { warning ->
+                                            Text("• $warning", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         if (screenshotOcrText.isNotBlank()) {
                             OutlinedTextField(
                                 value = screenshotOcrText,
