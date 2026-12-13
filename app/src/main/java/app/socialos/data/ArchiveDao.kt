@@ -92,7 +92,7 @@ interface ArchiveDao {
  @Query("SELECT * FROM conversation_memory_terms WHERE conversationKey=:conversationKey ORDER BY occurrenceCount DESC, latestObservedAt DESC LIMIT :limit")
  suspend fun conversationMemoryTerms(conversationKey:String,limit:Int):List<ConversationMemoryTerm>
 
- @Query("SELECT * FROM conversation_memory_evidence WHERE conversationKey=:conversationKey AND term IN (:terms) ORDER BY observedAt DESC LIMIT :limit")
+ @Query("SELECT * FROM conversation_memory_evidence WHERE conversationKey=:conversationKey AND term IN (:terms) AND term != '__indexed__' ORDER BY observedAt DESC LIMIT :limit")
  suspend fun conversationMemoryEvidenceForTerms(conversationKey:String,terms:List<String>,limit:Int):List<ConversationMemoryEvidence>
 
  @Insert(onConflict=OnConflictStrategy.IGNORE)
