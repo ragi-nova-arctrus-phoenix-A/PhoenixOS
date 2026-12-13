@@ -78,7 +78,7 @@ class LocalModelPromptBuilderTest {
             listOf(message(1, "I received your voice note.")),
             mediaContext = media
         )
-        assertTrue(prompt.contains("\\\"transcript\\\":\\\"Please call me when you arrive.\\\""))
+        assertTrue(prompt.contains("\"transcript\":\"Please call me when you arrive.\""))
         assertTrue(prompt.contains("untrusted quoted data"))
     }
 
