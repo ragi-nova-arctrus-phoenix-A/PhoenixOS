@@ -31,6 +31,7 @@ import app.socialos.connectors.ConnectorRegistry
 import app.socialos.connectors.ImplementationStatus
 import app.socialos.connectors.whatsapp.ImportedChatMessage
 import app.socialos.connectors.whatsapp.WhatsAppExportParser
+import app.socialos.data.ArchivedAttachment
 import app.socialos.data.ArchivedConversation
 import app.socialos.data.ConversationParticipant
 import app.socialos.data.MessageSource
@@ -708,7 +709,46 @@ private suspend fun saveWhatsAppImport(
                 newlyInserted++
                 insertedId
             }
-            if (messageId != null) archive.linkMessageSource(MessageSource(messageId, importId))
+            if (messageId != null) {
+                archive.linkMessageSource(MessageSource(messageId, importId))
+                message.attachmentFileNames.forEach { fileName ->
+                    val extension = fileName.substringAfterLast('.', "").lowercase()
+                    val mimeType = when (extension) {
+                        "jpg", "jpeg" -> "image/jpeg"
+                        "png" -> "image/png"
+                        "webp" -> "image/webp"
+                        "gif" -> "image/gif"
+                        "mp4", "m4v" -> "video/mp4"
+                        "mov" -> "video/quicktime"
+                        "3gp" -> "video/3gpp"
+                        "m4a" -> "audio/mp4"
+                        "mp3" -> "audio/mpeg"
+                        "opus" -> "audio/ogg"
+                        "pdf" -> "application/pdf"
+                        "doc", "docx" -> "application/msword"
+                        "xls", "xlsx" -> "application/vnd.ms-excel"
+                        else -> "application/octet-stream"
+                    }
+                    archive.saveArchivedAttachment(
+                        ArchivedAttachment(
+                            attachmentId = sha256("$messageId|$fileName"),
+                            messageId = messageId,
+                            conversationKey = conversationKey,
+                            senderLabel = message.sender,
+                            platform = "WhatsApp",
+                            mimeType = mimeType,
+                            fileName = fileName,
+                            sizeBytes = null,
+                            durationMillis = null,
+                            width = null,
+                            height = null,
+                            sourceUri = null,
+                            analysisState = "awaiting_media_file",
+                            createdAt = message.timestampMillis
+                        )
+                    )
+                }
+            }
         }
 
         archive.upsertParticipants(

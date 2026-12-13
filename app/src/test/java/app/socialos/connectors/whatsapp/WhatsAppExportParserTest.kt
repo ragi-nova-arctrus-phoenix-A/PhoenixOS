@@ -55,4 +55,23 @@ class WhatsAppExportParserTest {
     fun returnsNoMessagesForUnrecognisedText() {
         assertTrue(WhatsAppExportParser.parse("This is not a chat export").isEmpty())
     }
+    @Test
+    fun extractsExplicitWhatsAppAttachmentFilenamesWithoutClaimingMediaWasImported() {
+        val text = "13/12/26, 9:41 pm - Contact A: IMG-20261213-WA0001.jpg (file attached)\\n" +
+            "13/12/26, 9:42 pm - Contact B: VID-20261213-WA0002.mp4 (file attached)"
+
+        val messages = WhatsAppExportParser.parse(text)
+
+        assertEquals(listOf("IMG-20261213-WA0001.jpg"), messages[0].attachmentFileNames)
+        assertEquals(listOf("VID-20261213-WA0002.mp4"), messages[1].attachmentFileNames)
+    }
+
+    @Test
+    fun doesNotTreatOrdinaryTextAsAnAttachment() {
+        val messages = WhatsAppExportParser.parse(
+            "13/12/26, 9:41 pm - Contact A: I sent a photo yesterday"
+        )
+        assertTrue(messages.single().attachmentFileNames.isEmpty())
+    }
+
 }
