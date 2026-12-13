@@ -209,6 +209,9 @@ class DatabaseKeyStoreRestoreStagingTest {
             val commitError = runCatching {
                 isolated.store.commitStagedRestoredPassphrase(isolated.context, "wrong-transaction")
             }.exceptionOrNull()
+            val discardError = runCatching {
+                isolated.store.discardStagedRestoredPassphrase(isolated.context, "wrong-transaction")
+            }.exceptionOrNull()
             val restoreError = runCatching {
                 isolated.store.restorePreviousPassphrase(
                     isolated.context,
@@ -219,6 +222,7 @@ class DatabaseKeyStoreRestoreStagingTest {
             }.exceptionOrNull()
 
             assertTrue(commitError is IllegalStateException)
+            assertTrue(discardError is IllegalStateException)
             assertTrue(restoreError is IllegalStateException)
             assertArrayEquals(active, isolated.store.getOrCreatePassphrase(isolated.context))
             assertTrue(isolated.store.hasRestoreRollbackMaterial(isolated.context, transactionId))
