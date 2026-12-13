@@ -293,7 +293,7 @@ object LocalDatabase {
 
 
     /** Keep derived memory aggregates consistent when users remove archived messages. */
-    private val MIGRATION_10_11 = object : Migration(10, 11) {
+    internal val MIGRATION_10_11 = object : Migration(10, 11) {
         override fun migrate(database: SupportSQLiteDatabase) {
             database.execSQL("""
                 CREATE TRIGGER IF NOT EXISTS conversation_memory_before_message_delete
@@ -364,7 +364,7 @@ object LocalDatabase {
 
 
     /** Adds an independent cursor to backfill new derived signals over already indexed history. */
-    private val MIGRATION_12_13 = object : Migration(12, 13) {
+    internal val MIGRATION_12_13 = object : Migration(12, 13) {
         override fun migrate(database: SupportSQLiteDatabase) {
             database.execSQL("ALTER TABLE conversation_memory_index ADD COLUMN lastSignalIndexedMessageId INTEGER NOT NULL DEFAULT 0")
         }
