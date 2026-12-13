@@ -1,6 +1,7 @@
 package app.socialos
 
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.animation.animateContentSize
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.Image
@@ -93,7 +94,7 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         Surface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().animateContentSize(),
             shape = RoundedCornerShape(28.dp),
             color = Color(0xFF080D19),
             tonalElevation = 3.dp
@@ -169,7 +170,7 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
         }
 
         Surface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().animateContentSize(),
             shape = RoundedCornerShape(22.dp),
             color = Color(0xFF10182B),
             tonalElevation = 1.dp
