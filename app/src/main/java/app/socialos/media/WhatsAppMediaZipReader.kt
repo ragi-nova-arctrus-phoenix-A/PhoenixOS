@@ -107,7 +107,7 @@ object WhatsAppMediaZipReader {
             }
             val compressedSize = entry.compressedSize
             val excessiveRatio = entry.size > 0 &&
-                (compressedSize <= 0 || entry.size / compressedSize.coerceAtLeast(1) > MAX_COMPRESSION_RATIO)
+                (compressedSize <= 0 || entry.size.toDouble() / compressedSize.toDouble() > MAX_COMPRESSION_RATIO.toDouble())
             require(
                 entry.size == available.sizeBytes &&
                     entry.size in 0..DEFAULT_MAX_ENTRY_BYTES &&

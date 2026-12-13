@@ -135,6 +135,7 @@ private fun PhoenixOSHome() {
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
             TemporaryMediaProcessor.deleteAbandonedTemporaryFiles(context.cacheDir)
+            WhatsAppMediaZipImport.deleteAbandonedTemporaryArchives(context.cacheDir)
         }
         styleProfile = withContext(Dispatchers.IO) {
             CommunicationStyleAnalyzer.analyze(LocalDatabase.get(context).messageDao().outgoingForStyleAnalysis())
