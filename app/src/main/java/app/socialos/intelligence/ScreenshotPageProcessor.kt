@@ -46,7 +46,7 @@ object ScreenshotPageProcessor {
                                 bounds.bottom
                             )
                         }
-                        .distinctBy { "\${it.text.trim().lowercase()}|\${it.top / 4}|\${it.left / 4}" }
+                        .distinctBy { "${it.text.trim().lowercase()}|${it.top / 4}|${it.left / 4}" }
                         .sortedWith(compareBy<ScreenshotOcrLine> { it.top }.thenBy { it.left })
                     val text = lines.joinToString("\n") { it.text }
                     Triple(text, ScreenshotChatParser.parse(lines, image.width, image.height), uri)
