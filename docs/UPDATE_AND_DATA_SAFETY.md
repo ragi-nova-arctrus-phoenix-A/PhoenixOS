@@ -59,6 +59,12 @@ Before public release, implement an explicit encrypted backup/export and restore
 - Support a clear recovery path if restore is interrupted.
 - Explain that a backup password cannot be recovered by PhoenixOS if the user loses it.
 
+## CI APK signing status
+
+The current GitHub Actions workflow assembles a debug APK using the runner's default Android debug signing configuration. Hosted runners are disposable, so that debug signing identity is not a supported long-term update identity. Do not assume that a debug APK from one CI run can be installed over a debug APK from a different CI run.
+
+Before distributing repeat-installable test APKs, configure one stable test keystore through protected GitHub Actions secrets and use it consistently. Before public release, configure a separate production release key, keep it outside the repository, and verify upgrade installation from the previously signed package. Never commit a keystore, signing password or private key.
+
 ## Release and rollback policy
 
 - Keep application ID stable.
