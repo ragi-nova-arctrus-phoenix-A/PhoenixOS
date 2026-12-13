@@ -68,7 +68,9 @@ internal data class RestoreJournal(
             RestorePhase.ROLLBACK_REQUIRED to setOf(RestorePhase.OLD_DATABASE_RESTORED),
             RestorePhase.OLD_DATABASE_RESTORED to setOf(RestorePhase.OLD_KEY_RESTORED),
             RestorePhase.OLD_KEY_RESTORED to setOf(RestorePhase.ROLLED_BACK),
-            RestorePhase.VERIFIED to emptySet(),
+            RestorePhase.VERIFIED to setOf(RestorePhase.CLEANUP_PENDING),
+            RestorePhase.CLEANUP_PENDING to setOf(RestorePhase.COMMITTED),
+            RestorePhase.COMMITTED to emptySet(),
             RestorePhase.ROLLED_BACK to emptySet(),
             RestorePhase.CANCELLED to emptySet()
         )
@@ -87,6 +89,8 @@ internal enum class RestorePhase {
     CANDIDATE_DATABASE_INSTALLED,
     CANDIDATE_KEY_COMMITTED,
     VERIFIED,
+    CLEANUP_PENDING,
+    COMMITTED,
     ROLLBACK_REQUIRED,
     OLD_DATABASE_RESTORED,
     OLD_KEY_RESTORED,
