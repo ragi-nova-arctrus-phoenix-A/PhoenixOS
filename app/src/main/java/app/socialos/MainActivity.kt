@@ -51,6 +51,7 @@ import app.socialos.media.MediaZipMatch
 import app.socialos.media.WhatsAppMediaZipImport
 import app.socialos.media.LocalMediaImageAnalyzer
 import app.socialos.media.LocalMediaVideoAnalyzer
+import app.socialos.media.LocalDocumentTextExtractor
 import app.socialos.media.TemporaryMediaCacheCleanup
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -363,7 +364,7 @@ private fun PhoenixOSHome() {
                 ElevatedCard {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Matched media ready for local analysis", style = MaterialTheme.typography.titleMedium)
-                        Text("PhoenixOS processes each selected file in temporary cache, saves only a short description and source link, then deletes the temporary media. Photos use bundled on-device image labelling; GIFs and supported videos are sampled at up to three representative frames. Videos longer than three minutes and other formats remain metadata-only.", style = MaterialTheme.typography.bodySmall)
+                        Text("PhoenixOS processes each selected file in temporary cache, saves only a short description or bounded text excerpt and source link, then deletes the temporary copy. Photos use bundled on-device image labelling; GIFs and supported videos are sampled at up to three representative frames; PDFs use on-device OCR and DOCX/text files use bounded local text extraction. Videos longer than three minutes and unsupported formats remain metadata-only.", style = MaterialTheme.typography.bodySmall)
                         pendingMedia.take(20).forEach { attachment ->
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(attachment.fileName ?: "Unnamed attachment", style = MaterialTheme.typography.bodyMedium)
@@ -383,10 +384,15 @@ private fun PhoenixOSHome() {
                                                         requestedFileName = fileName,
                                                         cacheDirectory = context.cacheDir
                                                     ) { staged ->
-                                                        if (LocalMediaVideoAnalyzer.supportsVideo(attachment.mimeType)) {
-                                                            val video = LocalMediaVideoAnalyzer.analyse(staged, attachment.mimeType)
-                                                            app.socialos.media.LocalMediaAnalysis(video.category, video.description, video.analyzerId)
-                                                        } else LocalMediaImageAnalyzer.analyse(staged, attachment.mimeType)
+                                                        when {
+                                                            LocalDocumentTextExtractor.supportsDocument(attachment.mimeType, fileName) ->
+                                                                LocalDocumentTextExtractor.analyse(staged, attachment.mimeType, fileName)
+                                                            LocalMediaVideoAnalyzer.supportsVideo(attachment.mimeType) -> {
+                                                                val video = LocalMediaVideoAnalyzer.analyse(staged, attachment.mimeType)
+                                                                app.socialos.media.LocalMediaAnalysis(video.category, video.description, video.analyzerId)
+                                                            }
+                                                            else -> LocalMediaImageAnalyzer.analyse(staged, attachment.mimeType)
+                                                        }
                                                     }
                                                     val now = System.currentTimeMillis()
                                                     val db = LocalDatabase.get(context)
@@ -894,8 +900,14 @@ private suspend fun saveWhatsAppImport(
                         "mp3" -> "audio/mpeg"
                         "opus" -> "audio/ogg"
                         "pdf" -> "application/pdf"
-                        "doc", "docx" -> "application/msword"
-                        "xls", "xlsx" -> "application/vnd.ms-excel"
+                        "doc" -> "application/msword"
+                        "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                        "xls" -> "application/vnd.ms-excel"
+                        "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                        "txt" -> "text/plain"
+                        "csv" -> "text/csv"
+                        "md" -> "text/markdown"
+                        "json" -> "application/json"
                         else -> "application/octet-stream"
                     }
                     archive.saveArchivedAttachment(

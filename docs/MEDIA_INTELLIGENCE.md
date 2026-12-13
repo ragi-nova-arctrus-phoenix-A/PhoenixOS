@@ -28,15 +28,16 @@ PhoenixOS analyses only media the user explicitly imports or a supported connect
 - **Photos:** bundled on-device ML Kit image labelling. Decoding is bounded to approximately one megapixel.
 - **GIFs:** sample at most three representative frames and process them sequentially.
 - **Videos:** MP4, QuickTime, and 3GPP are supported by the analyser. It samples at most three representative frames, limits duration to three minutes, and uses the existing 20 MB staged-file limit. On Android 8.1+ it requests scaled frames from the platform decoder to reduce peak decoded memory; older supported Android versions use a decode-then-scale fallback.
+- **Documents:** PDFs are rasterised one page at a time (up to eight pages, each capped near one megapixel) and OCR'd with bundled on-device ML Kit. DOCX text is read from the document XML with ZIP-entry and expansion caps; TXT, CSV, Markdown, and JSON text files are read with a 1 MB cap. Extracted excerpts are bounded and treated as untrusted content. Legacy binary DOC and spreadsheet extraction are not supported yet.
 - **Video output:** broad visual labels only. This is not event-level understanding, object tracking, OCR, speaker recognition, or audio transcription.
-- **Conversation context:** analysed media descriptions can be included in bounded local reply context, carrying the source sender label and MIME type. Sender identity is from the message record, not visual identification.
+- **Conversation context:** analysed media descriptions and bounded document text excerpts can be included in local reply context, carrying the source sender label and MIME type. Sender identity is from the message record, not visual identification.
 - **Unsupported or failed media:** should remain clearly marked as unavailable/failed or metadata-only; never describe it as successfully analysed.
 
 ## Remaining media roadmap
 
 1. Add more useful scene descriptions while preserving uncertainty and source evidence.
 2. Add local audio transcription with explicit user settings and bounded duration/size.
-3. Add local PDF and document text extraction with extraction limits.
+3. Expand document support to legacy DOC and spreadsheet formats only if a small, safe offline parser is available.
 4. Surface media evidence in People Intelligence Cards, retaining explicit sender-link rules.
 5. Add tests for cancellation, permission revocation, failure cleanup, sender attribution, deletion, and unavailable media.
 6. Benchmark memory, battery, and processing time on the Lava Blaze 5G and POCO C75 5G before expanding defaults.
