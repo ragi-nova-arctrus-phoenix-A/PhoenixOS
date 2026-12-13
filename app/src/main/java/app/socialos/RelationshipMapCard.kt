@@ -192,12 +192,13 @@ internal fun RelationshipMapCard() {
                 TextButton(enabled = firstId.isNotBlank() && secondId.isNotBlank() && firstId != secondId && relation.isNotBlank(), onClick = {
                     scope.launch {
                         val ordered = listOf(firstId, secondId).sorted()
+                        val wasEditing = editingLink != null
                         val savedAt = editingLink?.createdAt ?: System.currentTimeMillis()
                         withContext(Dispatchers.IO) {
                             LocalDatabase.get(context).archiveDao().saveRelationshipLink(RelationshipLink(ordered[0], ordered[1], relation.trim(), note.trim(), savedAt))
                         }
                         showAdd = false; editingLink = null; firstId = ""; secondId = ""; relation = "Friend"; note = ""
-                        status = if (editingLink == null) "Connection saved as manually confirmed." else "Confirmed connection updated."
+                        status = if (wasEditing) "Confirmed connection updated." else "Connection saved as manually confirmed."
                         refresh()
                     }
                 }) { Text("Confirm link") }
