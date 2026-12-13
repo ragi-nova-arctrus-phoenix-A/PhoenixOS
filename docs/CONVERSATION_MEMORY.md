@@ -8,6 +8,7 @@ PhoenixOS now has a resumable, local-only indexing path for imported conversatio
 - A per-conversation cursor records the last indexed message ID, so later passes continue from the last completed point rather than rescanning the archive.
 - The index extracts a small set of multilingual lexical topic signals from each message.
 - Each term occurrence stores the exact source message ID and timestamp. The original message remains the source of truth; message text is not copied into a separate memory summary.
+- The 10→11 database migration adds deletion triggers that decrement the indexed-message count and recalculate term counts/evidence pointers when an archived message is removed, avoiding stale aggregate signals.
 - Index and evidence rows are stored in the existing SQLCipher-encrypted Room database.
 - A focused context request can retrieve older messages associated with the user's focus terms. If no focus is supplied, the latest incoming message is used as the retrieval hint.
 - Cross-chat person context indexes conversations only after the user has explicitly linked the sender labels. Historical group-chat results are filtered to the selected person's sender labels plus the user's own outgoing messages.
