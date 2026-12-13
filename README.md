@@ -7,13 +7,14 @@ PhoenixOS is an Android app foundation for analysing conversations locally and r
 - No PhoenixOS backend, cloud AI, analytics, advertising SDK or remote crash reporting.
 - No automatic sending. Sending may be offered only as an optional, separately reviewed capability where a platform provides a documented and authorised interface. Otherwise PhoenixOS offers copy/open-app handoff.
 - Google Messages remains the user's default messaging app. PhoenixOS will not ask to replace it.
-- Instagram and Discord are out of scope.
+- Instagram is deferred for a later export-import feasibility review; Discord remains out of scope.
 - No notification listener, Accessibility automation, private-app-database access, session scraping or credential extraction.
 
 ## Platform plan
 - **Telegram:** planned direct, user-authorised TDLib integration for personal-account history and updates. Sending is optional and requires explicit user action.
 - **WhatsApp:** user-selected plain-text chat exports can now be imported locally. This is a snapshot, not live personal-inbox synchronisation. No business-account conversion is required.
 - **Google Messages:** keep Google Messages as default. Do not claim RCS history access. SMS/RCS reading and sending are not enabled; any future integration requires a separate Android/API and distribution-policy review.
+- **Instagram (deferred):** investigate user-requested Instagram account-data exports as a possible one-time, user-selected DM-history import. Treat export contents and formats as subject to verification; this does not imply live inbox sync, attachment completeness or a supported sending API. Revisit after the active Telegram, archive and reliability work. No session scraping, credential collection or private-app-database access.
 
 Each connector declares its own history, live-update, attachment and sending capabilities. Planned capabilities are not presented as implemented features.
 
