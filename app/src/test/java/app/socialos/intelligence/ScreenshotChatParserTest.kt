@@ -56,6 +56,48 @@ class ScreenshotChatParserTest {
         assertEquals(0.15f, result.confidence, 0.001f)
     }
 
+    @Test fun oneToOneImportMapperLinksIncomingSideToConfirmedLabel() {
+        val mapped = ScreenshotChatImportMapper.map(
+            listOf(
+                ScreenshotReviewedMessage("Hi", ScreenshotMessageSide.INCOMING),
+                ScreenshotReviewedMessage("Hello", ScreenshotMessageSide.OUTGOING)
+            ),
+            "one_to_one",
+            "Confirmed profile"
+        )
+        assertEquals("Confirmed profile", mapped[0].senderLabel)
+        assertFalse(mapped[0].isOutgoing)
+        assertEquals("You", mapped[1].senderLabel)
+        assertTrue(mapped[1].isOutgoing)
+    }
+
+    @Test fun groupImportMapperNeverAttributesIncomingRowsToOnePerson() {
+        val mapped = ScreenshotChatImportMapper.map(
+            listOf(
+                ScreenshotReviewedMessage("Hi", ScreenshotMessageSide.INCOMING),
+                ScreenshotReviewedMessage("Hello", ScreenshotMessageSide.OUTGOING)
+            ),
+            "group",
+            "Unassigned participant"
+        )
+        assertEquals("Unassigned participant", mapped[0].senderLabel)
+        assertEquals("You", mapped[1].senderLabel)
+    }
+
+    @Test fun importMapperRejectsUncertainSides() {
+        val error = runCatching {
+            ScreenshotChatImportMapper.map(
+                listOf(
+                    ScreenshotReviewedMessage("Hi", ScreenshotMessageSide.UNCERTAIN),
+                    ScreenshotReviewedMessage("Hello", ScreenshotMessageSide.OUTGOING)
+                ),
+                "one_to_one",
+                "Person"
+            )
+        }.exceptionOrNull()
+        assertNotNull(error)
+    }
+
     @Test fun emptyOcrProducesUsefulWarning() {
         val result = ScreenshotChatParser.parse(emptyList(), 800, 1_200)
         assertFalse(result.isLikelyChat)
