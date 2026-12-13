@@ -27,7 +27,11 @@ object LocalMediaVideoAnalyzer {
     private const val ANALYZER_ID = "mlkit-video-frame-labeling-bundled-17.0.9-sampled3"
 
     fun supportsVideo(mimeType: String): Boolean =
-        mimeType.lowercase() in setOf("video/mp4", "video/quicktime", "video/3gpp")
+        mimeType.substringBefore(';').trim().lowercase(java.util.Locale.ROOT) in
+            setOf("video/mp4", "video/quicktime", "video/3gpp")
+
+    fun supportsDuration(durationMillis: Long): Boolean =
+        durationMillis in 1L..MAX_DURATION_MILLIS
 
     /** Selects start, middle and final timestamps; never walks every frame. */
     fun sampledVideoFrameTimes(durationMillis: Long): List<Long> {
@@ -49,7 +53,7 @@ object LocalMediaVideoAnalyzer {
             val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
                 ?.toLongOrNull()
                 ?: error("PhoenixOS could not read this video's duration.")
-            require(duration in 1L..MAX_DURATION_MILLIS) {
+            require(supportsDuration(duration)) {
                 "Local video analysis is limited to videos up to three minutes."
             }
 

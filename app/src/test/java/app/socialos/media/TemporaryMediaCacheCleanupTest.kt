@@ -43,10 +43,18 @@ class TemporaryMediaCacheCleanupTest {
 
     @Test fun videoAnalyserSupportsOnlyKnownLocalVideoMimeTypes() {
         assertTrue(LocalMediaVideoAnalyzer.supportsVideo("video/mp4"))
+        assertTrue(LocalMediaVideoAnalyzer.supportsVideo("video/mp4; codecs=avc1"))
         assertTrue(LocalMediaVideoAnalyzer.supportsVideo("video/quicktime"))
         assertTrue(LocalMediaVideoAnalyzer.supportsVideo("video/3gpp"))
         assertTrue(!LocalMediaVideoAnalyzer.supportsVideo("video/x-matroska"))
         assertTrue(!LocalMediaVideoAnalyzer.supportsVideo("image/gif"))
+    }
+
+    @Test fun videoDurationMustStayWithinTheThreeMinuteBudget() {
+        assertTrue(LocalMediaVideoAnalyzer.supportsDuration(1L))
+        assertTrue(LocalMediaVideoAnalyzer.supportsDuration(180_000L))
+        assertTrue(!LocalMediaVideoAnalyzer.supportsDuration(0L))
+        assertTrue(!LocalMediaVideoAnalyzer.supportsDuration(180_001L))
     }
 
     @Test fun visualAnalyserSupportsOnlyKnownStillImageMimeTypes() {
