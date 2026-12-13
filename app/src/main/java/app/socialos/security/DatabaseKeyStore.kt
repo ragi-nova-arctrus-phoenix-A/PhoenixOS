@@ -377,6 +377,18 @@ internal class DatabaseKeyStoreBackend(
         }
         val key = getExistingAesKey()
             ?: throw DatabaseKeyUnavailableException("The existing Android Keystore wrapping key is unavailable.")
+        val rollbackPassphrase = try {
+            decryptBase64(rollback, key)
+        } catch (error: Exception) {
+            throw DatabaseKeyUnavailableException("The preserved previous database key could not be authenticated.", error)
+        }
+        try {
+            require(rollbackPassphrase.size == PASSPHRASE_BYTES) {
+                "The preserved previous database key has an unexpected length."
+            }
+        } finally {
+            rollbackPassphrase.fill(0)
+        }
         val activePassphrase = try {
             decryptBase64(active, key)
         } catch (error: Exception) {
