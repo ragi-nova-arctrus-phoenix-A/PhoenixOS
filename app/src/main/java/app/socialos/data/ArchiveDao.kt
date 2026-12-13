@@ -78,6 +78,8 @@ interface ArchiveDao {
  @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun saveArchivedAttachment(attachment:ArchivedAttachment)
  @Query("SELECT * FROM archived_attachments WHERE messageId=:messageId ORDER BY createdAt ASC") suspend fun attachmentsForMessage(messageId:Long):List<ArchivedAttachment>
  @Query("SELECT * FROM archived_attachments WHERE conversationKey=:conversationKey ORDER BY createdAt DESC LIMIT :limit") suspend fun attachmentsForConversation(conversationKey:String,limit:Int):List<ArchivedAttachment>
+ @Query("SELECT * FROM archived_attachments WHERE analysisState IN ('matched_zip_pending','analysis_failed') AND sourceUri IS NOT NULL ORDER BY createdAt DESC LIMIT :limit") suspend fun pendingMediaAttachments(limit:Int):List<ArchivedAttachment>
+ @Query("UPDATE archived_attachments SET analysisState=:state WHERE attachmentId=:attachmentId") suspend fun updateAttachmentAnalysisState(attachmentId:String,state:String)
  @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun saveMediaObservation(observation:MediaObservation)
  @Query("SELECT * FROM media_observations WHERE attachmentId=:attachmentId ORDER BY createdAt DESC") suspend fun mediaObservationsForAttachment(attachmentId:String):List<MediaObservation>
  @Query("DELETE FROM archived_attachments WHERE attachmentId=:attachmentId") suspend fun deleteArchivedAttachment(attachmentId:String)
