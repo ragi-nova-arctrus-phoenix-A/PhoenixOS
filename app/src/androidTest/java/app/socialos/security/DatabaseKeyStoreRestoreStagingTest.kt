@@ -1,8 +1,6 @@
 package app.socialos.security
 
 import androidx.test.platform.app.InstrumentationRegistry
-import android.content.Context
-import android.content.ContextWrapper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertFalse
@@ -56,7 +54,7 @@ class DatabaseKeyStoreRestoreStagingTest {
 
     @Test
     fun tamperedStagedKeyCannotReplaceTheActivePassphrase() {
-        val context = InstrumentationRegistry.getInstrumentation().context
+        val context = isolatedContext()
         val preferences = context.getSharedPreferences("phoenixos_secure", android.content.Context.MODE_PRIVATE)
         preferences.edit().clear().commit()
         context.deleteDatabase("phoenixos.db")
@@ -140,19 +138,10 @@ class DatabaseKeyStoreRestoreStagingTest {
 
 
     /**
-     * Use the target app's storage provider with test-only names. This avoids the
-     * instrumentation APK's SharedPreferences write path and never clears PhoenixOS's
-     * real preferences or database, even when tests are run on a developer device.
+     * Use the instrumentation APK's own UID, preferences, database directory and
+     * Android Keystore namespace. Never use targetContext here: its Keystore alias
+     * namespace is the installed PhoenixOS app's real namespace.
      */
-    private fun isolatedContext(): Context {
-        val target = InstrumentationRegistry.getInstrumentation().targetContext
-        return object : ContextWrapper(target) {
-            override fun getSharedPreferences(name: String, mode: Int) =
-                baseContext.getSharedPreferences("phoenixos_restore_test_$name", mode)
-
-            override fun getDatabasePath(name: String) =
-                baseContext.getDatabasePath("phoenixos_restore_test_$name")
-        }
-    }
+    private fun isolatedContext() = InstrumentationRegistry.getInstrumentation().context
 
 }
