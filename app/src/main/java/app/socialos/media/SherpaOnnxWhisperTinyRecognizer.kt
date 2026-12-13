@@ -6,8 +6,6 @@ import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -23,14 +21,17 @@ class SherpaOnnxWhisperTinyRecognizer(
     override val modelId: String = "whisper-tiny-multilingual-int8"
     override val supportedLanguages: Set<String> = setOf("auto", "en", "hi")
 
-    private val inferenceMutex = Mutex()
+    private val inferenceLock = Any()
     @Volatile private var closed = false
     private val recognizer: OfflineRecognizer
 
     init {
         require(threads in 1..4) { "Speech inference thread count must be between 1 and 4." }
-        require(WhisperTinyModelPack.validate(modelDirectory)) {
-            "The multilingual Whisper Tiny int8 model pack is incomplete or invalid."
+        val model = WhisperTinyModelPack.metadata(modelDirectory)
+        val root = modelDirectory.parentFile
+            ?: error("The local speech-model directory has no parent.")
+        require(model != null && model.validateForLocalUse(root)) {
+            "The multilingual Whisper Tiny int8 model pack is incomplete or outside the private model directory."
         }
         recognizer = OfflineRecognizer(config = createConfig(language = ""))
     }
@@ -55,7 +56,7 @@ class SherpaOnnxWhisperTinyRecognizer(
             "The selected language is not enabled for this model."
         }
 
-        inferenceMutex.withLock {
+        synchronized(inferenceLock) {
             check(!closed) { "The local speech recognizer has been closed." }
             val stream = recognizer.createStream()
             try {
@@ -72,12 +73,10 @@ class SherpaOnnxWhisperTinyRecognizer(
     }
 
     override fun close() {
-        if (!closed) {
-            synchronized(this) {
-                if (!closed) {
-                    recognizer.release()
-                    closed = true
-                }
+        synchronized(inferenceLock) {
+            if (!closed) {
+                recognizer.release()
+                closed = true
             }
         }
     }
