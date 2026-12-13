@@ -63,29 +63,29 @@ object EncryptedBackupEnvelope {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
                 init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(128, nonce))
             }
-            FileOutputStream(temporary).use { raw ->
-                DataOutputStream(raw).apply {
-                    write(MAGIC)
-                    writeInt(VERSION)
-                    write(salt)
-                    write(nonce)
-                    flush()
-                }
-                CipherOutputStream(raw, cipher).use { encrypted ->
-                    encrypted.write(databasePassphrase)
-                    FileInputStream(databaseSnapshot).use { input ->
-                        val buffer = ByteArray(BUFFER_BYTES)
-                        var copied = 0L
-                        while (true) {
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            copied += count
-                            require(copied <= MAX_DATABASE_BYTES) { "Database snapshot exceeded the backup size limit while reading." }
-                            encrypted.write(buffer, 0, count)
-                        }
+            val raw = FileOutputStream(temporary)
+            DataOutputStream(raw).apply {
+                write(MAGIC)
+                writeInt(VERSION)
+                write(salt)
+                write(nonce)
+                flush()
+            }
+            // CipherOutputStream owns and closes the underlying file stream after writing
+            // the GCM authentication tag. Do not close/sync the raw stream a second time.
+            CipherOutputStream(raw, cipher).use { encrypted ->
+                encrypted.write(databasePassphrase)
+                FileInputStream(databaseSnapshot).use { input ->
+                    val buffer = ByteArray(BUFFER_BYTES)
+                    var copied = 0L
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        copied += count
+                        require(copied <= MAX_DATABASE_BYTES) { "Database snapshot exceeded the backup size limit while reading." }
+                        encrypted.write(buffer, 0, count)
                     }
                 }
-                raw.fd.sync()
             }
             check(temporary.renameTo(destination)) { "Could not atomically publish the encrypted backup." }
         } catch (error: Throwable) {
