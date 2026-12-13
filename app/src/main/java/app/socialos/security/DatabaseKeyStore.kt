@@ -45,6 +45,12 @@ object DatabaseKeyStore {
             }
         }
 
+        if (context.getDatabasePath("phoenixos.db").exists()) {
+            throw DatabaseKeyUnavailableException(
+                "PhoenixOS found an existing encrypted archive but its wrapped key record is missing. It will not generate a new key or overwrite the archive. Keep app data intact and use a verified backup/recovery process."
+            )
+        }
+
         val raw = ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateAesKey())
