@@ -48,17 +48,25 @@ object WhatsAppMediaZipReader {
                 if (entry.isDirectory) continue
                 inspectedCount++
                 require(inspectedCount <= maxEntries) { "ZIP contains too many files to inspect safely." }
-                if (!isSafeEntryPath(entry.name)) continue
-                allSafeEntries += entry
                 val size = entry.size
                 if (size < 0) {
-                    rejectedEntryNames[entry.name] = "ZIP entry has an unknown expanded size."
+                    if (isSafeEntryPath(entry.name)) {
+                        allSafeEntries += entry
+                        rejectedEntryNames[entry.name] = "ZIP entry has an unknown expanded size."
+                    }
                     continue
                 }
+                // Account for every file, including unsafe paths that will never be opened.
+                // Subtraction avoids Long overflow when processing hostile ZIP metadata.
+                require(size <= maxTotalExpandedBytes - expandedTotal) {
+                    "ZIP expands beyond the safe inspection limit."
+                }
                 expandedTotal += size
-                require(expandedTotal <= maxTotalExpandedBytes) { "ZIP expands beyond the safe inspection limit." }
+                if (!isSafeEntryPath(entry.name)) continue
+                allSafeEntries += entry
                 val compressed = entry.compressedSize
-                val excessiveRatio = size > 0 && (compressed <= 0 || size / compressed.coerceAtLeast(1) > MAX_COMPRESSION_RATIO)
+                val excessiveRatio = size > 0 &&
+                    (compressed <= 0 || size.toDouble() / compressed.toDouble() > MAX_COMPRESSION_RATIO.toDouble())
                 when {
                     size > maxEntryBytes -> rejectedEntryNames[entry.name] = "File exceeds the media processing limit."
                     excessiveRatio -> rejectedEntryNames[entry.name] = "File compression ratio exceeds the safety limit."
