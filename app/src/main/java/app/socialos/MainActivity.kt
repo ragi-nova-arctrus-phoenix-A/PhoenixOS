@@ -52,6 +52,7 @@ import app.socialos.media.WhatsAppMediaZipImport
 import app.socialos.media.LocalMediaImageAnalyzer
 import app.socialos.media.LocalMediaVideoAnalyzer
 import app.socialos.media.LocalDocumentTextExtractor
+import app.socialos.media.LocalAudioTranscriptionAnalyzer
 import app.socialos.media.TemporaryMediaCacheCleanup
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -364,7 +365,7 @@ private fun PhoenixOSHome() {
                 ElevatedCard {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Matched media ready for local analysis", style = MaterialTheme.typography.titleMedium)
-                        Text("PhoenixOS processes each selected file in temporary cache, saves only a short description or bounded text excerpt and source link, then deletes the temporary copy. Photos use bundled on-device image labelling; GIFs and supported videos are sampled at up to three representative frames; PDFs use on-device OCR and DOCX/text files use bounded local text extraction. Videos longer than three minutes and unsupported formats remain metadata-only.", style = MaterialTheme.typography.bodySmall)
+                        Text("PhoenixOS processes each selected file in temporary cache, saves only a short description or bounded text excerpt/transcript and source link, then deletes the temporary copy. Photos use bundled on-device image labelling; GIFs and supported videos are sampled at up to three representative frames; PDFs use on-device OCR and DOCX/text files use bounded local text extraction. Audio is prepared for offline transcription, but remains metadata-only until a compatible local speech model is installed. Videos longer than three minutes and unsupported formats remain metadata-only.", style = MaterialTheme.typography.bodySmall)
                         pendingMedia.take(20).forEach { attachment ->
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(attachment.fileName ?: "Unnamed attachment", style = MaterialTheme.typography.bodyMedium)
@@ -385,6 +386,8 @@ private fun PhoenixOSHome() {
                                                         cacheDirectory = context.cacheDir
                                                     ) { staged ->
                                                         when {
+                                                            LocalAudioTranscriptionAnalyzer.supportsAudio(attachment.mimeType, fileName) ->
+                                                                LocalAudioTranscriptionAnalyzer.analyse(staged, attachment.mimeType, fileName)
                                                             LocalDocumentTextExtractor.supportsDocument(attachment.mimeType, fileName) ->
                                                                 LocalDocumentTextExtractor.analyse(staged, attachment.mimeType, fileName)
                                                             LocalMediaVideoAnalyzer.supportsVideo(attachment.mimeType) -> {
@@ -410,7 +413,7 @@ private fun PhoenixOSHome() {
                                                         )
                                                         db.archiveDao().updateAttachmentAnalysisState(
                                                             attachment.attachmentId,
-                                                            if (analysis.category == "media_metadata") "metadata_only" else "analysed"
+                                                            if (analysis.category.endsWith("_metadata")) "metadata_only" else "analysed"
                                                         )
                                                     }
                                                     analysis
