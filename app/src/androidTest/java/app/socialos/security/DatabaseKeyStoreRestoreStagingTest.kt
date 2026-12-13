@@ -1,5 +1,6 @@
 package app.socialos.security
 
+import android.content.Context
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertArrayEquals
@@ -8,6 +9,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.security.KeyStore
+import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -16,91 +19,75 @@ import java.util.concurrent.TimeUnit
 class DatabaseKeyStoreRestoreStagingTest {
     @Test
     fun stagingAndDiscardingNeverChangesTheActivePassphrase() {
-        // The instrumentation APK has its own app UID, preferences and Keystore namespace.
-        // Keep this test isolated from the user's installed PhoenixOS archive.
-        val context = isolatedContext()
-        val preferences = context.getSharedPreferences("phoenixos_secure", android.content.Context.MODE_PRIVATE)
-        preferences.edit().clear().commit()
-        context.getDatabasePath("phoenixos.db").delete()
-
-        val active = DatabaseKeyStore.getOrCreatePassphrase(context)
+        val isolated = isolatedStore()
+        val active = isolated.store.getOrCreatePassphrase(isolated.context)
         val restored = ByteArray(32) { (it * 7 + 3).toByte() }
         try {
-            DatabaseKeyStore.stageRestoredPassphrase(context, restored)
-            assertTrue(DatabaseKeyStore.hasStagedRestoredPassphrase(context))
-            assertArrayEquals(active, DatabaseKeyStore.getOrCreatePassphrase(context))
+            isolated.store.stageRestoredPassphrase(isolated.context, restored)
+            assertTrue(isolated.store.hasStagedRestoredPassphrase(isolated.context))
+            assertArrayEquals(active, isolated.store.getOrCreatePassphrase(isolated.context))
 
             val duplicateStage = runCatching {
-                DatabaseKeyStore.stageRestoredPassphrase(context, ByteArray(32) { 8 })
+                isolated.store.stageRestoredPassphrase(isolated.context, ByteArray(32) { 8 })
             }.exceptionOrNull()
             assertTrue(duplicateStage is IllegalStateException)
-            assertArrayEquals(active, DatabaseKeyStore.getOrCreatePassphrase(context))
+            assertArrayEquals(active, isolated.store.getOrCreatePassphrase(isolated.context))
 
-            DatabaseKeyStore.discardStagedRestoredPassphrase(context)
-            assertFalse(DatabaseKeyStore.hasStagedRestoredPassphrase(context))
-            assertArrayEquals(active, DatabaseKeyStore.getOrCreatePassphrase(context))
+            isolated.store.discardStagedRestoredPassphrase(isolated.context)
+            assertFalse(isolated.store.hasStagedRestoredPassphrase(isolated.context))
+            assertArrayEquals(active, isolated.store.getOrCreatePassphrase(isolated.context))
 
-            DatabaseKeyStore.stageRestoredPassphrase(context, restored)
-            DatabaseKeyStore.commitStagedRestoredPassphrase(context)
-            assertFalse(DatabaseKeyStore.hasStagedRestoredPassphrase(context))
-            assertArrayEquals(restored, DatabaseKeyStore.getOrCreatePassphrase(context))
+            isolated.store.stageRestoredPassphrase(isolated.context, restored)
+            isolated.store.commitStagedRestoredPassphrase(isolated.context)
+            assertFalse(isolated.store.hasStagedRestoredPassphrase(isolated.context))
+            assertArrayEquals(restored, isolated.store.getOrCreatePassphrase(isolated.context))
         } finally {
             active.fill(0)
             restored.fill(0)
-            preferences.edit().clear().commit()
-            context.deleteDatabase("phoenixos.db")
+            isolated.close()
         }
     }
 
     @Test
     fun tamperedStagedKeyCannotReplaceTheActivePassphrase() {
-        val context = isolatedContext()
-        val preferences = context.getSharedPreferences("phoenixos_secure", android.content.Context.MODE_PRIVATE)
-        preferences.edit().clear().commit()
-        context.deleteDatabase("phoenixos.db")
-
-        val active = DatabaseKeyStore.getOrCreatePassphrase(context)
+        val isolated = isolatedStore()
+        val active = isolated.store.getOrCreatePassphrase(isolated.context)
         try {
-            DatabaseKeyStore.stageRestoredPassphrase(context, ByteArray(32) { 5 })
-            preferences.edit().putString("pending_restore_wrapped_db_key", "tampered").commit()
+            isolated.store.stageRestoredPassphrase(isolated.context, ByteArray(32) { 5 })
+            isolated.preferences.edit().putString("pending_restore_wrapped_db_key", "tampered").commit()
 
             val error = runCatching {
-                DatabaseKeyStore.commitStagedRestoredPassphrase(context)
+                isolated.store.commitStagedRestoredPassphrase(isolated.context)
             }.exceptionOrNull()
 
             assertTrue(error is DatabaseKeyUnavailableException)
-            assertTrue(DatabaseKeyStore.hasStagedRestoredPassphrase(context))
-            assertArrayEquals(active, DatabaseKeyStore.getOrCreatePassphrase(context))
+            assertTrue(isolated.store.hasStagedRestoredPassphrase(isolated.context))
+            assertArrayEquals(active, isolated.store.getOrCreatePassphrase(isolated.context))
         } finally {
             active.fill(0)
-            preferences.edit().clear().commit()
-            context.deleteDatabase("phoenixos.db")
+            isolated.close()
         }
     }
 
     @Test
     fun refusesToStageMalformedPassphraseWithoutCreatingPendingState() {
-        val context = InstrumentationRegistry.getInstrumentation().context
-        val preferences = context.getSharedPreferences("phoenixos_secure", android.content.Context.MODE_PRIVATE)
-        preferences.edit().clear().commit()
-        context.deleteDatabase("phoenixos.db")
+        val isolated = isolatedStore()
+        try {
+            val error = runCatching {
+                isolated.store.stageRestoredPassphrase(isolated.context, ByteArray(31))
+            }.exceptionOrNull()
 
-        val error = runCatching {
-            DatabaseKeyStore.stageRestoredPassphrase(context, ByteArray(31))
-        }.exceptionOrNull()
-
-        assertTrue(error is IllegalArgumentException)
-        assertFalse(DatabaseKeyStore.hasStagedRestoredPassphrase(context))
+            assertTrue(error is IllegalArgumentException)
+            assertFalse(isolated.store.hasStagedRestoredPassphrase(isolated.context))
+        } finally {
+            isolated.close()
+        }
     }
 
     @Test
     fun concurrentRestoreStagingAllowsOnlyOnePendingKey() {
-        val context = InstrumentationRegistry.getInstrumentation().context
-        val preferences = context.getSharedPreferences("phoenixos_secure", android.content.Context.MODE_PRIVATE)
-        preferences.edit().clear().commit()
-        context.deleteDatabase("phoenixos.db")
-
-        val active = DatabaseKeyStore.getOrCreatePassphrase(context)
+        val isolated = isolatedStore()
+        val active = isolated.store.getOrCreatePassphrase(isolated.context)
         val start = CountDownLatch(1)
         val executor = Executors.newFixedThreadPool(2)
         val candidates = listOf(
@@ -112,7 +99,7 @@ class DatabaseKeyStoreRestoreStagingTest {
                 executor.submit<Boolean> {
                     check(start.await(5, TimeUnit.SECONDS))
                     try {
-                        DatabaseKeyStore.stageRestoredPassphrase(context, candidate)
+                        isolated.store.stageRestoredPassphrase(isolated.context, candidate)
                         true
                     } catch (_: IllegalStateException) {
                         false
@@ -124,24 +111,49 @@ class DatabaseKeyStoreRestoreStagingTest {
 
             assertEquals(1, outcomes.count { it })
             assertEquals(1, outcomes.count { !it })
-            assertTrue(DatabaseKeyStore.hasStagedRestoredPassphrase(context))
-            assertArrayEquals(active, DatabaseKeyStore.getOrCreatePassphrase(context))
+            assertTrue(isolated.store.hasStagedRestoredPassphrase(isolated.context))
+            assertArrayEquals(active, isolated.store.getOrCreatePassphrase(isolated.context))
         } finally {
             start.countDown()
             executor.shutdownNow()
             active.fill(0)
             candidates.forEach { it.fill(0) }
-            preferences.edit().clear().commit()
-            context.deleteDatabase("phoenixos.db")
+            isolated.close()
         }
     }
 
+    private fun isolatedStore(): IsolatedStore {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val suffix = UUID.randomUUID().toString().replace("-", "")
+        val preferencesName = "phoenixos_restore_test_$suffix"
+        val alias = "phoenixos_restore_test_$suffix"
+        val databaseName = "phoenixos_restore_test_$suffix.db"
+        val preferences = context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
+        check(preferences.edit().clear().commit())
+        context.deleteDatabase(databaseName)
+        return IsolatedStore(
+            context = context,
+            preferencesName = preferencesName,
+            alias = alias,
+            databaseName = databaseName,
+            preferences = preferences,
+            store = DatabaseKeyStoreBackend(preferencesName, alias, databaseName)
+        )
+    }
 
-    /**
-     * Use the instrumentation APK's own UID, preferences, database directory and
-     * Android Keystore namespace. Never use targetContext here: its Keystore alias
-     * namespace is the installed PhoenixOS app's real namespace.
-     */
-    private fun isolatedContext() = InstrumentationRegistry.getInstrumentation().context
-
+    private data class IsolatedStore(
+        val context: Context,
+        val preferencesName: String,
+        val alias: String,
+        val databaseName: String,
+        val preferences: android.content.SharedPreferences,
+        val store: DatabaseKeyStoreBackend
+    ) {
+        fun close() {
+            preferences.edit().clear().commit()
+            val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            keyStore.deleteEntry(alias)
+            context.deleteDatabase(databaseName)
+        }
+    }
 }
