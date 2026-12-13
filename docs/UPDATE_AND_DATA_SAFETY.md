@@ -41,7 +41,7 @@ Temporary media staging files and disposable caches are not persistent user data
 
 ## Encryption key continuity
 
-The SQLCipher passphrase is protected using Android Keystore. Normal in-place updates should retain the app's Keystore entry. Do not rotate, replace or regenerate the database key as part of an ordinary update. If a future key-rotation feature is introduced, it must be an explicit, recoverable operation with validation before old key material is retired.
+The SQLCipher passphrase is protected using Android Keystore. Normal in-place updates should retain the app's Keystore entry. Do not rotate, replace or regenerate the database key as part of an ordinary update. The current key-store code now refuses to silently create a replacement key when an existing database or wrapped-key record is present but the original key cannot be accessed. It reports a recovery-oriented error instead, leaving the encrypted archive untouched. If a future key-rotation feature is introduced, it must be an explicit, recoverable operation with validation before old key material is retired.
 
 A reinstall, device reset, app-data clear, or loss of the Keystore key is not equivalent to an ordinary update. The current manifest disables Android automatic backup; this does not provide a recovery path for those events.
 
