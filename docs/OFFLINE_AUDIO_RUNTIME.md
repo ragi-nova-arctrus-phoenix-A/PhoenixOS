@@ -4,7 +4,7 @@
 
 The PCM WAV reader and Android platform compressed-audio decoder are implemented. The compressed decoder uses MediaExtractor/MediaCodec locally, normalises decoded PCM incrementally to mono 16 kHz, and applies byte, duration, sample-rate, channel, and wall-clock limits. CI run #165 passed for this foundation. Device codec compatibility has not yet been verified on the target phones.
 
-The model-independent OfflineSpeechRecognizer contract and registry are present. A CPU-only adapter now targets the official sherpa-onnx Kotlin API and multilingual Whisper Tiny int8 pack. A bounded ZIP installer validates the three required ONNX/token files, rejects unsafe paths and duplicates, stages extraction privately, and swaps the model directory only after validation. The Settings screen exposes user-controlled import, enable/disable, replacement, and removal. Transcription remains off by default; without an installed model or explicit opt-in, audio stays metadata-only.
+The model-independent OfflineSpeechRecognizer contract and registry are present. A CPU-only adapter now targets the official sherpa-onnx Kotlin API and multilingual Whisper Tiny int8 pack. A bounded ZIP installer validates the three required ONNX/token files, rejects unsafe paths and duplicates, stages extraction privately, and swaps the model directory only after validation. The Settings screen exposes user-controlled import, enable/disable, replacement, and removal. It has no response-language selector: all AI replies are required to be English. Transcription remains off by default; without an installed model or explicit opt-in, audio stays metadata-only.
 
 ## Runtime distribution and packaging
 
