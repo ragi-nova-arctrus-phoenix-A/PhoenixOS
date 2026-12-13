@@ -115,6 +115,24 @@ interface ArchiveDao {
  ON CONFLICT(conversationKey) DO UPDATE SET lastIndexedMessageId=MAX(lastIndexedMessageId,excluded.lastIndexedMessageId),indexedMessageCount=indexedMessageCount+excluded.indexedMessageCount,updatedAt=excluded.updatedAt""")
  suspend fun advanceConversationMemoryIndexBatch(conversationKey:String,lastMessageId:Long,processedCount:Int,updatedAt:Long)
 
+
+ @Query("UPDATE conversation_memory_index SET lastSignalIndexedMessageId=:lastMessageId,updatedAt=:updatedAt WHERE conversationKey=:conversationKey")
+ suspend fun advanceConversationMemorySignalCursor(conversationKey:String,lastMessageId:Long,updatedAt:Long)
+
+ @androidx.room.Transaction
+ suspend fun recordConversationMemorySignalsBatch(conversationKey:String,messages:List<ConversationMemoryMessageSignals>) {
+    messages.forEach { message ->
+        message.signalTypes.distinct().forEach { signalType ->
+            insertConversationMemorySignal(
+                ConversationMemorySignal(conversationKey,signalType,message.messageId,message.observedAt,0.65f)
+            )
+        }
+    }
+    if (messages.isNotEmpty()) {
+        advanceConversationMemorySignalCursor(conversationKey,messages.last().messageId,System.currentTimeMillis())
+    }
+ }
+
  @androidx.room.Transaction
  suspend fun recordConversationMemoryBatch(conversationKey:String,messages:List<ConversationMemoryMessageTerms>) {
     var newlyIndexed = 0
@@ -129,11 +147,6 @@ interface ArchiveDao {
                     ConversationMemoryEvidence(conversationKey,term,message.messageId,message.observedAt)
                 )
                 if (inserted != -1L) incrementConversationMemoryTerm(conversationKey,term,message.messageId,message.observedAt)
-            }
-            message.signalTypes.distinct().forEach { signalType ->
-                insertConversationMemorySignal(
-                    ConversationMemorySignal(conversationKey,signalType,message.messageId,message.observedAt,0.65f)
-                )
             }
         }
     }
