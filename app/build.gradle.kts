@@ -16,8 +16,8 @@ android {
         versionName = "0.1.0"
     }
 
-    // Keep a universal debug APK for compatibility, while also producing a
-    // much smaller ARM64 APK for modern Android phones.
+    // Target phones are ARM64. Keep debug outputs aligned with the supported
+    // runtime ABI; the universal output remains ARM64-only as well.
     splits {
         abi {
             isEnable = true
@@ -57,12 +57,14 @@ dependencies {
     implementation("net.zetetic:android-database-sqlcipher:4.5.4")
     implementation("androidx.sqlite:sqlite-ktx:2.7.1")
 
-    // On-device language model runtime. Model files are imported by the user
-    // and stored locally; no model is bundled in the APK or downloaded.
+    // On-device language model runtime. Model files remain user-imported.
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.19.1")
-    // Bundled ML Kit model: screenshot OCR runs locally without a cloud request.
+    // Official sherpa-onnx release AAR is fetched and SHA-256 verified by CI.
+    // Run scripts/fetch-sherpa-onnx-runtime.sh before building locally.
+    implementation(files("libs/sherpa-onnx-2.0.4.aar"))
+
+    // Bundled ML Kit models run locally without cloud processing.
     implementation("com.google.mlkit:text-recognition:16.0.1")
-    // Bundled default image-labeling model: available offline without Play Services model downloads.
     implementation("com.google.mlkit:image-labeling:17.0.9")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 }
