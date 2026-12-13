@@ -26,8 +26,12 @@ Each connector declares its own history, live-update, attachment and sending cap
 - Bounded conversation-context builder with resumable full-history keyword indexing and exact message provenance.
 - Local media-analysis foundations for imported images, GIFs, videos, documents and optional audio transcription; see [Media Intelligence and Zero-Retention Media Handling](docs/MEDIA_INTELLIGENCE.md).
 - Per-reply English, Hinglish and Hindi response instructions, with English as the default.
+- User-reviewed screenshot chat OCR, bubble-side correction, explicit one-to-one/group selection, and People linking for confirmed one-to-one imports; see [Screenshot Chat Import](docs/SCREENSHOT_CHAT_IMPORT.md).
 - No INTERNET permission in the app manifest.
 - No notification listener.
+
+## Updates and data safety
+See [App Updates and User-Data Safety](docs/UPDATE_AND_DATA_SAFETY.md). Ordinary in-place updates must preserve the encrypted archive, profiles, corrections, memory evidence, preferences and retained model files. Sequential Room migrations are required; encrypted backup/restore remains a pre-release requirement.
 
 ## Conversation memory
 See [Local Conversation Memory](docs/CONVERSATION_MEMORY.md). Full imported histories can be indexed incrementally in bounded batches. Focused retrieval can bring older evidence into the reply context while retaining recent turns. The current index is lexical and evidence-linked; semantic long-term summaries, event/plan extraction and contradiction-aware memory are still in development.
@@ -36,7 +40,7 @@ See [Local Conversation Memory](docs/CONVERSATION_MEMORY.md). Full imported hist
 See [Media Intelligence and Zero-Retention Media Handling](docs/MEDIA_INTELLIGENCE.md). Local analysis foundations exist for imported image/GIF/video, supported documents and optional audio transcription. Processing is bounded and temporary; compact derived observations are associated with their source messages. Media availability depends on a user-authorised import and supported file format. This is not live platform media synchronisation.
 
 ## Current limitations
-WhatsApp history is still imported from user-selected exports; there is no automatic personal-inbox sync. Companion ZIP matching and local media analysis are partial and require the user's selected archive and persistent URI access. Whisper Tiny is an optional, user-imported multilingual offline transcription candidate, not the primary conversational model. Actual model-generated replies require a compatible local model to be imported and loaded; the deterministic fallback drafts are not AI-generated. Telegram TDLib, legitimate Google Messages integration, screenshot chat parsing/participant matching, semantic long-term memory, device benchmarking and final UI/device testing remain unfinished.
+WhatsApp history is still imported from user-selected exports; there is no automatic personal-inbox sync. Companion ZIP matching and local media analysis are partial and require the user's selected archive and persistent URI access. Whisper Tiny is an optional, user-imported multilingual offline transcription candidate, not the primary conversational model. Actual model-generated replies require a compatible local model to be imported and loaded; the deterministic fallback drafts are not AI-generated. Telegram TDLib, legitimate Google Messages integration, multilingual screenshot OCR, reliable group participant extraction, screenshot stitching and timestamp reconstruction, semantic long-term memory, encrypted backup/restore, migration instrumentation tests, device benchmarking and final UI/device testing remain unfinished.
 
 ## Build
 Open in Android Studio with JDK 17, sync Gradle and build the app configuration. GitHub Actions can build a debug APK after the workflow is configured for this branch. A debug APK is for testing, not Play Store distribution.
