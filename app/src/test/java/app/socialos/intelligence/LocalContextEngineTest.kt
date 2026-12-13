@@ -46,13 +46,13 @@ class LocalContextEngineTest {
 
     @Test fun denseOlderTopicMatchesCannotCrowdOutNewestContinuity() {
         val olderTopicMatches = (20L downTo 9L).map { id ->
-            message(id, "weekend weekend weekend trip planning")
+            message(id, "weekend weekend weekend trip planning", time = id)
         }
         val recentTurns = listOf(
-            message(8, "How was your day?"),
-            message(7, "I got home safely"),
-            message(6, "That sounds good"),
-            message(5, "Talk to you later")
+            message(8, "How was your day?", time = 108),
+            message(7, "I got home safely", time = 107),
+            message(6, "That sounds good", time = 106),
+            message(5, "Talk to you later", time = 105)
         )
         val result = LocalContextEngine.build(
             olderTopicMatches + recentTurns,
@@ -60,8 +60,8 @@ class LocalContextEngineTest {
             maxMessages = 8
         )
         assertTrue(result.messages.any { it.id == 8L })
-        assertTrue(result.messages.any { it.id == 5L })
-        assertTrue(result.recentContinuityCount >= 1)
+        assertTrue(result.messages.any { it.id == 7L })
+        assertTrue(result.recentContinuityCount >= 2)
         assertTrue(result.messages.size <= 8)
     }
 
