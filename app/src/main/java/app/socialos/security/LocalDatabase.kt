@@ -21,6 +21,8 @@ import app.socialos.data.PersonInsightEvidence
 import app.socialos.data.PendingPersonInsightUpdate
 import app.socialos.data.PendingPersonInsightUpdateEvidence
 import app.socialos.data.PersonInsightHistory
+import app.socialos.data.ArchivedAttachment
+import app.socialos.data.MediaObservation
 import app.socialos.data.SocialMessage
 import app.socialos.data.SourceImport
 import app.socialos.data.UserIdentity
@@ -42,9 +44,11 @@ import net.sqlcipher.database.SupportFactory
         PersonInsightEvidence::class,
         PendingPersonInsightUpdate::class,
         PendingPersonInsightUpdateEvidence::class,
-        PersonInsightHistory::class
+        PersonInsightHistory::class,
+        ArchivedAttachment::class,
+        MediaObservation::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = false
 )
 abstract class SocialDatabase : RoomDatabase() {
@@ -212,6 +216,42 @@ object LocalDatabase {
         }
     }
 
+
+    private val MIGRATION_8_9 = object : Migration(8, 9) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            database.execSQL("""CREATE TABLE IF NOT EXISTS archived_attachments (
+                attachmentId TEXT NOT NULL PRIMARY KEY,
+                messageId INTEGER NOT NULL,
+                conversationKey TEXT NOT NULL,
+                senderLabel TEXT NOT NULL,
+                platform TEXT NOT NULL,
+                mimeType TEXT NOT NULL,
+                fileName TEXT,
+                sizeBytes INTEGER,
+                durationMillis INTEGER,
+                width INTEGER,
+                height INTEGER,
+                sourceUri TEXT,
+                analysisState TEXT NOT NULL,
+                createdAt INTEGER NOT NULL,
+                FOREIGN KEY(messageId) REFERENCES social_messages(id) ON UPDATE NO ACTION ON DELETE CASCADE
+            )""".trimIndent())
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_archived_attachments_messageId ON archived_attachments(messageId)")
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_archived_attachments_conversationKey_senderLabel ON archived_attachments(conversationKey, senderLabel)")
+            database.execSQL("""CREATE TABLE IF NOT EXISTS media_observations (
+                observationId TEXT NOT NULL PRIMARY KEY,
+                attachmentId TEXT NOT NULL,
+                category TEXT NOT NULL,
+                description TEXT NOT NULL,
+                transcript TEXT,
+                analyzerId TEXT NOT NULL,
+                createdAt INTEGER NOT NULL,
+                FOREIGN KEY(attachmentId) REFERENCES archived_attachments(attachmentId) ON UPDATE NO ACTION ON DELETE CASCADE
+            )""".trimIndent())
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_media_observations_attachmentId ON media_observations(attachmentId)")
+        }
+    }
+
     @Volatile private var instance: SocialDatabase? = null
 
     fun get(context: Context): SocialDatabase = instance ?: synchronized(this) {
@@ -220,7 +260,7 @@ object LocalDatabase {
             val factory = SupportFactory(passphrase)
             Room.databaseBuilder(context.applicationContext, SocialDatabase::class.java, "phoenixos.db")
                 .openHelperFactory(factory)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
                 .build()
                 .also { instance = it }
         }
