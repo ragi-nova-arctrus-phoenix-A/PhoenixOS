@@ -29,7 +29,7 @@ class TemporaryMediaProcessorTest {
 
     @Test
     fun rejectsOversizedMediaAndCleansTemporaryFile() = runBlocking {
-        val cache = createTempDir(prefix = "phoenix-media-test")
+        val cache = Files.createTempDirectory("phoenix-media-test").toFile()
         try {
             val failure = runCatching {
                 TemporaryMediaProcessor.stageAndProcess(
@@ -45,7 +45,7 @@ class TemporaryMediaProcessorTest {
 
     @Test
     fun startupCleanupOnlyDeletesPhoenixStagingFiles() {
-        val cache = createTempDir(prefix = "phoenix-media-test")
+        val cache = Files.createTempDirectory("phoenix-media-test").toFile()
         try {
             File(cache, "phoenix-media-abandoned.tmp").writeText("temporary")
             val unrelated = File(cache, "keep.txt").apply { writeText("keep") }
