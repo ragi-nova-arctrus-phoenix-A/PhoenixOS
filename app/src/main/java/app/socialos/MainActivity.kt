@@ -856,28 +856,8 @@ private fun PhoenixOSHome() {
                             )
                         }
                         if (speechModelInstalled) {
-                            Text("Transcription language", style = MaterialTheme.typography.titleSmall)
-                            listOf("auto" to "Automatic detection", "en" to "English", "hi" to "Hindi").forEach { (code, label) ->
-                                Row(
-                                    Modifier.fillMaxWidth().selectable(
-                                        selected = speechLanguage == code,
-                                        onClick = {
-                                            speechLanguage = code
-                                            LocalSpeechModelManager.setLanguage(context, code)
-                                        }
-                                    ).padding(vertical = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    RadioButton(
-                                        selected = speechLanguage == code,
-                                        onClick = {
-                                            speechLanguage = code
-                                            LocalSpeechModelManager.setLanguage(context, code)
-                                        }
-                                    )
-                                    Text(label)
-                                }
-                            }
+                            Text("Speech recognition: automatic multilingual detection", style = MaterialTheme.typography.bodySmall)
+                            Text("Understands English, Hindi and Hinglish, including mixed sentences. Transcripts preserve the recognised speech; AI replies remain English-only.")
                             TextButton(
                                 enabled = !speechModelBusy,
                                 onClick = {
