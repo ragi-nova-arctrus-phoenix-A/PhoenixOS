@@ -27,6 +27,9 @@ Each connector declares its own history, live-update, attachment and sending cap
 - No INTERNET permission in the app manifest.
 - No notification listener.
 
+## Media intelligence plan
+See [Media Intelligence and Zero-Retention Media Handling](docs/MEDIA_INTELLIGENCE.md). Photos, GIFs, videos, audio and other attachments are planned for local analysis and evidence-based sender association. Original media will not be retained by default; processing will use bounded temporary access and preserve only compact derived results where appropriate. This capability is not implemented yet.
+
 ## Current limitations
 WhatsApp import currently supports text exports only, with a 15 MB file limit. It does not import media, sync new messages automatically, or connect to WhatsApp's private inbox. The sender name entered during import is used to mark outgoing messages. TDLib authentication/synchronisation, Google Messages support, local model runtime, reply generation, retention controls and automated tests still need implementation and device testing.
 
