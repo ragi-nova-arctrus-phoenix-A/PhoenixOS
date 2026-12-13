@@ -9,6 +9,7 @@ data class WritingStyleDeviation(
     val sampleMessageCount: Int,
     val differenceScore: Int,
     val notableDifferences: List<String>,
+    val exampleMessages: List<String>,
     val needsReview: Boolean
 )
 
@@ -35,6 +36,7 @@ object WritingStyleDeviationAnalyzer {
             sampleMessageCount = sample.messageCount,
             differenceScore = score,
             notableDifferences = notable,
+            exampleMessages = sampleMessages.filter { it.isOutgoing && it.body.isNotBlank() }.take(5).map { it.body.take(240) },
             needsReview = score >= 30
         )
     }
