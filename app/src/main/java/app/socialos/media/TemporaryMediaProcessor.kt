@@ -31,7 +31,7 @@ object TemporaryMediaProcessor {
         require(timeoutMillis > 0) { "Media processing timeout must be positive." }
         cacheDirectory.mkdirs()
         val staged = File(cacheDirectory, "$PREFIX${UUID.randomUUID()}$SUFFIX")
-        try {
+        return try {
             withTimeout(timeoutMillis) {
                 input.use { source ->
                     FileOutputStream(staged).use { output ->
