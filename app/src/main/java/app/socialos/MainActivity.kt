@@ -135,6 +135,9 @@ private fun PhoenixOSHome() {
             styleScanConversations = withContext(Dispatchers.IO) {
                 LocalDatabase.get(context).archiveDao().conversations()
             }
+            styleProfile = withContext(Dispatchers.IO) {
+                CommunicationStyleAnalyzer.analyze(LocalDatabase.get(context).messageDao().outgoingForStyleAnalysis())
+            }
             if (selectedStyleScanKey.isBlank()) selectedStyleScanKey = styleScanConversations.firstOrNull()?.conversationKey.orEmpty()
         }
     }
@@ -463,7 +466,7 @@ private fun PhoenixOSHome() {
                                     styleScanning = false
                                 }
                             },
-                            enabled = selectedStyleScanKey.isNotBlank() && !styleScanning && (styleProfile?.messageCount ?: 0) >= 30,
+                            enabled = selectedStyleScanKey.isNotBlank() && !styleScanning,
                             modifier = Modifier.fillMaxWidth()
                         ) { Text(if (styleScanning) "Checking…" else "Check selected conversation") }
                         HorizontalDivider()
@@ -527,6 +530,10 @@ private fun PhoenixOSHome() {
                             Text("Difference score: ${result.differenceScore}/100 · Review threshold: 30", style = MaterialTheme.typography.titleSmall)
                             Text("Compared ${result.sampleMessageCount} messages against ${result.baselineMessageCount} baseline messages.", style = MaterialTheme.typography.bodySmall)
                             if (result.notableDifferences.isNotEmpty()) Text("Largest differences: ${result.notableDifferences.joinToString()}", style = MaterialTheme.typography.bodySmall)
+                            if (result.exampleMessages.isNotEmpty()) {
+                                Text("Example messages in the checked sample", style = MaterialTheme.typography.labelLarge)
+                                result.exampleMessages.forEach { excerpt -> Text("“${excerpt}”", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            }
                             Text("Treat this as a prompt to inspect the messages. A different topic, mood, language, device, or context can change writing style; PhoenixOS cannot identify the actual author with certainty.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
