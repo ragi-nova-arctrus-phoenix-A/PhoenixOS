@@ -49,6 +49,163 @@ class DatabaseKeyStoreRestoreStagingTest {
     }
 
     @Test
+    fun committedRestoreRetainsAuthenticatedRollbackKeyUntilExplicitRetirement() {
+        val isolated = isolatedStore()
+        val active = isolated.store.getOrCreatePassphrase(isolated.context)
+        val candidate = ByteArray(32) { (it * 13 + 9).toByte() }
+        val transactionId = "restore-rollback-test-01"
+        try {
+            val oldFingerprint = isolated.store.getActiveWrappedKeyFingerprint(isolated.context)!!
+            isolated.store.stageRestoredPassphrase(isolated.context, candidate, transactionId)
+
+            assertEquals(transactionId, isolated.store.getRestoreTransactionId(isolated.context))
+            assertTrue(isolated.store.hasRestoreRollbackMaterial(isolated.context, transactionId))
+            assertEquals(oldFingerprint, isolated.store.getRollbackWrappedKeyFingerprint(isolated.context))
+            assertArrayEquals(active, isolated.store.getOrCreatePassphrase(isolated.context))
+
+            val candidateFingerprint = isolated.store.getStagedWrappedKeyFingerprint(isolated.context)!!
+            isolated.store.commitStagedRestoredPassphrase(isolated.context, transactionId)
+
+            assertFalse(isolated.store.hasStagedRestoredPassphrase(isolated.context))
+            assertTrue(isolated.store.hasRestoreRollbackMaterial(isolated.context, transactionId))
+            assertEquals(candidateFingerprint, isolated.store.getActiveWrappedKeyFingerprint(isolated.context))
+            assertEquals(oldFingerprint, isolated.store.getRollbackWrappedKeyFingerprint(isolated.context))
+
+            // Replaying the key-commit step after a crash between preference commit and
+            // journal checkpoint must be harmless.
+            isolated.store.commitStagedRestoredPassphrase(isolated.context, transactionId)
+            assertArrayEquals(candidate, isolated.store.getOrCreatePassphrase(isolated.context))
+
+            isolated.store.restorePreviousPassphrase(isolated.context, transactionId, oldFingerprint)
+            assertEquals(oldFingerprint, isolated.store.getActiveWrappedKeyFingerprint(isolated.context))
+            assertFalse(isolated.store.hasRestoreRollbackMaterial(isolated.context, transactionId))
+            assertArrayEquals(active, isolated.store.getOrCreatePassphrase(isolated.context))
+
+            // Replaying rollback after the atomic preferences commit is also harmless.
+            isolated.store.restorePreviousPassphrase(isolated.context, transactionId, oldFingerprint)
+        } finally {
+            active.fill(0)
+            candidate.fill(0)
+            isolated.close()
+        }
+    }
+
+    @Test
+    fun rollbackMaterialCannotBeDiscardedBeforeCandidateCommit() {
+        val isolated = isolatedStore()
+        val active = isolated.store.getOrCreatePassphrase(isolated.context)
+        val candidate = ByteArray(32) { 0x37 }
+        val transactionId = "restore-retire-test"
+        try {
+            isolated.store.stageRestoredPassphrase(isolated.context, candidate, transactionId)
+            val activeFingerprint = isolated.store.getActiveWrappedKeyFingerprint(isolated.context)!!
+
+            val error = runCatching {
+                isolated.store.discardRestoreRollbackMaterial(
+                    isolated.context, transactionId, activeFingerprint
+                )
+            }.exceptionOrNull()
+
+            assertTrue(error is IllegalStateException)
+            assertTrue(isolated.store.hasRestoreRollbackMaterial(isolated.context, transactionId))
+            assertArrayEquals(active, isolated.store.getOrCreatePassphrase(isolated.context))
+        } finally {
+            active.fill(0)
+            candidate.fill(0)
+            isolated.close()
+        }
+    }
+
+    @Test
+    fun rollbackMaterialCanBeRetiredOnlyForTheExpectedCommittedKey() {
+        val isolated = isolatedStore()
+        val candidate = ByteArray(32) { (it + 41).toByte() }
+        val transactionId = "restore-retire-verified"
+        try {
+            isolated.store.getOrCreatePassphrase(isolated.context).fill(0)
+            isolated.store.stageRestoredPassphrase(isolated.context, candidate, transactionId)
+            isolated.store.commitStagedRestoredPassphrase(isolated.context, transactionId)
+            val activeFingerprint = isolated.store.getActiveWrappedKeyFingerprint(isolated.context)!!
+
+            val wrongFingerprint = "0".repeat(64)
+            val error = runCatching {
+                isolated.store.discardRestoreRollbackMaterial(
+                    isolated.context, transactionId, wrongFingerprint
+                )
+            }.exceptionOrNull()
+            assertTrue(error is IllegalStateException)
+            assertTrue(isolated.store.hasRestoreRollbackMaterial(isolated.context, transactionId))
+
+            isolated.store.discardRestoreRollbackMaterial(
+                isolated.context, transactionId, activeFingerprint
+            )
+            assertFalse(isolated.store.hasRestoreRollbackMaterial(isolated.context, transactionId))
+            assertEquals(activeFingerprint, isolated.store.getActiveWrappedKeyFingerprint(isolated.context))
+
+            // Retirement is idempotent once the expected active fingerprint is still present.
+            isolated.store.discardRestoreRollbackMaterial(
+                isolated.context, transactionId, activeFingerprint
+            )
+        } finally {
+            candidate.fill(0)
+            isolated.close()
+        }
+    }
+
+    @Test
+    fun wrongTransactionCannotPromoteOrRestorePreservedKey() {
+        val isolated = isolatedStore()
+        val active = isolated.store.getOrCreatePassphrase(isolated.context)
+        val candidate = ByteArray(32) { 0x51 }
+        val transactionId = "correct-restore-transaction"
+        try {
+            val oldFingerprint = isolated.store.getActiveWrappedKeyFingerprint(isolated.context)!!
+            isolated.store.stageRestoredPassphrase(isolated.context, candidate, transactionId)
+
+            val commitError = runCatching {
+                isolated.store.commitStagedRestoredPassphrase(isolated.context, "wrong-transaction")
+            }.exceptionOrNull()
+            val restoreError = runCatching {
+                isolated.store.restorePreviousPassphrase(
+                    isolated.context, "wrong-transaction", oldFingerprint
+                )
+            }.exceptionOrNull()
+
+            assertTrue(commitError is IllegalStateException)
+            assertTrue(restoreError is IllegalStateException)
+            assertArrayEquals(active, isolated.store.getOrCreatePassphrase(isolated.context))
+            assertTrue(isolated.store.hasRestoreRollbackMaterial(isolated.context, transactionId))
+        } finally {
+            active.fill(0)
+            candidate.fill(0)
+            isolated.close()
+        }
+    }
+
+    @Test
+    fun stagedRestoreCannotBeDiscardedAfterPromotionWithoutExplicitRollbackDecision() {
+        val isolated = isolatedStore()
+        val candidate = ByteArray(32) { 0x62 }
+        val transactionId = "restore-no-implicit-delete"
+        try {
+            isolated.store.getOrCreatePassphrase(isolated.context).fill(0)
+            isolated.store.stageRestoredPassphrase(isolated.context, candidate, transactionId)
+            isolated.store.commitStagedRestoredPassphrase(isolated.context, transactionId)
+
+            val error = runCatching {
+                isolated.store.discardStagedRestoredPassphrase(isolated.context)
+            }.exceptionOrNull()
+
+            assertTrue(error is IllegalStateException)
+            assertTrue(isolated.store.hasRestoreRollbackMaterial(isolated.context, transactionId))
+            assertArrayEquals(candidate, isolated.store.getOrCreatePassphrase(isolated.context))
+        } finally {
+            candidate.fill(0)
+            isolated.close()
+        }
+    }
+
+    @Test
     fun tamperedStagedKeyCannotReplaceTheActivePassphrase() {
         val isolated = isolatedStore()
         val active = isolated.store.getOrCreatePassphrase(isolated.context)
