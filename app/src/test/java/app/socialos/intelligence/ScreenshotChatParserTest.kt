@@ -145,4 +145,25 @@ class ScreenshotChatParserTest {
         assertTrue(result.warnings.any { it.contains("order you selected") })
     }
 
+
+    @Test fun sequenceEditorMovesRowsWithoutChangingTheirContent() {
+        val rows = listOf(
+            ScreenshotReviewedMessage("First", ScreenshotMessageSide.INCOMING),
+            ScreenshotReviewedMessage("Second", ScreenshotMessageSide.OUTGOING),
+            ScreenshotReviewedMessage("Third", ScreenshotMessageSide.INCOMING)
+        )
+        val moved = ScreenshotChatSequenceEditor.move(rows, 2, -1)
+        assertEquals(listOf("First", "Third", "Second"), moved.map { it.text })
+        assertEquals(ScreenshotMessageSide.INCOMING, moved[1].side)
+        assertEquals(rows, ScreenshotChatSequenceEditor.move(rows, 0, -1))
+        assertEquals(rows, ScreenshotChatSequenceEditor.move(rows, 2, 1))
+    }
+
+    @Test fun sequenceEditorRejectsNonAdjacentMoves() {
+        val rows = listOf(ScreenshotReviewedMessage("Only", ScreenshotMessageSide.INCOMING))
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            ScreenshotChatSequenceEditor.move(rows, 0, 2)
+        }
+    }
+
 }
