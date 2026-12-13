@@ -314,7 +314,9 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                                     val db = LocalDatabase.get(context)
                                     val links = db.archiveDao().linkedParticipants().filter { it.contactId == person.contactId }
                                     var indexedTotal = 0
-                                    val focusTerms = ConversationMemoryIndexer.extractTerms(focus).take(8)
+                                    val recent = db.messageDao().contextMessagesForContact(person.contactId, 160)
+                                    val retrievalFocus = focus.ifBlank { recent.firstOrNull { !it.isOutgoing }?.body.orEmpty() }
+                                    val focusTerms = ConversationMemoryIndexer.extractTerms(retrievalFocus).take(8)
                                     val historicalIds = mutableListOf<Long>()
                                     links.map { it.conversationKey }.distinct().forEach { key ->
                                         val memory = ConversationMemoryIndexer.indexConversation(db.messageDao(), db.archiveDao(), key)
@@ -328,8 +330,6 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                                         db.messageDao().messagesByIds(historicalIds.distinct()).filter {
                                             it.isOutgoing || (it.conversationKey to it.sender) in allowedSenders
                                         }
-                                    val recent = db.messageDao().contextMessagesForContact(person.contactId, 160)
-                                    val retrievalFocus = focus.ifBlank { recent.firstOrNull { !it.isOutgoing }?.body.orEmpty() }
                                     val selected = LocalContextEngine.build(recent + historical, retrievalFocus, maxMessages = 32, maxCharacters = 8_000)
                                     val ids = selected.messages.map { it.id }
                                     val media = if (ids.isEmpty()) emptyList() else db.archiveDao().mediaContextForMessages(ids)
