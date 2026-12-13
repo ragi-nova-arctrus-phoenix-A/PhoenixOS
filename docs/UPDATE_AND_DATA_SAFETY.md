@@ -1,0 +1,74 @@
+# App updates and user-data safety
+
+PhoenixOS updates must preserve the user's local data. An app update is not a reset.
+
+## Normal update contract
+
+A normal in-place Android update is expected to preserve app-private data when all of these remain true:
+
+- The application ID/package name remains `app.socialos`.
+- The update is signed with the same release signing identity, or a valid Android signing-key rotation lineage.
+- The user installs the update over the existing app rather than uninstalling first or clearing app storage.
+- The app does not intentionally delete or recreate its data directory or database.
+- Database schema changes are handled by explicit, tested migrations.
+
+A debug APK signed with a development key must not be treated as a production upgrade package. Release signing material must be backed up securely and never committed to the repository.
+
+## Persistent data
+
+The following are user data and must survive an ordinary in-place update:
+
+- Imported conversations, messages, source-import records and provenance.
+- People profiles, sender links, self aliases and manually confirmed relationships.
+- User corrections, confirmed insights, dismissed observations and insight history.
+- Conversation memory indexes and their evidence links.
+- App preferences and user-selected settings.
+- User-imported local model files and other explicitly retained app-private assets.
+
+Temporary media staging files and disposable caches are not persistent user data. They may be cleaned up. Original media is not retained by default under the media zero-retention policy.
+
+## Database migration rules
+
+- Never use Room destructive migration in a release path.
+- Every schema version must have a sequential migration path from every supported earlier version.
+- A migration must preserve existing rows and relationships unless a documented, user-visible data-retention change explicitly says otherwise.
+- Prefer additive changes and safe defaults. Avoid rewriting user-confirmed records.
+- Keep SQLCipher and Android Keystore integration stable across normal updates.
+- Test migrations using representative databases containing messages, profiles, links, evidence, corrections, media metadata and memory indexes.
+- Verify foreign keys, row counts, important indexes, and the ability to read the migrated database after reopening it.
+- Do not bump the schema version without adding the corresponding migration and tests.
+- Keep migration operations transactional and avoid long-running model work during migration.
+
+## Encryption key continuity
+
+The SQLCipher passphrase is protected using Android Keystore. Normal in-place updates should retain the app's Keystore entry. Do not rotate, replace or regenerate the database key as part of an ordinary update. If a future key-rotation feature is introduced, it must be an explicit, recoverable operation with validation before old key material is retired.
+
+A reinstall, device reset, app-data clear, or loss of the Keystore key is not equivalent to an ordinary update. The current manifest disables Android automatic backup; this does not provide a recovery path for those events.
+
+## Backup and restore (planned)
+
+Before public release, implement an explicit encrypted backup/export and restore workflow. It should:
+
+- Be user initiated and clearly explain what is included.
+- Encrypt the archive with a user-controlled recovery secret or another documented secure mechanism.
+- Include the database and retained model/settings data only where appropriate.
+- Exclude temporary caches and media originals that are not retained.
+- Verify archive integrity and schema compatibility before modifying current data.
+- Restore into a staging area, validate it, then atomically replace or merge according to a clearly defined policy.
+- Never silently overwrite a newer archive or user-confirmed corrections.
+- Support a clear recovery path if restore is interrupted.
+- Explain that a backup password cannot be recovered by PhoenixOS if the user loses it.
+
+## Release and rollback policy
+
+- Keep application ID stable.
+- Increment versionCode for every distributed release.
+- Maintain the release signing key and a secure recovery copy.
+- Test in-place upgrade from the previous supported release, not only fresh installation.
+- Test database migration with realistic populated data.
+- Avoid downgrades that would reopen a database schema the older app cannot understand. If rollback is required, restore a verified backup or provide an explicit downgrade migration.
+- Keep a release manifest documenting app version, database schema version, model/runtime compatibility and migration notes.
+
+## Current state
+
+The app currently uses Room schema version 11 with sequential migrations through 10→11, SQLCipher storage and an Android Keystore-backed passphrase. The manifest currently sets `allowBackup=false`. This is a useful privacy default but means encrypted user-controlled backup/restore is still required for uninstall/device-loss recovery. The update contract above is a release requirement; it is not yet a complete backup implementation.
