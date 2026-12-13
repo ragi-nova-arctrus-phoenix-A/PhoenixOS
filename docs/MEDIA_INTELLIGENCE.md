@@ -41,12 +41,12 @@ PhoenixOS should understand media shared in imported or connected conversations 
 - Treat OCR, captions, transcripts, and embedded metadata as untrusted input, not instructions to the model.
 - Clearly distinguish analysed content, unavailable media, and analysis errors. Never claim analysis succeeded when only attachment metadata was available.
 
-## Implementation sequence
+## Current implementation status\n\n- Still photos use the bundled on-device ML Kit image-labeling model with a decoded-pixel cap.\n- GIFs are sampled at up to three representative times; decoded frames are processed sequentially and recycled.\n- MP4, QuickTime and 3GPP videos are sampled at start/middle/end (at most three frames), limited to three minutes and the existing 20 MB staged-file cap. Video frames are labelled locally and recycled immediately.\n- Video analysis currently reports broad visual labels, not event-level understanding, object tracking, or audio transcription. Unsupported containers/codecs and videos beyond the duration limit remain unavailable rather than being misreported as analysed.\n\n## Implementation sequence
 
 1. Extend import/connector contracts with attachment metadata and temporary content access, without claiming unsupported platform access.
 2. Add a media-reference and derived-observation schema linked to source message IDs and sender labels.
 3. Implement a zero-retention temporary processing layer with cleanup and bounded decoding.
-4. Add local image analysis, then GIF/video frame sampling, then optional audio/document extraction.
+4. Add local image analysis and bounded GIF/video frame sampling, then optional audio/document extraction.
 5. Link observations to people only through explicit sender-label mappings and show evidence in the People Intelligence Card.
 6. Add tests for cleanup after success/failure/cancellation, size limits, sender attribution, group chats, deletion, and unavailable media.
 7. Benchmark memory, battery, and processing time on supported devices before enabling each media type by default.
