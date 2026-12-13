@@ -329,7 +329,8 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                                             it.isOutgoing || (it.conversationKey to it.sender) in allowedSenders
                                         }
                                     val recent = db.messageDao().contextMessagesForContact(person.contactId, 160)
-                                    val selected = LocalContextEngine.build(recent + historical, focus, maxMessages = 32, maxCharacters = 8_000)
+                                    val retrievalFocus = focus.ifBlank { recent.firstOrNull { !it.isOutgoing }?.body.orEmpty() }
+                                    val selected = LocalContextEngine.build(recent + historical, retrievalFocus, maxMessages = 32, maxCharacters = 8_000)
                                     val ids = selected.messages.map { it.id }
                                     val media = if (ids.isEmpty()) emptyList() else db.archiveDao().mediaContextForMessages(ids)
                                     val withMedia = selected.copy(mediaContext = media.distinctBy { it.attachmentId }.take(6).map {
