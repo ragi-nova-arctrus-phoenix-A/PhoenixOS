@@ -22,8 +22,12 @@ class RestoreRecoveryPlannerTest {
             RestoreRecoveryPlanner.plan(null, snapshot())
         )
         assertEquals(
+            RestoreRecoveryAction.NO_TRANSACTION,
+            RestoreRecoveryPlanner.plan(null, snapshot(liveDb = OLD_DB, activeKey = OLD_KEY))
+        )
+        assertEquals(
             RestoreRecoveryAction.REFUSE,
-            RestoreRecoveryPlanner.plan(null, snapshot(liveDb = OLD_DB))
+            RestoreRecoveryPlanner.plan(null, snapshot(candidateDb = NEW_DB))
         )
     }
 
