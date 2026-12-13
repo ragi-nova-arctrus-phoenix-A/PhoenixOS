@@ -15,6 +15,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
@@ -28,6 +30,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.room.withTransaction
 import app.socialos.connectors.ConnectorRegistry
 import app.socialos.connectors.ImplementationStatus
@@ -475,9 +479,19 @@ private fun PhoenixOSHome() {
         drawerState = drawerState,
         drawerContent = {
             ModalDrawerSheet {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp)) {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp),
+                    horizontalAlignment = Alignment.Start,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.phoenixos_brand_art),
+                        contentDescription = "PhoenixOS phoenix emblem",
+                        modifier = Modifier.size(76.dp),
+                        contentScale = ContentScale.Crop
+                    )
                     Text("PhoenixOS", style = MaterialTheme.typography.headlineSmall)
-                    Text("Private intelligence, on your device", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Private. On-device. Yours.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 HorizontalDivider()
                 navigationItems.forEach { destination ->
@@ -521,7 +535,20 @@ private fun PhoenixOSHome() {
         topBar = {
         TopAppBar(
             navigationIcon = { IconButton(onClick = { scope.launch { drawerState.open() } }) { Text("☰") } },
-            title = { Column { Text(selectedSection, style = MaterialTheme.typography.titleLarge); Text("PhoenixOS · private and on-device", style = MaterialTheme.typography.labelSmall) } },
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Image(
+                        painter = painterResource(R.drawable.phoenixos_brand_art),
+                        contentDescription = "PhoenixOS phoenix emblem",
+                        modifier = Modifier.size(34.dp),
+                        contentScale = ContentScale.Crop
+                    )
+                    Column {
+                        Text(selectedSection, style = MaterialTheme.typography.titleLarge)
+                        Text("PhoenixOS · private and on-device", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            },
             actions = { TextButton(onClick = { selectedSection = "Settings" }) { Text("Settings") } },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
         )
