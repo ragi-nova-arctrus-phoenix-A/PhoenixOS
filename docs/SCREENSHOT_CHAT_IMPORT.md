@@ -2,7 +2,7 @@
 
 ## Current workflow
 
-PhoenixOS uses bundled on-device ML Kit OCR to extract text and bounding boxes from a user-selected screenshot. A conservative parser then proposes message rows and incoming/outgoing sides using their horizontal positions.
+PhoenixOS uses bundled on-device ML Kit Latin and Devanagari OCR to extract text and bounding boxes from a user-selected screenshot. A conservative parser then proposes message rows and incoming/outgoing sides using their horizontal positions. Both recognizers run locally; no OCR service receives the image.
 
 The Conversations section now provides a review-and-import path:
 
@@ -14,7 +14,7 @@ The Conversations section now provides a review-and-import path:
 6. For a group chat, incoming rows are saved under an unassigned participant label. They are not attributed to a particular group member because the current parser does not reliably identify per-bubble sender labels.
 7. The user confirms import. Message text and provenance are stored in the encrypted local archive.
 
-The original screenshot image is not retained. Imported message timestamps are order-only placeholders based on import time because the current parser does not reliably recover original timestamps. The UI tells the user this before import.
+The original screenshot image is not retained. Imported message timestamps are order-only placeholders based on import time because the current parser does not reliably recover original timestamps. The UI tells the user this before import. For a one-to-one screenshot, a confirmed existing People profile is linked to the new screenshot-source conversation so the messages appear in that person's cross-chat history; alternatively the user can create a new profile.
 
 ## Safety boundaries
 
@@ -28,9 +28,9 @@ The original screenshot image is not retained. Imported message timestamps are o
 
 ## Known limitations and next improvements
 
-- Current OCR dependency is Latin-script recognition. Hindi/Devanagari and multilingual OCR need a separately benchmarked on-device recognizer.
+- Bundled Latin and Devanagari OCR are now included for English and Hindi-script text. Other scripts and robust code-switched OCR still need support and benchmarking. Bundled OCR models increase APK size; the trade-off must be measured on both target devices.
 - Bubble grouping and left/right alignment are heuristic and can be wrong across chat app themes, RTL layouts, accessibility scaling, forwarded messages, quoted replies, and unusual screenshot crops.
-- The current review UI supports explicit one-to-one or group selection, but does not yet infer a reliable participant roster from group screenshots.
+- The current review UI supports explicit one-to-one or group selection, but does not yet infer a reliable participant roster from group screenshots. Group incoming messages are intentionally kept unassigned until the user can confirm each sender.
 - Timestamps, reactions, reply threading, deleted-message markers, attachment placeholders and overlapping screenshot deduplication are not yet reconstructed.
 - Multiple screenshots from the same conversation are not yet stitched together automatically.
 - The current import creates a screenshot-source conversation and links a confirmed one-to-one person into their cross-chat People history. It does not silently merge text into a separate imported platform conversation.
