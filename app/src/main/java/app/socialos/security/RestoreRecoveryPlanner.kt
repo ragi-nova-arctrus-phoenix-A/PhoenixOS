@@ -41,6 +41,9 @@ internal enum class RestoreRecoveryAction {
     VERIFY_CANDIDATE_PAIR,
     CLEANUP_ROLLBACK_MATERIAL,
     FINISH_COMMIT,
+    RESTORE_OLD_DATABASE,
+    RESTORE_OLD_KEY,
+    DISCARD_STAGED_AND_FINISH_ROLLBACK,
     FINISH_ROLLBACK,
     CANCELLED,
     REFUSE
@@ -59,11 +62,11 @@ internal object RestoreRecoveryPlanner {
     ): RestoreRecoveryAction {
         if (!observed.observationComplete) return RestoreRecoveryAction.REFUSE
         if (journal == null) {
-            return if (observed.allAbsent()) {
-                RestoreRecoveryAction.NO_TRANSACTION
-            } else {
-                RestoreRecoveryAction.REFUSE
-            }
+            return if (observed.candidateDatabaseSha256 == null &&
+                observed.rollbackDatabaseSha256 == null &&
+                observed.candidateWrappedKeySha256 == null &&
+                observed.rollbackWrappedKeySha256 == null
+            ) RestoreRecoveryAction.NO_TRANSACTION else RestoreRecoveryAction.REFUSE
         }
 
         val oldDb = journal.previousDatabaseSha256
@@ -184,16 +187,15 @@ internal object RestoreRecoveryPlanner {
                     RestoreRecoveryAction.DISCARD_STAGED_AND_FINISH_ROLLBACK
                 else RestoreRecoveryAction.REFUSE
 
-            RestorePhase.ROLLED_BACK -> RestoreRecoveryAction.FINISH_ROLLBACK
-            RestorePhase.CANCELLED -> RestoreRecoveryAction.CANCELLED
+            RestorePhase.ROLLED_BACK ->
+                if (liveOld && activeOld && noRollbackDb && noRollbackKey)
+                    RestoreRecoveryAction.FINISH_ROLLBACK
+                else RestoreRecoveryAction.REFUSE
+            RestorePhase.CANCELLED ->
+                if (liveOld && activeOld && noRollbackDb && noRollbackKey)
+                    RestoreRecoveryAction.CANCELLED
+                else RestoreRecoveryAction.REFUSE
         }
     }
 
-    private fun RestoreArtifactSnapshot.allAbsent(): Boolean =
-        liveDatabaseSha256 == null &&
-            candidateDatabaseSha256 == null &&
-            rollbackDatabaseSha256 == null &&
-            activeWrappedKeySha256 == null &&
-            candidateWrappedKeySha256 == null &&
-            rollbackWrappedKeySha256 == null
 }
