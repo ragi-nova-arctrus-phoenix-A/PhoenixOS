@@ -74,4 +74,12 @@ interface ArchiveDao {
     deletePendingUpdate(insightId)
  }
  @Query("DELETE FROM pending_person_insight_updates WHERE insightId=:insightId") suspend fun deletePendingUpdate(insightId:String)
+
+ @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun saveArchivedAttachment(attachment:ArchivedAttachment)
+ @Query("SELECT * FROM archived_attachments WHERE messageId=:messageId ORDER BY createdAt ASC") suspend fun attachmentsForMessage(messageId:Long):List<ArchivedAttachment>
+ @Query("SELECT * FROM archived_attachments WHERE conversationKey=:conversationKey ORDER BY createdAt DESC LIMIT :limit") suspend fun attachmentsForConversation(conversationKey:String,limit:Int):List<ArchivedAttachment>
+ @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun saveMediaObservation(observation:MediaObservation)
+ @Query("SELECT * FROM media_observations WHERE attachmentId=:attachmentId ORDER BY createdAt DESC") suspend fun mediaObservationsForAttachment(attachmentId:String):List<MediaObservation>
+ @Query("DELETE FROM archived_attachments WHERE attachmentId=:attachmentId") suspend fun deleteArchivedAttachment(attachmentId:String)
+ @Query("DELETE FROM archived_attachments WHERE messageId=:messageId") suspend fun deleteAttachmentsForMessage(messageId:Long)
 }
