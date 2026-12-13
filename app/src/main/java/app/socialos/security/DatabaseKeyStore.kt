@@ -188,7 +188,8 @@ internal class DatabaseKeyStoreBackend(
     @Synchronized
     fun commitStagedRestoredPassphrase(context: Context, transactionId: String) {
         val expectedCandidate = getStagedWrappedKeyFingerprint(context)
-            ?: throw IllegalStateException("The candidate fingerprint is required to replay a completed key promotion.")
+            ?: getActiveWrappedKeyFingerprint(context)
+            ?: throw IllegalStateException("The candidate wrapped-key fingerprint is unavailable.")
         commitStagedRestoredPassphrase(context, transactionId, expectedCandidate)
     }
 
