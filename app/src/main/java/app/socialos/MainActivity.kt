@@ -505,6 +505,16 @@ private fun PhoenixOSHome() {
                                 }
                                 if (screenshotChatKind == "one_to_one") {
                                     Text("Choose the person represented by incoming messages. A match is never applied automatically.")
+                                    val exactNameMatch = screenshotChatContacts.firstOrNull {
+                                        normalizeParticipantLabel(it.displayName) == normalizeParticipantLabel(screenshotChatTitle)
+                                    }
+                                    if (exactNameMatch != null) {
+                                        Text(
+                                            "Possible existing-profile match: ${exactNameMatch.displayName}. Select it below to confirm.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
                                     Box {
                                         Button(onClick = { screenshotContactMenuExpanded = true }) {
                                             Text(
