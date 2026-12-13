@@ -30,6 +30,8 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.background
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
@@ -90,71 +92,82 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 2.dp
+            color = Color(0xFF080D19),
+            tonalElevation = 3.dp
         ) {
             Column(
-                modifier = Modifier.padding(22.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.linearGradient(
+                            listOf(Color(0xFF10182B), Color(0xFF080D19), Color(0xFF241A20))
+                        )
+                    )
+                    .padding(22.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Surface(
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                        shape = RoundedCornerShape(18.dp),
+                        color = Color(0xFFFFB84D).copy(alpha = 0.13f)
                     ) {
                         Text(
-                            "P",
-                            modifier = Modifier.padding(horizontal = 15.dp, vertical = 10.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                            style = MaterialTheme.typography.headlineMedium,
+                            "✦",
+                            modifier = Modifier.padding(horizontal = 15.dp, vertical = 9.dp),
+                            color = Color(0xFFFFC34D),
+                            style = MaterialTheme.typography.headlineLarge,
                             fontWeight = FontWeight.Bold
                         )
                     }
                     Spacer(Modifier.width(12.dp))
                     Column {
-                        Text("PHOENIXOS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                        Text("Your conversations, understood.", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text("PHOENIXOS", style = MaterialTheme.typography.labelMedium, color = Color(0xFFFFC34D), fontWeight = FontWeight.Bold)
+                        Text("Private. On-device. Yours.", style = MaterialTheme.typography.bodySmall, color = Color(0xFFD1D8E8))
                     }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Your conversations,", style = MaterialTheme.typography.headlineSmall, color = Color(0xFFF4F5FA), fontWeight = FontWeight.Medium)
+                    Text("understood.", style = MaterialTheme.typography.headlineMedium, color = Color(0xFFFFC34D), fontWeight = FontWeight.Bold)
                 }
                 Text(
                     "A private space to make sense of the people and conversations that matter.",
                     style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = Color(0xFFD1D8E8)
                 )
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant
+                    shape = RoundedCornerShape(18.dp),
+                    color = Color(0xFF171F32),
+                    contentColor = Color(0xFFF4F5FA)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(9.dp)
-                    ) {
-                        Surface(Modifier.size(8.dp), shape = RoundedCornerShape(50), color = Color(0xFFE3A13B)) {}
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                if (localModelState.ready) "On-device model ready"
-                                else if (localModelState.loading) "Loading local model…"
-                                else "Local model not loaded",
-                                style = MaterialTheme.typography.labelLarge
-                            )
-                            Text(
-                                if (importedModel != null) "A model file is stored privately on this device."
-                                else "Import a local model file to enable on-device reply generation.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("✦  LOCAL AI", style = MaterialTheme.typography.labelLarge, color = Color(0xFFFFC34D), fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.weight(1f))
+                            Surface(shape = RoundedCornerShape(50), color = Color(0xFF164C3C)) {
+                                Text(
+                                    if (localModelState.ready) "● Ready" else if (localModelState.loading) "● Loading" else "● On-device",
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFF9CE8B8)
+                                )
+                            }
                         }
+                        Text(
+                            if (localModelState.ready) "Your local model is ready. Prepare a conversation to explore its context and draft replies."
+                            else "Import a compatible model to generate replies entirely on this device. Your archive stays private.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color(0xFFD1D8E8)
+                        )
+                        Button(onClick = onImportHistory, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+                            Text("Bring in conversation history")
+                        }
+                        Text(
+                            "Nothing is uploaded. No cloud AI. No ad tracking.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFFABB6CB)
+                        )
                     }
                 }
-                Button(onClick = onImportHistory, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
-                    Text("Bring in conversation history")
-                }
-                Text(
-                    "Nothing is uploaded. Your archive stays on this device.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         }
 
