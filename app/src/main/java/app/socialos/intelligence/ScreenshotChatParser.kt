@@ -189,3 +189,74 @@ object ScreenshotChatImportMapper {
         }
     }
 }
+
+
+/** Result of stitching screenshots that the user has already placed in chronological order. */
+data class ScreenshotSequenceResult(
+    val messages: List<ScreenshotReviewedMessage>,
+    val removedOverlapRows: Int,
+    val warnings: List<String>
+)
+
+/**
+ * Joins reviewed pages without guessing chronology. Only exact, ordered overlaps of at
+ * least two adjacent rows are removed; a single repeated "OK" is never enough evidence.
+ */
+object ScreenshotChatSequenceStitcher {
+    fun stitch(orderedPages: List<List<ScreenshotReviewedMessage>>): ScreenshotSequenceResult {
+        require(orderedPages.isNotEmpty()) { "Choose at least one screenshot page." }
+        val output = mutableListOf<ScreenshotReviewedMessage>()
+        var removed = 0
+        val warnings = mutableListOf<String>()
+        orderedPages.forEachIndexed { pageIndex, rawPage ->
+            val page = rawPage.map { it.copy(text = it.text.trim()) }.filter { it.text.isNotBlank() }
+            if (page.isEmpty()) {
+                warnings += "Page ${pageIndex + 1} contained no reviewed messages."
+                return@forEachIndexed
+            }
+            if (pageIndex == 0 || output.isEmpty()) {
+                output += page
+                return@forEachIndexed
+            }
+            val overlap = longestReliableOverlap(output, page)
+            if (overlap >= 2) {
+                output += page.drop(overlap)
+                removed += overlap
+            } else {
+                if (page.firstOrNull()?.let { next ->
+                        output.takeLast(1).any { sameRow(it, next) }
+                    } == true) {
+                    warnings += "Page ${pageIndex + 1} has a one-row boundary match; it was kept to avoid deleting a legitimate repeated message."
+                }
+                output += page
+            }
+        }
+        if (orderedPages.size > 1) {
+            warnings += "Screenshot order is taken from the order you selected; verify the stitched chronology."
+            warnings += "Only exact overlaps of two or more adjacent reviewed rows were removed."
+        }
+        return ScreenshotSequenceResult(output, removed, warnings.distinct())
+    }
+
+    private fun longestReliableOverlap(
+        existing: List<ScreenshotReviewedMessage>,
+        next: List<ScreenshotReviewedMessage>
+    ): Int {
+        val max = minOf(existing.size, next.size)
+        for (count in max downTo 2) {
+            val suffix = existing.takeLast(count)
+            val prefix = next.take(count)
+            if (suffix.indices.all { sameRow(suffix[it], prefix[it]) }) return count
+        }
+        return 0
+    }
+
+    private fun sameRow(a: ScreenshotReviewedMessage, b: ScreenshotReviewedMessage): Boolean =
+        normalize(a.text) == normalize(b.text) && a.side == b.side
+
+    private fun normalize(value: String): String =
+        value.lowercase(java.util.Locale.ROOT)
+            .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+            .trim()
+            .replace(Regex("\\s+"), " ")
+}
