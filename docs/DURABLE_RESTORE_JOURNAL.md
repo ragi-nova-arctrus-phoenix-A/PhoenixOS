@@ -16,13 +16,16 @@ Status: journal persistence foundation only. This does not install a database, p
 
 - AtomicFile makes the journal replacement resilient; it does not make database renames and Keystore preference changes one atomic transaction.
 - Journal deletion is deliberately a low-level operation. A future coordinator must call it only after independently verifying a terminal state and safely retiring all rollback artifacts.
-- The current `RestorePhase` model is still incomplete for cleanup recovery. A verified new pair must remain recoverable while cleanup is pending; cleanup interruption must not make the transaction ambiguous.
-- The current model and store are not wired into application startup or LocalDatabase. No claim is made that restore recovery is active.
+- The phase model now distinguishes `VERIFIED`, `CLEANUP_PENDING`, and `COMMITTED`. Rollback phases still record database and key restoration separately.
+- `RestoreRecoveryPlanner` is a pure, conservative decision table. It checks the six observed live/candidate/rollback database and wrapped-key fingerprints against the journal and refuses incomplete observations, unknown fingerprints, orphaned transaction artifacts, and unsupported layouts.
+- The planner covers the key rename/checkpoint windows on the forward path and the separately recorded rollback path. It only returns an action; it never performs a rename, deletes a file, promotes a key, or claims SQLCipher/Room validation.
+- A critical integration prerequisite remains: the current staged-key promotion primitive replaces the active wrapped-key preference. A coordinator must first add durable, authenticated rollback custody for the old wrapped-key blob; without that, a post-promotion rollback cannot be guaranteed. The planner's rollback-key fingerprint slot is a contract for that future mechanism, not evidence it already exists.
+- The model, store, and planner are not wired into application startup or LocalDatabase. No claim is made that restore recovery is active.
 
 ## Next required implementation
 
-1. Add explicit cleanup/commit terminal phases and transition tests.
-2. Build a pure recovery planner that reconciles journal phase with observed live, candidate, rollback database and wrapped-key fingerprints.
-3. Reject contradictory or unknown file layouts without deleting or replacing anything.
-4. Add fault-injection tests for every journal write, rename and key update boundary.
-5. Only then connect the planner to an accessor-level database maintenance gate and a pre-Compose startup coordinator.
+1. Add authenticated, durable rollback custody for the previous wrapped-key blob before any candidate key promotion.
+2. Add fault-injection tests for every journal write, database/sidecar rename, wrapped-key snapshot/promotion/restore and cleanup boundary.
+3. Implement a filesystem observer that hashes database main files and the complete SQLite sidecar set consistently while Room is closed.
+4. Connect planner actions to a coordinator that rechecks preconditions immediately before each operation and persists the next phase after each durable boundary.
+5. Only then connect the coordinator to an accessor-level database maintenance gate and a pre-Compose startup coordinator.
