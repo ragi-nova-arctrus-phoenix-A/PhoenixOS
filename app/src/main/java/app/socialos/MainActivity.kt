@@ -190,6 +190,14 @@ private fun PhoenixOSHome() {
         }
     }
 
+    LaunchedEffect(screenshotChatParse) {
+        if (screenshotChatParse?.isLikelyChat == true) {
+            screenshotChatContacts = withContext(Dispatchers.IO) {
+                LocalDatabase.get(context).archiveDao().contacts()
+            }
+        }
+    }
+
     LaunchedEffect(selectedSection, mediaRefreshToken) {
         if (selectedSection == "Conversations") {
             pendingMedia = withContext(Dispatchers.IO) {
