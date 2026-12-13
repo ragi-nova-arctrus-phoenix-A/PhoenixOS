@@ -86,3 +86,35 @@ interface ArchiveDao {
  @Query("DELETE FROM archived_attachments WHERE attachmentId=:attachmentId") suspend fun deleteArchivedAttachment(attachmentId:String)
  @Query("DELETE FROM archived_attachments WHERE messageId=:messageId") suspend fun deleteAttachmentsForMessage(messageId:Long)
 }
+
+
+ @Query("SELECT * FROM conversation_memory_index WHERE conversationKey=:conversationKey LIMIT 1")
+ suspend fun conversationMemoryIndex(conversationKey:String):ConversationMemoryIndex?
+
+ @Query("SELECT * FROM conversation_memory_terms WHERE conversationKey=:conversationKey ORDER BY occurrenceCount DESC, latestObservedAt DESC LIMIT :limit")
+ suspend fun conversationMemoryTerms(conversationKey:String,limit:Int):List<ConversationMemoryTerm>
+
+ @Query("SELECT * FROM conversation_memory_evidence WHERE conversationKey=:conversationKey AND term IN (:terms) ORDER BY observedAt DESC LIMIT :limit")
+ suspend fun conversationMemoryEvidenceForTerms(conversationKey:String,terms:List<String>,limit:Int):List<ConversationMemoryEvidence>
+
+ @Insert(onConflict=OnConflictStrategy.IGNORE)
+ suspend fun insertConversationMemoryEvidence(evidence:ConversationMemoryEvidence):Long
+
+ @Query("""INSERT INTO conversation_memory_terms (conversationKey,term,occurrenceCount,latestObservedAt,latestEvidenceMessageId)
+ VALUES (:conversationKey,:term,1,:observedAt,:messageId)
+ ON CONFLICT(conversationKey,term) DO UPDATE SET occurrenceCount=occurrenceCount+1,latestObservedAt=MAX(latestObservedAt,excluded.latestObservedAt),latestEvidenceMessageId=CASE WHEN excluded.latestObservedAt>=latestObservedAt THEN excluded.latestEvidenceMessageId ELSE latestEvidenceMessageId END""")
+ suspend fun incrementConversationMemoryTerm(conversationKey:String,term:String,messageId:Long,observedAt:Long)
+
+ @Query("""INSERT INTO conversation_memory_index (conversationKey,lastIndexedMessageId,indexedMessageCount,updatedAt)
+ VALUES (:conversationKey,:messageId,1,:updatedAt)
+ ON CONFLICT(conversationKey) DO UPDATE SET lastIndexedMessageId=MAX(lastIndexedMessageId,excluded.lastIndexedMessageId),indexedMessageCount=indexedMessageCount+1,updatedAt=excluded.updatedAt""")
+ suspend fun advanceConversationMemoryIndex(conversationKey:String,messageId:Long,updatedAt:Long)
+
+ @androidx.room.Transaction
+ suspend fun recordConversationMemoryMessage(conversationKey:String,messageId:Long,observedAt:Long,terms:List<String>) {
+    terms.distinct().forEach { term ->
+        val inserted = insertConversationMemoryEvidence(ConversationMemoryEvidence(conversationKey,term,messageId,observedAt))
+        if (inserted != -1L) incrementConversationMemoryTerm(conversationKey,term,messageId,observedAt)
+    }
+    advanceConversationMemoryIndex(conversationKey,messageId,System.currentTimeMillis())
+ }
