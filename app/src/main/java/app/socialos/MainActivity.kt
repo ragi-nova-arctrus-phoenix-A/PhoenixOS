@@ -149,6 +149,7 @@ private fun PhoenixOSHome() {
     var screenshotOcrText by remember { mutableStateOf("") }
     var screenshotOcrStatus by remember { mutableStateOf("") }
     var screenshotOcrBusy by remember { mutableStateOf(false) }
+    var screenshotPages by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var screenshotChatParse by remember { mutableStateOf<ScreenshotChatParseResult?>(null) }
     var screenshotReviewedMessages by remember { mutableStateOf<List<ScreenshotReviewedMessage>>(emptyList()) }
     var screenshotChatTitle by remember { mutableStateOf("") }
@@ -291,84 +292,20 @@ private fun PhoenixOSHome() {
 
     val screenshotLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
         if (uris.isNotEmpty()) {
-            scope.launch {
-                screenshotOcrBusy = true
-                screenshotOcrStatus = "Reading ${uris.size} screenshot page(s) locally…"
-                screenshotSequenceWarnings = emptyList()
-                screenshotOverlapRemoved = 0
-                val result = runCatching {
-                    withContext(Dispatchers.IO) {
-                        val pageResults = uris.map { uri ->
-                            val image = InputImage.fromFilePath(context, uri)
-                            val latinRecognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-                            val devanagariRecognizer = TextRecognition.getClient(DevanagariTextRecognizerOptions.Builder().build())
-                            try {
-                                val latin = Tasks.await(latinRecognizer.process(image))
-                                val devanagari = runCatching { Tasks.await(devanagariRecognizer.process(image)) }.getOrNull()
-                                val lines = (latin.textBlocks.flatMap { it.lines } + (devanagari?.textBlocks?.flatMap { it.lines } ?: emptyList()))
-                                    .mapNotNull { line ->
-                                        val bounds = line.boundingBox ?: return@mapNotNull null
-                                        ScreenshotOcrLine(line.text, bounds.left, bounds.top, bounds.right, bounds.bottom)
-                                    }
-                                    .distinctBy { "${it.text.trim().lowercase()}|${it.top / 4}|${it.left / 4}" }
-                                    .sortedWith(compareBy<ScreenshotOcrLine> { it.top }.thenBy { it.left })
-                                val text = lines.joinToString("\n") { it.text }
-                                Triple(text, ScreenshotChatParser.parse(lines, image.width, image.height), uri)
-                            } finally {
-                                latinRecognizer.close()
-                                devanagariRecognizer.close()
-                            }
-                        }
-                        val stitched = app.socialos.intelligence.ScreenshotChatSequenceStitcher.stitch(
-                            pageResults.map { page ->
-                                page.second.messages.map { ScreenshotReviewedMessage(it.text, it.side) }
-                            }
-                        )
-                        val combinedText = pageResults.joinToString("\n\n") { it.first }
-                        val firstParse = pageResults.first().second
-                        val incoming = stitched.messages.count { it.side == app.socialos.intelligence.ScreenshotMessageSide.INCOMING }
-                        val outgoing = stitched.messages.count { it.side == app.socialos.intelligence.ScreenshotMessageSide.OUTGOING }
-                        val uncertain = stitched.messages.size - incoming - outgoing
-                        val combinedParse = firstParse.copy(
-                            isLikelyChat = stitched.messages.size >= 3 && (incoming > 0 && outgoing > 0 || firstParse.headerCandidate != null),
-                            messages = stitched.messages.mapIndexed { index, message ->
-                                app.socialos.intelligence.ScreenshotMessageCandidate(
-                                    text = message.text,
-                                    side = message.side,
-                                    top = index,
-                                    bottom = index + 1,
-                                    confidence = if (message.side == app.socialos.intelligence.ScreenshotMessageSide.UNCERTAIN) 0.35f else 0.6f
-                                )
-                            },
-                            incomingCount = incoming,
-                            outgoingCount = outgoing,
-                            uncertainCount = uncertain,
-                            confidence = if (stitched.messages.size >= 3 && incoming > 0 && outgoing > 0) 0.72f else 0.4f,
-                            warnings = (firstParse.warnings + stitched.warnings).distinct()
-                        )
-                        Triple(combinedText, combinedParse, stitched)
-                    }
+            uris.forEach { uri ->
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
                 }
-                result.onSuccess { extracted ->
-                    screenshotOcrText = extracted.first
-                    screenshotChatParse = extracted.second
-                    screenshotReviewedMessages = extracted.third.messages
-                    screenshotSequenceWarnings = extracted.third.warnings
-                    screenshotOverlapRemoved = extracted.third.removedOverlapRows
-                    screenshotChatTitle = extracted.second.headerCandidate.orEmpty()
-                    screenshotChatKind = "unconfirmed"
-                    screenshotSelectedContactId = ""
-                    screenshotNewPersonName = ""
-                    screenshotOcrStatus = if (extracted.first.isBlank()) {
-                        "No readable text was found. Try clearer screenshots."
-                    } else if (extracted.second.isLikelyChat) {
-                        "Read ${uris.size} page(s). Review the stitched message sequence and every proposed sender side before importing."
-                    } else {
-                        "Text was extracted, but the combined pages could not be identified confidently as a chat."
-                    }
-                }.onFailure { screenshotOcrStatus = it.message ?: "Could not read these screenshots." }
-                screenshotOcrBusy = false
             }
+            screenshotPages = uris
+            screenshotChatParse = null
+            screenshotReviewedMessages = emptyList()
+            screenshotSequenceWarnings = emptyList()
+            screenshotOverlapRemoved = 0
+            screenshotOcrStatus = "Arrange the selected pages in chronological order, then start local OCR."
         }
     }
 
