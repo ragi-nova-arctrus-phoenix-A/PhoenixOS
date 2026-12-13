@@ -1,6 +1,8 @@
 package app.socialos.security
 
 import androidx.test.platform.app.InstrumentationRegistry
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertFalse
@@ -18,10 +20,10 @@ class DatabaseKeyStoreRestoreStagingTest {
     fun stagingAndDiscardingNeverChangesTheActivePassphrase() {
         // The instrumentation APK has its own app UID, preferences and Keystore namespace.
         // Keep this test isolated from the user's installed PhoenixOS archive.
-        val context = InstrumentationRegistry.getInstrumentation().context
+        val context = isolatedContext()
         val preferences = context.getSharedPreferences("phoenixos_secure", android.content.Context.MODE_PRIVATE)
         preferences.edit().clear().commit()
-        context.deleteDatabase("phoenixos.db")
+        context.getDatabasePath("phoenixos.db").delete()
 
         val active = DatabaseKeyStore.getOrCreatePassphrase(context)
         val restored = ByteArray(32) { (it * 7 + 3).toByte() }
@@ -133,6 +135,23 @@ class DatabaseKeyStoreRestoreStagingTest {
             candidates.forEach { it.fill(0) }
             preferences.edit().clear().commit()
             context.deleteDatabase("phoenixos.db")
+        }
+    }
+
+
+    /**
+     * Use the target app's storage provider with test-only names. This avoids the
+     * instrumentation APK's SharedPreferences write path and never clears PhoenixOS's
+     * real preferences or database, even when tests are run on a developer device.
+     */
+    private fun isolatedContext(): Context {
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        return object : ContextWrapper(target) {
+            override fun getSharedPreferences(name: String, mode: Int) =
+                baseContext.getSharedPreferences("phoenixos_restore_test_$name", mode)
+
+            override fun getDatabasePath(name: String) =
+                baseContext.getDatabasePath("phoenixos_restore_test_$name")
         }
     }
 
