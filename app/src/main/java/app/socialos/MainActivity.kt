@@ -1018,6 +1018,118 @@ private fun readWhatsAppExport(context: Context, uri: Uri): ImportPreview {
     return ImportPreview(label, parsed, conversationKey, contentHash)
 }
 
+private suspend fun saveScreenshotChatImport(
+    context: Context,
+    title: String,
+    chatKind: String,
+    reviewedMessages: List<ScreenshotReviewedMessage>,
+    selectedContactId: String,
+    newPersonName: String
+): ImportSaveResult {
+    require(chatKind == "one_to_one" || chatKind == "group") { "Confirm whether this is a one-to-one or group conversation." }
+    val messages = reviewedMessages.map { it.copy(text = it.text.trim()) }.filter { it.text.isNotBlank() }
+    require(messages.size >= 2) { "At least two reviewed message rows are required." }
+    require(messages.none { it.side == app.socialos.intelligence.ScreenshotMessageSide.UNCERTAIN }) {
+        "Resolve every uncertain message side before importing."
+    }
+
+    val db = LocalDatabase.get(context)
+    val archive = db.archiveDao()
+    val now = System.currentTimeMillis()
+    val conversationTitle = title.trim().ifBlank { "Screenshot conversation" }.take(80)
+    val contact = if (chatKind == "one_to_one") {
+        val selected = if (selectedContactId.isNotBlank()) {
+            archive.contacts().firstOrNull { it.contactId == selectedContactId }
+        } else null
+        selected ?: run {
+            require(newPersonName.isNotBlank()) { "Select an existing person or enter a name for a new People profile." }
+            null
+        }
+    } else null
+    val incomingLabel = when {
+        chatKind == "group" -> "Unassigned participant"
+        contact != null -> contact.displayName
+        else -> newPersonName.trim().take(80)
+    }
+    val stableBody = messages.joinToString("\n") { "${it.side.name}:${it.text}" }
+    val contentHash = sha256("screenshot|$conversationTitle|$chatKind|$stableBody")
+    val conversationKey = "screenshot:${sha256(contentHash).take(32)}"
+    val importId = UUID.randomUUID().toString()
+
+    return db.withTransaction {
+        if (archive.hasImport(contentHash) > 0) return@withTransaction ImportSaveResult(0, true)
+        val linkedContact = if (chatKind == "one_to_one" && contact == null) {
+            val created = ContactIdentity(
+                contactId = UUID.randomUUID().toString(),
+                displayName = incomingLabel,
+                createdAt = now,
+                updatedAt = now
+            )
+            archive.createContact(created)
+            created
+        } else contact
+
+        val importRow = archive.insertImport(
+            SourceImport(
+                importId = importId,
+                platform = "Screenshot",
+                conversationKey = conversationKey,
+                sourceLabel = conversationTitle,
+                contentHash = contentHash,
+                importedAt = now,
+                messageCount = messages.size
+            )
+        )
+        if (importRow == -1L) return@withTransaction ImportSaveResult(0, true)
+
+        archive.upsertConversation(conversationKey, "Screenshot", conversationTitle, now, now)
+        val participantCounts = messages.groupingBy {
+            if (it.side == app.socialos.intelligence.ScreenshotMessageSide.OUTGOING) "You" else incomingLabel
+        }.eachCount()
+        archive.upsertParticipants(participantCounts.map { (sender, count) ->
+            ConversationParticipant(conversationKey, sender, count)
+        })
+        archive.saveAliases(participantCounts.keys.map { sender ->
+            ParticipantAlias(conversationKey, sender, sender == "You", now)
+        })
+
+        var insertedCount = 0
+        messages.forEachIndexed { index, message ->
+            val outgoing = message.side == app.socialos.intelligence.ScreenshotMessageSide.OUTGOING
+            val sender = if (outgoing) "You" else incomingLabel
+            val receivedAt = now + index
+            val row = SocialMessage(
+                platform = "Screenshot",
+                sender = sender,
+                body = message.text,
+                receivedAt = receivedAt,
+                conversationKey = conversationKey,
+                isOutgoing = outgoing
+            )
+            val inserted = db.messageDao().insert(row)
+            val messageId = if (inserted == -1L) {
+                db.messageDao().findId(conversationKey, receivedAt, sender, message.text)
+            } else {
+                insertedCount++
+                inserted
+            }
+            if (messageId != null) archive.linkMessageSource(MessageSource(messageId, importId))
+        }
+        if (chatKind == "one_to_one" && linkedContact != null) {
+            archive.confirmParticipantContactLink(
+                ParticipantContactLink(
+                    conversationKey = conversationKey,
+                    senderLabel = incomingLabel,
+                    contactId = linkedContact.contactId,
+                    linkedAt = now,
+                    confirmation = "user_confirmed_screenshot_import"
+                )
+            )
+        }
+        ImportSaveResult(insertedCount, false)
+    }
+}
+
 private suspend fun saveWhatsAppImport(
     context: Context,
     preview: ImportPreview,
