@@ -26,6 +26,12 @@ class DatabaseKeyStoreRestoreStagingTest {
             assertTrue(DatabaseKeyStore.hasStagedRestoredPassphrase(context))
             assertArrayEquals(active, DatabaseKeyStore.getOrCreatePassphrase(context))
 
+            val duplicateStage = runCatching {
+                DatabaseKeyStore.stageRestoredPassphrase(context, ByteArray(32) { 8 })
+            }.exceptionOrNull()
+            assertTrue(duplicateStage is IllegalStateException)
+            assertArrayEquals(active, DatabaseKeyStore.getOrCreatePassphrase(context))
+
             DatabaseKeyStore.discardStagedRestoredPassphrase(context)
             assertFalse(DatabaseKeyStore.hasStagedRestoredPassphrase(context))
             assertArrayEquals(active, DatabaseKeyStore.getOrCreatePassphrase(context))
@@ -37,6 +43,32 @@ class DatabaseKeyStoreRestoreStagingTest {
         } finally {
             active.fill(0)
             restored.fill(0)
+            preferences.edit().clear().commit()
+            context.deleteDatabase("phoenixos.db")
+        }
+    }
+
+    @Test
+    fun tamperedStagedKeyCannotReplaceTheActivePassphrase() {
+        val context = InstrumentationRegistry.getInstrumentation().context
+        val preferences = context.getSharedPreferences("phoenixos_secure", android.content.Context.MODE_PRIVATE)
+        preferences.edit().clear().commit()
+        context.deleteDatabase("phoenixos.db")
+
+        val active = DatabaseKeyStore.getOrCreatePassphrase(context)
+        try {
+            DatabaseKeyStore.stageRestoredPassphrase(context, ByteArray(32) { 5 })
+            preferences.edit().putString("pending_restore_wrapped_db_key", "tampered").commit()
+
+            val error = runCatching {
+                DatabaseKeyStore.commitStagedRestoredPassphrase(context)
+            }.exceptionOrNull()
+
+            assertTrue(error is DatabaseKeyUnavailableException)
+            assertTrue(DatabaseKeyStore.hasStagedRestoredPassphrase(context))
+            assertArrayEquals(active, DatabaseKeyStore.getOrCreatePassphrase(context))
+        } finally {
+            active.fill(0)
             preferences.edit().clear().commit()
             context.deleteDatabase("phoenixos.db")
         }
