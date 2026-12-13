@@ -538,7 +538,7 @@ private fun PhoenixOSHome() {
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Text("Page \${index + 1}", modifier = Modifier.weight(1f))
+                                    Text("Page ${index + 1}", modifier = Modifier.weight(1f))
                                     TextButton(
                                         onClick = {
                                             screenshotPages = screenshotPages.toMutableList().also { pages ->
@@ -569,7 +569,7 @@ private fun PhoenixOSHome() {
                                 onClick = {
                                     scope.launch {
                                         screenshotOcrBusy = true
-                                        screenshotOcrStatus = "Reading \${screenshotPages.size} pages locally in the order shown…"
+                                        screenshotOcrStatus = "Reading ${screenshotPages.size} pages locally in the order shown…"
                                         screenshotSequenceWarnings = emptyList()
                                         screenshotOverlapRemoved = 0
                                         val orderedPages = screenshotPages.toList()
@@ -590,7 +590,7 @@ private fun PhoenixOSHome() {
                                             screenshotOcrStatus = if (extracted.text.isBlank()) {
                                                 "No readable text was found. Try clearer screenshots."
                                             } else if (extracted.parse.isLikelyChat) {
-                                                "Read \${orderedPages.size} page(s) in your chosen order. Review every message and proposed sender side before importing."
+                                                "Read ${orderedPages.size} page(s) in your chosen order. Review every message and proposed sender side before importing."
                                             } else {
                                                 "Text was extracted, but the combined pages could not be identified confidently as a chat."
                                             }
