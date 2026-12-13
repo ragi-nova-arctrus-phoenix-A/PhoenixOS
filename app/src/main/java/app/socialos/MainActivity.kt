@@ -383,7 +383,10 @@ private fun PhoenixOSHome() {
                                                         requestedFileName = fileName,
                                                         cacheDirectory = context.cacheDir
                                                     ) { staged ->
-                                                        if (LocalMediaVideoAnalyzer.supportsVideo(attachment.mimeType)) {\n                                                            val video = LocalMediaVideoAnalyzer.analyse(staged, attachment.mimeType)\n                                                            app.socialos.media.LocalMediaAnalysis(video.category, video.description, video.analyzerId)\n                                                        } else LocalMediaImageAnalyzer.analyse(staged, attachment.mimeType)
+                                                        if (LocalMediaVideoAnalyzer.supportsVideo(attachment.mimeType)) {
+                                                            val video = LocalMediaVideoAnalyzer.analyse(staged, attachment.mimeType)
+                                                            app.socialos.media.LocalMediaAnalysis(video.category, video.description, video.analyzerId)
+                                                        } else LocalMediaImageAnalyzer.analyse(staged, attachment.mimeType)
                                                     }
                                                     val now = System.currentTimeMillis()
                                                     val db = LocalDatabase.get(context)
