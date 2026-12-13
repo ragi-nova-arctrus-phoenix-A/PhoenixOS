@@ -26,6 +26,21 @@ class ConversationMemoryIndexerTest {
         assertEquals("travel", first.first())
     }
 
+    @Test fun extractsPlanCommitmentDecisionAndDateSignalsWithEvidenceTypes() {
+        assertTrue(ConversationMemoryIndexer.extractSignals("We should meet tomorrow").containsAll(listOf("plan", "date")))
+        assertTrue(ConversationMemoryIndexer.extractSignals("I'll send the notes next week").containsAll(listOf("commitment", "date")))
+        assertTrue(ConversationMemoryIndexer.extractSignals("We agreed and finalized the plan").contains("decision"))
+        assertTrue(ConversationMemoryIndexer.extractSignals("Kal milte hain, main bhej dunga").containsAll(listOf("plan", "commitment")))
+        assertTrue(ConversationMemoryIndexer.extractSignals("कल मिलते हैं, मैं भेज दूँगा").containsAll(listOf("plan", "commitment")))
+    }
+
+    @Test fun routesQuestionsToRelevantCandidateSignalTypes() {
+        val types = ConversationMemoryIndexer.signalTypesForQuery("What did we decide about the meeting tomorrow?")
+        assertTrue(types.contains("decision"))
+        assertTrue(types.contains("plan"))
+        assertTrue(types.contains("date"))
+    }
+
     @Test fun ignoresNumericNoiseAndShortTokens() {
         val terms = ConversationMemoryIndexer.extractTerms("ok 123 45 x2 plan 2026")
         assertFalse(terms.contains("123"))
