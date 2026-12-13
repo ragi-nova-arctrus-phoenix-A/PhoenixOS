@@ -5,7 +5,7 @@ Status: journal persistence foundation only. This does not install a database, p
 ## Implemented in this change
 
 - `RestoreJournalCodec` writes a deterministic, versioned binary record.
-- The encoded body is protected by a SHA-256 integrity digest and has a strict 4 KiB size ceiling.
+- The encoded body is protected by a SHA-256 integrity checksum and has a strict 4 KiB size ceiling.
 - Decoding rejects unknown versions, invalid magic, malformed lengths, invalid UTF-8, unknown phases, trailing bytes, invalid model fields, and checksum mismatches.
 - `DurableRestoreJournalStore` uses Android `AtomicFile` for journal replacement, flushes and syncs the file descriptor before finishing the atomic write, and uses `openRead()` so AtomicFile can recover its backup after an interrupted replacement.
 - A present but unreadable or corrupt journal is an error, not equivalent to “no restore in progress”.
@@ -14,6 +14,7 @@ Status: journal persistence foundation only. This does not install a database, p
 
 ## Important boundaries
 
+- The SHA-256 checksum detects accidental corruption and incomplete writes; it is not a keyed MAC or signature and must not be described as protection against an attacker who can rewrite the journal and recompute the checksum.
 - AtomicFile makes the journal replacement resilient; it does not make database renames and Keystore preference changes one atomic transaction.
 - Journal deletion is deliberately a low-level operation. A future coordinator must call it only after independently verifying a terminal state and safely retiring all rollback artifacts.
 - The phase model now distinguishes `VERIFIED`, `CLEANUP_PENDING`, and `COMMITTED`. Rollback phases still record database and key restoration separately.
