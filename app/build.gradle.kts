@@ -15,6 +15,17 @@ android {
         versionCode = 1
         versionName = "0.1.0"
     }
+
+    // Keep a universal debug APK for compatibility, while also producing a
+    // much smaller ARM64 APK for modern Android phones.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a")
+            isUniversalApk = true
+        }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
