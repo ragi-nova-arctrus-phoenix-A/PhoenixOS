@@ -97,8 +97,15 @@ object WhatsAppMediaZipReader {
             require(!entry.isDirectory && isSafeEntryPath(entry.name)) {
                 "The selected ZIP entry is not a safe file."
             }
-            require(entry.size == available.sizeBytes && entry.size <= DEFAULT_MAX_ENTRY_BYTES) {
-                "The selected ZIP entry changed or exceeds the media limit."
+            val compressedSize = entry.compressedSize
+            val excessiveRatio = entry.size > 0 &&
+                (compressedSize <= 0 || entry.size / compressedSize.coerceAtLeast(1) > MAX_COMPRESSION_RATIO)
+            require(
+                entry.size == available.sizeBytes &&
+                    entry.size in 0..DEFAULT_MAX_ENTRY_BYTES &&
+                    !excessiveRatio
+            ) {
+                "The selected ZIP entry changed or exceeds the media safety limits."
             }
             return TemporaryMediaProcessor.stageAndProcess(
                 input = zip.getInputStream(entry),
