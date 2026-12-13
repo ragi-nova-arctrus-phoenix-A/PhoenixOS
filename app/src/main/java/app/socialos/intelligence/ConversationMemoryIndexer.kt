@@ -51,7 +51,8 @@ object ConversationMemoryIndexer {
                 ConversationMemoryMessageTerms(
                     messageId = message.id,
                     observedAt = message.receivedAt,
-                    terms = extractTerms(message.body)
+                    terms = extractTerms(message.body),
+                    signalTypes = extractSignals(message.body)
                 )
             }
             archiveDao.recordConversationMemoryBatch(conversationKey, batchTerms)
@@ -67,6 +68,40 @@ object ConversationMemoryIndexer {
             lastIndexedMessageId = index?.lastIndexedMessageId ?: 0L,
             topicSignals = archiveDao.conversationMemoryTerms(conversationKey, 12)
         )
+    }
+
+    private val signalPatterns = mapOf(
+        "plan" to listOf(
+            Regex("""\b(?:let's|lets|we should|we could|plan to|planning to|shall we|meet(?:ing)?|schedule|book|trip|visit)\b""", RegexOption.IGNORE_CASE),
+            Regex("""(?:kal milte|milte hain|plan banate|baat karenge|call karna|milna hai|jana hai|jaana hai|कल मिलते|मिलते हैं|अगले हफ्ते|कल मिलना)""", RegexOption.IGNORE_CASE)
+        ),
+        "commitment" to listOf(
+            Regex("""\b(?:i will|i'll|i can|i promise|will send|will share|will call|bhej dunga|bhej dungi|kar dunga|kar dungi|karunga|karungi|bhejunga|bhejungi)\b""", RegexOption.IGNORE_CASE),
+            Regex("""(?:भेज दूंगा|भेज दूँगा|भेज दूंगी|भेज दूँगी|कर दूंगा|कर दूँगा|कर दूंगी|कर दूँगी)""")
+        ),
+        "decision" to listOf(
+            Regex("""\b(?:we decided|agreed|finalized|confirmed|decided to|we'll go with|done then|fixed it|decide kar liya|final kar diya)\b""", RegexOption.IGNORE_CASE),
+            Regex("""(?:तय कर लिया|फाइनल कर दिया|सहमत|मंजूर)""")
+        ),
+        "date" to listOf(
+            Regex("""\b(?:tomorrow|today|tonight|next week|this weekend|monday|tuesday|wednesday|thursday|friday|saturday|sunday|deadline|due date|exam on|kal|parso|agle hafte|iss weekend)\b""", RegexOption.IGNORE_CASE),
+            Regex("""(?:कल|परसों|अगले हफ्ते|इस वीकेंड|आज|कल रात)""")
+        )
+    )
+
+    /** Candidate markers only; the source message remains the evidence and must be reviewed. */
+    internal fun extractSignals(body: String): List<String> =
+        signalPatterns.filterValues { patterns -> patterns.any { it.containsMatchIn(body) } }.keys.toList()
+
+    /** Route explicit questions about plans, promises, decisions and dates to their evidence rows. */
+    internal fun signalTypesForQuery(query: String): List<String> {
+        val text = query.lowercase(Locale.ROOT)
+        return buildList {
+            if (listOf("plan", "planning", "meet", "meeting", "trip", "schedule", "visit", "milte", "jana", "जाना", "मिलना").any(text::contains)) add("plan")
+            if (listOf("promise", "commit", "will", "send", "share", "call", "bhej", "karunga", "कर दू", "भेज दू").any(text::contains)) add("commitment")
+            if (listOf("decide", "decision", "agree", "agreed", "final", "confirm", "तय", "सहमत", "फाइनल").any(text::contains)) add("decision")
+            if (listOf("when", "date", "tomorrow", "today", "tonight", "next week", "weekend", "deadline", "kal", "parso", "कल", "परसों", "हफ्ते").any(text::contains)) add("date")
+        }.distinct()
     }
 
     internal fun extractTerms(body: String): List<String> =
