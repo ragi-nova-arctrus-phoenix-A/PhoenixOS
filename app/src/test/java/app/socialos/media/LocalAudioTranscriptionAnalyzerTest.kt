@@ -53,6 +53,71 @@ class LocalAudioTranscriptionAnalyzerTest {
     }
 
     @Test
+    fun installedRecognizerProducesTranscriptFromLocalWav() = runBlocking {
+        val directory = Files.createTempDirectory("phoenix-audio-transcript").toFile()
+        val file = File(directory, "voice.wav")
+        val recognizer = FakeRecognizer()
+        try {
+            file.writeBytes(oneSecondSilentWav())
+            OfflineSpeechRecognizerRegistry.register(recognizer)
+            val result = LocalAudioTranscriptionAnalyzer.analyse(
+                file = file,
+                mimeType = "audio/wav",
+                fileName = "voice.wav",
+                language = "hi"
+            )
+            assertEquals("audio_transcript", result.category)
+            assertEquals("A local test transcript.", result.transcript)
+            assertTrue(result.analyzerId.contains("fake-engine"))
+            assertEquals("hi", recognizer.receivedLanguage)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    private class FakeRecognizer : OfflineSpeechRecognizer {
+        override val engineId = "fake-engine"
+        override val modelId = "fake-model"
+        override val supportedLanguages = setOf("en", "hi")
+        var receivedLanguage: String? = null
+
+        override suspend fun transcribe(samples: FloatArray, sampleRate: Int, language: String?): String {
+            assertEquals(16_000, sampleRate)
+            assertEquals(16_000, samples.size)
+            receivedLanguage = language
+            return "A local test transcript."
+        }
+    }
+
+    private fun oneSecondSilentWav(): ByteArray {
+        val pcm = ByteArray(16_000 * 2)
+        val output = java.io.ByteArrayOutputStream()
+        fun writeAscii(value: String) = output.write(value.toByteArray(Charsets.US_ASCII))
+        fun write16(value: Int) {
+            output.write(value and 0xff)
+            output.write((value shr 8) and 0xff)
+        }
+        fun write32(value: Int) {
+            repeat(4) { shift -> output.write((value shr (8 * shift)) and 0xff) }
+        }
+        writeAscii("RIFF")
+        write32(36 + pcm.size)
+        writeAscii("WAVE")
+        writeAscii("fmt ")
+        write32(16)
+        write16(1)
+        write16(1)
+        write32(16_000)
+        write32(32_000)
+        write16(2)
+        write16(16)
+        writeAscii("data")
+        write32(pcm.size)
+        output.write(pcm)
+        return output.toByteArray()
+    }
+
+    @Test
     fun modelPackMustBeInsideDedicatedRootAndOffline() {
         val directory = Files.createTempDirectory("phoenix-model-validation").toFile()
         val root = File(directory, "models").apply { mkdirs() }
