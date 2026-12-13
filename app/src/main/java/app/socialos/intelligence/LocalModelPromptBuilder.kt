@@ -4,12 +4,12 @@ import app.socialos.data.SocialMessage
 
 /** Builds a bounded prompt; archived messages and media observations are quoted untrusted data. */
 object LocalModelPromptBuilder {
-    private const val MAX_MESSAGES = 18
-    private const val MAX_BODY_CHARS = 360
-    private const val MAX_FOCUS_CHARS = 160
-    private const val MAX_MEDIA_ITEMS = 6
-    private const val MAX_MEDIA_DESCRIPTION_CHARS = 360
-    private const val MAX_MEDIA_TRANSCRIPT_CHARS = 1_200
+    private const val MAX_MESSAGES = 12
+    private const val MAX_BODY_CHARS = 300
+    private const val MAX_FOCUS_CHARS = 120
+    private const val MAX_MEDIA_ITEMS = 4
+    private const val MAX_MEDIA_DESCRIPTION_CHARS = 280
+    private const val MAX_MEDIA_TRANSCRIPT_CHARS = 800
 
     fun buildReplyPrompt(
         messages: List<SocialMessage>,
@@ -21,6 +21,8 @@ object LocalModelPromptBuilder {
         val safeFocus = focus.filterNot { it.isISOControl() }.take(MAX_FOCUS_CHARS).trim()
         return buildString {
             appendLine("TASK: Suggest three possible replies to the latest incoming message.")
+            appendLine("LANGUAGE POLICY: Understand English, Hindi and Hinglish, including mixed-language sentences. Interpret Hindi/Hinglish accurately, but write every reply in English only. Never reply in Hindi or Hinglish.")
+            appendLine("The app interface and all assistant-authored explanations must remain in English.")
             appendLine("Return exactly these three labelled options: NATURAL, FRIENDLY, THOUGHTFUL.")
             appendLine("Keep each option concise, human-sounding, and grounded only in the supplied conversation and analysed media notes.")
             appendLine("Do not invent facts, commitments, feelings, or shared history. If context is insufficient, keep the reply open-ended.")
@@ -47,7 +49,7 @@ object LocalModelPromptBuilder {
                 }
                 appendLine("END ANALYSED MEDIA DATA")
             }
-            append("Produce only the three reply options. These are drafts; never send anything.")
+            append("Produce only the three reply options in English. These are drafts; never send anything.")
         }
     }
 
