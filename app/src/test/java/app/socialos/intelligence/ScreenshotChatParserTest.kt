@@ -53,7 +53,7 @@ class ScreenshotChatParserTest {
             1_600
         )
         assertFalse(result.isLikelyChat)
-        assertEquals(0.15f, result.confidence)
+        assertEquals(0.15f, result.confidence, 0.001f)
     }
 
     @Test fun emptyOcrProducesUsefulWarning() {
