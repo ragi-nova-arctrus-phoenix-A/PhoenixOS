@@ -15,6 +15,26 @@ data class WritingStyleDeviation(
 
 /** Compares a selected batch of outgoing messages against other user-authored messages. */
 object WritingStyleDeviationAnalyzer {
+    /**
+     * Compares against only messages the user has explicitly approved as their
+     * own writing. Unreviewed, suspect, incoming, blank, and duplicate records
+     * are excluded from the trusted baseline.
+     */
+    fun compareTrustedBaseline(
+        availableMessages: List<SocialMessage>,
+        trustedMessageIds: Set<Long>,
+        sampleMessages: List<SocialMessage>
+    ): WritingStyleDeviation? {
+        if (trustedMessageIds.isEmpty()) return null
+        val trusted = availableMessages
+            .asSequence()
+            .filter { it.id > 0L && it.id in trustedMessageIds && it.isOutgoing && it.body.isNotBlank() }
+            .distinctBy { it.id }
+            .sortedBy { it.receivedAt }
+            .toList()
+        return compare(trusted, sampleMessages)
+    }
+
     fun compare(baselineMessages: List<SocialMessage>, sampleMessages: List<SocialMessage>): WritingStyleDeviation? {
         val baseline = CommunicationStyleAnalyzer.analyze(baselineMessages.filter { it.isOutgoing })
         val sample = CommunicationStyleAnalyzer.analyze(sampleMessages.filter { it.isOutgoing })
