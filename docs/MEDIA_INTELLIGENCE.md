@@ -28,6 +28,7 @@ PhoenixOS analyses only media the user explicitly imports or a supported connect
 - **Photos:** bundled on-device ML Kit image labelling. Decoding is bounded to approximately one megapixel.
 - **GIFs:** sample at most three representative frames and process them sequentially.
 - **Videos:** MP4, QuickTime, and 3GPP are supported by the analyser. It samples at most three representative frames, limits duration to three minutes, and uses the existing 20 MB staged-file limit. On Android 8.1+ it requests scaled frames from the platform decoder to reduce peak decoded memory; older supported Android versions use a decode-then-scale fallback.
+- **Audio foundation:** a bounded PCM WAV reader normalises mono/stereo 16-bit audio to 16 kHz mono floats (20 MB file cap, 120-second duration cap). A model-agnostic offline recognizer interface and registry are in place. No recognizer is registered by default, so audio remains metadata-only until an offline runtime and a user-installed model are available. Compressed WhatsApp audio formats still need platform decoding.
 - **Documents:** PDFs are rasterised one page at a time (up to eight pages, each capped near one megapixel) and OCR'd with bundled on-device ML Kit. DOCX text is read from the document XML with ZIP-entry and expansion caps; TXT, CSV, Markdown, and JSON text files are read with a 1 MB cap. Extracted excerpts are bounded and treated as untrusted content. Legacy binary DOC and spreadsheet extraction are not supported yet.
 - **Video output:** broad visual labels only. This is not event-level understanding, object tracking, OCR, speaker recognition, or audio transcription.
 - **Conversation context:** analysed media descriptions and bounded document text excerpts can be included in local reply context, carrying the source sender label and MIME type. Sender identity is from the message record, not visual identification.
@@ -36,7 +37,7 @@ PhoenixOS analyses only media the user explicitly imports or a supported connect
 ## Remaining media roadmap
 
 1. Add more useful scene descriptions while preserving uncertainty and source evidence.
-2. Add local audio transcription with explicit user settings and bounded duration/size.
+2. Integrate a compatible Android offline ASR runtime, then add bounded decoding for WhatsApp Opus/OGG, M4A, MP3 and AAC. Keep model packs user-installed and CPU fallback available.
 3. Expand document support to legacy DOC and spreadsheet formats only if a small, safe offline parser is available.
 4. Surface media evidence in People Intelligence Cards, retaining explicit sender-link rules.
 5. Add tests for cancellation, permission revocation, failure cleanup, sender attribution, deletion, and unavailable media.
