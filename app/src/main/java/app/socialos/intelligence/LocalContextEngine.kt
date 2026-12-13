@@ -72,7 +72,14 @@ object LocalContextEngine {
         val candidates = if (focusTerms.isEmpty()) {
             cleanMessages
         } else {
-            (rankedRelevant + recent).distinctBy { it.id }
+            // Reserve part of the budget for the newest turns before filling the
+            // remaining slots with topic matches. Otherwise a dense older topic
+            // can crowd out the live conversation despite the continuity promise.
+            val reservedRecentCount = minOf(recent.size, maxOf(1, maxMessages / 4))
+            val reservedRecent = recent.take(reservedRecentCount)
+            val relevantSlots = (maxMessages - reservedRecent.size).coerceAtLeast(0)
+            (rankedRelevant.filterNot { candidate -> reservedRecent.any { it.id == candidate.id } }
+                .take(relevantSlots) + reservedRecent).distinctBy { it.id }
         }.take(maxMessages)
 
         val chosen = mutableListOf<SocialMessage>()
