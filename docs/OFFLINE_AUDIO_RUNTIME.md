@@ -4,15 +4,17 @@
 
 The PCM WAV reader and Android platform compressed-audio decoder are implemented. The compressed decoder uses MediaExtractor/MediaCodec locally, normalises decoded PCM incrementally to mono 16 kHz, and applies byte, duration, sample-rate, channel, and wall-clock limits. CI run #165 passed for this foundation. Device codec compatibility has not yet been verified on the target phones.
 
-The model-independent OfflineSpeechRecognizer contract and registry are present. There is deliberately no default recognizer, so audio remains metadata-only until a real offline runtime and user-installed model are configured.
+The model-independent OfflineSpeechRecognizer contract and registry are present. Audio remains metadata-only until a compatible recognizer adapter and user-installed model are configured.
 
-## Runtime evaluation
+## Runtime distribution and packaging
 
-Sherpa-ONNX is the leading candidate because its official Android Kotlin API exposes OfflineRecognizer, OfflineRecognizerConfig, OfflineStream, waveform acceptance, and result retrieval. It supports CPU provider selection and multilingual Whisper configuration. See the official [Kotlin API](https://github.com/k2-fsa/sherpa-onnx/blob/master/sherpa-onnx/kotlin-api/OfflineRecognizer.kt) and [Android build guide](https://k2-fsa.github.io/sherpa/onnx/android/build-sherpa-onnx.html).
+Sherpa-ONNX is the selected Android runtime candidate. Upstream publishes an official Android AAR as a release asset and documents building/packaging its Android bindings. PhoenixOS does not use third-party Maven wrappers.
 
-The official Android distribution is not a normal Maven Central AAR dependency. The upstream build guide documents downloading the official Android release archive and packaging its native libraries; the official AAR sample project likewise copies native libraries into jniLibs and assembles an AAR. A third-party Maven wrapper exists, but upstream maintainers explicitly distinguish it from their official distribution. PhoenixOS will not adopt that wrapper without verifying source, ABI contents, API compatibility, licensing, and native library provenance.
+The build now pins the official `sherpa-onnx-2.0.4.aar` release asset. Its SHA-256 is pinned in `scripts/fetch-sherpa-onnx-runtime.sh`; CI downloads the asset and verifies the checksum before Gradle runs. The dependency is local-file based so Gradle does not resolve an unpinned binary from a third-party repository. The runtime is packaged for the project's ARM64-only ABI configuration.
 
-The official Android release includes native libraries for multiple ABIs. The target devices are ARM64, so the intended production package should contain only arm64-v8a native libraries unless testing identifies another required ABI. Native runtime size must be measured from the actual selected release rather than estimated from a multi-ABI AAR.
+Upstream release asset listing records the AAR at 55.4 MB with SHA-256 `1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc`. This is the AAR download size, not the expected installed APK size. The exact APK size delta and ABI contents still need to be measured in CI. See the [official v2.0.4 release](https://github.com/k2-fsa/sherpa-onnx/releases/tag/v2.0.4), [official Android build guide](https://k2-fsa.github.io/sherpa/onnx/android/build-sherpa-onnx.html), and [official AAR packaging sample](https://github.com/k2-fsa/sherpa-onnx/tree/master/android/SherpaOnnxAar).
+
+For local builds, run `bash scripts/fetch-sherpa-onnx-runtime.sh` before Gradle. The script downloads to a temporary path, checks SHA-256, and only then moves the AAR into `app/libs`. The AAR is a build dependency only; no speech model is bundled.
 
 ## Candidate models
 
@@ -23,8 +25,8 @@ The official Android release includes native libraries for multiple ABIs. The ta
 
 ## Integration gates
 
-1. Pin an official sherpa-onnx release and verify its checksum, license, Kotlin API and arm64 native libraries.
-2. Build/package the official runtime with arm64-only native libraries; record the resulting AAR and APK size delta.
+1. Verify CI can fetch the pinned AAR, compile against its Kotlin API, and package ARM64 libraries correctly.
+2. Inspect the generated APK's native library contents and measure the runtime size delta.
 3. Add a real OfflineSpeechRecognizer adapter and model-pack validator.
 4. Add a user-controlled model import flow with required-file validation, storage accounting, and safe replacement/deletion.
 5. Test real speech samples for English, Hindi and code-switched speech; record accuracy and processing time.
