@@ -3,7 +3,7 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [ "main", "architecture/strict-local-only", "feature/screenshot-row-removal" ]
+    branches: [ "main", "architecture/strict-local-only", "feature/**" ]
 
 permissions:
   contents: read
