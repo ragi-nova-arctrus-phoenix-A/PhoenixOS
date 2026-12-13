@@ -346,7 +346,7 @@ object LocalDatabase {
 
 
     /** Adds source-linked event/plan/decision candidate markers without copying message text. */
-    private val MIGRATION_11_12 = object : Migration(11, 12) {
+    internal val MIGRATION_11_12 = object : Migration(11, 12) {
         override fun migrate(database: SupportSQLiteDatabase) {
             database.execSQL("""CREATE TABLE IF NOT EXISTS conversation_memory_signals (
                 conversationKey TEXT NOT NULL,
