@@ -312,3 +312,10 @@ data class ConversationMemoryEvidence(
     val messageId: Long,
     val observedAt: Long
 )
+
+/** Lightweight batch input; message bodies are not copied into the memory index. */
+data class ConversationMemoryMessageTerms(
+    val messageId: Long,
+    val observedAt: Long,
+    val terms: List<String>
+)
