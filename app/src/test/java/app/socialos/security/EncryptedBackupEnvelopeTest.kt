@@ -63,6 +63,23 @@ class EncryptedBackupEnvelopeTest {
         assertEquals("keep", backup.readText())
     }
 
+    @Test fun modifiedBackupDoesNotLeaveRestoredDatabaseBehind() {
+        val source = File(temporary.root, "snapshot.db").apply { writeBytes(ByteArray(8192) { (it % 127).toByte() }) }
+        val backup = File(temporary.root, "phoenix.backup")
+        EncryptedBackupEnvelope.encrypt(source, backup, "correct-password".toCharArray(), ByteArray(32) { 9 })
+        val bytes = backup.readBytes()
+        bytes[bytes.lastIndex] = (bytes.last().toInt() xor 0x40).toByte()
+        backup.writeBytes(bytes)
+
+        val staging = File(temporary.root, "staging")
+        val error = runCatching {
+            EncryptedBackupEnvelope.decrypt(backup, staging, "correct-password".toCharArray())
+        }.exceptionOrNull()
+
+        assertTrue(error != null)
+        assertFalse(staging.listFiles().orEmpty().any { it.name.startsWith("phoenix-restored-db-") })
+    }
+
     @Test fun rejectsShortPasswordBeforeWritingAnything() {
         val source = File(temporary.root, "snapshot.db").apply { writeBytes(byteArrayOf(1)) }
         val backup = File(temporary.root, "phoenix.backup")
