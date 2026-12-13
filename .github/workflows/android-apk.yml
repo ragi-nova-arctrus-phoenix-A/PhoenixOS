@@ -38,7 +38,7 @@ jobs:
           api-level: 35
           arch: x86_64
           profile: pixel_2
-          script: gradle --no-daemon :app:connectedDebugAndroidTest
+          script: gradle --no-daemon -PciEmulator=true :app:connectedDebugAndroidTest
       - name: Report APK size and packaged native ABIs
         shell: bash
         run: |
