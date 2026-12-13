@@ -310,21 +310,40 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                             try {
                                 if (localModelState.ready) localModelRuntime.resetConversation()
                                 contextStatus = "Preparing this person's linked history across chats…"
-                                val bundle = withContext(Dispatchers.IO) {
+                                val prepared = withContext(Dispatchers.IO) {
                                     val db = LocalDatabase.get(context)
-                                    val messages = db.messageDao().contextMessagesForContact(person.contactId, 160)
-                                    val selected = LocalContextEngine.build(messages, focus, maxMessages = 32, maxCharacters = 8_000)
+                                    val links = db.archiveDao().linkedParticipants().filter { it.contactId == person.contactId }
+                                    var indexedTotal = 0
+                                    val focusTerms = ConversationMemoryIndexer.extractTerms(focus).take(8)
+                                    val historicalIds = mutableListOf<Long>()
+                                    links.map { it.conversationKey }.distinct().forEach { key ->
+                                        val memory = ConversationMemoryIndexer.indexConversation(db.messageDao(), db.archiveDao(), key)
+                                        indexedTotal += memory.totalIndexed
+                                        if (focusTerms.isNotEmpty()) {
+                                            historicalIds += db.archiveDao().conversationMemoryEvidenceForTerms(key, focusTerms, 16).map { it.messageId }
+                                        }
+                                    }
+                                    val allowedSenders = links.map { it.conversationKey to it.senderLabel }.toSet()
+                                    val historical = if (historicalIds.isEmpty()) emptyList() else
+                                        db.messageDao().messagesByIds(historicalIds.distinct()).filter {
+                                            it.isOutgoing || (it.conversationKey to it.sender) in allowedSenders
+                                        }
+                                    val recent = db.messageDao().contextMessagesForContact(person.contactId, 160)
+                                    val selected = LocalContextEngine.build(recent + historical, focus, maxMessages = 32, maxCharacters = 8_000)
                                     val ids = selected.messages.map { it.id }
                                     val media = if (ids.isEmpty()) emptyList() else db.archiveDao().mediaContextForMessages(ids)
-                                    selected.copy(mediaContext = media.distinctBy { it.attachmentId }.take(6).map {
+                                    val withMedia = selected.copy(mediaContext = media.distinctBy { it.attachmentId }.take(6).map {
                                         MediaContextExcerpt(it.senderLabel, it.mimeType, it.category, it.description, it.transcript)
                                     })
+                                    indexedTotal to withMedia
                                 }
+                                val indexedTotal = prepared.first
+                                val bundle = prepared.second
                                 contextBundle = bundle
                                 contextStatus = if (bundle.messages.isEmpty()) {
                                     "No messages found for this person. Check that their sender labels are linked in People."
                                 } else {
-                                    "Prepared " + bundle.messages.size + " messages across " + bundle.messages.map { it.conversationKey }.distinct().size + " linked conversations."
+                                    "Indexed " + indexedTotal + " messages across linked full histories. Prepared " + bundle.messages.size + " relevant/recent messages across " + bundle.messages.map { it.conversationKey }.distinct().size + " linked conversations."
                                 }
                             } catch (error: Exception) {
                                 contextBundle = null
