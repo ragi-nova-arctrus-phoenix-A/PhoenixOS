@@ -78,3 +78,29 @@ Before distributing repeat-installable test APKs, configure one stable test keys
 ## Current state
 
 The app currently uses Room schema version 13 with sequential migrations through 12→13, SQLCipher storage and an Android Keystore-backed passphrase. The manifest currently sets `allowBackup=false`. This is a useful privacy default but means encrypted user-controlled backup/restore is still required for uninstall/device-loss recovery. The update contract above is a release requirement; it is not yet a complete backup implementation.
+
+
+## Encrypted backup envelope foundation
+
+PhoenixOS now has a file-based encrypted backup envelope implementation in
+`EncryptedBackupEnvelope`. It uses PBKDF2-HMAC-SHA256 (310,000 iterations) to derive
+an AES-256 key and AES-GCM authenticated encryption. The envelope contains the SQLCipher
+database passphrase and a database snapshot; the passphrase is protected by the same
+user-entered backup password as the snapshot. The implementation uses bounded streaming
+I/O, rejects oversized inputs, authenticates the complete payload before exposing a
+restored database file, and refuses to overwrite an existing backup.
+
+This is a cryptographic/storage primitive, **not yet a complete in-app backup/restore
+workflow**. Before production use, the application still needs to:
+- pause writes and checkpoint/truncate the SQLCipher WAL before taking a consistent snapshot;
+- close or otherwise safely snapshot Room without racing active database operations;
+- use Android's document picker for user-selected backup destinations and sources;
+- protect restore staging in app-private storage and validate SQLCipher integrity/schema before swapping files;
+- re-wrap the restored database passphrase with the current device's Android Keystore key;
+- atomically replace the database only after validation, with rollback on interruption;
+- reopen Room and verify records, user-confirmed corrections, and migrations;
+- test wrong passwords, corrupted/truncated files, low storage, cancellation, and interrupted restore on both target phones.
+
+Do not copy a live database file while Room is writing. Do not uninstall or clear app data as
+a backup/restore test. Until the complete restore flow is implemented and verified, normal
+in-place updates remain the supported update path and backup must not be described as ready.
