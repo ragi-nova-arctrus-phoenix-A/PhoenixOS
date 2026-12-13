@@ -1028,10 +1028,10 @@ private fun PhoenixOSHome() {
                         Text("Check a screenshot", style = MaterialTheme.typography.titleSmall)
                         Text("OCR runs on this device. Screenshots can contain both sides of a chat, so edit the extracted text and leave only messages you wrote. Each non-empty line is treated as one message.", style = MaterialTheme.typography.bodySmall)
                         OutlinedButton(
-                            onClick = { screenshotLauncher.launch("image/*") },
+                            onClick = { screenshotLauncher.launch(arrayOf("image/*")) },
                             enabled = !screenshotOcrBusy,
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text(if (screenshotOcrBusy) "Reading screenshot…" else "Choose chat screenshot") }
+                        ) { Text(if (screenshotOcrBusy) "Reading screenshot…" else "Choose screenshot pages") }
                         if (screenshotOcrStatus.isNotBlank()) Text(screenshotOcrStatus, style = MaterialTheme.typography.bodySmall)
                         screenshotChatParse?.let { parsed ->
                             if (parsed.messages.isNotEmpty()) {
