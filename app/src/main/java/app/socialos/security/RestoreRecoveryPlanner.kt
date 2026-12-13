@@ -88,6 +88,16 @@ internal object RestoreRecoveryPlanner {
         val noCandidateDb = observed.candidateDatabaseSha256 == null
         val noCandidateKey = observed.candidateWrappedKeySha256 == null
 
+        // A non-null artifact must be one of the exact transaction fingerprints. Never
+        // infer that an unfamiliar file belongs to this transaction or may be overwritten.
+        if ((observed.liveDatabaseSha256 != null && !liveOld && !liveNew) ||
+            (observed.candidateDatabaseSha256 != null && !candidateDbNew) ||
+            (observed.rollbackDatabaseSha256 != null && !rollbackDbOld) ||
+            (observed.activeWrappedKeySha256 != null && !activeOld && !activeNew) ||
+            (observed.candidateWrappedKeySha256 != null && !candidateKeyNew) ||
+            (observed.rollbackWrappedKeySha256 != null && !rollbackKeyOld)
+        ) return RestoreRecoveryAction.REFUSE
+
         return when (journal.phase) {
             RestorePhase.PREPARED ->
                 if (liveOld && activeOld && candidateDbNew && candidateKeyNew &&
