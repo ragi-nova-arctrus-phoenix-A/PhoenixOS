@@ -24,6 +24,8 @@ android {
             isEnable = true
             reset()
             include("arm64-v8a")
+            // Add the emulator ABI only for CI instrumentation; production APKs stay ARM64-focused.
+            if (providers.gradleProperty("ciEmulator").isPresent) include("x86_64")
             isUniversalApk = true
         }
     }
