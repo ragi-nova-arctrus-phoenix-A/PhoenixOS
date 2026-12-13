@@ -130,6 +130,15 @@ class LocalModelPromptBuilderTest {
         assertFalse(prompt.contains("natural, conversational Hinglish"))
     }
 
+    @Test fun promptKeepsOlderEvidenceAndRecentContinuityWithinBudget() {
+        val messages = (1L..40L).map { id -> message(id, "message-$id") }
+        val selected = LocalModelPromptBuilder.selectMessagesForPrompt(messages)
+        assertEquals(12, selected.size)
+        assertTrue(selected.first().id < 10L)
+        assertTrue(selected.last().id == 40L)
+        assertTrue(selected.takeLast(8).map { it.id } == (33L..40L).toList())
+    }
+
     @Test fun rejectsEmptyContext() {
         try {
             LocalModelPromptBuilder.buildReplyPrompt(emptyList())
