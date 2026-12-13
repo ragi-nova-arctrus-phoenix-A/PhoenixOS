@@ -85,8 +85,6 @@ interface ArchiveDao {
  @Query("""SELECT a.attachmentId AS attachmentId,a.messageId AS messageId,a.senderLabel AS senderLabel,a.mimeType AS mimeType,o.category AS category,o.description AS description,o.transcript AS transcript,o.createdAt AS observedAt FROM archived_attachments a INNER JOIN media_observations o ON o.attachmentId=a.attachmentId WHERE a.messageId IN (:messageIds) ORDER BY o.createdAt DESC""") suspend fun mediaContextForMessages(messageIds:List<Long>):List<MediaContextRecord>
  @Query("DELETE FROM archived_attachments WHERE attachmentId=:attachmentId") suspend fun deleteArchivedAttachment(attachmentId:String)
  @Query("DELETE FROM archived_attachments WHERE messageId=:messageId") suspend fun deleteAttachmentsForMessage(messageId:Long)
-}
-
 
  @Query("SELECT * FROM conversation_memory_index WHERE conversationKey=:conversationKey LIMIT 1")
  suspend fun conversationMemoryIndex(conversationKey:String):ConversationMemoryIndex?
@@ -110,11 +108,4 @@ interface ArchiveDao {
  ON CONFLICT(conversationKey) DO UPDATE SET lastIndexedMessageId=MAX(lastIndexedMessageId,excluded.lastIndexedMessageId),indexedMessageCount=indexedMessageCount+1,updatedAt=excluded.updatedAt""")
  suspend fun advanceConversationMemoryIndex(conversationKey:String,messageId:Long,updatedAt:Long)
 
- @androidx.room.Transaction
- suspend fun recordConversationMemoryMessage(conversationKey:String,messageId:Long,observedAt:Long,terms:List<String>) {
-    terms.distinct().forEach { term ->
-        val inserted = insertConversationMemoryEvidence(ConversationMemoryEvidence(conversationKey,term,messageId,observedAt))
-        if (inserted != -1L) incrementConversationMemoryTerm(conversationKey,term,messageId,observedAt)
-    }
-    advanceConversationMemoryIndex(conversationKey,messageId,System.currentTimeMillis())
- }
+}
