@@ -133,4 +133,35 @@ class LocalDatabaseMigrationTest {
         }
     }
 
+
+    @Test
+    fun writingStyleReviewMigrationCreatesMessageLinkedDecisionLedger() {
+        val dbHelper = helper(13) { db ->
+            db.execSQL("CREATE TABLE social_messages (id INTEGER NOT NULL PRIMARY KEY, conversationKey TEXT NOT NULL)")
+            db.execSQL("INSERT INTO social_messages VALUES (7,'chat')")
+        }
+        try {
+            val db = dbHelper.writableDatabase
+            LocalDatabase.MIGRATION_13_14.migrate(db)
+            db.execSQL("INSERT INTO writing_style_reviews VALUES (7,'approved',1234)")
+            db.query("SELECT decision,reviewedAt FROM writing_style_reviews WHERE messageId=7").use {
+                assertTrue(it.moveToFirst())
+                assertEquals("approved", it.getString(0))
+                assertEquals(1234L, it.getLong(1))
+            }
+            db.execSQL("DELETE FROM social_messages WHERE id=7")
+            db.query("SELECT COUNT(*) FROM writing_style_reviews").use {
+                assertTrue(it.moveToFirst())
+                assertEquals(0, it.getInt(0))
+            }
+            db.query("PRAGMA index_list(writing_style_reviews)").use {
+                var count = 0
+                while (it.moveToNext()) count++
+                assertEquals(2, count)
+            }
+        } finally {
+            dbHelper.close()
+        }
+    }
+
 }
