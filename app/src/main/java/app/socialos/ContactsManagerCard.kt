@@ -18,6 +18,7 @@ import app.socialos.data.PersonInsight
 import app.socialos.data.PersonInsightEvidence
 import app.socialos.data.PendingPersonInsightUpdate
 import app.socialos.data.PendingPersonInsightUpdateEvidence
+import app.socialos.data.PersonInsightHistory
 import app.socialos.data.SocialMessage
 import app.socialos.intelligence.LocalPersonInsightAnalyzer
 import app.socialos.intelligence.PersonInsightUpdatePolicy
@@ -60,6 +61,9 @@ internal fun ContactsManagerCard() {
     var editingInsight by remember { mutableStateOf<PersonInsight?>(null) }
     var editedInsightStatement by remember { mutableStateOf("") }
     var profileInsightsLoading by remember { mutableStateOf(false) }
+    var historyForInsight by remember { mutableStateOf<PersonInsight?>(null) }
+    var insightHistory by remember { mutableStateOf<List<PersonInsightHistory>>(emptyList()) }
+    var insightHistoryLoading by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("People are linked only when you confirm the match.") }
 
     suspend fun refresh() {
@@ -433,6 +437,19 @@ internal fun ContactsManagerCard() {
                                             }
                                         }
                                     }
+                                    TextButton(
+                                        onClick = {
+                                            historyForInsight = insight
+                                            insightHistoryLoading = true
+                                            scope.launch {
+                                                insightHistory = withContext(Dispatchers.IO) {
+                                                    LocalDatabase.get(context).archiveDao().personInsightHistory(insight.insightId)
+                                                }
+                                                insightHistoryLoading = false
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) { Text("View previous versions") }
                                     Text("Last observed · " + java.text.DateFormat.getDateInstance().format(java.util.Date(insight.lastObservedAt)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                     TextButton(onClick = { editingInsight = insight; editedInsightStatement = insight.statement }) { Text("Correct") }
@@ -599,6 +616,36 @@ internal fun ContactsManagerCard() {
                 ) { Text("Save correction") }
             },
             dismissButton = { TextButton(onClick = { editingInsight = null }) { Text("Cancel") } }
+        )
+    }
+
+    historyForInsight?.let { insight ->
+        AlertDialog(
+            onDismissRequest = { historyForInsight = null; insightHistory = emptyList() },
+            title = { Text("Previous versions · ${insight.category}") },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    when {
+                        insightHistoryLoading -> Text("Loading local version history…", style = MaterialTheme.typography.bodySmall)
+                        insightHistory.isEmpty() -> Text("No earlier accepted versions have been archived yet. A version is saved here when you accept a machine-generated update.", style = MaterialTheme.typography.bodySmall)
+                        else -> insightHistory.forEach { version ->
+                            Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
+                                Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text("Archived · " + java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(version.archivedAt)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(version.statement, style = MaterialTheme.typography.bodyMedium)
+                                    Text("Previous status: ${version.status} · ${version.evidenceMessageIds.split(",").filter { it.isNotBlank() }.size} evidence message(s)", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { historyForInsight = null; insightHistory = emptyList() }) { Text("Done") }
+            }
         )
     }
 
