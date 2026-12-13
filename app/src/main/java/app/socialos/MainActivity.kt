@@ -59,6 +59,7 @@ import app.socialos.intelligence.ScreenshotOcrLine
 import app.socialos.intelligence.ScreenshotChatParseResult
 import app.socialos.intelligence.ScreenshotReviewedMessage
 import app.socialos.intelligence.ScreenshotChatImportMapper
+import app.socialos.intelligence.ScreenshotPageProcessor
 import app.socialos.media.TemporaryMediaProcessor
 import app.socialos.media.MediaZipMatch
 import app.socialos.media.WhatsAppMediaZipImport
@@ -528,6 +529,81 @@ private fun PhoenixOSHome() {
                             enabled = !screenshotOcrBusy && !screenshotChatImportBusy,
                             modifier = Modifier.fillMaxWidth()
                         ) { Text(if (screenshotOcrBusy) "Reading screenshot…" else "Choose screenshot pages") }
+                        if (screenshotPages.isNotEmpty()) {
+                            Text("Page order · first page to last page", style = MaterialTheme.typography.titleSmall)
+                            Text("The order below is used exactly as shown. PhoenixOS will not guess chronology from filenames or image metadata.")
+                            screenshotPages.forEachIndexed { index, uri ->
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text("Page \${index + 1}", modifier = Modifier.weight(1f))
+                                    TextButton(
+                                        onClick = {
+                                            screenshotPages = screenshotPages.toMutableList().also { pages ->
+                                                val moving = pages.removeAt(index)
+                                                pages.add(index - 1, moving)
+                                            }
+                                        },
+                                        enabled = index > 0 && !screenshotOcrBusy
+                                    ) { Text("Up") }
+                                    TextButton(
+                                        onClick = {
+                                            screenshotPages = screenshotPages.toMutableList().also { pages ->
+                                                val moving = pages.removeAt(index)
+                                                pages.add(index + 1, moving)
+                                            }
+                                        },
+                                        enabled = index < screenshotPages.lastIndex && !screenshotOcrBusy
+                                    ) { Text("Down") }
+                                    TextButton(
+                                        onClick = {
+                                            screenshotPages = screenshotPages.toMutableList().also { it.removeAt(index) }
+                                        },
+                                        enabled = !screenshotOcrBusy
+                                    ) { Text("Remove") }
+                                }
+                            }
+                            Button(
+                                onClick = {
+                                    scope.launch {
+                                        screenshotOcrBusy = true
+                                        screenshotOcrStatus = "Reading \${screenshotPages.size} pages locally in the order shown…"
+                                        screenshotSequenceWarnings = emptyList()
+                                        screenshotOverlapRemoved = 0
+                                        val orderedPages = screenshotPages.toList()
+                                        val result = runCatching {
+                                            ScreenshotPageProcessor.extract(context, orderedPages)
+                                        }
+                                        result.onSuccess { extracted ->
+                                            screenshotOcrText = extracted.text
+                                            screenshotChatParse = extracted.parse
+                                            screenshotReviewedMessages = extracted.stitched.messages
+                                            screenshotSequenceWarnings = extracted.stitched.warnings
+                                            screenshotOverlapRemoved = extracted.stitched.removedOverlapRows
+                                            screenshotChatTitle = extracted.parse.headerCandidate.orEmpty()
+                                            screenshotChatKind = "unconfirmed"
+                                            screenshotSelectedContactId = ""
+                                            screenshotNewPersonName = ""
+                                            screenshotPages = emptyList()
+                                            screenshotOcrStatus = if (extracted.text.isBlank()) {
+                                                "No readable text was found. Try clearer screenshots."
+                                            } else if (extracted.parse.isLikelyChat) {
+                                                "Read \${orderedPages.size} page(s) in your chosen order. Review every message and proposed sender side before importing."
+                                            } else {
+                                                "Text was extracted, but the combined pages could not be identified confidently as a chat."
+                                            }
+                                        }.onFailure { error ->
+                                            screenshotOcrStatus = error.message ?: "Could not read these screenshots."
+                                        }
+                                        screenshotOcrBusy = false
+                                    }
+                                },
+                                enabled = !screenshotOcrBusy && screenshotPages.isNotEmpty(),
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text(if (screenshotOcrBusy) "Reading pages…" else "Run local OCR in this order") }
+                        }
                         if (screenshotOcrStatus.isNotBlank()) Text(screenshotOcrStatus, style = MaterialTheme.typography.bodySmall)
                         if (screenshotOverlapRemoved > 0) Text("Removed $screenshotOverlapRemoved confirmed overlapping message row(s) between pages.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                         screenshotSequenceWarnings.forEach { warning -> Text(warning, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
