@@ -9,7 +9,7 @@ object LocalModelPromptBuilder {
     private const val MAX_FOCUS_CHARS = 160
     private const val MAX_MEDIA_ITEMS = 6
     private const val MAX_MEDIA_DESCRIPTION_CHARS = 360
-    private const val MAX_MEDIA_TRANSCRIPT_CHARS = 500
+    private const val MAX_MEDIA_TRANSCRIPT_CHARS = 1_200
 
     fun buildReplyPrompt(
         messages: List<SocialMessage>,
