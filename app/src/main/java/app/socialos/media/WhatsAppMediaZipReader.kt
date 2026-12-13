@@ -38,33 +38,45 @@ object WhatsAppMediaZipReader {
 
         ZipFile(archive).use { zip ->
             val entries = mutableListOf<ZipEntry>()
+            val rejected = mutableMapOf<String, String>()
             val enumeration = zip.entries()
             var expandedTotal = 0L
+            var inspectedCount = 0
             while (enumeration.hasMoreElements()) {
                 val entry = enumeration.nextElement()
                 if (entry.isDirectory) continue
-                require(entries.size < maxEntries) { "ZIP contains too many files to inspect safely." }
+                inspectedCount++
+                require(inspectedCount <= maxEntries) { "ZIP contains too many files to inspect safely." }
                 if (!isSafeEntryPath(entry.name)) continue
+                val name = normaliseName(entry.name.substringAfterLast('/'))
                 val size = entry.size
-                require(size >= 0) { "ZIP contains an entry with unknown expanded size." }
-                require(size <= maxEntryBytes) { "ZIP contains a file larger than the media processing limit." }
+                if (size < 0) {
+                    rejected[name] = "ZIP entry has an unknown expanded size."
+                    continue
+                }
                 expandedTotal += size
                 require(expandedTotal <= maxTotalExpandedBytes) { "ZIP expands beyond the safe inspection limit." }
                 val compressed = entry.compressedSize
-                if (size > 0 && (compressed <= 0 || size / compressed.coerceAtLeast(1) > MAX_COMPRESSION_RATIO)) {
-                    continue
+                val excessiveRatio = size > 0 && (compressed <= 0 || size / compressed.coerceAtLeast(1) > MAX_COMPRESSION_RATIO)
+                when {
+                    size > maxEntryBytes -> rejected[name] = "File exceeds the media processing limit."
+                    excessiveRatio -> rejected[name] = "File compression ratio exceeds the safety limit."
+                    else -> entries += entry
                 }
-                entries += entry
             }
 
-            val byName = entries.groupBy { normaliseName(it.name.substringAfterLast('/')) }
+            val allByName = (entries + zip.entries().asSequence().filter { !it.isDirectory && isSafeEntryPath(it.name) && it.size > maxEntryBytes })
+                .groupBy { normaliseName(it.name.substringAfterLast('/')) }
+            val acceptedByName = entries.groupBy { normaliseName(it.name.substringAfterLast('/')) }
             return targets.mapValues { (_, target) ->
-                val matches = byName[target].orEmpty()
+                val matches = allByName[target].orEmpty()
                 when {
-                    matches.isEmpty() -> MediaZipMatch.Missing
                     matches.size > 1 -> MediaZipMatch.Ambiguous
-                    matches.single().size > maxEntryBytes -> MediaZipMatch.Rejected("File exceeds the media processing limit.")
-                    else -> MediaZipMatch.Available(matches.single().name, matches.single().size)
+                    matches.isEmpty() -> MediaZipMatch.Missing
+                    target in rejected -> MediaZipMatch.Rejected(rejected.getValue(target))
+                    acceptedByName[target].orEmpty().size == 1 ->
+                        MediaZipMatch.Available(acceptedByName.getValue(target).single().name, acceptedByName.getValue(target).single().size)
+                    else -> MediaZipMatch.Rejected("File could not be safely validated.")
                 }
             }
         }
