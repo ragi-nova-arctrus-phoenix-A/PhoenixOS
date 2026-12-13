@@ -77,4 +77,4 @@ Before distributing repeat-installable test APKs, configure one stable test keys
 
 ## Current state
 
-The app currently uses Room schema version 11 with sequential migrations through 10→11, SQLCipher storage and an Android Keystore-backed passphrase. The manifest currently sets `allowBackup=false`. This is a useful privacy default but means encrypted user-controlled backup/restore is still required for uninstall/device-loss recovery. The update contract above is a release requirement; it is not yet a complete backup implementation.
+The app currently uses Room schema version 12 with sequential migrations through 11→12, SQLCipher storage and an Android Keystore-backed passphrase. The manifest currently sets `allowBackup=false`. This is a useful privacy default but means encrypted user-controlled backup/restore is still required for uninstall/device-loss recovery. The update contract above is a release requirement; it is not yet a complete backup implementation.
