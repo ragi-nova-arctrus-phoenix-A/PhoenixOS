@@ -162,9 +162,9 @@ class RestoreRecoveryPlannerTest {
     )
 
     private companion object {
-        const val OLD_DB = "a".repeat(64)
-        const val NEW_DB = "b".repeat(64)
-        const val OLD_KEY = "c".repeat(64)
-        const val NEW_KEY = "d".repeat(64)
+        val OLD_DB = "a".repeat(64)
+        val NEW_DB = "b".repeat(64)
+        val OLD_KEY = "c".repeat(64)
+        val NEW_KEY = "d".repeat(64)
     }
 }
