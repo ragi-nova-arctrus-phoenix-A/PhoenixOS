@@ -1,0 +1,37 @@
+# Screenshot chat import
+
+## Current workflow
+
+PhoenixOS uses bundled on-device ML Kit OCR to extract text and bounding boxes from a user-selected screenshot. A conservative parser then proposes message rows and incoming/outgoing sides using their horizontal positions.
+
+The Conversations section now provides a review-and-import path:
+
+1. The user selects a screenshot through the Android document/content picker.
+2. OCR and layout parsing run locally.
+3. The user reviews and edits each detected message and can change its proposed side.
+4. The user explicitly confirms one-to-one or group conversation type.
+5. For a one-to-one chat, the user chooses an existing People profile or enters a name to create a new profile. No name-based match is silently accepted.
+6. For a group chat, incoming rows are saved under an unassigned participant label. They are not attributed to a particular group member because the current parser does not reliably identify per-bubble sender labels.
+7. The user confirms import. Message text and provenance are stored in the encrypted local archive.
+
+The original screenshot image is not retained. Imported message timestamps are order-only placeholders based on import time because the current parser does not reliably recover original timestamps. The UI tells the user this before import.
+
+## Safety boundaries
+
+- Bubble alignment is a suggestion, not identity proof. Centered or ambiguous rows require manual correction.
+- A screenshot title is only a user-editable header candidate; it is not proof of a person's identity.
+- Group membership is explicitly confirmed by the user. Group messages remain unassigned until individual sender labels can be established safely.
+- One-to-one person association requires an explicit existing-profile selection or explicit new-profile creation.
+- No person is identified from a face, avatar, photo, or other depicted visual content.
+- OCR text is treated as untrusted imported conversation content.
+- No screenshot image or remote URL is uploaded or stored by this workflow.
+
+## Known limitations and next improvements
+
+- Current OCR dependency is Latin-script recognition. Hindi/Devanagari and multilingual OCR need a separately benchmarked on-device recognizer.
+- Bubble grouping and left/right alignment are heuristic and can be wrong across chat app themes, RTL layouts, accessibility scaling, forwarded messages, quoted replies, and unusual screenshot crops.
+- The current review UI supports explicit one-to-one or group selection, but does not yet infer a reliable participant roster from group screenshots.
+- Timestamps, reactions, reply threading, deleted-message markers, attachment placeholders and overlapping screenshot deduplication are not yet reconstructed.
+- Multiple screenshots from the same conversation are not yet stitched together automatically.
+- The current import creates a screenshot-source conversation and links a confirmed one-to-one person into their cross-chat People history. It does not silently merge text into a separate imported platform conversation.
+- Future work should add multilingual OCR, better bubble grouping, participant-label extraction, screenshot sequence stitching, duplicate detection, and a clear user-confirmed merge/attach-existing-conversation action.
