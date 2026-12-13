@@ -103,4 +103,34 @@ class LocalDatabaseMigrationTest {
             dbHelper.close()
         }
     }
+
+    @Test
+    fun eventSignalMigrationCreatesIndexedCascadeLinkedEvidence() {
+        val dbHelper = helper(11) { db ->
+            db.execSQL("CREATE TABLE social_messages (id INTEGER NOT NULL PRIMARY KEY, conversationKey TEXT NOT NULL)")
+            db.execSQL("INSERT INTO social_messages VALUES (42,'chat')")
+        }
+        try {
+            val db = dbHelper.writableDatabase
+            LocalDatabase.MIGRATION_11_12.migrate(db)
+            db.execSQL("INSERT INTO conversation_memory_signals VALUES ('chat','plan',42,1234,0.65)")
+            db.query("SELECT signalType,messageId,observedAt FROM conversation_memory_signals WHERE conversationKey='chat'").use {
+                assertTrue(it.moveToFirst())
+                assertEquals("plan", it.getString(0))
+                assertEquals(42L, it.getLong(1))
+                assertEquals(1234L, it.getLong(2))
+            }
+            db.execSQL("DELETE FROM social_messages WHERE id=42")
+            db.query("SELECT COUNT(*) FROM conversation_memory_signals").use {
+                assertTrue(it.moveToFirst())
+                assertEquals(0, it.getInt(0))
+            }
+            db.query("PRAGMA index_list(conversation_memory_signals)").use {
+                assertTrue(it.moveToFirst())
+            }
+        } finally {
+            dbHelper.close()
+        }
+    }
+
 }
