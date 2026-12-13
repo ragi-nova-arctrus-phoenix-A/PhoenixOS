@@ -39,7 +39,7 @@ object DatabaseKeyStore {
                 "PhoenixOS found encrypted database settings but the original Android Keystore key is missing. Your archive has not been reset. Do not clear app storage or reinstall; recovery requires the original key or a verified backup."
             )
             return try {
-                decrypt(Base64.decode(wrapped, Base64.NO_WRAP), existingKey)
+                decryptBase64(wrapped, existingKey)
             } catch (error: Exception) {
                 throw DatabaseKeyUnavailableException(
                     "PhoenixOS could not unlock the existing encrypted archive. It has not created a replacement database. Keep app data intact and use the recovery process rather than clearing storage.",
@@ -57,8 +57,11 @@ object DatabaseKeyStore {
         val raw = ByteArray(PASSPHRASE_BYTES).also { java.security.SecureRandom().nextBytes(it) }
         try {
             val combined = encrypt(raw, getOrCreateAesKey())
-            check(prefs.edit().putString(VALUE, Base64.encodeToString(combined, Base64.NO_WRAP)).commit())
-            combined.fill(0)
+            try {
+                check(prefs.edit().putString(VALUE, Base64.encodeToString(combined, Base64.NO_WRAP)).commit())
+            } finally {
+                combined.fill(0)
+            }
             return raw
         } catch (error: Throwable) {
             raw.fill(0)
@@ -75,12 +78,15 @@ object DatabaseKeyStore {
     fun stageRestoredPassphrase(context: Context, passphrase: ByteArray) {
         require(passphrase.size == PASSPHRASE_BYTES) { "Unexpected SQLCipher passphrase length." }
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        check(!prefs.contains(PENDING_RESTORE_VALUE)) {
+            "A restore key is already staged; resolve or discard that restore before starting another."
+        }
         val active = prefs.getString(VALUE, null)
             ?: throw DatabaseKeyUnavailableException("Cannot stage a restore without an existing active database key.")
         val key = getExistingAesKey()
             ?: throw DatabaseKeyUnavailableException("The existing Android Keystore wrapping key is unavailable.")
         val activePassphrase = try {
-            decrypt(Base64.decode(active, Base64.NO_WRAP), key)
+            decryptBase64(active, key)
         } catch (error: Exception) {
             throw DatabaseKeyUnavailableException("The current encrypted archive key could not be verified; restore staging was refused.", error)
         }
@@ -110,7 +116,7 @@ object DatabaseKeyStore {
         val key = getExistingAesKey()
             ?: throw DatabaseKeyUnavailableException("The existing Android Keystore wrapping key is unavailable.")
         val verified = try {
-            decrypt(Base64.decode(staged, Base64.NO_WRAP), key)
+            decryptBase64(staged, key)
         } catch (error: Exception) {
             throw DatabaseKeyUnavailableException("The staged restore key could not be authenticated.", error)
         }
@@ -145,6 +151,15 @@ object DatabaseKeyStore {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key)
         return cipher.iv + cipher.doFinal(passphrase)
+    }
+
+    private fun decryptBase64(encoded: String, key: SecretKey): ByteArray {
+        val combined = Base64.decode(encoded, Base64.NO_WRAP)
+        return try {
+            decrypt(combined, key)
+        } finally {
+            combined.fill(0)
+        }
     }
 
     private fun decrypt(combined: ByteArray, key: SecretKey): ByteArray {
