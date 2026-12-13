@@ -67,7 +67,7 @@ object ScreenshotChatParser {
         }?.text
 
         val content = valid.filter { line ->
-            line.top >= imageHeight * 0.16f &&
+            line.top >= imageHeight * 0.08f &&
                 line.top < imageHeight * 0.90f &&
                 !timestampOnly.matches(line.text) &&
                 !statusOnly.matches(line.text)
@@ -81,7 +81,7 @@ object ScreenshotChatParser {
             val previous = grouped.lastOrNull()
             val previousBottom = previous?.maxOfOrNull { it.bottom } ?: Int.MIN_VALUE
             val gap = line.top - previousBottom
-            if (previous != null && gap <= (medianHeight * 1.8f).toInt()) {
+            if (previous != null && gap <= (medianHeight * 0.6f).toInt()) {
                 previous += line
             } else {
                 grouped += mutableListOf(line)
