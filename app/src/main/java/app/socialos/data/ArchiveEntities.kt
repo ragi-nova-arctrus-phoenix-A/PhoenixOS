@@ -317,7 +317,8 @@ data class ConversationMemoryEvidence(
 data class ConversationMemoryMessageTerms(
     val messageId: Long,
     val observedAt: Long,
-    val terms: List<String>
+    val terms: List<String>,
+    val signalTypes: List<String> = emptyList()
 )
 
 /** Evidence-backed candidate marker for a plan, commitment, decision or date mention. */
