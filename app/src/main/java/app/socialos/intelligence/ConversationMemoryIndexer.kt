@@ -2,6 +2,7 @@ package app.socialos.intelligence
 
 import app.socialos.data.ArchiveDao
 import app.socialos.data.ConversationMemoryTerm
+import app.socialos.data.ConversationMemoryMessageTerms
 import app.socialos.data.MessageDao
 import java.util.Locale
 
@@ -46,16 +47,16 @@ object ConversationMemoryIndexer {
         while (true) {
             val batch = messageDao.messagesAfterIdForIndexing(conversationKey, cursor, BATCH_SIZE)
             if (batch.isEmpty()) break
-            for (message in batch) {
-                archiveDao.recordConversationMemoryMessage(
-                    conversationKey = conversationKey,
+            val batchTerms = batch.map { message ->
+                ConversationMemoryMessageTerms(
                     messageId = message.id,
                     observedAt = message.receivedAt,
                     terms = extractTerms(message.body)
                 )
-                cursor = message.id
-                processed++
             }
+            archiveDao.recordConversationMemoryBatch(conversationKey, batchTerms)
+            cursor = batch.last().id
+            processed += batch.size
             onProgress?.invoke(processed)
             if (batch.size < BATCH_SIZE) break
         }
