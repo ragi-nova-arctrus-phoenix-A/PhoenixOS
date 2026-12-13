@@ -16,6 +16,7 @@ import app.socialos.data.ArchivedConversation
 import app.socialos.data.ContactIdentity
 import app.socialos.intelligence.LocalContextBundle
 import app.socialos.intelligence.LocalContextEngine
+import app.socialos.intelligence.ConversationMemoryIndexer
 import app.socialos.intelligence.MediaContextExcerpt
 import app.socialos.intelligence.OfflineReplyDraftEngine
 import app.socialos.intelligence.ReplyDraft
@@ -346,18 +347,29 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                             try {
                                 if (localModelState.ready) localModelRuntime.resetConversation()
                                 contextStatus = "Preparing context locally…"
-                                val bundle = withContext(Dispatchers.IO) {
+                                val prepared = withContext(Dispatchers.IO) {
                                     val db = LocalDatabase.get(context)
-                                    val messages = db.messageDao().contextMessages(chosen.conversationKey, 120)
-                                    val selected = LocalContextEngine.build(messages, focus)
+                                    val memory = ConversationMemoryIndexer.indexConversation(db.messageDao(), db.archiveDao(), chosen.conversationKey)
+                                    val focusTerms = ConversationMemoryIndexer.extractTerms(focus).take(8)
+                                    val evidence = if (focusTerms.isEmpty()) emptyList() else db.archiveDao().conversationMemoryEvidenceForTerms(chosen.conversationKey, focusTerms, 32)
+                                    val historical = if (evidence.isEmpty()) emptyList() else db.messageDao().messagesByIds(evidence.map { it.messageId }.distinct())
+                                    val recent = db.messageDao().contextMessages(chosen.conversationKey, 120)
+                                    val selected = LocalContextEngine.build(recent + historical, focus, maxMessages = 32, maxCharacters = 8_000)
                                     val ids = selected.messages.map { it.id }
                                     val media = if (ids.isEmpty()) emptyList() else db.archiveDao().mediaContextForMessages(ids)
-                                    selected.copy(mediaContext = media.distinctBy { it.attachmentId }.take(6).map {
-                                        MediaContextExcerpt(it.senderLabel, it.mimeType, it.category, it.description, it.transcript)
-                                    })
+                                    val withMedia = selected.copy(
+                                        topicHints = (selected.topicHints + memory.topicSignals.map { it.term }).distinct().take(8),
+                                        mediaContext = media.distinctBy { it.attachmentId }.take(6).map {
+                                            MediaContextExcerpt(it.senderLabel, it.mimeType, it.category, it.description, it.transcript)
+                                        }
+                                    )
+                                    memory to withMedia
                                 }
+                                val memory = prepared.first
+                                val bundle = prepared.second
                                 contextBundle = bundle
-                                contextStatus = if (bundle.messages.isEmpty()) "No usable messages found in this conversation." else "Prepared " + bundle.messages.size + " messages from " + bundle.totalAvailable + " available messages."
+                                contextStatus = if (bundle.messages.isEmpty()) "No usable messages found in this conversation." else
+                                    "Indexed ${memory.totalIndexed} messages across the full imported history; added ${memory.processedThisRun} new messages this pass. Prepared ${bundle.messages.size} relevant/recent messages from ${bundle.totalAvailable} candidates."
                             } catch (error: Exception) {
                                 contextBundle = null
                                 contextStatus = error.message ?: "Couldn't prepare this conversation's context."
