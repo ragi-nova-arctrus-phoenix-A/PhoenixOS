@@ -4,6 +4,10 @@ import android.content.Context
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.google.android.gms.tasks.Tasks
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -39,6 +43,7 @@ import app.socialos.intelligence.CommunicationStyleAnalyzer
 import app.socialos.intelligence.CommunicationStyleProfile
 import app.socialos.intelligence.WritingStyleDeviation
 import app.socialos.intelligence.WritingStyleDeviationAnalyzer
+import app.socialos.data.SocialMessage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -108,6 +113,9 @@ private fun PhoenixOSHome() {
     var styleDeviation by remember { mutableStateOf<WritingStyleDeviation?>(null) }
     var styleScanStatus by remember { mutableStateOf("") }
     var styleScanning by remember { mutableStateOf(false) }
+    var screenshotOcrText by remember { mutableStateOf("") }
+    var screenshotOcrStatus by remember { mutableStateOf("") }
+    var screenshotOcrBusy by remember { mutableStateOf(false) }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     var selectedSection by remember { mutableStateOf("Local AI") }
     val navigationItems = listOf("Local AI", "Conversations", "People", "Relationship Map", "Communication Profile", "Settings")
@@ -129,6 +137,31 @@ private fun PhoenixOSHome() {
                 LocalDatabase.get(context).archiveDao().conversations()
             }
             if (selectedStyleScanKey.isBlank()) selectedStyleScanKey = styleScanConversations.firstOrNull()?.conversationKey.orEmpty()
+        }
+    }
+
+    val screenshotLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                screenshotOcrBusy = true
+                screenshotOcrStatus = "Reading screenshot locally…"
+                val result = runCatching {
+                    withContext(Dispatchers.IO) {
+                        val image = InputImage.fromFilePath(context, uri)
+                        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+                        try {
+                            Tasks.await(recognizer.process(image)).text
+                        } finally {
+                            recognizer.close()
+                        }
+                    }
+                }
+                result.onSuccess { text ->
+                    screenshotOcrText = text
+                    screenshotOcrStatus = if (text.isBlank()) "No readable text was found. Try a clearer screenshot." else "Text extracted on-device. Remove other people's messages and keep only the messages you wrote before checking."
+                }.onFailure { screenshotOcrStatus = it.message ?: "Could not read this screenshot." }
+                screenshotOcrBusy = false
+            }
         }
     }
 
@@ -434,6 +467,62 @@ private fun PhoenixOSHome() {
                             enabled = selectedStyleScanKey.isNotBlank() && !styleScanning && (styleProfile?.messageCount ?: 0) >= 30,
                             modifier = Modifier.fillMaxWidth()
                         ) { Text(if (styleScanning) "Checking…" else "Check selected conversation") }
+                        HorizontalDivider()
+                        Text("Check a screenshot", style = MaterialTheme.typography.titleSmall)
+                        Text("OCR runs on this device. Screenshots can contain both sides of a chat, so edit the extracted text and leave only messages you wrote. Each non-empty line is treated as one message.", style = MaterialTheme.typography.bodySmall)
+                        OutlinedButton(
+                            onClick = { screenshotLauncher.launch("image/*") },
+                            enabled = !screenshotOcrBusy,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (screenshotOcrBusy) "Reading screenshot…" else "Choose chat screenshot") }
+                        if (screenshotOcrStatus.isNotBlank()) Text(screenshotOcrStatus, style = MaterialTheme.typography.bodySmall)
+                        if (screenshotOcrText.isNotBlank()) {
+                            OutlinedTextField(
+                                value = screenshotOcrText,
+                                onValueChange = { screenshotOcrText = it },
+                                label = { Text("Edit to keep only your messages") },
+                                minLines = 4,
+                                maxLines = 8,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Button(
+                                onClick = {
+                                    scope.launch {
+                                        styleScanning = true
+                                        val result = runCatching {
+                                            withContext(Dispatchers.IO) {
+                                                val baseline = LocalDatabase.get(context).messageDao().outgoingForStyleAnalysis()
+                                                val now = System.currentTimeMillis()
+                                                val sample = screenshotOcrText.lineSequence().map { it.trim() }.filter { it.isNotBlank() }
+                                                    .mapIndexed { index, body ->
+                                                        SocialMessage(
+                                                            id = (index + 1).toLong(),
+                                                            platform = "Screenshot OCR",
+                                                            sender = "You",
+                                                            body = body,
+                                                            receivedAt = now + index,
+                                                            conversationKey = "local-screenshot-review",
+                                                            isOutgoing = true
+                                                        )
+                                                    }.toList()
+                                                WritingStyleDeviationAnalyzer.compare(baseline, sample)
+                                            }
+                                        }
+                                        result.onSuccess { deviation ->
+                                            styleDeviation = deviation
+                                            styleScanStatus = when {
+                                                deviation == null -> "Not enough data. At least 30 baseline messages and 8 selected lines are required."
+                                                deviation.needsReview -> "This screenshot sample differs from your baseline enough to review. This is not proof of another author."
+                                                else -> "No strong writing-style difference was detected in the selected screenshot text."
+                                            }
+                                        }.onFailure { styleScanStatus = it.message ?: "Could not compare screenshot text." }
+                                        styleScanning = false
+                                    }
+                                },
+                                enabled = !styleScanning && screenshotOcrText.lineSequence().count { it.isNotBlank() } >= 8,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text(if (styleScanning) "Checking…" else "Compare selected messages with my style") }
+                        }
                         if (styleScanStatus.isNotBlank()) Text(styleScanStatus, style = MaterialTheme.typography.bodySmall)
                         styleDeviation?.let { result ->
                             Text("Difference score: ${result.differenceScore}/100 · Review threshold: 30", style = MaterialTheme.typography.titleSmall)

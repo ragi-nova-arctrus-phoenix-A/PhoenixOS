@@ -49,5 +49,7 @@ dependencies {
     // On-device language model runtime. Model files are imported by the user
     // and stored locally; no model is bundled in the APK or downloaded.
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.19.1")
+    // Bundled ML Kit model: screenshot OCR runs locally without a cloud request.
+    implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 }
