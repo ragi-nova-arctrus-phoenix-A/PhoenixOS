@@ -11,7 +11,17 @@ data class LocalContextBundle(
     val topicHints: List<String>,
     val characterCount: Int,
     val focusMatchedCount: Int = 0,
-    val recentContinuityCount: Int = 0
+    val recentContinuityCount: Int = 0,
+    val mediaContext: List<MediaContextExcerpt> = emptyList()
+)
+
+/** Compact, sender-attributed description derived from a locally analysed attachment. */
+data class MediaContextExcerpt(
+    val senderLabel: String,
+    val mimeType: String,
+    val category: String,
+    val description: String,
+    val transcript: String? = null
 )
 
 /**

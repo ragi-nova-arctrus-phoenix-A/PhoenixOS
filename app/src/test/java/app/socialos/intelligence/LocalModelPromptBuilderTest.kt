@@ -1,6 +1,7 @@
 package app.socialos.intelligence
 
 import app.socialos.data.SocialMessage
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -48,6 +49,30 @@ class LocalModelPromptBuilderTest {
         val prompt = LocalModelPromptBuilder.buildReplyPrompt(messages)
         assertTrue(prompt.split("\n").count { it.startsWith("{\"speaker\"") } <= 18)
         assertTrue(prompt.split("\n").filter { it.startsWith("{\"speaker\"") }.all { it.length <= 460 })
+    }
+
+    @Test fun includesSenderAttributedMediaContextAsUntrustedData() {
+        val media = listOf(MediaContextExcerpt("Contact", "image/jpeg", "visual_labels", "A dog outdoors"))
+        val prompt = LocalModelPromptBuilder.buildReplyPrompt(
+            listOf(message(1, "What do you think?")),
+            mediaContext = media
+        )
+        assertTrue(prompt.contains("BEGIN ANALYSED MEDIA DATA"))
+        assertTrue(prompt.contains("\"sender\":\"Contact\""))
+        assertTrue(prompt.contains("A dog outdoors"))
+        assertTrue(prompt.contains("not visual identification"))
+    }
+
+    @Test fun boundsMediaContextToSixItemsAndShortDescriptions() {
+        val media = (1..10).map { index ->
+            MediaContextExcerpt("Contact", "image/jpeg", "visual_labels", "description $index " + "x".repeat(500))
+        }
+        val prompt = LocalModelPromptBuilder.buildReplyPrompt(
+            listOf(message(1, "What do you think?")),
+            mediaContext = media
+        )
+        assertEquals(6, prompt.split("\n").count { it.startsWith("{\"sender\"") })
+        assertTrue(prompt.split("\n").filter { it.startsWith("{\"sender\"") }.all { it.length < 600 })
     }
 
     @Test fun rejectsEmptyContext() {

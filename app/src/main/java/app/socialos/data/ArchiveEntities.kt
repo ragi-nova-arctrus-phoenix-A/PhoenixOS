@@ -237,6 +237,18 @@ data class ArchivedAttachment(
     val createdAt: Long
 )
 
+/** Bounded joined projection used to add analysed media to selected message context. */
+data class MediaContextRecord(
+    val attachmentId: String,
+    val messageId: Long,
+    val senderLabel: String,
+    val mimeType: String,
+    val category: String,
+    val description: String,
+    val transcript: String?,
+    val observedAt: Long
+)
+
 /** Compact derived result only; originals, thumbnails, frames and waveforms are never persisted. */
 @Entity(
     tableName = "media_observations",
