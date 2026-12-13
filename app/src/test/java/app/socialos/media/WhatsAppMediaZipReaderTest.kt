@@ -63,6 +63,37 @@ class WhatsAppMediaZipReaderTest {
     }
 
     @Test
+    fun unsafeEntriesStillCountTowardTotalExpansionLimit() {
+        val dir = Files.createTempDirectory("phoenix-zip-test").toFile()
+        try {
+            val zip = createZip(dir, "../unsafe.bin" to "123456", "wanted.jpg" to "x")
+            val result = runCatching {
+                WhatsAppMediaZipReader.inspect(
+                    zip, listOf("wanted.jpg"), maxTotalExpandedBytes = 5
+                )
+            }
+            assertTrue(result.isFailure)
+            assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("expands beyond"))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun reportsHighlyCompressedRequestedFileAsRejected() {
+        val dir = Files.createTempDirectory("phoenix-zip-test").toFile()
+        try {
+            val zip = createZip(dir, "compressed.jpg" to "a".repeat(16_384))
+            val result = WhatsAppMediaZipReader.inspect(
+                zip, listOf("compressed.jpg"), maxEntryBytes = 20_000, maxTotalExpandedBytes = 30_000
+            )
+            assertTrue(result["compressed.jpg"] is MediaZipMatch.Rejected)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun reportsRequestedOversizedAttachmentAsRejected() {
         val dir = Files.createTempDirectory("phoenix-zip-test").toFile()
         try {
