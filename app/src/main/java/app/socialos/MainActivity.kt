@@ -1,6 +1,7 @@
 package app.socialos
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
@@ -45,6 +46,8 @@ import app.socialos.intelligence.CommunicationStyleProfile
 import app.socialos.intelligence.WritingStyleDeviation
 import app.socialos.intelligence.WritingStyleDeviationAnalyzer
 import app.socialos.media.TemporaryMediaProcessor
+import app.socialos.media.MediaZipMatch
+import app.socialos.media.WhatsAppMediaZipImport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -91,6 +94,9 @@ private fun PhoenixOSHome() {
     var importing by remember { mutableStateOf(false) }
     var importedCount by remember { mutableIntStateOf(0) }
     var preview by remember { mutableStateOf<ImportPreview?>(null) }
+    var mediaZipUri by remember { mutableStateOf<Uri?>(null) }
+    var mediaZipMatches by remember { mutableStateOf<Map<String, MediaZipMatch>>(emptyMap()) }
+    var mediaZipStatus by remember { mutableStateOf("Optional: select the companion ZIP to match exported photos, videos and other files.") }
     var selectedSelf by remember { mutableStateOf("") }
     var selectedExistingConversationKey by remember { mutableStateOf("") }
     var preferredName by remember { mutableStateOf("") }
@@ -177,6 +183,9 @@ private fun PhoenixOSHome() {
             scope.launch {
                 importing = true
                 preview = null
+                mediaZipUri = null
+                mediaZipMatches = emptyMap()
+                mediaZipStatus = "Optional: select the companion ZIP to match exported media."
                 importStatus = "Reading and identifying participants on this device…"
                 val result = withContext(Dispatchers.IO) {
                     runCatching {
@@ -222,6 +231,47 @@ private fun PhoenixOSHome() {
                     importStatus = "Found ${parsed.messages.size} messages and ${parsed.participants.size} participant labels. Nothing has been saved yet."
                 }.onFailure { error ->
                     importStatus = error.message ?: "Import preview failed. Please try another text export."
+                }
+                importing = false
+            }
+        }
+    }
+
+    val mediaZipLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null && preview != null) {
+            scope.launch {
+                importing = true
+                mediaZipStatus = "Inspecting the companion ZIP locally…"
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val matches = WhatsAppMediaZipImport.inspect(
+                            context, uri, preview!!.messages.flatMap { it.attachmentFileNames }.distinct()
+                        )
+                        val persisted = runCatching {
+                            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }.isSuccess
+                        matches to persisted
+                    }
+                }
+                result.onSuccess { (matches, persisted) ->
+                    mediaZipMatches = matches
+                    mediaZipUri = if (persisted) uri else null
+                    val matched = matches.values.count { it is MediaZipMatch.Available }
+                    val missing = matches.values.count { it is MediaZipMatch.Missing }
+                    val ambiguous = matches.values.count { it is MediaZipMatch.Ambiguous }
+                    val rejected = matches.values.count { it is MediaZipMatch.Rejected }
+                    mediaZipStatus = buildString {
+                        append("Matched $matched attachment names.")
+                        if (missing > 0) append(" $missing not found.")
+                        if (ambiguous > 0) append(" $ambiguous have duplicate filenames.")
+                        if (rejected > 0) append(" $rejected were rejected by safety checks.")
+                        if (!persisted) append(" Persistent file access was not granted; these matches cannot be linked for later analysis.")
+                        else append(" The ZIP stays in its original location; PhoenixOS stores only its authorised URI and match metadata.")
+                    }
+                }.onFailure { error ->
+                    mediaZipMatches = emptyMap()
+                    mediaZipUri = null
+                    mediaZipStatus = error.message ?: "Could not inspect this ZIP safely."
                 }
                 importing = false
             }
@@ -349,6 +399,15 @@ private fun PhoenixOSHome() {
                                 }
                             }
                             HorizontalDivider()
+                            Text("Optional media files", style = MaterialTheme.typography.titleSmall)
+                            Text("Choose the companion WhatsApp ZIP. PhoenixOS checks filenames without extracting media. Original files are not added to the database or kept in app storage.", style = MaterialTheme.typography.bodySmall)
+                            OutlinedButton(
+                                onClick = { mediaZipLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
+                                enabled = !importing,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text(if (mediaZipMatches.isEmpty()) "Choose matching media ZIP" else "Choose a different media ZIP") }
+                            Text(mediaZipStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            HorizontalDivider()
                             if (currentPreview.savedIdentityName == null) {
                                 Text("Set your identity once", style = MaterialTheme.typography.titleSmall)
                                 OutlinedTextField(
@@ -375,7 +434,9 @@ private fun PhoenixOSHome() {
                                                     currentPreview,
                                                     selectedSelf,
                                                     preferredName.trim(),
-                                                    selectedExistingConversationKey
+                                                    selectedExistingConversationKey,
+                                                    mediaZipUri?.toString(),
+                                                    mediaZipMatches
                                                 )
                                             }
                                         }
@@ -387,6 +448,8 @@ private fun PhoenixOSHome() {
                                                 else -> "Added ${saved.insertedMessages} new messages from “${currentPreview.label}”. Previous chats remain stored."
                                             }
                                             preview = null
+                                            mediaZipUri = null
+                                            mediaZipMatches = emptyMap()
                                             styleProfile = withContext(Dispatchers.IO) {
                                                 CommunicationStyleAnalyzer.analyze(LocalDatabase.get(context).messageDao().outgoingForStyleAnalysis())
                                             }
@@ -641,7 +704,9 @@ private suspend fun saveWhatsAppImport(
     preview: ImportPreview,
     selectedSelf: String,
     preferredName: String,
-    selectedConversationKey: String
+    selectedConversationKey: String,
+    mediaZipUri: String?,
+    mediaZipMatches: Map<String, MediaZipMatch>
 ): ImportSaveResult {
     require(selectedSelf.isNotBlank()) { "Select which participant is you." }
     require(preview.participants.any { it.first == selectedSelf }) { "The selected identity is not in this export." }
@@ -742,8 +807,14 @@ private suspend fun saveWhatsAppImport(
                             durationMillis = null,
                             width = null,
                             height = null,
-                            sourceUri = null,
-                            analysisState = "awaiting_media_file",
+                            sourceUri = if (mediaZipMatches[fileName] is MediaZipMatch.Available) mediaZipUri else null,
+                            analysisState = when (mediaZipMatches[fileName]) {
+                                is MediaZipMatch.Available -> if (mediaZipUri != null) "matched_zip_pending" else "matched_zip_access_not_persisted"
+                                MediaZipMatch.Ambiguous -> "ambiguous_zip_match"
+                                is MediaZipMatch.Rejected -> "rejected_zip_entry"
+                                MediaZipMatch.Missing -> "missing_from_zip"
+                                null -> "awaiting_media_file"
+                            },
                             createdAt = message.timestampMillis
                         )
                     )
