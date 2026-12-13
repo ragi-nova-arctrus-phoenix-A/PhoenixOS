@@ -8,6 +8,7 @@ import android.provider.OpenableColumns
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
 import com.google.android.gms.tasks.Tasks
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -281,16 +282,23 @@ private fun PhoenixOSHome() {
                 val result = runCatching {
                     withContext(Dispatchers.IO) {
                         val image = InputImage.fromFilePath(context, uri)
-                        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+                        val latinRecognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+                        val devanagariRecognizer = TextRecognition.getClient(DevanagariTextRecognizerOptions.Builder().build())
                         try {
-                            val recognized = Tasks.await(recognizer.process(image))
-                            val lines = recognized.textBlocks.flatMap { it.lines }.mapNotNull { line ->
-                                val bounds = line.boundingBox ?: return@mapNotNull null
-                                ScreenshotOcrLine(line.text, bounds.left, bounds.top, bounds.right, bounds.bottom)
-                            }
-                            recognized.text to ScreenshotChatParser.parse(lines, image.width, image.height)
+                            val latin = Tasks.await(latinRecognizer.process(image))
+                            val devanagari = runCatching { Tasks.await(devanagariRecognizer.process(image)) }.getOrNull()
+                            val lines = (latin.textBlocks.flatMap { it.lines } + (devanagari?.textBlocks?.flatMap { it.lines } ?: emptyList()))
+                                .mapNotNull { line ->
+                                    val bounds = line.boundingBox ?: return@mapNotNull null
+                                    ScreenshotOcrLine(line.text, bounds.left, bounds.top, bounds.right, bounds.bottom)
+                                }
+                                .distinctBy { "${it.text.trim().lowercase()}|${it.top / 4}|${it.left / 4}" }
+                                .sortedWith(compareBy<ScreenshotOcrLine> { it.top }.thenBy { it.left })
+                            val combinedText = lines.joinToString("\n") { it.text }
+                            combinedText to ScreenshotChatParser.parse(lines, image.width, image.height)
                         } finally {
-                            recognizer.close()
+                            latinRecognizer.close()
+                            devanagariRecognizer.close()
                         }
                     }
                 }
