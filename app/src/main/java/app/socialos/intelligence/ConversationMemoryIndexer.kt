@@ -23,7 +23,7 @@ data class ConversationMemoryIndexResult(
 object ConversationMemoryIndexer {
     private const val BATCH_SIZE = 64
     private const val TERMS_PER_MESSAGE = 8
-    private val tokenPattern = Regex("[\\p{L}\\p{N}]{3,}")
+    private val tokenPattern = Regex("[\\p{L}\\p{M}\\p{N}]{3,}")
     private val querySynonymGroups = listOf(
         setOf("trip", "travel", "journey", "safar", "यात्रा"),
         setOf("meet", "meeting", "meetup", "milna", "मिलना", "mulakat", "मुलाकात"),
