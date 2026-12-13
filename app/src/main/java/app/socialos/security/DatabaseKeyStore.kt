@@ -54,6 +54,8 @@ object DatabaseKeyStore {
     fun getRollbackWrappedKeyFingerprint(context: Context): String? =
         backend.getRollbackWrappedKeyFingerprint(context)
     fun discardStagedRestoredPassphrase(context: Context) = backend.discardStagedRestoredPassphrase(context)
+    fun discardStagedRestoredPassphrase(context: Context, transactionId: String) =
+        backend.discardStagedRestoredPassphrase(context, transactionId)
     fun hasStagedRestoredPassphrase(context: Context): Boolean = backend.hasStagedRestoredPassphrase(context)
 }
 
@@ -209,6 +211,18 @@ internal class DatabaseKeyStoreBackend(
         val staged = prefs.getString(PENDING_RESTORE_VALUE, null)
         val key = getExistingAesKey()
             ?: throw DatabaseKeyUnavailableException("The existing Android Keystore wrapping key is unavailable.")
+        val previousPassphrase = try {
+            decryptBase64(rollback, key)
+        } catch (error: Exception) {
+            throw DatabaseKeyUnavailableException("The preserved previous database key could not be authenticated.", error)
+        }
+        try {
+            require(previousPassphrase.size == PASSPHRASE_BYTES) {
+                "The preserved previous database key has an unexpected length."
+            }
+        } finally {
+            previousPassphrase.fill(0)
+        }
 
         if (staged == null) {
             // A prior commit may have reached disk before the journal checkpoint. Require the
@@ -385,23 +399,53 @@ internal class DatabaseKeyStoreBackend(
 
     @Synchronized
     fun discardStagedRestoredPassphrase(context: Context) {
+        val transactionId = getRestoreTransactionId(context) ?: run {
+            val prefs = context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
+            if (!prefs.contains(PENDING_RESTORE_VALUE) &&
+                !prefs.contains(ROLLBACK_RESTORE_VALUE)
+            ) return
+            throw IllegalStateException("Restore transaction metadata is missing.")
+        }
+        discardStagedRestoredPassphrase(context, transactionId)
+    }
+
+    @Synchronized
+    fun discardStagedRestoredPassphrase(context: Context, transactionId: String) {
+        require(TRANSACTION_ID.matches(transactionId)) { "Invalid restore transaction ID." }
         val prefs = context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
         if (!prefs.contains(PENDING_RESTORE_VALUE) &&
             !prefs.contains(ROLLBACK_RESTORE_VALUE) &&
             !prefs.contains(ROLLBACK_TRANSACTION_ID)
         ) return
+        check(prefs.getString(ROLLBACK_TRANSACTION_ID, null) == transactionId) {
+            "Restore transaction ID does not match the staged key."
+        }
         val active = prefs.getString(VALUE, null)
         val rollback = prefs.getString(ROLLBACK_RESTORE_VALUE, null)
         check(active != null && rollback != null && active == rollback) {
             "Cannot discard staged restore data after key promotion; restore or explicitly retire rollback protection."
         }
-        check(
-            prefs.edit()
-                .remove(PENDING_RESTORE_VALUE)
-                .remove(ROLLBACK_RESTORE_VALUE)
-                .remove(ROLLBACK_TRANSACTION_ID)
-                .commit()
-        ) { "Could not discard the staged restore key." }
+        val key = getExistingAesKey()
+            ?: throw DatabaseKeyUnavailableException("The existing Android Keystore wrapping key is unavailable.")
+        val verified = try {
+            decryptBase64(rollback, key)
+        } catch (error: Exception) {
+            throw DatabaseKeyUnavailableException("The preserved previous database key could not be authenticated.", error)
+        }
+        try {
+            require(verified.size == PASSPHRASE_BYTES) {
+                "The preserved previous database key has an unexpected length."
+            }
+            check(
+                prefs.edit()
+                    .remove(PENDING_RESTORE_VALUE)
+                    .remove(ROLLBACK_RESTORE_VALUE)
+                    .remove(ROLLBACK_TRANSACTION_ID)
+                    .commit()
+            ) { "Could not discard the staged restore key." }
+        } finally {
+            verified.fill(0)
+        }
     }
 
     @Synchronized
