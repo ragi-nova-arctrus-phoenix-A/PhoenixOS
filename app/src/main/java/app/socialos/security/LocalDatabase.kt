@@ -23,6 +23,9 @@ import app.socialos.data.PendingPersonInsightUpdateEvidence
 import app.socialos.data.PersonInsightHistory
 import app.socialos.data.ArchivedAttachment
 import app.socialos.data.MediaObservation
+import app.socialos.data.ConversationMemoryIndex
+import app.socialos.data.ConversationMemoryTerm
+import app.socialos.data.ConversationMemoryEvidence
 import app.socialos.data.SocialMessage
 import app.socialos.data.SourceImport
 import app.socialos.data.UserIdentity
@@ -46,9 +49,12 @@ import net.sqlcipher.database.SupportFactory
         PendingPersonInsightUpdateEvidence::class,
         PersonInsightHistory::class,
         ArchivedAttachment::class,
-        MediaObservation::class
+        MediaObservation::class,
+        ConversationMemoryIndex::class,
+        ConversationMemoryTerm::class,
+        ConversationMemoryEvidence::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = false
 )
 abstract class SocialDatabase : RoomDatabase() {
@@ -252,6 +258,37 @@ object LocalDatabase {
         }
     }
 
+
+    private val MIGRATION_9_10 = object : Migration(9, 10) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            database.execSQL("""CREATE TABLE IF NOT EXISTS conversation_memory_index (
+                conversationKey TEXT NOT NULL PRIMARY KEY,
+                lastIndexedMessageId INTEGER NOT NULL,
+                indexedMessageCount INTEGER NOT NULL,
+                updatedAt INTEGER NOT NULL
+            )""".trimIndent())
+            database.execSQL("""CREATE TABLE IF NOT EXISTS conversation_memory_terms (
+                conversationKey TEXT NOT NULL,
+                term TEXT NOT NULL,
+                occurrenceCount INTEGER NOT NULL,
+                latestObservedAt INTEGER NOT NULL,
+                latestEvidenceMessageId INTEGER NOT NULL,
+                PRIMARY KEY(conversationKey, term)
+            )""".trimIndent())
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_conversation_memory_terms_conversationKey_occurrenceCount ON conversation_memory_terms(conversationKey, occurrenceCount)")
+            database.execSQL("""CREATE TABLE IF NOT EXISTS conversation_memory_evidence (
+                conversationKey TEXT NOT NULL,
+                term TEXT NOT NULL,
+                messageId INTEGER NOT NULL,
+                observedAt INTEGER NOT NULL,
+                PRIMARY KEY(conversationKey, term, messageId),
+                FOREIGN KEY(messageId) REFERENCES social_messages(id) ON UPDATE NO ACTION ON DELETE CASCADE
+            )""".trimIndent())
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_conversation_memory_evidence_messageId ON conversation_memory_evidence(messageId)")
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_conversation_memory_evidence_conversationKey_term ON conversation_memory_evidence(conversationKey, term)")
+        }
+    }
+
     @Volatile private var instance: SocialDatabase? = null
 
     fun get(context: Context): SocialDatabase = instance ?: synchronized(this) {
@@ -260,7 +297,7 @@ object LocalDatabase {
             val factory = SupportFactory(passphrase)
             Room.databaseBuilder(context.applicationContext, SocialDatabase::class.java, "phoenixos.db")
                 .openHelperFactory(factory)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
                 .build()
                 .also { instance = it }
         }
