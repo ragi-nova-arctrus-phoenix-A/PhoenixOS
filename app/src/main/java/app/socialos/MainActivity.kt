@@ -403,7 +403,7 @@ private fun PhoenixOSHome() {
                                                                 attachmentId = attachment.attachmentId,
                                                                 category = analysis.category,
                                                                 description = analysis.description,
-                                                                transcript = null,
+                                                                transcript = analysis.transcript,
                                                                 analyzerId = analysis.analyzerId,
                                                                 createdAt = now
                                                             )

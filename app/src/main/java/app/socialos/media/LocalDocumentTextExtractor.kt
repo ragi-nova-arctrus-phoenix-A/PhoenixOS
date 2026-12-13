@@ -61,8 +61,9 @@ object LocalDocumentTextExtractor {
         return LocalMediaAnalysis(
             category = "document_text",
             description = "${extracted.label}: $note",
-            analyzerId = ANALYZER_ID
-        ).copyDescriptionWithText(text)
+            analyzerId = ANALYZER_ID,
+            transcript = text.ifBlank { null }
+        )
     }
 
     private data class Extracted(val label: String, val text: String, val truncated: Boolean)
@@ -131,7 +132,7 @@ object LocalDocumentTextExtractor {
         require(xml.length <= MAX_DOCX_XML_BYTES) { "DOCX document XML exceeds the extraction limit." }
         val runs = Regex("<w:t(?:\\s+[^>]*)?>(.*?)</w:t>", setOf(RegexOption.DOT_MATCHES_ALL))
             .findAll(xml)
-            .map { decodeXmlText(it.groupValues[1]) }
+            .map { decodeXmlText(it.groupValues[1]).trim() }
             .filter { it.isNotBlank() }
             .toList()
         return runs.joinToString(" ").take(MAX_EXTRACTED_CHARS)
@@ -139,7 +140,7 @@ object LocalDocumentTextExtractor {
 
     private fun decodeXmlText(value: String): String {
         val named = value.replace("&amp;", "&").replace("&lt;", "<")
-            .replace("&gt;", ">").replace("&quot;", "\\"").replace("&apos;", "'")
+            .replace("&gt;", ">").replace("&quot;", "\\\"").replace("&apos;", "'")
         return Regex("&#(x[0-9a-fA-F]+|[0-9]+);").replace(named) { match ->
             val token = match.groupValues[1]
             val codePoint = if (token.startsWith("x", true)) token.drop(1).toIntOrNull(16) else token.toIntOrNull()
@@ -194,6 +195,4 @@ object LocalDocumentTextExtractor {
         .replace(Regex("\\n{3,}"), "\n\n")
         .trim()
 
-    private fun LocalMediaAnalysis.copyDescriptionWithText(text: String): LocalMediaAnalysis =
-        copy(description = if (text.isBlank()) description else "$description Extracted excerpt is available in the local transcript field.")
 }
