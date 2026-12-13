@@ -152,3 +152,40 @@ object ScreenshotChatParser {
         warnings = listOf(warning)
     )
 }
+
+/** User-reviewed text and side assignment shown in the import confirmation UI. */
+data class ScreenshotReviewedMessage(
+    val text: String,
+    val side: ScreenshotMessageSide
+)
+
+data class ScreenshotImportedMessage(
+    val senderLabel: String,
+    val body: String,
+    val isOutgoing: Boolean
+)
+
+/** Converts reviewed bubble sides into conservative archive sender labels. */
+object ScreenshotChatImportMapper {
+    fun map(
+        messages: List<ScreenshotReviewedMessage>,
+        chatKind: String,
+        incomingSenderLabel: String
+    ): List<ScreenshotImportedMessage> {
+        require(chatKind == "one_to_one" || chatKind == "group")
+        require(incomingSenderLabel.isNotBlank())
+        val cleaned = messages.map { it.copy(text = it.text.trim()) }.filter { it.text.isNotBlank() }
+        require(cleaned.size >= 2)
+        require(cleaned.none { it.side == ScreenshotMessageSide.UNCERTAIN }) {
+            "Resolve every uncertain message side before importing."
+        }
+        return cleaned.map { message ->
+            val outgoing = message.side == ScreenshotMessageSide.OUTGOING
+            ScreenshotImportedMessage(
+                senderLabel = if (outgoing) "You" else incomingSenderLabel,
+                body = message.text,
+                isOutgoing = outgoing
+            )
+        }
+    }
+}
