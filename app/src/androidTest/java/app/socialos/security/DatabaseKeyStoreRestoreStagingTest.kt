@@ -64,7 +64,9 @@ class DatabaseKeyStoreRestoreStagingTest {
             assertArrayEquals(active, isolated.store.getOrCreatePassphrase(isolated.context))
 
             val candidateFingerprint = isolated.store.getStagedWrappedKeyFingerprint(isolated.context)!!
-            isolated.store.commitStagedRestoredPassphrase(isolated.context, transactionId)
+            isolated.store.commitStagedRestoredPassphrase(
+                isolated.context, transactionId, candidateFingerprint
+            )
 
             assertFalse(isolated.store.hasStagedRestoredPassphrase(isolated.context))
             assertTrue(isolated.store.hasRestoreRollbackMaterial(isolated.context, transactionId))
@@ -73,16 +75,22 @@ class DatabaseKeyStoreRestoreStagingTest {
 
             // Replaying the key-commit step after a crash between preference commit and
             // journal checkpoint must be harmless.
-            isolated.store.commitStagedRestoredPassphrase(isolated.context, transactionId)
+            isolated.store.commitStagedRestoredPassphrase(
+                isolated.context, transactionId, candidateFingerprint
+            )
             assertArrayEquals(candidate, isolated.store.getOrCreatePassphrase(isolated.context))
 
-            isolated.store.restorePreviousPassphrase(isolated.context, transactionId, oldFingerprint)
+            isolated.store.restorePreviousPassphrase(
+                isolated.context, transactionId, oldFingerprint, candidateFingerprint
+            )
             assertEquals(oldFingerprint, isolated.store.getActiveWrappedKeyFingerprint(isolated.context))
             assertFalse(isolated.store.hasRestoreRollbackMaterial(isolated.context, transactionId))
             assertArrayEquals(active, isolated.store.getOrCreatePassphrase(isolated.context))
 
             // Replaying rollback after the atomic preferences commit is also harmless.
-            isolated.store.restorePreviousPassphrase(isolated.context, transactionId, oldFingerprint)
+            isolated.store.restorePreviousPassphrase(
+                isolated.context, transactionId, oldFingerprint, candidateFingerprint
+            )
         } finally {
             active.fill(0)
             candidate.fill(0)
@@ -124,7 +132,11 @@ class DatabaseKeyStoreRestoreStagingTest {
         try {
             isolated.store.getOrCreatePassphrase(isolated.context).fill(0)
             isolated.store.stageRestoredPassphrase(isolated.context, candidate, transactionId)
-            isolated.store.commitStagedRestoredPassphrase(isolated.context, transactionId)
+            isolated.store.commitStagedRestoredPassphrase(
+                isolated.context,
+                transactionId,
+                isolated.store.getStagedWrappedKeyFingerprint(isolated.context)!!
+            )
             val activeFingerprint = isolated.store.getActiveWrappedKeyFingerprint(isolated.context)!!
 
             val wrongFingerprint = "0".repeat(64)
@@ -167,7 +179,10 @@ class DatabaseKeyStoreRestoreStagingTest {
             }.exceptionOrNull()
             val restoreError = runCatching {
                 isolated.store.restorePreviousPassphrase(
-                    isolated.context, "wrong-transaction", oldFingerprint
+                    isolated.context,
+                    "wrong-transaction",
+                    oldFingerprint,
+                    isolated.store.getStagedWrappedKeyFingerprint(isolated.context)!!
                 )
             }.exceptionOrNull()
 
@@ -190,7 +205,11 @@ class DatabaseKeyStoreRestoreStagingTest {
         try {
             isolated.store.getOrCreatePassphrase(isolated.context).fill(0)
             isolated.store.stageRestoredPassphrase(isolated.context, candidate, transactionId)
-            isolated.store.commitStagedRestoredPassphrase(isolated.context, transactionId)
+            isolated.store.commitStagedRestoredPassphrase(
+                isolated.context,
+                transactionId,
+                isolated.store.getStagedWrappedKeyFingerprint(isolated.context)!!
+            )
 
             val error = runCatching {
                 isolated.store.discardStagedRestoredPassphrase(isolated.context)
