@@ -52,6 +52,8 @@ import app.socialos.intelligence.WritingStyleDeviationAnalyzer
 import app.socialos.intelligence.ScreenshotChatParser
 import app.socialos.intelligence.ScreenshotOcrLine
 import app.socialos.intelligence.ScreenshotChatParseResult
+import app.socialos.intelligence.ScreenshotReviewedMessage
+import app.socialos.intelligence.ScreenshotChatImportMapper
 import app.socialos.media.TemporaryMediaProcessor
 import app.socialos.media.MediaZipMatch
 import app.socialos.media.WhatsAppMediaZipImport
@@ -98,11 +100,6 @@ private data class ImportPreview(
 }
 
 private data class ImportSaveResult(val insertedMessages: Int, val alreadyImported: Boolean)
-
-private data class ScreenshotReviewedMessage(
-    val text: String,
-    val side: app.socialos.intelligence.ScreenshotMessageSide
-)
 
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1222,12 +1219,6 @@ private suspend fun saveScreenshotChatImport(
     newPersonName: String
 ): ImportSaveResult {
     require(chatKind == "one_to_one" || chatKind == "group") { "Confirm whether this is a one-to-one or group conversation." }
-    val messages = reviewedMessages.map { it.copy(text = it.text.trim()) }.filter { it.text.isNotBlank() }
-    require(messages.size >= 2) { "At least two reviewed message rows are required." }
-    require(messages.none { it.side == app.socialos.intelligence.ScreenshotMessageSide.UNCERTAIN }) {
-        "Resolve every uncertain message side before importing."
-    }
-
     val db = LocalDatabase.get(context)
     val archive = db.archiveDao()
     val now = System.currentTimeMillis()
@@ -1246,7 +1237,8 @@ private suspend fun saveScreenshotChatImport(
         contact != null -> contact.displayName
         else -> newPersonName.trim().take(80)
     }
-    val stableBody = messages.joinToString("\n") { "${it.side.name}:${it.text}" }
+    val messages = ScreenshotChatImportMapper.map(reviewedMessages, chatKind, incomingLabel)
+    val stableBody = messages.joinToString("\n") { "${it.senderLabel}:${it.body}" }
     val contentHash = sha256("screenshot|$conversationTitle|$chatKind|$stableBody")
     val conversationKey = "screenshot:${sha256(contentHash).take(32)}"
     val importId = UUID.randomUUID().toString()
@@ -1279,7 +1271,7 @@ private suspend fun saveScreenshotChatImport(
 
         archive.upsertConversation(conversationKey, "Screenshot", conversationTitle, now, now)
         val participantCounts = messages.groupingBy {
-            if (it.side == app.socialos.intelligence.ScreenshotMessageSide.OUTGOING) "You" else incomingLabel
+            it.senderLabel
         }.eachCount()
         archive.upsertParticipants(participantCounts.map { (sender, count) ->
             ConversationParticipant(conversationKey, sender, count)
@@ -1290,20 +1282,20 @@ private suspend fun saveScreenshotChatImport(
 
         var insertedCount = 0
         messages.forEachIndexed { index, message ->
-            val outgoing = message.side == app.socialos.intelligence.ScreenshotMessageSide.OUTGOING
-            val sender = if (outgoing) "You" else incomingLabel
+            val outgoing = message.isOutgoing
+            val sender = message.senderLabel
             val receivedAt = now + index
             val row = SocialMessage(
                 platform = "Screenshot",
                 sender = sender,
-                body = message.text,
+                body = message.body,
                 receivedAt = receivedAt,
                 conversationKey = conversationKey,
                 isOutgoing = outgoing
             )
             val inserted = db.messageDao().insert(row)
             val messageId = if (inserted == -1L) {
-                db.messageDao().findId(conversationKey, receivedAt, sender, message.text)
+                db.messageDao().findId(conversationKey, receivedAt, sender, message.body)
             } else {
                 insertedCount++
                 inserted
