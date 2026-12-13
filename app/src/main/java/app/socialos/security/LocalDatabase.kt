@@ -54,7 +54,7 @@ import net.sqlcipher.database.SupportFactory
         ConversationMemoryTerm::class,
         ConversationMemoryEvidence::class
     ],
-    version = 10,
+    version = 11,
     exportSchema = false
 )
 abstract class SocialDatabase : RoomDatabase() {
@@ -289,6 +289,59 @@ object LocalDatabase {
         }
     }
 
+
+    /** Keep derived memory aggregates consistent when users remove archived messages. */
+    private val MIGRATION_10_11 = object : Migration(10, 11) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            database.execSQL("""
+                CREATE TRIGGER IF NOT EXISTS conversation_memory_before_message_delete
+                BEFORE DELETE ON social_messages
+                WHEN EXISTS (
+                    SELECT 1 FROM conversation_memory_evidence
+                    WHERE messageId = OLD.id AND term = '__indexed__'
+                )
+                BEGIN
+                    UPDATE conversation_memory_index
+                    SET indexedMessageCount = MAX(0, indexedMessageCount - 1),
+                        updatedAt = CAST(strftime('%s','now') AS INTEGER) * 1000
+                    WHERE conversationKey = OLD.conversationKey;
+                END
+            """.trimIndent())
+            database.execSQL("""
+                CREATE TRIGGER IF NOT EXISTS conversation_memory_after_message_delete
+                AFTER DELETE ON social_messages
+                BEGIN
+                    DELETE FROM conversation_memory_terms
+                    WHERE conversationKey = OLD.conversationKey
+                      AND NOT EXISTS (
+                        SELECT 1 FROM conversation_memory_evidence e
+                        WHERE e.conversationKey = OLD.conversationKey
+                          AND e.term = conversation_memory_terms.term
+                          AND e.term != '__indexed__'
+                      );
+                    UPDATE conversation_memory_terms
+                    SET occurrenceCount = (
+                            SELECT COUNT(*) FROM conversation_memory_evidence e
+                            WHERE e.conversationKey = OLD.conversationKey
+                              AND e.term = conversation_memory_terms.term
+                        ),
+                        latestObservedAt = (
+                            SELECT MAX(e.observedAt) FROM conversation_memory_evidence e
+                            WHERE e.conversationKey = OLD.conversationKey
+                              AND e.term = conversation_memory_terms.term
+                        ),
+                        latestEvidenceMessageId = (
+                            SELECT e.messageId FROM conversation_memory_evidence e
+                            WHERE e.conversationKey = OLD.conversationKey
+                              AND e.term = conversation_memory_terms.term
+                            ORDER BY e.observedAt DESC, e.messageId DESC LIMIT 1
+                        )
+                    WHERE conversationKey = OLD.conversationKey;
+                END
+            """.trimIndent())
+        }
+    }
+
     @Volatile private var instance: SocialDatabase? = null
 
     fun get(context: Context): SocialDatabase = instance ?: synchronized(this) {
@@ -297,7 +350,7 @@ object LocalDatabase {
             val factory = SupportFactory(passphrase)
             Room.databaseBuilder(context.applicationContext, SocialDatabase::class.java, "phoenixos.db")
                 .openHelperFactory(factory)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
                 .build()
                 .also { instance = it }
         }
