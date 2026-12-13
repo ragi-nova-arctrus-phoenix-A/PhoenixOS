@@ -25,19 +25,21 @@ object LocalAudioTranscriptionAnalyzer {
                 description = "Audio is linked to its original message. No compatible offline speech model is installed, so no transcript was generated.",
                 analyzerId = "metadata-only"
             )
+
+        val mime = mimeType.substringBefore(';').trim().lowercase()
         val ext = fileName?.substringAfterLast('.', "")?.lowercase().orEmpty()
-        require(ext == "wav" || mimeType.substringBefore(';').trim().equals("audio/wav", true) ||
-            mimeType.substringBefore(';').trim().equals("audio/x-wav", true)) {
-            "This installed recognizer adapter currently accepts PCM WAV input only."
+        val audio = if (ext == "wav" || mime == "audio/wav" || mime == "audio/x-wav") {
+            LocalPcmWavReader.read(file)
+        } else {
+            AndroidCompressedAudioDecoder.decode(file)
         }
-        val audio = LocalPcmWavReader.read(file)
         val transcript = provider.transcribe(audio.samples, audio.sampleRate, language)
             .filterNot { it.isISOControl() || it == '\u0000' }
             .take(MAX_TRANSCRIPT_CHARS)
             .trim()
         return LocalMediaAnalysis(
             category = "audio_transcript",
-            description = if (transcript.isBlank()) "No speech was recognised." else "Speech transcribed locally (NaNs).",
+            description = if (transcript.isBlank()) "No speech was recognised." else "Speech transcribed locally.",
             analyzerId = "$ANALYZER_ID:${provider.engineId}:${provider.modelId}",
             transcript = transcript.ifBlank { null }
         )
