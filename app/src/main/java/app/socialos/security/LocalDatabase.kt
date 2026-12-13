@@ -27,6 +27,7 @@ import app.socialos.data.ConversationMemoryIndex
 import app.socialos.data.ConversationMemoryTerm
 import app.socialos.data.ConversationMemoryEvidence
 import app.socialos.data.ConversationMemorySignal
+import app.socialos.data.WritingStyleReview
 import app.socialos.data.SocialMessage
 import app.socialos.data.SourceImport
 import app.socialos.data.UserIdentity
@@ -54,9 +55,10 @@ import net.sqlcipher.database.SupportFactory
         ConversationMemoryIndex::class,
         ConversationMemoryTerm::class,
         ConversationMemoryEvidence::class,
-        ConversationMemorySignal::class
+        ConversationMemorySignal::class,
+        WritingStyleReview::class
     ],
-    version = 13,
+    version = 14,
     exportSchema = false
 )
 abstract class SocialDatabase : RoomDatabase() {
@@ -370,6 +372,23 @@ object LocalDatabase {
         }
     }
 
+    /** Adds the explicit, encrypted review ledger for trusted writing-style samples. */
+    internal val MIGRATION_13_14 = object : Migration(13, 14) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            database.execSQL("""
+                CREATE TABLE IF NOT EXISTS writing_style_reviews (
+                    messageId INTEGER NOT NULL PRIMARY KEY,
+                    decision TEXT NOT NULL,
+                    reviewedAt INTEGER NOT NULL,
+                    FOREIGN KEY(messageId) REFERENCES social_messages(id)
+                        ON UPDATE NO ACTION ON DELETE CASCADE
+                )
+            """.trimIndent())
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_writing_style_reviews_messageId ON writing_style_reviews(messageId)")
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_writing_style_reviews_decision_reviewedAt ON writing_style_reviews(decision, reviewedAt)")
+        }
+    }
+
     @Volatile private var instance: SocialDatabase? = null
 
     fun get(context: Context): SocialDatabase = instance ?: synchronized(this) {
@@ -378,7 +397,7 @@ object LocalDatabase {
             val factory = SupportFactory(passphrase)
             Room.databaseBuilder(context.applicationContext, SocialDatabase::class.java, "phoenixos.db")
                 .openHelperFactory(factory)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
                 .build()
                 .also { instance = it }
         }

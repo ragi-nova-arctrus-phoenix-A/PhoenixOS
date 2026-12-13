@@ -2,6 +2,7 @@ package app.socialos.data
 
 import androidx.room.Dao
 import androidx.room.Insert
+import androidx.room.ForeignKey
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 
@@ -29,6 +30,46 @@ interface MessageDao {
     /** User-authored messages only; bounded to keep local analysis lightweight. */
     @Query("SELECT * FROM social_messages WHERE isOutgoing = 1 ORDER BY receivedAt DESC LIMIT 5000")
     suspend fun outgoingForStyleAnalysis(): List<SocialMessage>
+
+    /** Messages explicitly approved by the user are the only source for the trusted baseline. */
+    @Query("""
+        SELECT m.* FROM social_messages m
+        INNER JOIN writing_style_reviews r ON r.messageId = m.id
+        WHERE m.isOutgoing = 1
+          AND r.decision = 'approved'
+          AND m.conversationKey != :conversationKey
+        ORDER BY m.receivedAt DESC
+        LIMIT 5000
+    """)
+    suspend fun trustedOutgoingForStyleAnalysisExcluding(conversationKey: String): List<SocialMessage>
+
+    @Query("""
+        SELECT m.* FROM social_messages m
+        INNER JOIN writing_style_reviews r ON r.messageId = m.id
+        WHERE m.isOutgoing = 1 AND r.decision = 'approved'
+        ORDER BY m.receivedAt DESC
+        LIMIT 5000
+    """)
+    suspend fun trustedOutgoingForStyleAnalysis(): List<SocialMessage>
+
+    /** Outgoing messages awaiting explicit classification; bounded for a manageable review queue. */
+    @Query("""
+        SELECT m.* FROM social_messages m
+        LEFT JOIN writing_style_reviews r ON r.messageId = m.id
+        WHERE m.isOutgoing = 1 AND r.messageId IS NULL
+        ORDER BY m.receivedAt DESC
+        LIMIT 100
+    """)
+    suspend fun unreviewedOutgoingForStyleReview(): List<SocialMessage>
+
+    @Query("SELECT * FROM writing_style_reviews")
+    suspend fun writingStyleReviews(): List<WritingStyleReview>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveWritingStyleReview(review: WritingStyleReview)
+
+    @Query("DELETE FROM writing_style_reviews WHERE messageId = :messageId")
+    suspend fun clearWritingStyleReview(messageId: Long)
 
     /** Baseline excludes the conversation currently being checked to reduce self-contamination. */
     @Query("SELECT * FROM social_messages WHERE isOutgoing = 1 AND conversationKey != :conversationKey ORDER BY receivedAt DESC LIMIT 5000")
