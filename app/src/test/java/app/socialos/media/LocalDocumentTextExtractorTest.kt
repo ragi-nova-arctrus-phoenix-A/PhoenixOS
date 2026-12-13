@@ -38,8 +38,13 @@ class LocalDocumentTextExtractorTest {
                 zip.write("<styles/>".toByteArray())
                 zip.closeEntry()
             }
-            // The public analyser's document-format dispatch is covered by the
-            // pure XML extraction test; the ZIP is kept only for fixture validity.
+            val result = LocalDocumentTextExtractor.analyse(
+                file,
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                "sample.docx"
+            )
+            assertEquals("document_text", result.category)
+            assertEquals("Local document text", result.transcript)
             assertTrue(file.length() > 0)
         } finally {
             dir.deleteRecursively()

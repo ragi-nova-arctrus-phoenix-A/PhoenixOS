@@ -85,7 +85,7 @@ object WhatsAppExportParser {
     }
 
     private val attachedFilePattern = Regex(
-        """([A-Za-z0-9][A-Za-z0-9._ -]{0,179}[.](?:jpe?g|png|webp|gif|mp4|mov|3gp|m4a|mp3|opus|pdf|docx?|xlsx?))[ ]*[(]file attached[)]""",
+        """([A-Za-z0-9][A-Za-z0-9._ -]{0,179}[.](?:jpe?g|png|webp|gif|mp4|mov|3gp|m4a|mp3|opus|pdf|docx?|xlsx?|txt|csv|md|json))[ ]*[(]file attached[)]""",
         RegexOption.IGNORE_CASE
     )
 

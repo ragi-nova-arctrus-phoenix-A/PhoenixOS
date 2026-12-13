@@ -16,7 +16,8 @@ import kotlin.math.roundToInt
 data class LocalMediaAnalysis(
     val category: String,
     val description: String,
-    val analyzerId: String
+    val analyzerId: String,
+    val transcript: String? = null
 )
 
 /** Offline analyser: still images are bounded to ~1MP; GIFs sample at most three times. */
