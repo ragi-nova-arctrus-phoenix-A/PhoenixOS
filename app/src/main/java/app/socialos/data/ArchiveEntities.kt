@@ -206,3 +206,54 @@ data class PersonInsightHistory(
     val evidenceMessageIds: String,
     val archivedAt: Long
 )
+
+
+/** Metadata pointer to user-authorised media attached to an archived message. No media bytes are stored. */
+@Entity(
+    tableName = "archived_attachments",
+    foreignKeys = [androidx.room.ForeignKey(
+        entity = SocialMessage::class,
+        parentColumns = ["id"],
+        childColumns = ["messageId"],
+        onDelete = androidx.room.ForeignKey.CASCADE
+    )],
+    indices = [Index(value = ["messageId"]), Index(value = ["conversationKey", "senderLabel"])]
+)
+data class ArchivedAttachment(
+    @PrimaryKey val attachmentId: String,
+    val messageId: Long,
+    val conversationKey: String,
+    val senderLabel: String,
+    val platform: String,
+    val mimeType: String,
+    val fileName: String?,
+    val sizeBytes: Long?,
+    val durationMillis: Long?,
+    val width: Int?,
+    val height: Int?,
+    /** Optional authorised content URI; never a copied media file or a network URL. */
+    val sourceUri: String?,
+    val analysisState: String,
+    val createdAt: Long
+)
+
+/** Compact derived result only; originals, thumbnails, frames and waveforms are never persisted. */
+@Entity(
+    tableName = "media_observations",
+    foreignKeys = [androidx.room.ForeignKey(
+        entity = ArchivedAttachment::class,
+        parentColumns = ["attachmentId"],
+        childColumns = ["attachmentId"],
+        onDelete = androidx.room.ForeignKey.CASCADE
+    )],
+    indices = [Index(value = ["attachmentId"])]
+)
+data class MediaObservation(
+    @PrimaryKey val observationId: String,
+    val attachmentId: String,
+    val category: String,
+    val description: String,
+    val transcript: String?,
+    val analyzerId: String,
+    val createdAt: Long
+)
