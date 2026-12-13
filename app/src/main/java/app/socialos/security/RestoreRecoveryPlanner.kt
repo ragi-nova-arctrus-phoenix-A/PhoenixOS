@@ -149,10 +149,40 @@ internal object RestoreRecoveryPlanner {
                     noRollbackDb && noRollbackKey
                 ) RestoreRecoveryAction.FINISH_COMMIT else RestoreRecoveryAction.REFUSE
 
-            RestorePhase.ROLLBACK_REQUIRED,
-            RestorePhase.OLD_DATABASE_RESTORED,
+            RestorePhase.ROLLBACK_REQUIRED ->
+                when {
+                    liveOld && activeOld && noRollbackDb && noRollbackKey ->
+                        RestoreRecoveryAction.DISCARD_STAGED_AND_FINISH_ROLLBACK
+                    liveNew && rollbackDbOld && activeOld && candidateKeyNew && noRollbackKey ->
+                        RestoreRecoveryAction.RESTORE_OLD_DATABASE
+                    liveNew && rollbackDbOld && activeNew && rollbackKeyOld ->
+                        RestoreRecoveryAction.RESTORE_OLD_DATABASE
+                    observed.liveDatabaseSha256 == null && rollbackDbOld && activeOld &&
+                        candidateDbNew && candidateKeyNew && noRollbackKey ->
+                        RestoreRecoveryAction.RESTORE_OLD_DATABASE
+                    observed.liveDatabaseSha256 == null && rollbackDbOld && activeNew &&
+                        candidateDbNew && rollbackKeyOld ->
+                        RestoreRecoveryAction.RESTORE_OLD_DATABASE
+                    liveOld && activeNew && noRollbackDb && rollbackKeyOld ->
+                        RestoreRecoveryAction.RESTORE_OLD_KEY
+                    liveOld && activeOld && noRollbackDb && noRollbackKey ->
+                        RestoreRecoveryAction.DISCARD_STAGED_AND_FINISH_ROLLBACK
+                    else -> RestoreRecoveryAction.REFUSE
+                }
+
+            RestorePhase.OLD_DATABASE_RESTORED ->
+                when {
+                    liveOld && activeNew && noRollbackDb && rollbackKeyOld ->
+                        RestoreRecoveryAction.RESTORE_OLD_KEY
+                    liveOld && activeOld && noRollbackDb && noRollbackKey ->
+                        RestoreRecoveryAction.DISCARD_STAGED_AND_FINISH_ROLLBACK
+                    else -> RestoreRecoveryAction.REFUSE
+                }
+
             RestorePhase.OLD_KEY_RESTORED ->
-                RestoreRecoveryAction.REFUSE
+                if (liveOld && activeOld && noRollbackDb && noRollbackKey)
+                    RestoreRecoveryAction.DISCARD_STAGED_AND_FINISH_ROLLBACK
+                else RestoreRecoveryAction.REFUSE
 
             RestorePhase.ROLLED_BACK -> RestoreRecoveryAction.FINISH_ROLLBACK
             RestorePhase.CANCELLED -> RestoreRecoveryAction.CANCELLED
