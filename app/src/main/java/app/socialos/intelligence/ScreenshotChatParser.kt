@@ -46,10 +46,6 @@ object ScreenshotChatParser {
         """^(?:online|last seen.*|typing.*|recording.*|today|yesterday|now|message|search|video call|voice call)$""",
         RegexOption.IGNORE_CASE
     )
-    private val groupHints = Regex(
-        """\b(group|participants|members|community)\b""",
-        RegexOption.IGNORE_CASE
-    )
 
     fun parse(lines: List<ScreenshotOcrLine>, imageWidth: Int, imageHeight: Int): ScreenshotChatParseResult {
         require(imageWidth > 0 && imageHeight > 0)
@@ -119,7 +115,7 @@ object ScreenshotChatParser {
         val uncertain = messages.size - incoming - outgoing
         val hasAlternatingSides = incoming > 0 && outgoing > 0
         val enoughRows = messages.size >= 3
-        val likely = enoughRows && (hasAlternatingSides || uncertain < messages.size)
+        val likely = enoughRows && (hasAlternatingSides || header != null)
         val warnings = buildList {
             if (header == null) add("Chat title could not be identified reliably.")
             if (!enoughRows) add("Too few message rows were detected to confidently identify a chat.")
