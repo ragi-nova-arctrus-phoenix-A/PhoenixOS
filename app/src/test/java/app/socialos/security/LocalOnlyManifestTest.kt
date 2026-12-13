@@ -19,7 +19,7 @@ class LocalOnlyManifestTest {
 
         networkPermissions.forEach { permission ->
             val declaration = Regex(
-                """<uses-permission\\b[^>]*android:name\\s*=\\s*["']$permission["']"""
+                """<uses-permission\b[^>]*android:name\s*=\s*["']$permission["']"""
             )
             assertFalse(
                 "Strictly local app must not request $permission",
@@ -33,11 +33,11 @@ class LocalOnlyManifestTest {
         val manifest = manifestText()
         assertTrue(
             "App data backup must remain disabled",
-            Regex("""android:allowBackup\\s*=\\s*"false"""").containsMatchIn(manifest)
+            Regex("""android:allowBackup\s*=\s*"false"""").containsMatchIn(manifest)
         )
         assertTrue(
             "Cleartext network traffic must remain disabled",
-            Regex("""android:usesCleartextTraffic\\s*=\\s*"false"""").containsMatchIn(manifest)
+            Regex("""android:usesCleartextTraffic\s*=\s*"false"""").containsMatchIn(manifest)
         )
     }
 }
