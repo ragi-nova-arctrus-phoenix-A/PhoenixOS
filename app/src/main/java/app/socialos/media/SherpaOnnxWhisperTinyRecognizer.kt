@@ -15,11 +15,11 @@ import java.io.File
  */
 class SherpaOnnxWhisperTinyRecognizer(
     private val modelDirectory: File,
-    private val threads: Int = 2
+    private val threads: Int = 1
 ) : OfflineSpeechRecognizer, AutoCloseable {
     override val engineId: String = "sherpa-onnx"
     override val modelId: String = "whisper-tiny-multilingual-int8"
-    override val supportedLanguages: Set<String> = setOf("auto", "en", "hi")
+    override val supportedLanguages: Set<String> = setOf("auto")
 
     private val inferenceLock = Any()
     @Volatile private var closed = false
@@ -60,9 +60,8 @@ class SherpaOnnxWhisperTinyRecognizer(
             check(!closed) { "The local speech recognizer has been closed." }
             val stream = recognizer.createStream()
             try {
-                if (languageCode.isNotEmpty() && languageCode != "auto") {
-                    stream.setOption("language", languageCode)
-                }
+                // Multilingual auto-detection is intentional: speech may switch between
+                // English, Hindi and Hinglish within the same recording.
                 stream.acceptWaveform(samples, sampleRate)
                 recognizer.decode(stream)
                 recognizer.getResult(stream).text
