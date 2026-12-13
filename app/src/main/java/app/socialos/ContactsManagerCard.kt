@@ -21,6 +21,8 @@ import app.socialos.data.PendingPersonInsightUpdateEvidence
 import app.socialos.data.SocialMessage
 import app.socialos.intelligence.LocalPersonInsightAnalyzer
 import app.socialos.intelligence.PersonInsightUpdatePolicy
+import app.socialos.intelligence.CommunicationPatternAnalyzer
+import app.socialos.intelligence.CommunicationPatternSummary
 import app.socialos.security.LocalDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -44,6 +46,8 @@ internal fun ContactsManagerCard() {
     var viewingProfile by remember { mutableStateOf<ContactIdentity?>(null) }
     var profileMessages by remember { mutableStateOf<List<app.socialos.data.ContactMessagePreview>>(emptyList()) }
     var profileMessagesLoading by remember { mutableStateOf(false) }
+    var communicationPatterns by remember { mutableStateOf<CommunicationPatternSummary?>(null) }
+    var communicationPatternsLoading by remember { mutableStateOf(false) }
     var profileInsights by remember { mutableStateOf<List<PersonInsight>>(emptyList()) }
     var profileEvidence by remember { mutableStateOf<Map<String, List<PersonInsightEvidence>>>(emptyMap()) }
     var profileEvidenceMessages by remember { mutableStateOf<Map<Long, SocialMessage>>(emptyMap()) }
@@ -78,6 +82,14 @@ internal fun ContactsManagerCard() {
             }
         }.getOrDefault(emptyList())
         profileMessagesLoading = false
+        communicationPatternsLoading = contactId != null
+        communicationPatterns = if (contactId == null) null else runCatching {
+            withContext(Dispatchers.IO) {
+                val thread = LocalDatabase.get(context).messageDao().contextMessagesForContact(contactId, 500)
+                CommunicationPatternAnalyzer.analyse(thread)
+            }
+        }.getOrNull()
+        communicationPatternsLoading = false
         profileInsightsLoading = contactId != null
         val insightData = if (contactId == null) Triple(emptyList<PersonInsight>(), emptyMap<String, List<PersonInsightEvidence>>(), emptyList<PendingPersonInsightUpdate>() to (emptyMap<String, List<PendingPersonInsightUpdateEvidence>>() to emptyMap<Long, SocialMessage>())) else runCatching {
             withContext(Dispatchers.IO) {
@@ -232,9 +244,46 @@ internal fun ContactsManagerCard() {
                         }
                     }
                     HorizontalDivider()
+                    Text("Communication patterns", style = MaterialTheme.typography.titleSmall)
+                    when {
+                        communicationPatternsLoading -> Text("Calculating descriptive message statistics…", style = MaterialTheme.typography.bodySmall)
+                        communicationPatterns == null || communicationPatterns?.personMessageCount == 0 -> Text("Import and link messages from this person to see communication patterns.", style = MaterialTheme.typography.bodySmall)
+                        else -> {
+                            val pattern = communicationPatterns!!
+                            Text("Based on ${pattern.personMessageCount} messages from this person and ${pattern.userMessageCount} of your replies across explicitly linked conversations.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ProfileStat("Avg. words", pattern.averagePersonWords.toString(), Modifier.weight(1f))
+                                ProfileStat("Questions", "${pattern.personQuestionPercent}%", Modifier.weight(1f))
+                                ProfileStat("Emoji use", "${pattern.personEmojiPercent}%", Modifier.weight(1f))
+                            }
+                            Text("These are observable message statistics, not personality, mood, intent or identity conclusions.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                     HorizontalDivider()
-                    Text("Local AI insights", style = MaterialTheme.typography.titleSmall)
-                    Text("Analyse only messages from sender labels you explicitly linked to this person. This first pass uses transparent topic matching on-device; it does not infer personality or feelings.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Relationship context", style = MaterialTheme.typography.titleSmall)
+                    if (connectedPeople.isEmpty()) {
+                        Text("No relationships with other saved people have been manually confirmed. Shared group chats alone are not treated as proof of a relationship.", style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        connectedPeople.forEach { (other, link) ->
+                            val sharedConversations = linked.map { it.conversationKey }.toSet()
+                                .intersect(candidates.filter { it.linkedContactId == other.contactId }.map { it.conversationKey }.toSet())
+                            Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.small) {
+                                Column(Modifier.fillMaxWidth().padding(9.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text("${person.displayName} ↔ ${other.displayName}", style = MaterialTheme.typography.labelLarge)
+                                    Text("User-confirmed: ${link.relationshipLabel}", style = MaterialTheme.typography.bodySmall)
+                                    if (link.note.isNotBlank()) Text("Your note: ${link.note}", style = MaterialTheme.typography.bodySmall)
+                                    if (sharedConversations.isNotEmpty()) {
+                                        val labels = candidates.filter { it.conversationKey in sharedConversations }.map { it.conversationLabel }.distinct()
+                                        Text("Both have linked sender labels in: ${labels.joinToString()}", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    Text("Conversation overlap is context only; it does not establish closeness or relationship type.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                    HorizontalDivider()
+                    Text("Recurring topics and evidence", style = MaterialTheme.typography.titleSmall)
+                    Text("Recurring-topic observations use transparent on-device matching and include exact source messages. No personality or feelings are inferred.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Button(
                         onClick = {
                             scope.launch {
