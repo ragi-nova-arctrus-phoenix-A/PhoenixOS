@@ -48,5 +48,6 @@ interface ArchiveDao {
  @Query("SELECT * FROM person_insights WHERE insightId=:insightId LIMIT 1") suspend fun personInsight(insightId:String):PersonInsight?
  @Query("SELECT * FROM person_insight_evidence WHERE insightId=:insightId ORDER BY observedAt DESC") suspend fun evidenceForInsight(insightId:String):List<PersonInsightEvidence>
  @Query("UPDATE person_insights SET status=:status,statement=:statement,updatedAt=:updatedAt WHERE insightId=:insightId") suspend fun reviewPersonInsight(insightId:String,status:String,statement:String,updatedAt:Long)
+ @Query("UPDATE person_insights SET status='active',origin='user_confirmed',statement=:statement,updatedAt=:updatedAt WHERE insightId=:insightId") suspend fun confirmPersonInsight(insightId:String,statement:String,updatedAt:Long)
  @Query("DELETE FROM person_insights WHERE insightId=:insightId") suspend fun deletePersonInsight(insightId:String)
 }
