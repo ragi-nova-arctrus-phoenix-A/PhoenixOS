@@ -108,6 +108,23 @@ class WhatsAppMediaZipReaderTest {
     }
 
     @Test
+    fun revalidatesCompressionRatioImmediatelyBeforeProcessing() = runBlocking {
+        val dir = Files.createTempDirectory("phoenix-zip-test").toFile()
+        val cache = File(dir, "cache").apply { mkdirs() }
+        try {
+            val zip = createZip(dir, "compressed.jpg" to "a".repeat(16_384))
+            val forgedMatch = MediaZipMatch.Available("compressed.jpg", 16_384L)
+            val result = runCatching {
+                WhatsAppMediaZipReader.process(zip, forgedMatch, cache) { it.length() }
+            }
+            assertTrue(result.isFailure)
+            assertTrue(cache.listFiles().orEmpty().isEmpty())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun processesMatchedEntryThroughTemporaryStagingAndDeletesIt() = runBlocking {
         val dir = Files.createTempDirectory("phoenix-zip-test").toFile()
         val cache = File(dir, "cache").apply { mkdirs() }
