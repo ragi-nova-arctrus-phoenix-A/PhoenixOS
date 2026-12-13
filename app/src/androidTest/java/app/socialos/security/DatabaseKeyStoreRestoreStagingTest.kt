@@ -4,9 +4,13 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 class DatabaseKeyStoreRestoreStagingTest {
@@ -88,4 +92,48 @@ class DatabaseKeyStoreRestoreStagingTest {
         assertTrue(error is IllegalArgumentException)
         assertFalse(DatabaseKeyStore.hasStagedRestoredPassphrase(context))
     }
+
+    @Test
+    fun concurrentRestoreStagingAllowsOnlyOnePendingKey() {
+        val context = InstrumentationRegistry.getInstrumentation().context
+        val preferences = context.getSharedPreferences("phoenixos_secure", android.content.Context.MODE_PRIVATE)
+        preferences.edit().clear().commit()
+        context.deleteDatabase("phoenixos.db")
+
+        val active = DatabaseKeyStore.getOrCreatePassphrase(context)
+        val start = CountDownLatch(1)
+        val executor = Executors.newFixedThreadPool(2)
+        val candidates = listOf(
+            ByteArray(32) { (it + 11).toByte() },
+            ByteArray(32) { (it + 71).toByte() }
+        )
+        try {
+            val attempts = candidates.map { candidate ->
+                executor.submit<Boolean> {
+                    check(start.await(5, TimeUnit.SECONDS))
+                    try {
+                        DatabaseKeyStore.stageRestoredPassphrase(context, candidate)
+                        true
+                    } catch (_: IllegalStateException) {
+                        false
+                    }
+                }
+            }
+            start.countDown()
+            val outcomes = attempts.map { it.get(15, TimeUnit.SECONDS) }
+
+            assertEquals(1, outcomes.count { it })
+            assertEquals(1, outcomes.count { !it })
+            assertTrue(DatabaseKeyStore.hasStagedRestoredPassphrase(context))
+            assertArrayEquals(active, DatabaseKeyStore.getOrCreatePassphrase(context))
+        } finally {
+            start.countDown()
+            executor.shutdownNow()
+            active.fill(0)
+            candidates.forEach { it.fill(0) }
+            preferences.edit().clear().commit()
+            context.deleteDatabase("phoenixos.db")
+        }
+    }
+
 }

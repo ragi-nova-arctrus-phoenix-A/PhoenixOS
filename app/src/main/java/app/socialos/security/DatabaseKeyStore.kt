@@ -22,6 +22,7 @@ object DatabaseKeyStore {
     private const val PASSPHRASE_BYTES = 32
     private const val GCM_NONCE_BYTES = 12
 
+    @Synchronized
     fun getOrCreatePassphrase(context: Context): ByteArray {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val wrapped = prefs.getString(VALUE, null)
@@ -75,6 +76,7 @@ object DatabaseKeyStore {
      * This is deliberately separate from database replacement; callers must not swap the
      * live database until a recoverable restore journal and rollback path are in place.
      */
+    @Synchronized
     fun stageRestoredPassphrase(context: Context, passphrase: ByteArray) {
         require(passphrase.size == PASSPHRASE_BYTES) { "Unexpected SQLCipher passphrase length." }
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -109,6 +111,7 @@ object DatabaseKeyStore {
     }
 
     /** Atomically promotes a previously staged key in SharedPreferences. */
+    @Synchronized
     fun commitStagedRestoredPassphrase(context: Context) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val staged = prefs.getString(PENDING_RESTORE_VALUE, null)
@@ -134,6 +137,7 @@ object DatabaseKeyStore {
     }
 
     /** Removes only the staged restore key; the active database key is left untouched. */
+    @Synchronized
     fun discardStagedRestoredPassphrase(context: Context) {
         check(
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -143,6 +147,7 @@ object DatabaseKeyStore {
         ) { "Could not discard the staged restore key." }
     }
 
+    @Synchronized
     fun hasStagedRestoredPassphrase(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .contains(PENDING_RESTORE_VALUE)
