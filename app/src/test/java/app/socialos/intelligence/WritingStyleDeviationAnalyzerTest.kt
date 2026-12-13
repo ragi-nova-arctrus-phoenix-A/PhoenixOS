@@ -60,13 +60,13 @@ class WritingStyleDeviationAnalyzerTest {
             message.copy(id = if (index == 0) 0L else index.toLong(), isOutgoing = index != 1)
         }
         val ids = candidates.map { it.id }.toSet()
-        assertNull(
-            WritingStyleDeviationAnalyzer.compareTrustedBaseline(
-                availableMessages = candidates,
-                trustedMessageIds = ids,
-                sampleMessages = messages(8) { "hello" }
-            )
+        val result = WritingStyleDeviationAnalyzer.compareTrustedBaseline(
+            availableMessages = candidates,
+            trustedMessageIds = ids,
+            sampleMessages = messages(8) { "hello" }
         )
+        assertTrue(result != null)
+        assertEquals(38, result!!.baselineMessageCount)
     }
 
     @Test fun stronglyDifferentBatchIsFlaggedAsReviewSignal() {
