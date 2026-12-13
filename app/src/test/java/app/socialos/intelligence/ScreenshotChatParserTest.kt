@@ -103,4 +103,46 @@ class ScreenshotChatParserTest {
         assertFalse(result.isLikelyChat)
         assertNotNull(result.warnings.firstOrNull())
     }
+
+    @Test fun stitchesMultiplePagesAndRemovesOnlyTwoRowExactOverlap() {
+        val page1 = listOf(
+            ScreenshotReviewedMessage("First message", ScreenshotMessageSide.INCOMING),
+            ScreenshotReviewedMessage("Second message", ScreenshotMessageSide.OUTGOING),
+            ScreenshotReviewedMessage("Third message", ScreenshotMessageSide.INCOMING)
+        )
+        val page2 = listOf(
+            ScreenshotReviewedMessage("Second message", ScreenshotMessageSide.OUTGOING),
+            ScreenshotReviewedMessage("Third message", ScreenshotMessageSide.INCOMING),
+            ScreenshotReviewedMessage("Fourth message", ScreenshotMessageSide.OUTGOING)
+        )
+        val result = ScreenshotChatSequenceStitcher.stitch(listOf(page1, page2))
+        assertEquals(4, result.messages.size)
+        assertEquals(2, result.removedOverlapRows)
+        assertEquals("Fourth message", result.messages.last().text)
+    }
+
+    @Test fun doesNotRemoveSingleRepeatedBoundaryMessage() {
+        val repeated = ScreenshotReviewedMessage("OK", ScreenshotMessageSide.INCOMING)
+        val result = ScreenshotChatSequenceStitcher.stitch(
+            listOf(
+                listOf(ScreenshotReviewedMessage("Earlier", ScreenshotMessageSide.OUTGOING), repeated),
+                listOf(repeated, ScreenshotReviewedMessage("Later", ScreenshotMessageSide.OUTGOING))
+            )
+        )
+        assertEquals(4, result.messages.size)
+        assertEquals(0, result.removedOverlapRows)
+        assertTrue(result.warnings.any { it.contains("one-row boundary match") })
+    }
+
+    @Test fun stitchRequiresUserSuppliedPageOrder() {
+        val result = ScreenshotChatSequenceStitcher.stitch(
+            listOf(
+                listOf(ScreenshotReviewedMessage("A", ScreenshotMessageSide.INCOMING)),
+                listOf(ScreenshotReviewedMessage("B", ScreenshotMessageSide.OUTGOING))
+            )
+        )
+        assertEquals(listOf("A", "B"), result.messages.map { it.text })
+        assertTrue(result.warnings.any { it.contains("order you selected") })
+    }
+
 }
