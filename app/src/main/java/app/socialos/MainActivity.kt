@@ -35,6 +35,8 @@ import app.socialos.connectors.whatsapp.WhatsAppExportParser
 import app.socialos.data.ArchivedAttachment
 import app.socialos.data.ArchivedConversation
 import app.socialos.data.ConversationParticipant
+import app.socialos.data.ContactIdentity
+import app.socialos.data.ParticipantContactLink
 import app.socialos.data.MessageSource
 import app.socialos.data.MediaObservation
 import app.socialos.data.ParticipantAlias
@@ -96,6 +98,12 @@ private data class ImportPreview(
 
 private data class ImportSaveResult(val insertedMessages: Int, val alreadyImported: Boolean)
 
+private data class ScreenshotReviewedMessage(
+    val text: String,
+    val side: app.socialos.intelligence.ScreenshotMessageSide
+)
+
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PhoenixOSHome() {
@@ -139,6 +147,15 @@ private fun PhoenixOSHome() {
     var screenshotOcrStatus by remember { mutableStateOf("") }
     var screenshotOcrBusy by remember { mutableStateOf(false) }
     var screenshotChatParse by remember { mutableStateOf<ScreenshotChatParseResult?>(null) }
+    var screenshotReviewedMessages by remember { mutableStateOf<List<ScreenshotReviewedMessage>>(emptyList()) }
+    var screenshotChatTitle by remember { mutableStateOf("") }
+    var screenshotChatKind by remember { mutableStateOf("unconfirmed") }
+    var screenshotChatContacts by remember { mutableStateOf<List<ContactIdentity>>(emptyList()) }
+    var screenshotSelectedContactId by remember { mutableStateOf("") }
+    var screenshotNewPersonName by remember { mutableStateOf("") }
+    var screenshotContactMenuExpanded by remember { mutableStateOf(false) }
+    var screenshotChatImportBusy by remember { mutableStateOf(false) }
+    var screenshotChatImportStatus by remember { mutableStateOf("") }
     var speechModelInstalled by remember { mutableStateOf(false) }
     var speechTranscriptionEnabled by remember { mutableStateOf(false) }
     var speechLanguage by remember { mutableStateOf("auto") }
@@ -272,6 +289,11 @@ private fun PhoenixOSHome() {
                 result.onSuccess { extracted ->
                     screenshotOcrText = extracted.first
                     screenshotChatParse = extracted.second
+                    screenshotReviewedMessages = extracted.second.messages.map { ScreenshotReviewedMessage(it.text, it.side) }
+                    screenshotChatTitle = extracted.second.headerCandidate.orEmpty()
+                    screenshotChatKind = "unconfirmed"
+                    screenshotSelectedContactId = ""
+                    screenshotNewPersonName = ""
                     screenshotOcrStatus = if (extracted.first.isBlank()) {
                         "No readable text was found. Try a clearer screenshot."
                     } else if (extracted.second.isLikelyChat) {
