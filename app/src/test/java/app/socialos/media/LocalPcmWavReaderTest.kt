@@ -1,5 +1,6 @@
 package app.socialos.media
 
+import android.media.AudioFormat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -33,7 +34,7 @@ class LocalPcmWavReaderTest {
         val dir = Files.createTempDirectory("phoenix-wav-test").toFile()
         val file = File(dir, "voice.wav")
         try {
-            val pcm = ByteArray(16_000 * 2) { 0 }
+            val pcm = ByteArray(16_000 * 2)
             file.writeBytes(makeWav(pcm, 16_000, 1))
             val result = LocalPcmWavReader.read(file)
             assertEquals(16_000, result.sampleRate)
@@ -56,6 +57,29 @@ class LocalPcmWavReaderTest {
         } finally {
             dir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun decodesInterleavedPcm16ToMonoSamples() {
+        val buffer = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN)
+            .putShort(10_000).putShort(20_000)
+            .putShort((-10_000).toShort()).putShort((-20_000).toShort())
+            .flip() as ByteBuffer
+        val resampler = AndroidCompressedAudioDecoder.BoundedMonoResampler(16_000)
+        AndroidCompressedAudioDecoder.appendDecodedPcm(
+            buffer, 2, AudioFormat.ENCODING_PCM_16BIT, resampler
+        )
+        val samples = resampler.finish()
+        assertEquals(2, samples.size)
+        assertTrue(kotlin.math.abs(samples[0] - (15_000f / 32768f)) < 0.0001f)
+        assertTrue(kotlin.math.abs(samples[1] + (15_000f / 32768f)) < 0.0001f)
+    }
+
+    @Test
+    fun resamplerKeepsOutputAtSixteenKhz() {
+        val resampler = AndroidCompressedAudioDecoder.BoundedMonoResampler(48_000)
+        repeat(4_800) { resampler.accept(if (it % 2 == 0) 0.5f else -0.5f) }
+        assertEquals(1_600, resampler.finish().size)
     }
 
     private fun makeWav(pcm: ByteArray, sampleRate: Int, channels: Int, format: Int = 1): ByteArray {
