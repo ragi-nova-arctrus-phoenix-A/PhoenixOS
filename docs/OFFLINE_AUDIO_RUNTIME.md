@@ -46,3 +46,10 @@ No network access is needed for inference. Do not fetch models automatically. Do
 - ZIP import accepts only the three model files, ignores only small bounded documentation files, limits archive entries and expanded bytes, rejects traversal/duplicate required files, and validates plausible model file sizes.
 - Model activation is opt-in and performs a conservative available-memory check before loading. If the device is under memory pressure, the app leaves transcription disabled and preserves metadata-only handling.
 - The adapter/model installer unit tests and the AAR-backed Android build still need a successful CI run after these commits. No device inference has been performed yet.
+
+## Language and memory policy
+
+- The app UI and every AI-authored reply are English-only. The local conversation model is explicitly instructed to understand English, Hindi and Hinglish, including code-switching, while producing replies only in English.
+- Whisper remains in multilingual automatic-detection mode; users do not choose a single language because one recording may contain both Hindi and English. The stored transcript preserves the recognised speech for context.
+- The Whisper CPU worker count is reduced to one to lower thread-stack and concurrent compute memory. The reply prompt is also tighter: at most 12 messages, 300 characters per message, 4 media items, 280-character media descriptions and 800-character transcript excerpts.
+- These are memory-reduction measures, not device benchmark results. Model residency, peak RAM, battery and thermal behaviour still need measurement on the 4 GB POCO and 6 GB Lava devices.
