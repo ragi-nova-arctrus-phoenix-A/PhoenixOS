@@ -29,8 +29,19 @@ object DatabaseKeyStore {
     fun commitStagedRestoredPassphrase(context: Context) = backend.commitStagedRestoredPassphrase(context)
     fun commitStagedRestoredPassphrase(context: Context, transactionId: String) =
         backend.commitStagedRestoredPassphrase(context, transactionId)
-    fun restorePreviousPassphrase(context: Context, transactionId: String, expectedPreviousFingerprint: String) =
-        backend.restorePreviousPassphrase(context, transactionId, expectedPreviousFingerprint)
+    fun commitStagedRestoredPassphrase(
+        context: Context,
+        transactionId: String,
+        expectedCandidateFingerprint: String
+    ) = backend.commitStagedRestoredPassphrase(context, transactionId, expectedCandidateFingerprint)
+    fun restorePreviousPassphrase(
+        context: Context,
+        transactionId: String,
+        expectedPreviousFingerprint: String,
+        expectedCurrentFingerprint: String
+    ) = backend.restorePreviousPassphrase(
+        context, transactionId, expectedPreviousFingerprint, expectedCurrentFingerprint
+    )
     fun discardRestoreRollbackMaterial(context: Context, transactionId: String, expectedActiveFingerprint: String) =
         backend.discardRestoreRollbackMaterial(context, transactionId, expectedActiveFingerprint)
     fun getRestoreTransactionId(context: Context): String? = backend.getRestoreTransactionId(context)
@@ -174,7 +185,19 @@ internal class DatabaseKeyStoreBackend(
 
     @Synchronized
     fun commitStagedRestoredPassphrase(context: Context, transactionId: String) {
+        val expectedCandidate = getStagedWrappedKeyFingerprint(context)
+            ?: throw IllegalStateException("The candidate fingerprint is required to replay a completed key promotion.")
+        commitStagedRestoredPassphrase(context, transactionId, expectedCandidate)
+    }
+
+    @Synchronized
+    fun commitStagedRestoredPassphrase(
+        context: Context,
+        transactionId: String,
+        expectedCandidateFingerprint: String
+    ) {
         require(TRANSACTION_ID.matches(transactionId)) { "Invalid restore transaction ID." }
+        require(SHA256_HEX.matches(expectedCandidateFingerprint)) { "Invalid candidate-key fingerprint." }
         val prefs = context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
         check(prefs.getString(ROLLBACK_TRANSACTION_ID, null) == transactionId) {
             "Restore transaction ID does not match the preserved rollback key."
@@ -188,9 +211,11 @@ internal class DatabaseKeyStoreBackend(
             ?: throw DatabaseKeyUnavailableException("The existing Android Keystore wrapping key is unavailable.")
 
         if (staged == null) {
-            // A prior commit may have reached disk before the journal checkpoint. Treat the
-            // already-promoted, authenticated active key as an idempotent successful commit.
-            check(active != rollback) { "There is no staged restore key to commit." }
+            // A prior commit may have reached disk before the journal checkpoint. Require the
+            // journal's expected candidate fingerprint before treating the retry as successful.
+            check(active != rollback &&
+                wrappedFingerprint(active) == expectedCandidateFingerprint
+            ) { "The active key does not match the committed restore candidate." }
             val activePassphrase = try {
                 decryptBase64(active, key)
             } catch (error: Exception) {
@@ -206,6 +231,9 @@ internal class DatabaseKeyStoreBackend(
             return
         }
 
+        check(wrappedFingerprint(staged) == expectedCandidateFingerprint) {
+            "The staged wrapped key does not match the journal candidate fingerprint."
+        }
         check(active == rollback) {
             "The active wrapped key changed after restore staging; refusing promotion."
         }
@@ -235,10 +263,12 @@ internal class DatabaseKeyStoreBackend(
     fun restorePreviousPassphrase(
         context: Context,
         transactionId: String,
-        expectedPreviousFingerprint: String
+        expectedPreviousFingerprint: String,
+        expectedCurrentFingerprint: String
     ) {
         require(TRANSACTION_ID.matches(transactionId)) { "Invalid restore transaction ID." }
         require(SHA256_HEX.matches(expectedPreviousFingerprint)) { "Invalid previous-key fingerprint." }
+        require(SHA256_HEX.matches(expectedCurrentFingerprint)) { "Invalid current-key fingerprint." }
         val prefs = context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
         val rollback = prefs.getString(ROLLBACK_RESTORE_VALUE, null)
         if (rollback == null) {
@@ -254,6 +284,12 @@ internal class DatabaseKeyStoreBackend(
         check(wrappedFingerprint(rollback) == expectedPreviousFingerprint) {
             "The preserved previous wrapped key does not match the journal fingerprint."
         }
+        val activeBeforeRestore = prefs.getString(VALUE, null)
+            ?: throw DatabaseKeyUnavailableException("The active wrapped database key is missing.")
+        check(
+            wrappedFingerprint(activeBeforeRestore) == expectedPreviousFingerprint ||
+                wrappedFingerprint(activeBeforeRestore) == expectedCurrentFingerprint
+        ) { "The active wrapped key does not match either side of this restore transaction." }
         val key = getExistingAesKey()
             ?: throw DatabaseKeyUnavailableException("The existing Android Keystore wrapping key is unavailable.")
         val previous = try {
