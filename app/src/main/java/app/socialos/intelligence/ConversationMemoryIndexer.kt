@@ -3,7 +3,6 @@ package app.socialos.intelligence
 import app.socialos.data.ArchiveDao
 import app.socialos.data.ConversationMemoryTerm
 import app.socialos.data.MessageDao
-import app.socialos.data.SocialMessage
 import java.util.Locale
 
 /** Progress from one resumable indexing pass over a conversation's complete imported history. */
@@ -31,7 +30,7 @@ object ConversationMemoryIndexer {
         "could", "should", "can", "did", "hai", "hain", "tha", "thi", "the", "aur",
         "hai", "ho", "ki", "ka", "ke", "ko", "me", "mein", "mai", "kya", "kaise",
         "kab", "kyun", "nahi", "nahin", "haan", "han", "tum", "aap", "hum", "mera",
-        "meri", "mere", "tera", "teri", "tere", "yeh", "woh", "toh", "bhi", "ab",
+        "meri", "mere", "tera", "teri", "tere", "yeh", "woh", "toh", "bhi", "ab", "liye", "karte", "karti", "karta", "karna", "karne",
         "kal", "bas", "kar", "karo", "raha", "rahi", "rahe"
     )
 
