@@ -3,6 +3,7 @@ package app.socialos
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -31,6 +32,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.background
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -107,18 +110,12 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = Color(0xFFFFB84D).copy(alpha = 0.13f)
-                    ) {
-                        Text(
-                            "✦",
-                            modifier = Modifier.padding(horizontal = 15.dp, vertical = 9.dp),
-                            color = Color(0xFFFFC34D),
-                            style = MaterialTheme.typography.headlineLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    Image(
+                        painter = painterResource(R.drawable.phoenixos_brand_art),
+                        contentDescription = "PhoenixOS phoenix emblem",
+                        modifier = Modifier.size(58.dp),
+                        contentScale = ContentScale.Crop
+                    )
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text("PHOENIXOS", style = MaterialTheme.typography.labelMedium, color = Color(0xFFFFC34D), fontWeight = FontWeight.Bold)
@@ -168,6 +165,32 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                         )
                     }
                 }
+            }
+        }
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(22.dp),
+            color = Color(0xFF10182B),
+            tonalElevation = 1.dp
+        ) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("▥", color = Color(0xFFFFC34D), style = MaterialTheme.typography.titleLarge)
+                    Spacer(Modifier.width(10.dp))
+                    Text("YOUR CONTEXT", color = Color(0xFFF4F5FA), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Recent conversations", color = Color(0xFFABB6CB), style = MaterialTheme.typography.bodySmall)
+                        Text(conversations.size.toString(), color = Color(0xFFF4F5FA), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("People profiles", color = Color(0xFFABB6CB), style = MaterialTheme.typography.bodySmall)
+                        Text(contacts.size.toString(), color = Color(0xFFF4F5FA), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Text("Counts reflect only information you have imported or added to PhoenixOS.", color = Color(0xFFABB6CB), style = MaterialTheme.typography.labelSmall)
             }
         }
 
