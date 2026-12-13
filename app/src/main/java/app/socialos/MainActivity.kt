@@ -46,6 +46,9 @@ import app.socialos.intelligence.CommunicationStyleAnalyzer
 import app.socialos.intelligence.CommunicationStyleProfile
 import app.socialos.intelligence.WritingStyleDeviation
 import app.socialos.intelligence.WritingStyleDeviationAnalyzer
+import app.socialos.intelligence.ScreenshotChatParser
+import app.socialos.intelligence.ScreenshotOcrLine
+import app.socialos.intelligence.ScreenshotChatParseResult
 import app.socialos.media.TemporaryMediaProcessor
 import app.socialos.media.MediaZipMatch
 import app.socialos.media.WhatsAppMediaZipImport
@@ -135,6 +138,7 @@ private fun PhoenixOSHome() {
     var screenshotOcrText by remember { mutableStateOf("") }
     var screenshotOcrStatus by remember { mutableStateOf("") }
     var screenshotOcrBusy by remember { mutableStateOf(false) }
+    var screenshotChatParse by remember { mutableStateOf<ScreenshotChatParseResult?>(null) }
     var speechModelInstalled by remember { mutableStateOf(false) }
     var speechTranscriptionEnabled by remember { mutableStateOf(false) }
     var speechLanguage by remember { mutableStateOf("auto") }
@@ -254,15 +258,27 @@ private fun PhoenixOSHome() {
                         val image = InputImage.fromFilePath(context, uri)
                         val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
                         try {
-                            Tasks.await(recognizer.process(image)).text
+                            val recognized = Tasks.await(recognizer.process(image))
+                            val lines = recognized.textBlocks.flatMap { it.lines }.mapNotNull { line ->
+                                val bounds = line.boundingBox ?: return@mapNotNull null
+                                ScreenshotOcrLine(line.text, bounds.left, bounds.top, bounds.right, bounds.bottom)
+                            }
+                            recognized.text to ScreenshotChatParser.parse(lines, image.width, image.height)
                         } finally {
                             recognizer.close()
                         }
                     }
                 }
-                result.onSuccess { text ->
-                    screenshotOcrText = text
-                    screenshotOcrStatus = if (text.isBlank()) "No readable text was found. Try a clearer screenshot." else "Text extracted on-device. Remove other people's messages and keep only the messages you wrote before checking."
+                result.onSuccess { extracted ->
+                    screenshotOcrText = extracted.first
+                    screenshotChatParse = extracted.second
+                    screenshotOcrStatus = if (extracted.first.isBlank()) {
+                        "No readable text was found. Try a clearer screenshot."
+                    } else if (extracted.second.isLikelyChat) {
+                        "Possible chat layout detected locally. Review the proposed message sides below; this is not yet an import."
+                    } else {
+                        "Text extracted locally, but a chat layout could not be identified confidently."
+                    }
                 }.onFailure { screenshotOcrStatus = it.message ?: "Could not read this screenshot." }
                 screenshotOcrBusy = false
             }
