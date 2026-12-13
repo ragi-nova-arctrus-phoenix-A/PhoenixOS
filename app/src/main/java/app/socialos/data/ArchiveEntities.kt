@@ -347,3 +347,22 @@ data class ConversationMemoryMessageSignals(
     val observedAt: Long,
     val signalTypes: List<String>
 )
+
+
+/** Explicit user decision about whether an outgoing message is a trusted writing sample. */
+@Entity(
+    tableName = "writing_style_reviews",
+    foreignKeys = [androidx.room.ForeignKey(
+        entity = SocialMessage::class,
+        parentColumns = ["id"],
+        childColumns = ["messageId"],
+        onDelete = androidx.room.ForeignKey.CASCADE
+    )],
+    indices = [Index(value = ["messageId"]), Index(value = ["decision", "reviewedAt"])]
+)
+data class WritingStyleReview(
+    @PrimaryKey val messageId: Long,
+    /** One of approved, rejected, or uncertain. Only approved samples enter the baseline. */
+    val decision: String,
+    val reviewedAt: Long
+)

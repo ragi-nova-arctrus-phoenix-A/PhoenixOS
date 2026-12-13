@@ -48,6 +48,7 @@ import app.socialos.data.ParticipantAlias
 import app.socialos.data.SocialMessage
 import app.socialos.data.SourceImport
 import app.socialos.data.UserIdentity
+import app.socialos.data.WritingStyleReview
 import app.socialos.security.LocalDatabase
 import app.socialos.security.DatabaseKeyUnavailableException
 import app.socialos.intelligence.CommunicationStyleAnalyzer
@@ -148,6 +149,8 @@ private fun PhoenixOSHome() {
     var styleDeviation by remember { mutableStateOf<WritingStyleDeviation?>(null) }
     var styleScanStatus by remember { mutableStateOf("") }
     var styleScanning by remember { mutableStateOf(false) }
+    var styleReviewCandidates by remember { mutableStateOf<List<SocialMessage>>(emptyList()) }
+    var styleReviewDecisions by remember { mutableStateOf<Map<Long, String>>(emptyMap()) }
     var screenshotOcrText by remember { mutableStateOf("") }
     var screenshotOcrStatus by remember { mutableStateOf("") }
     var screenshotOcrBusy by remember { mutableStateOf(false) }
@@ -189,7 +192,7 @@ private fun PhoenixOSHome() {
             withContext(Dispatchers.IO) {
                 val database = LocalDatabase.get(context)
                 database.openHelper.writableDatabase
-                CommunicationStyleAnalyzer.analyze(database.messageDao().outgoingForStyleAnalysis())
+                CommunicationStyleAnalyzer.analyze(database.messageDao().trustedOutgoingForStyleAnalysis())
             }
         }
         startup.onSuccess { styleProfile = it }
@@ -231,8 +234,11 @@ private fun PhoenixOSHome() {
                 LocalDatabase.get(context).archiveDao().conversations()
             }
             styleProfile = withContext(Dispatchers.IO) {
-                CommunicationStyleAnalyzer.analyze(LocalDatabase.get(context).messageDao().outgoingForStyleAnalysis())
+                CommunicationStyleAnalyzer.analyze(LocalDatabase.get(context).messageDao().trustedOutgoingForStyleAnalysis())
             }
+            val dao = LocalDatabase.get(context).messageDao()
+            styleReviewCandidates = dao.unreviewedOutgoingForStyleReview()
+            styleReviewDecisions = dao.writingStyleReviews().associate { it.messageId to it.decision }
             if (selectedStyleScanKey.isBlank()) selectedStyleScanKey = styleScanConversations.firstOrNull()?.conversationKey.orEmpty()
         }
     }
@@ -1001,7 +1007,7 @@ private fun PhoenixOSHome() {
                                             mediaRefreshToken++
                                             mediaZipMatches = emptyMap()
                                             styleProfile = withContext(Dispatchers.IO) {
-                                                CommunicationStyleAnalyzer.analyze(LocalDatabase.get(context).messageDao().outgoingForStyleAnalysis())
+                                                CommunicationStyleAnalyzer.analyze(LocalDatabase.get(context).messageDao().trustedOutgoingForStyleAnalysis())
                                             }
                                         }.onFailure { error ->
                                             importStatus = error.message ?: "Could not save this conversation."
@@ -1032,15 +1038,58 @@ private fun PhoenixOSHome() {
                         if (profile == null || profile.messageCount == 0) {
                             Text("Import conversations and confirm your sender identity. PhoenixOS builds a baseline from your outgoing messages only.")
                         } else {
-                            Text("Baseline from ${profile.messageCount} outgoing messages. Aggregate signals only; message text is not stored in this profile.")
+                            Text("Trusted baseline from ${profile.messageCount} messages you explicitly approved below. Unreviewed and rejected messages are excluded.")
                             Text("Average length: ${profile.averageWords} words · Short messages: ${profile.shortMessagePercent}%")
                             Text("Questions: ${profile.questionPercent}% · Exclamations: ${profile.exclamationPercent}%")
                             Text("Emoji use: ${profile.emojiMessagePercent}% · Lowercase starts: ${profile.lowercaseStartPercent}%")
                             Text("Greeting messages: ${profile.greetingPercent}%")
                         }
                         HorizontalDivider()
+                        Text("Review outgoing messages for your trusted baseline", style = MaterialTheme.typography.titleSmall)
+                        Text("Only messages you approve become writing samples. Rejected and uncertain messages stay out of the baseline. Your decisions are saved in the encrypted local archive.", style = MaterialTheme.typography.bodySmall)
+                        Text("${styleReviewDecisions.values.count { it == "approved" }} approved · ${styleReviewDecisions.values.count { it == "rejected" }} rejected · ${styleReviewDecisions.values.count { it == "uncertain" }} marked uncertain", style = MaterialTheme.typography.labelMedium)
+                        if (styleReviewCandidates.isEmpty()) {
+                            Text("No unreviewed outgoing messages in the current review batch. Import more conversation history to review additional samples.", style = MaterialTheme.typography.bodySmall)
+                        } else {
+                            styleReviewCandidates.take(20).forEach { message ->
+                                Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(message.body.take(220), style = MaterialTheme.typography.bodyMedium)
+                                    Text("From ${styleScanConversations.firstOrNull { it.conversationKey == message.conversationKey }?.displayLabel ?: "an archived conversation"} · ${java.text.DateFormat.getDateInstance().format(java.util.Date(message.receivedAt))}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        TextButton(onClick = {
+                                            scope.launch {
+                                                val decision = "approved"
+                                                LocalDatabase.get(context).messageDao().saveWritingStyleReview(WritingStyleReview(message.id, decision, System.currentTimeMillis()))
+                                                styleReviewDecisions = styleReviewDecisions + (message.id to decision)
+                                                styleReviewCandidates = styleReviewCandidates.filterNot { it.id == message.id }
+                                                styleProfile = withContext(Dispatchers.IO) { CommunicationStyleAnalyzer.analyze(LocalDatabase.get(context).messageDao().trustedOutgoingForStyleAnalysis()) }
+                                            }
+                                        }) { Text("Approve") }
+                                        TextButton(onClick = {
+                                            scope.launch {
+                                                val decision = "rejected"
+                                                LocalDatabase.get(context).messageDao().saveWritingStyleReview(WritingStyleReview(message.id, decision, System.currentTimeMillis()))
+                                                styleReviewDecisions = styleReviewDecisions + (message.id to decision)
+                                                styleReviewCandidates = styleReviewCandidates.filterNot { it.id == message.id }
+                                            }
+                                        }) { Text("Reject") }
+                                        TextButton(onClick = {
+                                            scope.launch {
+                                                val decision = "uncertain"
+                                                LocalDatabase.get(context).messageDao().saveWritingStyleReview(WritingStyleReview(message.id, decision, System.currentTimeMillis()))
+                                                styleReviewDecisions = styleReviewDecisions + (message.id to decision)
+                                                styleReviewCandidates = styleReviewCandidates.filterNot { it.id == message.id }
+                                            }
+                                        }) { Text("Uncertain") }
+                                    }
+                                }
+                                HorizontalDivider()
+                            }
+                            if (styleReviewCandidates.size > 20) Text("${styleReviewCandidates.size - 20} more messages will be available in later review batches.", style = MaterialTheme.typography.bodySmall)
+                        }
+                        HorizontalDivider()
                         Text("Check a conversation for writing-style differences", style = MaterialTheme.typography.titleSmall)
-                        Text("Choose a conversation. PhoenixOS compares its outgoing messages with your outgoing messages from other conversations, so the conversation being checked is not used to build its own baseline.", style = MaterialTheme.typography.bodySmall)
+                        Text("Choose a conversation. PhoenixOS compares it only against messages you have approved from other conversations. Suspect, rejected, incoming and unreviewed messages are excluded.", style = MaterialTheme.typography.bodySmall)
                         Box {
                             TextButton(onClick = { styleScanMenuExpanded = true }, enabled = styleScanConversations.isNotEmpty()) {
                                 Text(styleScanConversations.firstOrNull { it.conversationKey == selectedStyleScanKey }?.displayLabel ?: "Choose conversation")
@@ -1068,7 +1117,7 @@ private fun PhoenixOSHome() {
                                     val result = runCatching {
                                         withContext(Dispatchers.IO) {
                                             val dao = LocalDatabase.get(context).messageDao()
-                                            val baseline = dao.outgoingForStyleAnalysisExcluding(selectedStyleScanKey)
+                                            val baseline = dao.trustedOutgoingForStyleAnalysisExcluding(selectedStyleScanKey)
                                             val sample = dao.outgoingMessagesForStyleCheck(selectedStyleScanKey)
                                             WritingStyleDeviationAnalyzer.compare(baseline, sample)
                                         }
@@ -1142,7 +1191,7 @@ private fun PhoenixOSHome() {
                                         styleScanning = true
                                         val result = runCatching {
                                             withContext(Dispatchers.IO) {
-                                                val baseline = LocalDatabase.get(context).messageDao().outgoingForStyleAnalysis()
+                                                val baseline = LocalDatabase.get(context).messageDao().trustedOutgoingForStyleAnalysis()
                                                 val now = System.currentTimeMillis()
                                                 val sample = screenshotOcrText.lineSequence().map { it.trim() }.filter { it.isNotBlank() }
                                                     .mapIndexed { index, body ->
