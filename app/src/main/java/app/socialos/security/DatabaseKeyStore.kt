@@ -272,6 +272,9 @@ internal class DatabaseKeyStoreBackend(
         val prefs = context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
         val rollback = prefs.getString(ROLLBACK_RESTORE_VALUE, null)
         if (rollback == null) {
+            check(!prefs.contains(ROLLBACK_TRANSACTION_ID) &&
+                !prefs.contains(PENDING_RESTORE_VALUE)
+            ) { "Restore rollback metadata is inconsistent." }
             val active = prefs.getString(VALUE, null)
             check(active != null && wrappedFingerprint(active) == expectedPreviousFingerprint) {
                 "The previous wrapped key is unavailable for this restore transaction."
@@ -347,9 +350,9 @@ internal class DatabaseKeyStoreBackend(
         }
         val rollback = prefs.getString(ROLLBACK_RESTORE_VALUE, null)
         if (rollback == null) {
-            check(prefs.getString(ROLLBACK_TRANSACTION_ID, null) == null) {
-                "Restore rollback metadata is inconsistent."
-            }
+            check(prefs.getString(ROLLBACK_TRANSACTION_ID, null) == null &&
+                !prefs.contains(PENDING_RESTORE_VALUE)
+            ) { "Restore rollback metadata is inconsistent." }
             return
         }
         check(prefs.getString(ROLLBACK_TRANSACTION_ID, null) == transactionId) {
