@@ -1,0 +1,80 @@
+package app.socialos.media
+
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.nio.file.Files
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+class WhatsAppMediaZipReaderTest {
+    @Test
+    fun matchesAttachmentByCaseInsensitiveBasenameWithoutExtracting() {
+        val dir = Files.createTempDirectory("phoenix-zip-test").toFile()
+        try {
+            val zip = createZip(dir, "WhatsApp/Media/IMG-01.JPG" to "image-bytes")
+            val result = WhatsAppMediaZipReader.inspect(zip, listOf("img-01.jpg"))
+            assertEquals(MediaZipMatch.Available("WhatsApp/Media/IMG-01.JPG", 11L), result["img-01.jpg"])
+            assertEquals(listOf("export.zip"), dir.listFiles().orEmpty().map { it.name })
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun reportsDuplicateBasenamesAsAmbiguous() {
+        val dir = Files.createTempDirectory("phoenix-zip-test").toFile()
+        try {
+            val zip = createZip(dir, "one/IMG-01.jpg" to "a", "two/IMG-01.jpg" to "b")
+            val result = WhatsAppMediaZipReader.inspect(zip, listOf("IMG-01.jpg"))
+            assertEquals(MediaZipMatch.Ambiguous, result["IMG-01.jpg"])
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun doesNotMatchUnsafeTraversalEntries() {
+        val dir = Files.createTempDirectory("phoenix-zip-test").toFile()
+        try {
+            val zip = createZip(dir, "../IMG-01.jpg" to "unsafe")
+            val result = WhatsAppMediaZipReader.inspect(zip, listOf("IMG-01.jpg"))
+            assertEquals(MediaZipMatch.Missing, result["IMG-01.jpg"])
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun processesMatchedEntryThroughTemporaryStagingAndDeletesIt() = runBlocking {
+        val dir = Files.createTempDirectory("phoenix-zip-test").toFile()
+        val cache = File(dir, "cache").apply { mkdirs() }
+        try {
+            val zip = createZip(dir, "IMG-01.jpg" to "image-bytes")
+            val match = WhatsAppMediaZipReader.inspect(zip, listOf("IMG-01.jpg")).getValue("IMG-01.jpg")
+            val content = WhatsAppMediaZipReader.process(zip, match, cache) { staged ->
+                assertTrue(staged.exists())
+                staged.readText()
+            }
+            assertEquals("image-bytes", content)
+            assertTrue(cache.listFiles().orEmpty().isEmpty())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    private fun createZip(dir: File, vararg files: Pair<String, String>): File {
+        val zip = File(dir, "export.zip")
+        ZipOutputStream(zip.outputStream()).use { output ->
+            files.forEach { (name, content) ->
+                output.putNextEntry(ZipEntry(name))
+                output.write(content.toByteArray())
+                output.closeEntry()
+            }
+        }
+        return zip
+    }
+}
