@@ -61,7 +61,7 @@ class WhisperTinyModelPackTest {
         val archive = ByteArrayOutputStream().also { bytes ->
             ZipOutputStream(bytes).use { zip ->
                 repeat(2) {
-                    zip.putNextEntry(ZipEntry("model/${WhisperTinyModelPack.ENCODER_FILE}"))
+                    zip.putNextEntry(ZipEntry("${if (it == 0) "model" else "alternate"}/${WhisperTinyModelPack.ENCODER_FILE}"))
                     zip.write(byteArrayOf(1))
                     zip.closeEntry()
                 }
