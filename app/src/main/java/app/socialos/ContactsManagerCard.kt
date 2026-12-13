@@ -236,8 +236,11 @@ internal fun ContactsManagerCard() {
                                         val drafts = LocalPersonInsightAnalyzer.analyse(person.contactId, messages, now)
                                         drafts.forEach { draft ->
                                             val existing = archive.personInsight(draft.insight.insightId)
-                                            if (existing == null || existing.status == "active") {
-                                                archive.savePersonInsight(draft.insight.copy(status = existing?.status ?: "active", createdAt = existing?.createdAt ?: now))
+                                            if (existing == null || (existing.status == "active" && existing.origin != "user_confirmed")) {
+                                                // Machine observations may refresh their wording and provenance.
+                                                // User-confirmed corrections are immutable to automatic re-analysis.
+                                                archive.savePersonInsight(draft.insight.copy(status = "active", origin = "observed", createdAt = existing?.createdAt ?: now))
+                                                archive.deleteEvidenceForInsight(draft.insight.insightId)
                                                 draft.evidence.forEach { archive.addPersonInsightEvidence(it) }
                                             }
                                         }
