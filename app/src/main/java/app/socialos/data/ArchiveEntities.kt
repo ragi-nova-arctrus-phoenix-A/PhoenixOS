@@ -277,7 +277,8 @@ data class ConversationMemoryIndex(
     @PrimaryKey val conversationKey: String,
     val lastIndexedMessageId: Long,
     val indexedMessageCount: Int,
-    val updatedAt: Long
+    val updatedAt: Long,
+    @ColumnInfo(defaultValue = "0") val lastSignalIndexedMessageId: Long = 0
 )
 
 /** Aggregate local topic signal. It is a retrieval hint, not a claim about a person's traits. */
@@ -317,8 +318,7 @@ data class ConversationMemoryEvidence(
 data class ConversationMemoryMessageTerms(
     val messageId: Long,
     val observedAt: Long,
-    val terms: List<String>,
-    val signalTypes: List<String> = emptyList()
+    val terms: List<String>
 )
 
 /** Evidence-backed candidate marker for a plan, commitment, decision or date mention. */
@@ -339,4 +339,11 @@ data class ConversationMemorySignal(
     val messageId: Long,
     val observedAt: Long,
     val confidence: Float
+)
+
+/** Separate resumable cursor for backfilling event signals after an app upgrade. */
+data class ConversationMemoryMessageSignals(
+    val messageId: Long,
+    val observedAt: Long,
+    val signalTypes: List<String>
 )
