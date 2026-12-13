@@ -20,12 +20,14 @@ Status: journal persistence foundation only. This does not install a database, p
 - The phase model now distinguishes `VERIFIED`, `CLEANUP_PENDING`, and `COMMITTED`. Rollback phases still record database and key restoration separately.
 - `RestoreRecoveryPlanner` is a pure, conservative decision table. It checks the six observed live/candidate/rollback database and wrapped-key fingerprints against the journal and refuses incomplete observations, unknown fingerprints, orphaned transaction artifacts, and unsupported layouts.
 - The planner covers the key rename/checkpoint windows on the forward path and the separately recorded rollback path. It only returns an action; it never performs a rename, deletes a file, promotes a key, or claims SQLCipher/Room validation.
-- A critical integration prerequisite remains: the current staged-key promotion primitive replaces the active wrapped-key preference. A coordinator must first add durable, authenticated rollback custody for the old wrapped-key blob; without that, a post-promotion rollback cannot be guaranteed. The planner's rollback-key fingerprint slot is a contract for that future mechanism, not evidence it already exists.
+- This branch adds durable rollback custody to `DatabaseKeyStoreBackend`: staging writes the candidate wrapped key, previous wrapped key, and transaction ID in one synchronous preferences commit; promotion retains the previous wrapped key; rollback restores it atomically; explicit retirement requires the expected active-key fingerprint and matching transaction ID.
+- The rollback blob remains AES-GCM-wrapped by the existing Android Keystore key. The store exposes SHA-256 fingerprints of the decoded wrapped blobs so a coordinator can bind operations to the journal. Commit and rollback operations are idempotent across the preference-commit/journal-checkpoint crash window.
+- This key-store primitive is not yet connected to the database transaction coordinator. The planner remains a decision table only, and callers must still verify database state before retiring rollback material.
 - The model, store, and planner are not wired into application startup or LocalDatabase. No claim is made that restore recovery is active.
 
 ## Next required implementation
 
-1. Add authenticated, durable rollback custody for the previous wrapped-key blob before any candidate key promotion.
+1. Verify this rollback-custody primitive under Android instrumentation and add process-death/fault-injection coverage around each SharedPreferences commit.
 2. Add fault-injection tests for every journal write, database/sidecar rename, wrapped-key snapshot/promotion/restore and cleanup boundary.
 3. Implement a filesystem observer that hashes database main files and the complete SQLite sidecar set consistently while Room is closed.
 4. Connect planner actions to a coordinator that rechecks preconditions immediately before each operation and persists the next phase after each durable boundary.
