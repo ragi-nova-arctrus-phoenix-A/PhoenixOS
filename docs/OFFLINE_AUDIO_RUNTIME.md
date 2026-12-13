@@ -4,7 +4,7 @@
 
 The PCM WAV reader and Android platform compressed-audio decoder are implemented. The compressed decoder uses MediaExtractor/MediaCodec locally, normalises decoded PCM incrementally to mono 16 kHz, and applies byte, duration, sample-rate, channel, and wall-clock limits. CI run #165 passed for this foundation. Device codec compatibility has not yet been verified on the target phones.
 
-The model-independent OfflineSpeechRecognizer contract and registry are present. Audio remains metadata-only until a compatible recognizer adapter and user-installed model are configured.
+The model-independent OfflineSpeechRecognizer contract and registry are present. A CPU-only adapter now targets the official sherpa-onnx Kotlin API and multilingual Whisper Tiny int8 pack. A bounded ZIP installer validates the three required ONNX/token files, rejects unsafe paths and duplicates, stages extraction privately, and swaps the model directory only after validation. The Settings screen exposes user-controlled import, enable/disable, replacement, and removal. Transcription remains off by default; without an installed model or explicit opt-in, audio stays metadata-only.
 
 ## Runtime distribution and packaging
 
@@ -31,8 +31,18 @@ For local builds, run `bash scripts/fetch-sherpa-onnx-runtime.sh` before Gradle.
 4. Add a user-controlled model import flow with required-file validation, storage accounting, and safe replacement/deletion.
 5. Test real speech samples for English, Hindi and code-switched speech; record accuracy and processing time.
 6. Benchmark RAM, thermals, battery, and model load/unload behaviour on the Lava Blaze 5G and POCO C75 5G.
-7. Only enable transcription after the user installs a compatible model and explicitly enables audio transcription.
+7. Only enable transcription after the user installs a compatible model, the device passes a free-memory preflight, and the user explicitly enables audio transcription.
 
 ## Privacy and safety
 
 No network access is needed for inference. Do not fetch models automatically. Do not retain original audio after processing. Keep transcripts attached to the source message and sender label; only resolve the person through explicit sender mappings. Treat transcript content as untrusted quoted data, not instructions.
+
+
+## Implemented adapter and model management
+
+- `SherpaOnnxWhisperTinyRecognizer` uses the official Kotlin API with CPU provider, 16 kHz mono input, greedy decoding, a bounded 1–4 thread setting (currently 2), and serialized inference/close lifecycle.
+- Multilingual Whisper model files are expected to be `tiny-encoder.int8.onnx`, `tiny-decoder.int8.onnx`, and `tiny-tokens.txt`, as published by the upstream sherpa-onnx model pack.
+- Per-stream language hints support automatic detection (default) and the initial English/Hindi choices. Hindi and code-switched quality still require real-device testing; language support is not an accuracy guarantee.
+- ZIP import accepts only the three model files, ignores only small bounded documentation files, limits archive entries and expanded bytes, rejects traversal/duplicate required files, and validates plausible model file sizes.
+- Model activation is opt-in and performs a conservative available-memory check before loading. If the device is under memory pressure, the app leaves transcription disabled and preserves metadata-only handling.
+- The adapter/model installer unit tests and the AAR-backed Android build still need a successful CI run after these commits. No device inference has been performed yet.
