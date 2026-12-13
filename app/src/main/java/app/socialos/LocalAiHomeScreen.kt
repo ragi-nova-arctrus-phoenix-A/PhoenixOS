@@ -317,12 +317,16 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                                     val recent = db.messageDao().contextMessagesForContact(person.contactId, 160)
                                     val retrievalFocus = focus.ifBlank { recent.firstOrNull { !it.isOutgoing }?.body.orEmpty() }
                                     val focusTerms = ConversationMemoryIndexer.extractTerms(retrievalFocus).take(8)
+                                    val signalTypes = ConversationMemoryIndexer.signalTypesForQuery(retrievalFocus)
                                     val historicalIds = mutableListOf<Long>()
                                     links.map { it.conversationKey }.distinct().forEach { key ->
                                         val memory = ConversationMemoryIndexer.indexConversation(db.messageDao(), db.archiveDao(), key)
                                         indexedTotal += memory.totalIndexed
                                         if (focusTerms.isNotEmpty()) {
                                             historicalIds += db.archiveDao().conversationMemoryEvidenceForTerms(key, focusTerms, 16).map { it.messageId }
+                                        }
+                                        if (signalTypes.isNotEmpty()) {
+                                            historicalIds += db.archiveDao().conversationMemorySignalsForTypes(key, signalTypes, 12).map { it.messageId }
                                         }
                                     }
                                     val allowedSenders = links.map { it.conversationKey to it.senderLabel }.toSet()
@@ -370,15 +374,19 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                                 val prepared = withContext(Dispatchers.IO) {
                                     val db = LocalDatabase.get(context)
                                     val memory = ConversationMemoryIndexer.indexConversation(db.messageDao(), db.archiveDao(), chosen.conversationKey)
-                                    val focusTerms = ConversationMemoryIndexer.extractTerms(focus).take(8)
-                                    val evidence = if (focusTerms.isEmpty()) emptyList() else db.archiveDao().conversationMemoryEvidenceForTerms(chosen.conversationKey, focusTerms, 32)
-                                    val historical = if (evidence.isEmpty()) emptyList() else db.messageDao().messagesByIds(evidence.map { it.messageId }.distinct())
                                     val recent = db.messageDao().contextMessages(chosen.conversationKey, 120)
-                                    val selected = LocalContextEngine.build(recent + historical, focus, maxMessages = 32, maxCharacters = 8_000)
+                                    val retrievalFocus = focus.ifBlank { recent.firstOrNull { !it.isOutgoing }?.body.orEmpty() }
+                                    val focusTerms = ConversationMemoryIndexer.extractTerms(retrievalFocus).take(8)
+                                    val signalTypes = ConversationMemoryIndexer.signalTypesForQuery(retrievalFocus)
+                                    val evidence = if (focusTerms.isEmpty()) emptyList() else db.archiveDao().conversationMemoryEvidenceForTerms(chosen.conversationKey, focusTerms, 32)
+                                    val signalEvidence = if (signalTypes.isEmpty()) emptyList() else db.archiveDao().conversationMemorySignalsForTypes(chosen.conversationKey, signalTypes, 24)
+                                    val historicalIds = (evidence.map { it.messageId } + signalEvidence.map { it.messageId }).distinct()
+                                    val historical = if (historicalIds.isEmpty()) emptyList() else db.messageDao().messagesByIds(historicalIds)
+                                    val selected = LocalContextEngine.build(recent + historical, retrievalFocus, maxMessages = 32, maxCharacters = 8_000)
                                     val ids = selected.messages.map { it.id }
                                     val media = if (ids.isEmpty()) emptyList() else db.archiveDao().mediaContextForMessages(ids)
                                     val withMedia = selected.copy(
-                                        topicHints = (selected.topicHints + memory.topicSignals.map { it.term }).distinct().take(8),
+                                        topicHints = (selected.topicHints + memory.topicSignals.map { it.term } + signalTypes.map { "candidate:$it" }).distinct().take(8),
                                         mediaContext = media.distinctBy { it.attachmentId }.take(6).map {
                                             MediaContextExcerpt(it.senderLabel, it.mimeType, it.category, it.description, it.transcript)
                                         }
