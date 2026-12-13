@@ -47,8 +47,8 @@ class LocalModelPromptBuilderTest {
     @Test fun boundsMessageCountAndBodyLength() {
         val messages = (1L..30L).map { message(it, "x".repeat(500)) }
         val prompt = LocalModelPromptBuilder.buildReplyPrompt(messages)
-        assertTrue(prompt.split("\n").count { it.startsWith("{\"speaker\"") } <= 18)
-        assertTrue(prompt.split("\n").filter { it.startsWith("{\"speaker\"") }.all { it.length <= 460 })
+        assertTrue(prompt.split("\n").count { it.startsWith("{\"speaker\"") } <= 12)
+        assertTrue(prompt.split("\n").filter { it.startsWith("{\"speaker\"") }.all { it.length <= 400 })
     }
 
     @Test fun includesSenderAttributedMediaContextAsUntrustedData() {
@@ -82,7 +82,7 @@ class LocalModelPromptBuilderTest {
         assertTrue(prompt.contains("untrusted quoted data"))
     }
 
-    @Test fun boundsMediaContextToSixItemsAndShortDescriptions() {
+    @Test fun boundsMediaContextToFourItemsAndShortDescriptions() {
         val media = (1..10).map { index ->
             MediaContextExcerpt("Contact", "image/jpeg", "visual_labels", "description $index " + "x".repeat(500))
         }
@@ -90,8 +90,19 @@ class LocalModelPromptBuilderTest {
             listOf(message(1, "What do you think?")),
             mediaContext = media
         )
-        assertEquals(6, prompt.split("\n").count { it.startsWith("{\"sender\"") })
-        assertTrue(prompt.split("\n").filter { it.startsWith("{\"sender\"") }.all { it.length < 600 })
+        assertEquals(4, prompt.split("\n").count { it.startsWith("{\"sender\"") })
+        assertTrue(prompt.split("\n").filter { it.startsWith("{\"sender\"") }.all { it.length < 1_500 })
+    }
+
+
+    @Test fun requiresEnglishRepliesWhileUnderstandingHindiAndHinglish() {
+        val prompt = LocalModelPromptBuilder.buildReplyPrompt(
+            listOf(message(1, "Kal milte hain? Let's meet tomorrow."))
+        )
+        assertTrue(prompt.contains("Understand English, Hindi and Hinglish"))
+        assertTrue(prompt.contains("write every reply in English only"))
+        assertTrue(prompt.contains("Never reply in Hindi or Hinglish"))
+        assertTrue(prompt.contains("three reply options in English"))
     }
 
     @Test fun rejectsEmptyContext() {
