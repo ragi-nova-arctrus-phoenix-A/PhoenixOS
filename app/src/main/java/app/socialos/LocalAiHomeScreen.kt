@@ -20,6 +20,7 @@ import app.socialos.intelligence.MediaContextExcerpt
 import app.socialos.intelligence.OfflineReplyDraftEngine
 import app.socialos.intelligence.ReplyDraft
 import app.socialos.intelligence.LocalModelPromptBuilder
+import app.socialos.intelligence.ReplyLanguagePreference
 import app.socialos.intelligence.LocalModelProviderRegistry
 import app.socialos.intelligence.LocalModelStore
 import androidx.compose.material3.OutlinedTextField
@@ -65,6 +66,8 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
     var selectedConversation by remember { mutableStateOf<ArchivedConversation?>(null) }
     var conversationMenuOpen by remember { mutableStateOf(false) }
     var focus by remember { mutableStateOf("") }
+    var replyLanguage by remember { mutableStateOf(ReplyLanguagePreference.FOLLOW_REQUEST) }
+    var replyLanguageMenuOpen by remember { mutableStateOf(false) }
     var contextBundle by remember { mutableStateOf<LocalContextBundle?>(null) }
     var contextStatus by remember { mutableStateOf("Choose an archived conversation to prepare local context.") }
     var preparing by remember { mutableStateOf(false) }
@@ -272,6 +275,30 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                     placeholder = { Text("e.g. weekend plans, an earlier question…") },
                     singleLine = true
                 )
+                Box {
+                    OutlinedButton(
+                        onClick = { replyLanguageMenuOpen = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Reply language: " + when (replyLanguage) {
+                            ReplyLanguagePreference.FOLLOW_REQUEST -> "Follow my request (English by default)"
+                            ReplyLanguagePreference.ENGLISH -> "English"
+                            ReplyLanguagePreference.HINGLISH -> "Hinglish"
+                            ReplyLanguagePreference.HINDI -> "Hindi"
+                        })
+                    }
+                    DropdownMenu(expanded = replyLanguageMenuOpen, onDismissRequest = { replyLanguageMenuOpen = false }) {
+                        DropdownMenuItem(text = { Text("Follow my request (English by default)") }, onClick = { replyLanguage = ReplyLanguagePreference.FOLLOW_REQUEST; replyLanguageMenuOpen = false })
+                        DropdownMenuItem(text = { Text("English") }, onClick = { replyLanguage = ReplyLanguagePreference.ENGLISH; replyLanguageMenuOpen = false })
+                        DropdownMenuItem(text = { Text("Hinglish") }, onClick = { replyLanguage = ReplyLanguagePreference.HINGLISH; replyLanguageMenuOpen = false })
+                        DropdownMenuItem(text = { Text("Hindi") }, onClick = { replyLanguage = ReplyLanguagePreference.HINDI; replyLanguageMenuOpen = false })
+                    }
+                }
+                Text(
+                    "English is the default. An explicit language request in your focus note is followed for that reply; you can also choose a language above.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Button(
                     onClick = {
                         val person = selectedContact ?: return@Button
@@ -368,7 +395,7 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                             scope.launch {
                                 try {
                                     localModelRuntime.resetConversation()
-                                    localModelRuntime.generate(LocalModelPromptBuilder.buildReplyPrompt(bundle.messages, focus, bundle.mediaContext))
+                                    localModelRuntime.generate(LocalModelPromptBuilder.buildReplyPrompt(bundle.messages, focus, bundle.mediaContext, replyLanguage))
                                 } catch (error: Exception) {
                                     modelImportStatus = error.message ?: "Local generation failed."
                                 }
