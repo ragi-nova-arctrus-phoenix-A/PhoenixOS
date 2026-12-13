@@ -269,3 +269,46 @@ data class MediaObservation(
     val analyzerId: String,
     val createdAt: Long
 )
+
+
+/** Progress marker for incremental, resumable indexing of every imported message in a conversation. */
+@Entity(tableName = "conversation_memory_index")
+data class ConversationMemoryIndex(
+    @PrimaryKey val conversationKey: String,
+    val lastIndexedMessageId: Long,
+    val indexedMessageCount: Int,
+    val updatedAt: Long
+)
+
+/** Aggregate local topic signal. It is a retrieval hint, not a claim about a person's traits. */
+@Entity(
+    tableName = "conversation_memory_terms",
+    primaryKeys = ["conversationKey", "term"],
+    indices = [Index(value = ["conversationKey", "occurrenceCount"])]
+)
+data class ConversationMemoryTerm(
+    val conversationKey: String,
+    val term: String,
+    val occurrenceCount: Int,
+    val latestObservedAt: Long,
+    val latestEvidenceMessageId: Long
+)
+
+/** Exact message provenance for each indexed term; deleting a message cascades its evidence. */
+@Entity(
+    tableName = "conversation_memory_evidence",
+    primaryKeys = ["conversationKey", "term", "messageId"],
+    foreignKeys = [androidx.room.ForeignKey(
+        entity = SocialMessage::class,
+        parentColumns = ["id"],
+        childColumns = ["messageId"],
+        onDelete = androidx.room.ForeignKey.CASCADE
+    )],
+    indices = [Index(value = ["messageId"]), Index(value = ["conversationKey", "term"])]
+)
+data class ConversationMemoryEvidence(
+    val conversationKey: String,
+    val term: String,
+    val messageId: Long,
+    val observedAt: Long
+)
