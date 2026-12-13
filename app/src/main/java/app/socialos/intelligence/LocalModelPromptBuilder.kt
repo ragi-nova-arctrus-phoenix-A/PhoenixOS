@@ -19,7 +19,7 @@ object LocalModelPromptBuilder {
         mediaContext: List<MediaContextExcerpt> = emptyList(),
         replyLanguage: ReplyLanguagePreference = ReplyLanguagePreference.FOLLOW_REQUEST
     ): String {
-        val selected = messages.sortedBy { it.receivedAt }.takeLast(MAX_MESSAGES)
+        val selected = selectMessagesForPrompt(messages)
         require(selected.isNotEmpty()) { "There are no conversation messages to analyse." }
         val safeFocus = focus.filterNot { it.isISOControl() }.take(MAX_FOCUS_CHARS).trim()
         val resolvedLanguage = resolveReplyLanguage(replyLanguage, safeFocus)
@@ -61,6 +61,29 @@ object LocalModelPromptBuilder {
             }
             append("Produce only the three reply options in the selected response language. These are drafts; never send anything.")
         }
+    }
+
+    /**
+     * Context selection has already ranked relevant historical evidence and recent continuity.
+     * Keep recent turns, but sample older selected evidence across the available time span so
+     * the prompt's safety budget does not silently discard every older message.
+     */
+    internal fun selectMessagesForPrompt(messages: List<SocialMessage>): List<SocialMessage> {
+        val chronological = messages.distinctBy { it.id }.sortedBy { it.receivedAt }
+        if (chronological.size <= MAX_MESSAGES) return chronological
+        val recentCount = 8
+        val historicalSlots = MAX_MESSAGES - recentCount
+        val older = chronological.dropLast(recentCount)
+        val sampledOlder = if (older.size <= historicalSlots) older else {
+            (0 until historicalSlots).map { slot ->
+                val index = if (historicalSlots == 1) older.lastIndex
+                else (slot.toDouble() * (older.lastIndex.toDouble() / (historicalSlots - 1))).toInt()
+                older[index]
+            }
+        }
+        return (sampledOlder + chronological.takeLast(recentCount))
+            .distinctBy { it.id }
+            .sortedBy { it.receivedAt }
     }
 
     internal fun resolveReplyLanguage(
