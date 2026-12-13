@@ -90,8 +90,24 @@ user-entered backup password as the snapshot. The implementation uses bounded st
 I/O, rejects oversized inputs, authenticates the complete payload before exposing a
 restored database file, and refuses to overwrite an existing backup.
 
-This is a cryptographic/storage primitive, **not yet a complete in-app backup/restore
-workflow**. Before production use, the application still needs to:
+### Staged restore-key handling
+
+`DatabaseKeyStore` now has a separate staging slot for a restored SQLCipher passphrase.
+It verifies that the current wrapped key and existing Android Keystore key are usable,
+wraps the candidate passphrase without changing the active key, and can either discard
+the staged value or promote it with one atomic SharedPreferences edit. It refuses to
+overwrite an already-staged restore key and clears temporary plaintext key buffers after
+use. Instrumentation coverage exercises staging, discard, promotion, and malformed-key
+rejection.
+
+This is only a key-storage primitive. It is **not safe to use as a database restore flow**
+until the app also has a durable restore journal, Room maintenance/write coordination,
+WAL checkpointing, SQLCipher integrity and schema validation, atomic database-file
+replacement, crash recovery, and rollback. In particular, do not replace the live database
+and then rely on a later key-promotion call without a journal that can recover either side
+of that boundary.
+
+Before production use, the application still needs to:
 - pause writes and checkpoint/truncate the SQLCipher WAL before taking a consistent snapshot;
 - close or otherwise safely snapshot Room without racing active database operations;
 - use Android's document picker for user-selected backup destinations and sources;
