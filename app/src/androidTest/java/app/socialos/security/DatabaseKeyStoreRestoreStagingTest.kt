@@ -99,6 +99,38 @@ class DatabaseKeyStoreRestoreStagingTest {
     }
 
     @Test
+    fun corruptedRollbackBlobCannotReplaceTheActiveCandidateKey() {
+        val isolated = isolatedStore()
+        val candidate = ByteArray(32) { (it * 5 + 17).toByte() }
+        val transactionId = "restore-corrupt-rollback"
+        try {
+            isolated.store.getOrCreatePassphrase(isolated.context).fill(0)
+            isolated.store.stageRestoredPassphrase(isolated.context, candidate, transactionId)
+            val oldFingerprint = isolated.store.getRollbackWrappedKeyFingerprint(isolated.context)!!
+            val candidateFingerprint = isolated.store.getStagedWrappedKeyFingerprint(isolated.context)!!
+            isolated.store.commitStagedRestoredPassphrase(
+                isolated.context, transactionId, candidateFingerprint
+            )
+            isolated.preferences.edit()
+                .putString("restore_rollback_wrapped_db_key", "tampered")
+                .commit()
+
+            val error = runCatching {
+                isolated.store.restorePreviousPassphrase(
+                    isolated.context, transactionId, oldFingerprint, candidateFingerprint
+                )
+            }.exceptionOrNull()
+
+            assertTrue(error is IllegalStateException)
+            assertEquals(candidateFingerprint, isolated.store.getActiveWrappedKeyFingerprint(isolated.context))
+            assertArrayEquals(candidate, isolated.store.getOrCreatePassphrase(isolated.context))
+        } finally {
+            candidate.fill(0)
+            isolated.close()
+        }
+    }
+
+    @Test
     fun rollbackMaterialCannotBeDiscardedBeforeCandidateCommit() {
         val isolated = isolatedStore()
         val active = isolated.store.getOrCreatePassphrase(isolated.context)
