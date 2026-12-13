@@ -1,0 +1,106 @@
+package app.socialos.security
+
+import android.content.Context
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteOpenHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class LocalDatabaseMigrationTest {
+
+    private fun helper(version: Int, create: (SupportSQLiteDatabase) -> Unit): SupportSQLiteOpenHelper {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        return FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(null)
+                .callback(object : SupportSQLiteOpenHelper.Callback(version) {
+                    override fun onCreate(db: SupportSQLiteDatabase) = create(db)
+                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+                    override fun onConfigure(db: SupportSQLiteDatabase) {
+                        db.setForeignKeyConstraintsEnabled(true)
+                    }
+                })
+                .build()
+        )
+    }
+
+    @Test
+    fun deletingMessagesKeepsMemoryAggregatesConsistentAfterMigration() {
+        val dbHelper = helper(10) { db ->
+            db.execSQL("CREATE TABLE social_messages (id INTEGER NOT NULL PRIMARY KEY, conversationKey TEXT NOT NULL)")
+            db.execSQL("CREATE TABLE conversation_memory_index (conversationKey TEXT NOT NULL PRIMARY KEY, lastIndexedMessageId INTEGER NOT NULL, indexedMessageCount INTEGER NOT NULL, updatedAt INTEGER NOT NULL)")
+            db.execSQL("CREATE TABLE conversation_memory_evidence (conversationKey TEXT NOT NULL, term TEXT NOT NULL, messageId INTEGER NOT NULL, observedAt INTEGER NOT NULL, PRIMARY KEY(conversationKey,term,messageId), FOREIGN KEY(messageId) REFERENCES social_messages(id) ON DELETE CASCADE)")
+            db.execSQL("CREATE TABLE conversation_memory_terms (conversationKey TEXT NOT NULL, term TEXT NOT NULL, occurrenceCount INTEGER NOT NULL, latestObservedAt INTEGER NOT NULL, latestEvidenceMessageId INTEGER NOT NULL, PRIMARY KEY(conversationKey,term))")
+        }
+        try {
+            val db = dbHelper.writableDatabase
+            db.execSQL("INSERT INTO social_messages VALUES (1,'chat')")
+            db.execSQL("INSERT INTO social_messages VALUES (2,'chat')")
+            db.execSQL("INSERT INTO conversation_memory_index VALUES ('chat',2,2,100)")
+            db.execSQL("INSERT INTO conversation_memory_evidence VALUES ('chat','__indexed__',1,100)")
+            db.execSQL("INSERT INTO conversation_memory_evidence VALUES ('chat','__indexed__',2,200)")
+            db.execSQL("INSERT INTO conversation_memory_evidence VALUES ('chat','meeting',1,100)")
+            db.execSQL("INSERT INTO conversation_memory_evidence VALUES ('chat','meeting',2,200)")
+            db.execSQL("INSERT INTO conversation_memory_terms VALUES ('chat','meeting',2,200,2)")
+
+            LocalDatabase.MIGRATION_10_11.migrate(db)
+
+            db.execSQL("DELETE FROM social_messages WHERE id=2")
+            db.query("SELECT indexedMessageCount FROM conversation_memory_index WHERE conversationKey='chat'").use {
+                assertTrue(it.moveToFirst())
+                assertEquals(1, it.getInt(0))
+            }
+            db.query("SELECT occurrenceCount,latestObservedAt,latestEvidenceMessageId FROM conversation_memory_terms WHERE conversationKey='chat' AND term='meeting'").use {
+                assertTrue(it.moveToFirst())
+                assertEquals(1, it.getInt(0))
+                assertEquals(100L, it.getLong(1))
+                assertEquals(1L, it.getLong(2))
+            }
+
+            db.execSQL("DELETE FROM social_messages WHERE id=1")
+            db.query("SELECT indexedMessageCount FROM conversation_memory_index WHERE conversationKey='chat'").use {
+                assertTrue(it.moveToFirst())
+                assertEquals(0, it.getInt(0))
+            }
+            db.query("SELECT COUNT(*) FROM conversation_memory_terms WHERE conversationKey='chat' AND term='meeting'").use {
+                assertTrue(it.moveToFirst())
+                assertEquals(0, it.getInt(0))
+            }
+        } finally {
+            dbHelper.close()
+        }
+    }
+
+    @Test
+    fun signalCursorMigrationPreservesExistingIndexAndStartsBackfillAtZero() {
+        val dbHelper = helper(12) { db ->
+            db.execSQL("CREATE TABLE conversation_memory_index (conversationKey TEXT NOT NULL PRIMARY KEY, lastIndexedMessageId INTEGER NOT NULL, indexedMessageCount INTEGER NOT NULL, updatedAt INTEGER NOT NULL)")
+            db.execSQL("INSERT INTO conversation_memory_index VALUES ('chat',900,120,123456)")
+        }
+        try {
+            val db = dbHelper.writableDatabase
+            LocalDatabase.MIGRATION_12_13.migrate(db)
+            db.query("SELECT lastIndexedMessageId,indexedMessageCount,lastSignalIndexedMessageId FROM conversation_memory_index WHERE conversationKey='chat'").use {
+                assertTrue(it.moveToFirst())
+                assertEquals(900L, it.getLong(0))
+                assertEquals(120, it.getInt(1))
+                assertEquals(0L, it.getLong(2))
+            }
+            db.query("PRAGMA table_info(conversation_memory_index)").use { cursor ->
+                val names = mutableSetOf<String>()
+                while (cursor.moveToNext()) names += cursor.getString(1)
+                assertTrue(names.contains("lastSignalIndexedMessageId"))
+                assertFalse(names.contains("replacementCursor"))
+            }
+        } finally {
+            dbHelper.close()
+        }
+    }
+}
