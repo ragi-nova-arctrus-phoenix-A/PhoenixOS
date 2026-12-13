@@ -319,3 +319,23 @@ data class ConversationMemoryMessageTerms(
     val observedAt: Long,
     val terms: List<String>
 )
+
+/** Evidence-backed candidate marker for a plan, commitment, decision or date mention. */
+@Entity(
+    tableName = "conversation_memory_signals",
+    primaryKeys = ["conversationKey", "signalType", "messageId"],
+    foreignKeys = [androidx.room.ForeignKey(
+        entity = SocialMessage::class,
+        parentColumns = ["id"],
+        childColumns = ["messageId"],
+        onDelete = androidx.room.ForeignKey.CASCADE
+    )],
+    indices = [Index(value = ["messageId"]), Index(value = ["conversationKey", "signalType", "observedAt"])]
+)
+data class ConversationMemorySignal(
+    val conversationKey: String,
+    val signalType: String,
+    val messageId: Long,
+    val observedAt: Long,
+    val confidence: Float
+)
