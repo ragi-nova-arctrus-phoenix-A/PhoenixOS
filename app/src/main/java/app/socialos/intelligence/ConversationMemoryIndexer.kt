@@ -3,6 +3,7 @@ package app.socialos.intelligence
 import app.socialos.data.ArchiveDao
 import app.socialos.data.ConversationMemoryTerm
 import app.socialos.data.ConversationMemoryMessageTerms
+import app.socialos.data.ConversationMemoryMessageSignals
 import app.socialos.data.MessageDao
 import java.util.Locale
 
@@ -51,8 +52,7 @@ object ConversationMemoryIndexer {
                 ConversationMemoryMessageTerms(
                     messageId = message.id,
                     observedAt = message.receivedAt,
-                    terms = extractTerms(message.body),
-                    signalTypes = extractSignals(message.body)
+                    terms = extractTerms(message.body)
                 )
             }
             archiveDao.recordConversationMemoryBatch(conversationKey, batchTerms)
@@ -60,6 +60,23 @@ object ConversationMemoryIndexer {
             processed += batch.size
             onProgress?.invoke(processed)
             if (batch.size < BATCH_SIZE) break
+        }
+        // This cursor is separate from keyword indexing so a future app update can
+        // backfill newly introduced signal types across already-indexed old messages.
+        var signalCursor = archiveDao.conversationMemoryIndex(conversationKey)?.lastSignalIndexedMessageId ?: 0L
+        while (true) {
+            val signalBatch = messageDao.messagesAfterIdForIndexing(conversationKey, signalCursor, BATCH_SIZE)
+            if (signalBatch.isEmpty()) break
+            val signalInputs = signalBatch.map { message ->
+                ConversationMemoryMessageSignals(
+                    messageId = message.id,
+                    observedAt = message.receivedAt,
+                    signalTypes = extractSignals(message.body)
+                )
+            }
+            archiveDao.recordConversationMemorySignalsBatch(conversationKey, signalInputs)
+            signalCursor = signalBatch.last().id
+            if (signalBatch.size < BATCH_SIZE) break
         }
         val index = archiveDao.conversationMemoryIndex(conversationKey)
         return ConversationMemoryIndexResult(
