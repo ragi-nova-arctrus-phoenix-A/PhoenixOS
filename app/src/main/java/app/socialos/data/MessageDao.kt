@@ -94,6 +94,15 @@ interface MessageDao {
     @Query("SELECT * FROM social_messages WHERE id IN (:messageIds)")
     suspend fun messagesByIds(messageIds: List<Long>): List<SocialMessage>
 
+    /** Ascending bounded batches used by the resumable full-history indexer. */
+    @Query("""
+        SELECT * FROM social_messages
+        WHERE conversationKey = :key AND id > :afterId
+        ORDER BY id ASC
+        LIMIT :limit
+    """)
+    suspend fun messagesAfterIdForIndexing(key: String, afterId: Long, limit: Int): List<SocialMessage>
+
     @Query("SELECT COUNT(*) FROM social_messages WHERE conversationKey = :key")
     suspend fun countForConversation(key: String): Int
 }
