@@ -45,6 +45,7 @@ import app.socialos.data.SocialMessage
 import app.socialos.data.SourceImport
 import app.socialos.data.UserIdentity
 import app.socialos.security.LocalDatabase
+import app.socialos.security.DatabaseKeyUnavailableException
 import app.socialos.intelligence.CommunicationStyleAnalyzer
 import app.socialos.intelligence.CommunicationStyleProfile
 import app.socialos.intelligence.WritingStyleDeviation
@@ -154,6 +155,7 @@ private fun PhoenixOSHome() {
     var screenshotContactMenuExpanded by remember { mutableStateOf(false) }
     var screenshotChatImportBusy by remember { mutableStateOf(false) }
     var screenshotChatImportStatus by remember { mutableStateOf("") }
+    var databaseRecoveryError by remember { mutableStateOf("") }
     var speechModelInstalled by remember { mutableStateOf(false) }
     var speechTranscriptionEnabled by remember { mutableStateOf(false) }
     var speechLanguage by remember { mutableStateOf("auto") }
@@ -174,8 +176,18 @@ private fun PhoenixOSHome() {
             WhatsAppMediaZipImport.deleteAbandonedTemporaryArchives(context.cacheDir)
             TemporaryMediaCacheCleanup.deleteStaleTemporaryFiles(context.cacheDir)
         }
-        styleProfile = withContext(Dispatchers.IO) {
-            CommunicationStyleAnalyzer.analyze(LocalDatabase.get(context).messageDao().outgoingForStyleAnalysis())
+        val startup = runCatching {
+            withContext(Dispatchers.IO) {
+                val database = LocalDatabase.get(context)
+                database.openHelper.writableDatabase
+                CommunicationStyleAnalyzer.analyze(database.messageDao().outgoingForStyleAnalysis())
+            }
+        }
+        startup.onSuccess { styleProfile = it }
+        startup.exceptionOrNull()?.let { error ->
+            if (error is DatabaseKeyUnavailableException) {
+                databaseRecoveryError = error.message ?: "The encrypted local archive could not be unlocked."
+            }
         }
     }
 
@@ -189,7 +201,7 @@ private fun PhoenixOSHome() {
     }
 
     LaunchedEffect(screenshotChatParse) {
-        if (screenshotChatParse?.isLikelyChat == true) {
+        if (screenshotChatParse?.isLikelyChat == true && databaseRecoveryError.isBlank()) {
             screenshotChatContacts = withContext(Dispatchers.IO) {
                 LocalDatabase.get(context).archiveDao().contacts()
             }
@@ -197,7 +209,7 @@ private fun PhoenixOSHome() {
     }
 
     LaunchedEffect(selectedSection, mediaRefreshToken) {
-        if (selectedSection == "Conversations") {
+        if (selectedSection == "Conversations" && databaseRecoveryError.isBlank()) {
             pendingMedia = withContext(Dispatchers.IO) {
                 LocalDatabase.get(context).archiveDao().pendingMediaAttachments(100)
             }
@@ -205,7 +217,7 @@ private fun PhoenixOSHome() {
     }
 
     LaunchedEffect(selectedSection) {
-        if (selectedSection == "Communication Profile") {
+        if (selectedSection == "Communication Profile" && databaseRecoveryError.isBlank()) {
             styleScanConversations = withContext(Dispatchers.IO) {
                 LocalDatabase.get(context).archiveDao().conversations()
             }
@@ -458,7 +470,16 @@ private fun PhoenixOSHome() {
             modifier = Modifier.fillMaxSize().padding(padding).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            if (selectedSection == "Conversations") item {
+            if (databaseRecoveryError.isNotBlank()) item {
+                ElevatedCard {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Encrypted archive needs recovery", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error)
+                        Text(databaseRecoveryError, style = MaterialTheme.typography.bodySmall)
+                        Text("Do not uninstall PhoenixOS, clear app storage, or install a reset build while this is unresolved. The app has deliberately refused to create a new empty archive.", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+            if (selectedSection == "Conversations" && databaseRecoveryError.isBlank()) item {
                 ElevatedCard {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Import conversation history", style = MaterialTheme.typography.titleMedium)
