@@ -16,6 +16,7 @@ import app.socialos.data.ArchivedConversation
 import app.socialos.data.ContactIdentity
 import app.socialos.intelligence.LocalContextBundle
 import app.socialos.intelligence.LocalContextEngine
+import app.socialos.intelligence.MediaContextExcerpt
 import app.socialos.intelligence.OfflineReplyDraftEngine
 import app.socialos.intelligence.ReplyDraft
 import app.socialos.intelligence.LocalModelPromptBuilder
@@ -282,8 +283,14 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                                 if (localModelState.ready) localModelRuntime.resetConversation()
                                 contextStatus = "Preparing this person's linked history across chats…"
                                 val bundle = withContext(Dispatchers.IO) {
-                                    val messages = LocalDatabase.get(context).messageDao().contextMessagesForContact(person.contactId, 160)
-                                    LocalContextEngine.build(messages, focus, maxMessages = 32, maxCharacters = 8_000)
+                                    val db = LocalDatabase.get(context)
+                                    val messages = db.messageDao().contextMessagesForContact(person.contactId, 160)
+                                    val selected = LocalContextEngine.build(messages, focus, maxMessages = 32, maxCharacters = 8_000)
+                                    val ids = selected.messages.map { it.id }
+                                    val media = if (ids.isEmpty()) emptyList() else db.archiveDao().mediaContextForMessages(ids)
+                                    selected.copy(mediaContext = media.distinctBy { it.attachmentId }.take(6).map {
+                                        MediaContextExcerpt(it.senderLabel, it.mimeType, it.category, it.description, it.transcript)
+                                    })
                                 }
                                 contextBundle = bundle
                                 contextStatus = if (bundle.messages.isEmpty()) {
@@ -313,8 +320,14 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                                 if (localModelState.ready) localModelRuntime.resetConversation()
                                 contextStatus = "Preparing context locally…"
                                 val bundle = withContext(Dispatchers.IO) {
-                                    val messages = LocalDatabase.get(context).messageDao().contextMessages(chosen.conversationKey, 120)
-                                    LocalContextEngine.build(messages, focus)
+                                    val db = LocalDatabase.get(context)
+                                    val messages = db.messageDao().contextMessages(chosen.conversationKey, 120)
+                                    val selected = LocalContextEngine.build(messages, focus)
+                                    val ids = selected.messages.map { it.id }
+                                    val media = if (ids.isEmpty()) emptyList() else db.archiveDao().mediaContextForMessages(ids)
+                                    selected.copy(mediaContext = media.distinctBy { it.attachmentId }.take(6).map {
+                                        MediaContextExcerpt(it.senderLabel, it.mimeType, it.category, it.description, it.transcript)
+                                    })
                                 }
                                 contextBundle = bundle
                                 contextStatus = if (bundle.messages.isEmpty()) "No usable messages found in this conversation." else "Prepared " + bundle.messages.size + " messages from " + bundle.totalAvailable + " available messages."
@@ -335,6 +348,12 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                         Text("Recurring terms in this slice: ${bundle.topicHints.joinToString(", ")}", style = MaterialTheme.typography.labelMedium)
                     }
                     Text("${bundle.characterCount} characters · ${bundle.focusMatchedCount} topic matches · ${bundle.recentContinuityCount} recent turns retained · ${bundle.omittedCount} omitted", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (bundle.mediaContext.isNotEmpty()) {
+                        Text("Analysed media linked to these messages", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        bundle.mediaContext.forEach { media ->
+                            Text("${media.senderLabel} · ${media.mimeType}: ${media.description}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                     bundle.messages.takeLast(8).forEach { message ->
                         Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp)) {
                             Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -349,7 +368,7 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                             scope.launch {
                                 try {
                                     localModelRuntime.resetConversation()
-                                    localModelRuntime.generate(LocalModelPromptBuilder.buildReplyPrompt(bundle.messages, focus))
+                                    localModelRuntime.generate(LocalModelPromptBuilder.buildReplyPrompt(bundle.messages, focus, bundle.mediaContext))
                                 } catch (error: Exception) {
                                     modelImportStatus = error.message ?: "Local generation failed."
                                 }
