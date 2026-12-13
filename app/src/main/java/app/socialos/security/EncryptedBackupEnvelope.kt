@@ -156,8 +156,9 @@ object EncryptedBackupEnvelope {
                     if (count < 0) throw IOException("Backup SQLCipher key is incomplete.")
                     offset += count
                 }
-                databaseFile = File.createTempFile("phoenix-restored-db-", ".sqlite", stagingDirectory)
-                FileOutputStream(databaseFile).use { output ->
+                val restoredDatabaseFile = File.createTempFile("phoenix-restored-db-", ".sqlite", stagingDirectory)
+                databaseFile = restoredDatabaseFile
+                FileOutputStream(restoredDatabaseFile).use { output ->
                     val buffer = ByteArray(BUFFER_BYTES)
                     while (true) {
                         val count = input.read(buffer)
@@ -167,8 +168,9 @@ object EncryptedBackupEnvelope {
                     output.fd.sync()
                 }
             }
-            require(databaseFile.length() > 0L) { "Backup database snapshot is empty." }
-            return DecryptedBackup(databaseFile, passphrase)
+            val restoredDatabaseFile = requireNotNull(databaseFile)
+            require(restoredDatabaseFile.length() > 0L) { "Backup database snapshot is empty." }
+            return DecryptedBackup(restoredDatabaseFile, passphrase)
         } catch (error: Throwable) {
             databaseFile?.delete()
             throw error
