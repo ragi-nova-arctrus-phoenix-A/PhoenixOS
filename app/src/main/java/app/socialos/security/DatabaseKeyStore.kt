@@ -13,22 +13,44 @@ import javax.crypto.spec.GCMParameterSpec
 class DatabaseKeyUnavailableException(message: String, cause: Throwable? = null) :
     IllegalStateException(message, cause)
 
-/** Wraps a random SQLCipher passphrase with an Android Keystore AES-GCM key. */
+/** Production facade for the app's one encrypted archive key namespace. */
 object DatabaseKeyStore {
     private const val PREFS = "phoenixos_secure"
-    private const val VALUE = "wrapped_db_key"
-    private const val PENDING_RESTORE_VALUE = "pending_restore_wrapped_db_key"
     private const val ALIAS = "phoenixos_db_wrapping_key"
-    private const val PASSPHRASE_BYTES = 32
-    private const val GCM_NONCE_BYTES = 12
+    private const val DATABASE_NAME = "phoenixos.db"
+    private val backend = DatabaseKeyStoreBackend(PREFS, ALIAS, DATABASE_NAME)
+
+    fun getOrCreatePassphrase(context: Context): ByteArray = backend.getOrCreatePassphrase(context)
+    fun stageRestoredPassphrase(context: Context, passphrase: ByteArray) = backend.stageRestoredPassphrase(context, passphrase)
+    fun commitStagedRestoredPassphrase(context: Context) = backend.commitStagedRestoredPassphrase(context)
+    fun discardStagedRestoredPassphrase(context: Context) = backend.discardStagedRestoredPassphrase(context)
+    fun hasStagedRestoredPassphrase(context: Context): Boolean = backend.hasStagedRestoredPassphrase(context)
+}
+
+/**
+ * Key wrapping implementation parameterized by storage namespace.
+ *
+ * Production always uses the fixed namespace in [DatabaseKeyStore]. Instrumentation tests
+ * can use the target app UID with unique preferences, database and Keystore aliases, avoiding
+ * both the instrumentation package's storage restrictions and the installed app's real key.
+ */
+internal class DatabaseKeyStoreBackend(
+    private val preferencesName: String,
+    private val wrappingKeyAlias: String,
+    private val databaseName: String
+) {
+    private companion object {
+        const val VALUE = "wrapped_db_key"
+        const val PENDING_RESTORE_VALUE = "pending_restore_wrapped_db_key"
+        const val PASSPHRASE_BYTES = 32
+        const val GCM_NONCE_BYTES = 12
+    }
 
     @Synchronized
     fun getOrCreatePassphrase(context: Context): ByteArray {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val prefs = context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
         val wrapped = prefs.getString(VALUE, null)
         if (wrapped != null) {
-            // Never create a replacement wrapping key when encrypted database material
-            // already exists. A replacement key cannot decrypt the user's old passphrase.
             val existingKey = try {
                 getExistingAesKey()
             } catch (error: Exception) {
@@ -49,7 +71,7 @@ object DatabaseKeyStore {
             }
         }
 
-        if (context.getDatabasePath("phoenixos.db").exists()) {
+        if (context.getDatabasePath(databaseName).exists()) {
             throw DatabaseKeyUnavailableException(
                 "PhoenixOS found an existing encrypted archive but its wrapped key record is missing. It will not generate a new key or overwrite the archive. Keep app data intact and use a verified backup/recovery process."
             )
@@ -59,7 +81,9 @@ object DatabaseKeyStore {
         try {
             val combined = encrypt(raw, getOrCreateAesKey())
             try {
-                check(prefs.edit().putString(VALUE, Base64.encodeToString(combined, Base64.NO_WRAP)).commit())
+                check(prefs.edit().putString(VALUE, Base64.encodeToString(combined, Base64.NO_WRAP)).commit()) {
+                    "Could not persist the encrypted database key."
+                }
             } finally {
                 combined.fill(0)
             }
@@ -70,16 +94,10 @@ object DatabaseKeyStore {
         }
     }
 
-    /**
-     * Stages a backup's SQLCipher passphrase without changing the active database key.
-     * The active wrapped key and existing Keystore key must both be present and usable.
-     * This is deliberately separate from database replacement; callers must not swap the
-     * live database until a recoverable restore journal and rollback path are in place.
-     */
     @Synchronized
     fun stageRestoredPassphrase(context: Context, passphrase: ByteArray) {
         require(passphrase.size == PASSPHRASE_BYTES) { "Unexpected SQLCipher passphrase length." }
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val prefs = context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
         check(!prefs.contains(PENDING_RESTORE_VALUE)) {
             "A restore key is already staged; resolve or discard that restore before starting another."
         }
@@ -110,10 +128,9 @@ object DatabaseKeyStore {
         }
     }
 
-    /** Atomically promotes a previously staged key in SharedPreferences. */
     @Synchronized
     fun commitStagedRestoredPassphrase(context: Context) {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val prefs = context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
         val staged = prefs.getString(PENDING_RESTORE_VALUE, null)
             ?: throw IllegalStateException("There is no staged restore key to commit.")
         val key = getExistingAesKey()
@@ -136,11 +153,10 @@ object DatabaseKeyStore {
         }
     }
 
-    /** Removes only the staged restore key; the active database key is left untouched. */
     @Synchronized
     fun discardStagedRestoredPassphrase(context: Context) {
         check(
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
                 .edit()
                 .remove(PENDING_RESTORE_VALUE)
                 .commit()
@@ -149,8 +165,7 @@ object DatabaseKeyStore {
 
     @Synchronized
     fun hasStagedRestoredPassphrase(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .contains(PENDING_RESTORE_VALUE)
+        context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE).contains(PENDING_RESTORE_VALUE)
 
     private fun encrypt(passphrase: ByteArray, key: SecretKey): ByteArray {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -183,7 +198,7 @@ object DatabaseKeyStore {
 
     private fun getExistingAesKey(): SecretKey? {
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        return keyStore.getKey(ALIAS, null) as? SecretKey
+        return keyStore.getKey(wrappingKeyAlias, null) as? SecretKey
     }
 
     private fun getOrCreateAesKey(): SecretKey {
@@ -191,7 +206,7 @@ object DatabaseKeyStore {
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
         generator.init(
             KeyGenParameterSpec.Builder(
-                ALIAS,
+                wrappingKeyAlias,
                 KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
             )
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
