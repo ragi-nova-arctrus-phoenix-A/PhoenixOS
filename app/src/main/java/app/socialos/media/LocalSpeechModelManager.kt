@@ -1,5 +1,6 @@
 package app.socialos.media
 
+import android.app.ActivityManager
 import android.content.Context
 import android.net.Uri
 import kotlinx.coroutines.Dispatchers
@@ -17,8 +18,11 @@ object LocalSpeechModelManager {
         context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
             .getBoolean(KEY_ENABLED, false)
 
-    fun isModelInstalled(context: Context): Boolean =
-        WhisperTinyModelPack.validate(File(modelRoot(context), WhisperTinyModelPack.MODEL_ID))
+    fun isModelInstalled(context: Context): Boolean {
+        val root = modelRoot(context)
+        val model = WhisperTinyModelPack.metadata(File(root, WhisperTinyModelPack.MODEL_ID))
+        return model?.validateForLocalUse(root) == true
+    }
 
     suspend fun importModel(context: Context, uri: Uri): File = withContext(Dispatchers.IO) {
         val input = context.contentResolver.openInputStream(uri)
@@ -30,9 +34,17 @@ object LocalSpeechModelManager {
         withContext(Dispatchers.IO) {
             val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
             if (enabled) {
-                val directory = File(modelRoot(context), WhisperTinyModelPack.MODEL_ID)
-                require(WhisperTinyModelPack.validate(directory)) {
-                    "Import the multilingual Whisper Tiny model before enabling transcription."
+                val root = modelRoot(context)
+                val directory = File(root, WhisperTinyModelPack.MODEL_ID)
+                val model = WhisperTinyModelPack.metadata(directory)
+                require(model != null && model.validateForLocalUse(root)) {
+                    "Import a valid multilingual Whisper Tiny model into PhoenixOS before enabling transcription."
+                }
+                val activityManager = context.getSystemService(ActivityManager::class.java)
+                val memoryInfo = ActivityManager.MemoryInfo()
+                activityManager.getMemoryInfo(memoryInfo)
+                require(!memoryInfo.lowMemory && memoryInfo.availMem >= 650L * 1024L * 1024L) {
+                    "There is not enough free memory to safely load Whisper Tiny right now. Close other apps and try again."
                 }
                 val recognizer = SherpaOnnxWhisperTinyRecognizer(directory)
                 val previous = OfflineSpeechRecognizerRegistry.current()
@@ -54,7 +66,12 @@ object LocalSpeechModelManager {
             OfflineSpeechRecognizerRegistry.clear()
             return false
         }
-        return runCatching { setTranscriptionEnabled(context, true) }.getOrDefault(false)
+        val restored = runCatching { setTranscriptionEnabled(context, true) }.getOrDefault(false)
+        if (!restored) {
+            context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_ENABLED, false).apply()
+        }
+        return restored
     }
 
     suspend fun removeModel(context: Context) = withContext(Dispatchers.IO) {
