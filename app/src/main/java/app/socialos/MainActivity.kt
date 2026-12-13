@@ -807,7 +807,7 @@ private fun PhoenixOSHome() {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Offline speech transcription", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            "Import the multilingual Whisper Tiny int8 model ZIP from on-device storage (about 100 MB). PhoenixOS does not download it. Audio stays metadata-only until you enable transcription.",
+                            "Import a ZIP containing the extracted multilingual Whisper Tiny int8 files (about 100 MB) from on-device storage. It must contain tiny-encoder.int8.onnx, tiny-decoder.int8.onnx and tiny-tokens.txt. PhoenixOS does not download the model. Audio stays metadata-only until you enable transcription.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
