@@ -25,14 +25,16 @@ class RestoreJournalTest {
             RestorePhase.OLD_DATABASE_PRESERVED,
             RestorePhase.CANDIDATE_DATABASE_INSTALLED,
             RestorePhase.CANDIDATE_KEY_COMMITTED,
-            RestorePhase.VERIFIED
+            RestorePhase.VERIFIED,
+            RestorePhase.CLEANUP_PENDING,
+            RestorePhase.COMMITTED
         )
         val result = phases.fold(journal) { current, next ->
             current.transitionTo(next, current.updatedAtEpochMillis + 1L)
         }
 
-        assertEquals(RestorePhase.VERIFIED, result.phase)
-        assertEquals(106L, result.updatedAtEpochMillis)
+        assertEquals(RestorePhase.COMMITTED, result.phase)
+        assertEquals(108L, result.updatedAtEpochMillis)
         assertEquals(journal.transactionId, result.transactionId)
         assertEquals(journal.previousWrappedKeySha256, result.previousWrappedKeySha256)
         assertEquals(journal.candidateWrappedKeySha256, result.candidateWrappedKeySha256)
