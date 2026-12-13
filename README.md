@@ -23,15 +23,20 @@ Each connector declares its own history, live-update, attachment and sending cap
 - WhatsApp plain-text export picker and on-device parser.
 - Imported messages retain sender, timestamp, multiline body and outgoing/incoming classification.
 - Duplicate messages from repeated imports are ignored using a local uniqueness index.
-- Bounded conversation-context builder and local reply-engine interface.
+- Bounded conversation-context builder with resumable full-history keyword indexing and exact message provenance.
+- Local media-analysis foundations for imported images, GIFs, videos, documents and optional audio transcription; see [Media Intelligence and Zero-Retention Media Handling](docs/MEDIA_INTELLIGENCE.md).
+- Per-reply English, Hinglish and Hindi response instructions, with English as the default.
 - No INTERNET permission in the app manifest.
 - No notification listener.
 
-## Media intelligence plan
-See [Media Intelligence and Zero-Retention Media Handling](docs/MEDIA_INTELLIGENCE.md). Photos, GIFs, videos, audio and other attachments are planned for local analysis and evidence-based sender association. Original media will not be retained by default; processing will use bounded temporary access and preserve only compact derived results where appropriate. This capability is not implemented yet.
+## Conversation memory
+See [Local Conversation Memory](docs/CONVERSATION_MEMORY.md). Full imported histories can be indexed incrementally in bounded batches. Focused retrieval can bring older evidence into the reply context while retaining recent turns. The current index is lexical and evidence-linked; semantic long-term summaries, event/plan extraction and contradiction-aware memory are still in development.
+
+## Media intelligence
+See [Media Intelligence and Zero-Retention Media Handling](docs/MEDIA_INTELLIGENCE.md). Local analysis foundations exist for imported image/GIF/video, supported documents and optional audio transcription. Processing is bounded and temporary; compact derived observations are associated with their source messages. Media availability depends on a user-authorised import and supported file format. This is not live platform media synchronisation.
 
 ## Current limitations
-WhatsApp import currently supports text exports only, with a 15 MB file limit. It does not import media, sync new messages automatically, or connect to WhatsApp's private inbox. The sender name entered during import is used to mark outgoing messages. TDLib authentication/synchronisation, Google Messages support, local model runtime, reply generation, retention controls and automated tests still need implementation and device testing.
+WhatsApp history is still imported from user-selected exports; there is no automatic personal-inbox sync. Companion ZIP matching and local media analysis are partial and require the user's selected archive and persistent URI access. Whisper Tiny is an optional, user-imported multilingual offline transcription candidate, not the primary conversational model. Actual model-generated replies require a compatible local model to be imported and loaded; the deterministic fallback drafts are not AI-generated. Telegram TDLib, legitimate Google Messages integration, screenshot chat parsing/participant matching, semantic long-term memory, device benchmarking and final UI/device testing remain unfinished.
 
 ## Build
 Open in Android Studio with JDK 17, sync Gradle and build the app configuration. GitHub Actions can build a debug APK after the workflow is configured for this branch. A debug APK is for testing, not Play Store distribution.
