@@ -53,6 +53,7 @@ import app.socialos.media.LocalMediaImageAnalyzer
 import app.socialos.media.LocalMediaVideoAnalyzer
 import app.socialos.media.LocalDocumentTextExtractor
 import app.socialos.media.LocalAudioTranscriptionAnalyzer
+import app.socialos.media.LocalSpeechModelManager
 import app.socialos.media.TemporaryMediaCacheCleanup
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -134,6 +135,10 @@ private fun PhoenixOSHome() {
     var screenshotOcrText by remember { mutableStateOf("") }
     var screenshotOcrStatus by remember { mutableStateOf("") }
     var screenshotOcrBusy by remember { mutableStateOf(false) }
+    var speechModelInstalled by remember { mutableStateOf(false) }
+    var speechTranscriptionEnabled by remember { mutableStateOf(false) }
+    var speechModelBusy by remember { mutableStateOf(false) }
+    var speechModelStatus by remember { mutableStateOf("Speech transcription is off until you install a local model and enable it.") }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     var selectedSection by remember { mutableStateOf("Local AI") }
     val navigationItems = listOf("Local AI", "Conversations", "People", "Relationship Map", "Communication Profile", "Settings")
@@ -180,6 +185,60 @@ private fun PhoenixOSHome() {
                 CommunicationStyleAnalyzer.analyze(LocalDatabase.get(context).messageDao().outgoingForStyleAnalysis())
             }
             if (selectedStyleScanKey.isBlank()) selectedStyleScanKey = styleScanConversations.firstOrNull()?.conversationKey.orEmpty()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        speechModelInstalled = withContext(Dispatchers.IO) {
+            LocalSpeechModelManager.isModelInstalled(context)
+        }
+        speechTranscriptionEnabled = LocalSpeechModelManager.restoreIfEnabled(context)
+        speechModelStatus = when {
+            speechTranscriptionEnabled -> "Offline speech transcription is enabled."
+            speechModelInstalled -> "Multilingual Whisper Tiny is installed. Transcription remains off until enabled."
+            else -> "No local speech model is installed. Audio remains metadata-only."
+        }
+    }
+
+    val speechModelLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                speechModelBusy = true
+                speechModelStatus = "Importing and validating the model locally…"
+                val wasEnabled = speechTranscriptionEnabled
+                if (wasEnabled) {
+                    runCatching { LocalSpeechModelManager.setTranscriptionEnabled(context, false) }
+                    speechTranscriptionEnabled = false
+                }
+                val imported = runCatching { LocalSpeechModelManager.importModel(context, uri) }
+                if (imported.isSuccess) {
+                    speechModelInstalled = true
+                    if (wasEnabled) {
+                        val activated = runCatching {
+                            LocalSpeechModelManager.setTranscriptionEnabled(context, true)
+                        }
+                        speechTranscriptionEnabled = activated.getOrDefault(false)
+                        speechModelStatus = if (speechTranscriptionEnabled) {
+                            "Model replaced and offline transcription re-enabled."
+                        } else {
+                            "Model imported. Transcription is off; activation needs attention."
+                        }
+                    } else {
+                        speechModelStatus = "Model imported successfully. Enable transcription when ready."
+                    }
+                } else {
+                    if (wasEnabled) {
+                        speechTranscriptionEnabled = runCatching {
+                            LocalSpeechModelManager.setTranscriptionEnabled(context, true)
+                        }.getOrDefault(false)
+                    }
+                    speechModelStatus = imported.exceptionOrNull()?.message
+                        ?: "The selected model archive could not be imported."
+                }
+                speechModelBusy = false
+            }
         }
     }
 
@@ -740,6 +799,80 @@ private fun PhoenixOSHome() {
                                 Text(label)
                             }
                         }
+                    }
+                }
+            }
+            if (selectedSection == "Settings") item {
+                ElevatedCard {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Offline speech transcription", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Import the multilingual Whisper Tiny int8 model ZIP from on-device storage (about 100 MB). PhoenixOS does not download it. Audio stays metadata-only until you enable transcription.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Local model")
+                                Text(if (speechModelInstalled) "Whisper Tiny · multilingual · int8" else "Not installed", style = MaterialTheme.typography.bodySmall)
+                            }
+                            TextButton(
+                                enabled = !speechModelBusy,
+                                onClick = {
+                                    speechModelLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+                                }
+                            ) { Text(if (speechModelInstalled) "Replace" else "Import ZIP") }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Enable transcription")
+                                Text("Runs locally on the phone using CPU inference.", style = MaterialTheme.typography.bodySmall)
+                            }
+                            Switch(
+                                checked = speechTranscriptionEnabled,
+                                enabled = speechModelInstalled && !speechModelBusy,
+                                onCheckedChange = { enabled ->
+                                    scope.launch {
+                                        speechModelBusy = true
+                                        val result = runCatching {
+                                            LocalSpeechModelManager.setTranscriptionEnabled(context, enabled)
+                                        }
+                                        if (result.isSuccess) {
+                                            speechTranscriptionEnabled = result.getOrDefault(false)
+                                            speechModelStatus = if (speechTranscriptionEnabled) {
+                                                "Offline speech transcription is enabled."
+                                            } else {
+                                                "Offline speech transcription is off. Audio remains metadata-only."
+                                            }
+                                        } else {
+                                            speechModelStatus = result.exceptionOrNull()?.message
+                                                ?: "Could not change the transcription setting."
+                                        }
+                                        speechModelBusy = false
+                                    }
+                                }
+                            )
+                        }
+                        if (speechModelInstalled) {
+                            TextButton(
+                                enabled = !speechModelBusy,
+                                onClick = {
+                                    scope.launch {
+                                        speechModelBusy = true
+                                        val result = runCatching { LocalSpeechModelManager.removeModel(context) }
+                                        if (result.isSuccess) {
+                                            speechModelInstalled = false
+                                            speechTranscriptionEnabled = false
+                                            speechModelStatus = "Local speech model removed. Audio remains metadata-only."
+                                        } else {
+                                            speechModelStatus = result.exceptionOrNull()?.message ?: "Could not remove the model."
+                                        }
+                                        speechModelBusy = false
+                                    }
+                                }
+                            ) { Text("Remove local model") }
+                        }
+                        Text(speechModelStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
