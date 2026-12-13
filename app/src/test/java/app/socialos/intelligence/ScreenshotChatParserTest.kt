@@ -179,4 +179,19 @@ class ScreenshotChatParserTest {
         assertEquals(rows, ScreenshotChatSequenceEditor.remove(rows, rows.size))
     }
 
+    @Test fun screenshotPageOrderEditorMovesOnlyAdjacentPage() {
+        val pages = listOf("first", "second", "third")
+        assertEquals(listOf("second", "first", "third"), ScreenshotPageOrderEditor.move(pages, 1, -1))
+        assertEquals(listOf("first", "third", "second"), ScreenshotPageOrderEditor.move(pages, 1, 1))
+        assertEquals(pages, ScreenshotPageOrderEditor.move(pages, 0, -1))
+        assertEquals(pages, ScreenshotPageOrderEditor.move(pages, 2, 1))
+        assertEquals(pages, ScreenshotPageOrderEditor.move(pages, -1, 1))
+    }
+
+    @Test fun screenshotPageOrderEditorRejectsNonAdjacentMoves() {
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            ScreenshotPageOrderEditor.move(listOf("first", "second"), 0, 2)
+        }
+    }
+
 }
