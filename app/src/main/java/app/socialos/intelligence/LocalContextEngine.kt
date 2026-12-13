@@ -56,7 +56,7 @@ object LocalContextEngine {
             .map { it.copy(body = sanitize(it.body)) }
             .filter { it.body.isNotBlank() }
 
-        val focusTerms = terms(userFocus)
+        val focusTerms = ConversationMemoryIndexer.expandQueryTerms(userFocus).toSet()
         val rankedRelevant = if (focusTerms.isEmpty()) emptyList() else {
             cleanMessages.mapIndexed { index, message ->
                 Triple(message, focusTerms.count { it in terms(message.body) }, index)

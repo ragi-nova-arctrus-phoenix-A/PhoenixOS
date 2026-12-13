@@ -353,7 +353,7 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                                     var indexedTotal = 0
                                     val recent = db.messageDao().contextMessagesForContact(person.contactId, 160)
                                     val retrievalFocus = focus.ifBlank { recent.firstOrNull { !it.isOutgoing }?.body.orEmpty() }
-                                    val focusTerms = ConversationMemoryIndexer.extractTerms(retrievalFocus).take(8)
+                                    val focusTerms = ConversationMemoryIndexer.expandQueryTerms(retrievalFocus).take(24)
                                     val signalTypes = ConversationMemoryIndexer.signalTypesForQuery(retrievalFocus)
                                     val historicalIds = mutableListOf<Long>()
                                     links.map { it.conversationKey }.distinct().forEach { key ->
@@ -413,7 +413,7 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                                     val memory = ConversationMemoryIndexer.indexConversation(db.messageDao(), db.archiveDao(), chosen.conversationKey)
                                     val recent = db.messageDao().contextMessages(chosen.conversationKey, 120)
                                     val retrievalFocus = focus.ifBlank { recent.firstOrNull { !it.isOutgoing }?.body.orEmpty() }
-                                    val focusTerms = ConversationMemoryIndexer.extractTerms(retrievalFocus).take(8)
+                                    val focusTerms = ConversationMemoryIndexer.expandQueryTerms(retrievalFocus).take(24)
                                     val signalTypes = ConversationMemoryIndexer.signalTypesForQuery(retrievalFocus)
                                     val evidence = if (focusTerms.isEmpty()) emptyList() else db.archiveDao().conversationMemoryEvidenceForTerms(chosen.conversationKey, focusTerms, 32)
                                     val signalEvidence = if (signalTypes.isEmpty()) emptyList() else db.archiveDao().conversationMemorySignalsForTypes(chosen.conversationKey, signalTypes, 24)

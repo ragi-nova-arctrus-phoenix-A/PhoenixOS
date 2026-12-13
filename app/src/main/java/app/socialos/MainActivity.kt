@@ -151,6 +151,11 @@ private fun PhoenixOSHome() {
     var styleScanning by remember { mutableStateOf(false) }
     var styleReviewCandidates by remember { mutableStateOf<List<SocialMessage>>(emptyList()) }
     var styleReviewDecisions by remember { mutableStateOf<Map<Long, String>>(emptyMap()) }
+    var styleReviewRecent by remember { mutableStateOf<List<SocialMessage>>(emptyList()) }
+    var styleReviewCursorAt by remember { mutableLongStateOf(0L) }
+    var styleReviewCursorId by remember { mutableLongStateOf(0L) }
+    var styleReviewHasMore by remember { mutableStateOf(false) }
+    var styleReviewLoadingMore by remember { mutableStateOf(false) }
     var screenshotOcrText by remember { mutableStateOf("") }
     var screenshotOcrStatus by remember { mutableStateOf("") }
     var screenshotOcrBusy by remember { mutableStateOf(false) }
@@ -237,7 +242,13 @@ private fun PhoenixOSHome() {
                 CommunicationStyleAnalyzer.analyze(LocalDatabase.get(context).messageDao().trustedOutgoingForStyleAnalysis())
             }
             val dao = LocalDatabase.get(context).messageDao()
-            styleReviewCandidates = dao.unreviewedOutgoingForStyleReview()
+            val firstPage = dao.firstUnreviewedOutgoingStyleReviewPage()
+            styleReviewCandidates = firstPage.take(20)
+            val cursor = styleReviewCandidates.lastOrNull()
+            styleReviewCursorAt = cursor?.receivedAt ?: 0L
+            styleReviewCursorId = cursor?.id ?: 0L
+            styleReviewHasMore = firstPage.size > 20
+            styleReviewRecent = dao.recentlyReviewedOutgoingForStyleReview()
             styleReviewDecisions = dao.writingStyleReviews().associate { it.messageId to it.decision }
             if (selectedStyleScanKey.isBlank()) selectedStyleScanKey = styleScanConversations.firstOrNull()?.conversationKey.orEmpty()
         }
@@ -1062,6 +1073,7 @@ private fun PhoenixOSHome() {
                                                 LocalDatabase.get(context).messageDao().saveWritingStyleReview(WritingStyleReview(message.id, decision, System.currentTimeMillis()))
                                                 styleReviewDecisions = styleReviewDecisions + (message.id to decision)
                                                 styleReviewCandidates = styleReviewCandidates.filterNot { it.id == message.id }
+                                                styleReviewRecent = withContext(Dispatchers.IO) { LocalDatabase.get(context).messageDao().recentlyReviewedOutgoingForStyleReview() }
                                                 styleProfile = withContext(Dispatchers.IO) { CommunicationStyleAnalyzer.analyze(LocalDatabase.get(context).messageDao().trustedOutgoingForStyleAnalysis()) }
                                             }
                                         }) { Text("Approve") }
@@ -1071,6 +1083,7 @@ private fun PhoenixOSHome() {
                                                 LocalDatabase.get(context).messageDao().saveWritingStyleReview(WritingStyleReview(message.id, decision, System.currentTimeMillis()))
                                                 styleReviewDecisions = styleReviewDecisions + (message.id to decision)
                                                 styleReviewCandidates = styleReviewCandidates.filterNot { it.id == message.id }
+                                                styleReviewRecent = withContext(Dispatchers.IO) { LocalDatabase.get(context).messageDao().recentlyReviewedOutgoingForStyleReview() }
                                             }
                                         }) { Text("Reject") }
                                         TextButton(onClick = {
@@ -1079,13 +1092,69 @@ private fun PhoenixOSHome() {
                                                 LocalDatabase.get(context).messageDao().saveWritingStyleReview(WritingStyleReview(message.id, decision, System.currentTimeMillis()))
                                                 styleReviewDecisions = styleReviewDecisions + (message.id to decision)
                                                 styleReviewCandidates = styleReviewCandidates.filterNot { it.id == message.id }
+                                                styleReviewRecent = withContext(Dispatchers.IO) { LocalDatabase.get(context).messageDao().recentlyReviewedOutgoingForStyleReview() }
                                             }
                                         }) { Text("Uncertain") }
                                     }
                                 }
                                 HorizontalDivider()
                             }
-                            if (styleReviewCandidates.size > 20) Text("${styleReviewCandidates.size - 20} more messages will be available in later review batches.", style = MaterialTheme.typography.bodySmall)
+                        }
+                            if (styleReviewHasMore) {
+                                OutlinedButton(onClick = {
+                                    scope.launch {
+                                        styleReviewLoadingMore = true
+                                        val page = withContext(Dispatchers.IO) {
+                                            LocalDatabase.get(context).messageDao().unreviewedOutgoingStyleReviewPageAfter(styleReviewCursorAt, styleReviewCursorId)
+                                        }
+                                        val visible = page.take(20)
+                                        styleReviewCandidates = (styleReviewCandidates + visible).distinctBy { it.id }
+                                        visible.lastOrNull()?.let { styleReviewCursorAt = it.receivedAt; styleReviewCursorId = it.id }
+                                        styleReviewHasMore = page.size > 20
+                                        styleReviewLoadingMore = false
+                                    }
+                                }, enabled = !styleReviewLoadingMore, modifier = Modifier.fillMaxWidth()) {
+                                    Text(if (styleReviewLoadingMore) "Loading…" else "Load next 20 messages")
+                                }
+                            }
+                        if (styleReviewRecent.isNotEmpty()) {
+                            HorizontalDivider()
+                            Text("Recently reviewed samples", style = MaterialTheme.typography.titleSmall)
+                            styleReviewRecent.take(10).forEach { message ->
+                                val decision = styleReviewDecisions[message.id] ?: "uncertain"
+                                Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                                    Text(message.body.take(180), style = MaterialTheme.typography.bodySmall)
+                                    Text("Current decision: $decision", style = MaterialTheme.typography.labelSmall)
+                                    Row(Modifier.fillMaxWidth()) {
+                                        listOf("approved" to "Approve", "rejected" to "Reject", "uncertain" to "Uncertain").forEach { (value, label) ->
+                                            TextButton(onClick = {
+                                                scope.launch {
+                                                    withContext(Dispatchers.IO) {
+                                                        LocalDatabase.get(context).messageDao().saveWritingStyleReview(WritingStyleReview(message.id, value, System.currentTimeMillis()))
+                                                    }
+                                                    styleReviewDecisions = styleReviewDecisions + (message.id to value)
+                                                    val dao = LocalDatabase.get(context).messageDao()
+                                                    styleReviewRecent = withContext(Dispatchers.IO) { dao.recentlyReviewedOutgoingForStyleReview() }
+                                                    styleProfile = withContext(Dispatchers.IO) { CommunicationStyleAnalyzer.analyze(dao.trustedOutgoingForStyleAnalysis()) }
+                                                }
+                                            }) { Text(label) }
+                                        }
+                                        TextButton(onClick = {
+                                            scope.launch {
+                                                val dao = LocalDatabase.get(context).messageDao()
+                                                withContext(Dispatchers.IO) { dao.clearWritingStyleReview(message.id) }
+                                                styleReviewDecisions = styleReviewDecisions - message.id
+                                                val page = withContext(Dispatchers.IO) { dao.firstUnreviewedOutgoingStyleReviewPage() }
+                                                styleReviewCandidates = page.take(20)
+                                                page.take(20).lastOrNull()?.let { styleReviewCursorAt = it.receivedAt; styleReviewCursorId = it.id }
+                                                styleReviewHasMore = page.size > 20
+                                                styleReviewRecent = withContext(Dispatchers.IO) { dao.recentlyReviewedOutgoingForStyleReview() }
+                                                styleProfile = withContext(Dispatchers.IO) { CommunicationStyleAnalyzer.analyze(dao.trustedOutgoingForStyleAnalysis()) }
+                                            }
+                                        }) { Text("Undo") }
+                                    }
+                                }
+                            }
                         }
                         HorizontalDivider()
                         Text("Check a conversation for writing-style differences", style = MaterialTheme.typography.titleSmall)

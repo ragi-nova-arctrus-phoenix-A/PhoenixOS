@@ -24,6 +24,20 @@ object ConversationMemoryIndexer {
     private const val BATCH_SIZE = 64
     private const val TERMS_PER_MESSAGE = 8
     private val tokenPattern = Regex("[\\p{L}\\p{N}]{3,}")
+    private val querySynonymGroups = listOf(
+        setOf("trip", "travel", "journey", "safar", "यात्रा"),
+        setOf("meet", "meeting", "meetup", "milna", "मिलना", "mulakat", "मुलाकात"),
+        setOf("money", "paisa", "paise", "payment", "पैसा", "पैसे", "भुगतान"),
+        setOf("job", "work", "career", "naukri", "rozgar", "नौकरी", "रोजगार"),
+        setOf("exam", "test", "paper", "pariksha", "परीक्षा"),
+        setOf("birthday", "bday", "janamdin", "जन्मदिन"),
+        setOf("food", "meal", "dinner", "lunch", "khana", "खाना"),
+        setOf("home", "house", "ghar", "घर"),
+        setOf("college", "university", "campus", "कॉलेज", "विश्वविद्यालय"),
+        setOf("phone", "mobile", "handset", "फोन", "मोबाइल"),
+        setOf("plan", "planning", "schedule", "योजना"),
+        setOf("gift", "present", "tohfa", "उपहार", "तोहफा")
+    )
     private val stopWords = setOf(
         "the", "and", "for", "that", "this", "with", "you", "your", "are", "was",
         "were", "have", "has", "had", "but", "not", "what", "when", "where", "how",
@@ -119,6 +133,19 @@ object ConversationMemoryIndexer {
             if (listOf("decide", "decision", "agree", "agreed", "final", "confirm", "तय", "सहमत", "फाइनल").any { text.contains(it) }) add("decision")
             if (listOf("when", "date", "tomorrow", "today", "tonight", "next week", "weekend", "deadline", "kal", "parso", "कल", "परसों", "हफ्ते").any { text.contains(it) }) add("date")
         }.distinct()
+    }
+
+    /** Transparent lexical expansion, not embedding-based semantic search. */
+    internal fun expandQueryTerms(query: String, maxTerms: Int = 24): List<String> {
+        require(maxTerms > 0)
+        val base = tokenPattern.findAll(query.lowercase(Locale.ROOT)).map { it.value }
+            .filterNot { it in stopWords }.distinct().toList()
+        val expanded = LinkedHashSet<String>()
+        base.forEach { term ->
+            expanded += term
+            querySynonymGroups.firstOrNull { term in it }?.forEach { expanded += it }
+        }
+        return expanded.take(maxTerms)
     }
 
     internal fun extractTerms(body: String): List<String> =

@@ -65,6 +65,18 @@ class LocalContextEngineTest {
         assertTrue(result.messages.size <= 8)
     }
 
+    @Test fun englishFocusRetrievesHinglishAndHindiEvidence() {
+        val recent = listOf(message(8, "How was your day?"), message(7, "I got home safely"), message(6, "That sounds good"), message(5, "Talk to you later"))
+        val result = LocalContextEngine.build(
+            recent + listOf(message(3, "Kal hum safar par chalenge"), message(2, "यात्रा की योजना बनाते हैं"), message(1, "Dinner was delicious")),
+            userFocus = "trip", maxMessages = 4
+        )
+        assertTrue(result.messages.any { it.id == 3L })
+        assertTrue(result.messages.any { it.id == 2L })
+        assertFalse(result.messages.any { it.id == 1L })
+        assertTrue(result.messages.any { it.id == 8L })
+    }
+
     @Test fun noFocusUsesNewestMessagesInChronologicalOutputOrder() {
         val result = LocalContextEngine.build(
             listOf(message(4, "four"), message(3, "three"), message(2, "two"), message(1, "one")),
