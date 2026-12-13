@@ -32,6 +32,13 @@ jobs:
         run: bash scripts/fetch-sherpa-onnx-runtime.sh
       - name: Run unit tests
         run: gradle --no-daemon clean :app:testDebugUnitTest :app:assembleDebug
+      - name: Run database migration instrumentation tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_2
+          script: gradle --no-daemon :app:connectedDebugAndroidTest
       - name: Report APK size and packaged native ABIs
         shell: bash
         run: |
