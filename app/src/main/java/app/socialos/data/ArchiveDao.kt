@@ -98,6 +98,13 @@ interface ArchiveDao {
  @Insert(onConflict=OnConflictStrategy.IGNORE)
  suspend fun insertConversationMemoryEvidence(evidence:ConversationMemoryEvidence):Long
 
+ @Insert(onConflict=OnConflictStrategy.IGNORE)
+ suspend fun insertConversationMemorySignal(signal:ConversationMemorySignal):Long
+
+ @Query("SELECT * FROM conversation_memory_signals WHERE conversationKey=:conversationKey AND signalType IN (:signalTypes) ORDER BY observedAt DESC LIMIT :limit")
+ suspend fun conversationMemorySignalsForTypes(conversationKey:String,signalTypes:List<String>,limit:Int):List<ConversationMemorySignal>
+
+
  @Query("""INSERT INTO conversation_memory_terms (conversationKey,term,occurrenceCount,latestObservedAt,latestEvidenceMessageId)
  VALUES (:conversationKey,:term,1,:observedAt,:messageId)
  ON CONFLICT(conversationKey,term) DO UPDATE SET occurrenceCount=occurrenceCount+1,latestObservedAt=MAX(latestObservedAt,excluded.latestObservedAt),latestEvidenceMessageId=CASE WHEN excluded.latestObservedAt>=latestObservedAt THEN excluded.latestEvidenceMessageId ELSE latestEvidenceMessageId END""")
@@ -122,6 +129,11 @@ interface ArchiveDao {
                     ConversationMemoryEvidence(conversationKey,term,message.messageId,message.observedAt)
                 )
                 if (inserted != -1L) incrementConversationMemoryTerm(conversationKey,term,message.messageId,message.observedAt)
+            }
+            message.signalTypes.distinct().forEach { signalType ->
+                insertConversationMemorySignal(
+                    ConversationMemorySignal(conversationKey,signalType,message.messageId,message.observedAt,0.65f)
+                )
             }
         }
     }
