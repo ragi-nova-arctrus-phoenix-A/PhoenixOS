@@ -11,6 +11,19 @@ import java.io.File
 object LocalSpeechModelManager {
     private const val PREFERENCES = "phoenix_local_speech"
     private const val KEY_ENABLED = "transcription_enabled"
+    private const val KEY_LANGUAGE = "transcription_language"
+
+    fun selectedLanguage(context: Context): String =
+        context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+            .getString(KEY_LANGUAGE, "auto")
+            ?.takeIf { it in setOf("auto", "en", "hi") }
+            ?: "auto"
+
+    fun setLanguage(context: Context, language: String) {
+        require(language in setOf("auto", "en", "hi"))
+        context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+            .edit().putString(KEY_LANGUAGE, language).apply()
+    }
 
     fun modelRoot(context: Context): File = File(context.filesDir, "offline-models")
 
