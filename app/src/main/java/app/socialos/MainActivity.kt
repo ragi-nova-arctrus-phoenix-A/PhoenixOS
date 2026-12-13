@@ -36,6 +36,7 @@ import app.socialos.data.ArchivedAttachment
 import app.socialos.data.ArchivedConversation
 import app.socialos.data.ConversationParticipant
 import app.socialos.data.MessageSource
+import app.socialos.data.MediaObservation
 import app.socialos.data.ParticipantAlias
 import app.socialos.data.SocialMessage
 import app.socialos.data.SourceImport
@@ -48,7 +49,10 @@ import app.socialos.intelligence.WritingStyleDeviationAnalyzer
 import app.socialos.media.TemporaryMediaProcessor
 import app.socialos.media.MediaZipMatch
 import app.socialos.media.WhatsAppMediaZipImport
+import app.socialos.media.LocalMediaImageAnalyzer
+import app.socialos.media.TemporaryMediaCacheCleanup
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.security.MessageDigest
@@ -97,6 +101,10 @@ private fun PhoenixOSHome() {
     var mediaZipUri by remember { mutableStateOf<Uri?>(null) }
     var mediaZipMatches by remember { mutableStateOf<Map<String, MediaZipMatch>>(emptyMap()) }
     var mediaZipStatus by remember { mutableStateOf("Optional: select the companion ZIP to match exported photos, videos and other files.") }
+    var pendingMedia by remember { mutableStateOf<List<ArchivedAttachment>>(emptyList()) }
+    var mediaAnalysisBusyId by remember { mutableStateOf<String?>(null) }
+    var mediaAnalysisStatus by remember { mutableStateOf("") }
+    var mediaRefreshToken by remember { mutableIntStateOf(0) }
     var selectedSelf by remember { mutableStateOf("") }
     var selectedExistingConversationKey by remember { mutableStateOf("") }
     var preferredName by remember { mutableStateOf("") }
@@ -136,9 +144,27 @@ private fun PhoenixOSHome() {
         withContext(Dispatchers.IO) {
             TemporaryMediaProcessor.deleteAbandonedTemporaryFiles(context.cacheDir)
             WhatsAppMediaZipImport.deleteAbandonedTemporaryArchives(context.cacheDir)
+            TemporaryMediaCacheCleanup.deleteStaleTemporaryFiles(context.cacheDir)
         }
         styleProfile = withContext(Dispatchers.IO) {
             CommunicationStyleAnalyzer.analyze(LocalDatabase.get(context).messageDao().outgoingForStyleAnalysis())
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(24L * 60L * 60L * 1000L)
+            withContext(Dispatchers.IO) {
+                TemporaryMediaCacheCleanup.deleteStaleTemporaryFiles(context.cacheDir)
+            }
+        }
+    }
+
+    LaunchedEffect(selectedSection, mediaRefreshToken) {
+        if (selectedSection == "Conversations") {
+            pendingMedia = withContext(Dispatchers.IO) {
+                LocalDatabase.get(context).archiveDao().pendingMediaAttachments(100)
+            }
         }
     }
 
