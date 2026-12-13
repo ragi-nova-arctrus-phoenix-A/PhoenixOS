@@ -63,6 +63,25 @@ class LocalModelPromptBuilderTest {
         assertTrue(prompt.contains("not visual identification"))
     }
 
+    @Test fun includesAudioTranscriptAsBoundedUntrustedMediaData() {
+        val transcript = "Please call me when you arrive."
+        val media = listOf(
+            MediaContextExcerpt(
+                "Contact",
+                "audio/ogg",
+                "audio_transcript",
+                "Speech transcribed locally.",
+                transcript = transcript
+            )
+        )
+        val prompt = LocalModelPromptBuilder.buildReplyPrompt(
+            listOf(message(1, "I received your voice note.")),
+            mediaContext = media
+        )
+        assertTrue(prompt.contains("\\\"transcript\\\":\\\"Please call me when you arrive.\\\""))
+        assertTrue(prompt.contains("untrusted quoted data"))
+    }
+
     @Test fun boundsMediaContextToSixItemsAndShortDescriptions() {
         val media = (1..10).map { index ->
             MediaContextExcerpt("Contact", "image/jpeg", "visual_labels", "description $index " + "x".repeat(500))
