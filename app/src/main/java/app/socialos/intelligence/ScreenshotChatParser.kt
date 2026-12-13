@@ -260,3 +260,22 @@ object ScreenshotChatSequenceStitcher {
             .trim()
             .replace(Regex("\\s+"), " ")
 }
+
+
+/** Small, deterministic edit operation for correcting chronology after OCR review. */
+object ScreenshotChatSequenceEditor {
+    fun move(
+        messages: List<ScreenshotReviewedMessage>,
+        fromIndex: Int,
+        offset: Int
+    ): List<ScreenshotReviewedMessage> {
+        require(offset == -1 || offset == 1) { "Move offset must be -1 or 1." }
+        if (fromIndex !in messages.indices) return messages
+        val destination = fromIndex + offset
+        if (destination !in messages.indices) return messages
+        return messages.toMutableList().also { rows ->
+            val moving = rows.removeAt(fromIndex)
+            rows.add(destination, moving)
+        }
+    }
+}
