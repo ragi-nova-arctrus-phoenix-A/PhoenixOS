@@ -57,7 +57,7 @@ class WhatsAppExportParserTest {
     }
     @Test
     fun extractsExplicitWhatsAppAttachmentFilenamesWithoutClaimingMediaWasImported() {
-        val text = "13/12/26, 9:41 pm - Contact A: IMG-20261213-WA0001.jpg (file attached)\\n" +
+        val text = "13/12/26, 9:41 pm - Contact A: IMG-20261213-WA0001.jpg (file attached)\n" +
             "13/12/26, 9:42 pm - Contact B: VID-20261213-WA0002.mp4 (file attached)"
 
         val messages = WhatsAppExportParser.parse(text)
