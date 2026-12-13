@@ -30,7 +30,7 @@ data class MediaContextExcerpt(
  * turns so a topic filter cannot silently remove immediate conversational context.
  */
 object LocalContextEngine {
-    private val tokenPattern = Regex("[\\p{L}\\p{N}]{3,}")
+    private val tokenPattern = Regex("[\\p{L}\\p{M}\\p{N}]{3,}")
     private val stopWords = setOf(
         "the", "and", "for", "that", "this", "with", "you", "your", "are",
         "was", "were", "have", "has", "had", "but", "not", "what", "when",

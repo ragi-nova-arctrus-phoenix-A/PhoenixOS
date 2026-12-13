@@ -48,6 +48,12 @@ class ConversationMemoryIndexerTest {
         assertTrue(ConversationMemoryIndexer.expandQueryTerms("पैसा").contains("money"))
     }
 
+    @Test fun extractsDevanagariWordsIncludingCombiningMarks() {
+        val terms = ConversationMemoryIndexer.extractTerms("यात्रा के लिए पैसा जमा करें")
+        assertTrue(terms.contains("यात्रा"))
+        assertTrue(terms.contains("पैसा"))
+    }
+
     @Test fun ignoresNumericNoiseAndShortTokens() {
         val terms = ConversationMemoryIndexer.extractTerms("ok 123 45 x2 plan 2026")
         assertFalse(terms.contains("123"))
