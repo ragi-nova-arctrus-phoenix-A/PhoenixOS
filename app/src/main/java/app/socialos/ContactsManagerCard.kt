@@ -16,6 +16,8 @@ import app.socialos.data.ParticipantContactLink
 import app.socialos.data.RelationshipLink
 import app.socialos.data.PersonInsight
 import app.socialos.data.PersonInsightEvidence
+import app.socialos.data.SocialMessage
+import app.socialos.intelligence.LocalPersonInsightAnalyzer
 import app.socialos.security.LocalDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -41,6 +43,9 @@ internal fun ContactsManagerCard() {
     var profileMessagesLoading by remember { mutableStateOf(false) }
     var profileInsights by remember { mutableStateOf<List<PersonInsight>>(emptyList()) }
     var profileEvidence by remember { mutableStateOf<Map<String, List<PersonInsightEvidence>>>(emptyMap()) }
+    var profileEvidenceMessages by remember { mutableStateOf<Map<Long, SocialMessage>>(emptyMap()) }
+    var analysingProfile by remember { mutableStateOf(false) }
+    var analysisStatus by remember { mutableStateOf("") }
     var profileInsightsLoading by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("People are linked only when you confirm the match.") }
 
@@ -214,6 +219,49 @@ internal fun ContactsManagerCard() {
                     HorizontalDivider()
                     HorizontalDivider()
                     Text("Local AI insights", style = MaterialTheme.typography.titleSmall)
+                    Text("Analyse only messages from sender labels you explicitly linked to this person. This first pass uses transparent topic matching on-device; it does not infer personality or feelings.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                analysingProfile = true
+                                analysisStatus = "Analysing linked messages on this device…"
+                                val result = runCatching {
+                                    withContext(Dispatchers.IO) {
+                                        val db = LocalDatabase.get(context)
+                                        val archive = db.archiveDao()
+                                        val now = System.currentTimeMillis()
+                                        val messages = archive.incomingMessagesForContactAnalysis(person.contactId, 500)
+                                        val drafts = LocalPersonInsightAnalyzer.analyse(person.contactId, messages, now)
+                                        drafts.forEach { draft ->
+                                            val existing = archive.personInsight(draft.insight.insightId)
+                                            if (existing == null || existing.status == "active") {
+                                                archive.savePersonInsight(draft.insight.copy(status = existing?.status ?: "active", createdAt = existing?.createdAt ?: now))
+                                                draft.evidence.forEach { archive.addPersonInsightEvidence(it) }
+                                            }
+                                        }
+                                        val saved = archive.activePersonInsights(person.contactId)
+                                        val evidence = saved.associate { it.insightId to archive.evidenceForInsight(it.insightId) }
+                                        val ids = evidence.values.flatten().map { it.messageId }.distinct()
+                                        val evidenceMessages = if (ids.isEmpty()) emptyList() else db.messageDao().messagesByIds(ids)
+                                        Triple(saved, evidence, evidenceMessages.associateBy { it.id })
+                                    }
+                                }
+                                result.onSuccess { data ->
+                                    profileInsights = data.first
+                                    profileEvidence = data.second
+                                    profileEvidenceMessages = data.third
+                                    val evidenceCount = data.second.values.sumOf { it.size }
+                                    analysisStatus = if (data.first.isEmpty()) "No recurring topics met the minimum evidence threshold yet. At least three separate matching messages are required." else "Updated " + data.first.size + " observation(s) from " + evidenceCount + " supporting message(s)."
+                                }.onFailure { error ->
+                                    analysisStatus = error.message ?: "Could not analyse linked messages."
+                                }
+                                analysingProfile = false
+                            }
+                        },
+                        enabled = !analysingProfile && !profileInsightsLoading && linked.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (analysingProfile) "Analysing…" else "Analyse linked messages on this device") }
+                    if (analysisStatus.isNotBlank()) Text(analysisStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     when {
                         profileInsightsLoading -> Text("Loading saved local insights…", style = MaterialTheme.typography.bodySmall)
                         profileInsights.isEmpty() -> Text(
@@ -232,6 +280,16 @@ internal fun ContactsManagerCard() {
                                     Text(insight.statement, style = MaterialTheme.typography.bodyMedium)
                                     Text((if (insight.origin == "user_confirmed") "You confirmed" else if (insight.origin == "observed") "Observed pattern" else "AI hypothesis") + " · ${evidence.size} evidence item(s)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                     if (sourceNames.isNotEmpty()) Text("Sources: ${sourceNames.joinToString()}", style = MaterialTheme.typography.bodySmall)
+                                    evidence.forEach { item ->
+                                        val source = candidates.firstOrNull { it.conversationKey == item.conversationKey }?.conversationLabel ?: "Imported conversation"
+                                        val excerpt = profileEvidenceMessages[item.messageId]?.body
+                                        Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.small) {
+                                            Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                Text(source + " · " + java.text.DateFormat.getDateInstance().format(java.util.Date(item.observedAt)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text(excerpt ?: "Supporting message is no longer available in the archive.", style = MaterialTheme.typography.bodySmall, maxLines = 4)
+                                            }
+                                        }
+                                    }
                                     Text("Last observed · " + java.text.DateFormat.getDateInstance().format(java.util.Date(insight.lastObservedAt)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     TextButton(onClick = {
                                         scope.launch {

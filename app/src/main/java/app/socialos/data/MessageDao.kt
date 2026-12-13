@@ -84,6 +84,9 @@ interface MessageDao {
     """)
     suspend fun searchMessagesInConversation(key: String, query: String): List<SocialMessage>
 
+    @Query("SELECT * FROM social_messages WHERE id IN (:messageIds)")
+    suspend fun messagesByIds(messageIds: List<Long>): List<SocialMessage>
+
     @Query("SELECT COUNT(*) FROM social_messages WHERE conversationKey = :key")
     suspend fun countForConversation(key: String): Int
 }
