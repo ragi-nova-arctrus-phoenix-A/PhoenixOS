@@ -16,6 +16,8 @@ import app.socialos.data.ParticipantContactLink
 import app.socialos.data.RelationshipLink
 import app.socialos.data.PersonInsight
 import app.socialos.data.PersonInsightEvidence
+import app.socialos.data.PendingPersonInsightUpdate
+import app.socialos.data.PendingPersonInsightUpdateEvidence
 import app.socialos.data.SocialMessage
 import app.socialos.intelligence.LocalPersonInsightAnalyzer
 import app.socialos.security.LocalDatabase
@@ -44,6 +46,9 @@ internal fun ContactsManagerCard() {
     var profileInsights by remember { mutableStateOf<List<PersonInsight>>(emptyList()) }
     var profileEvidence by remember { mutableStateOf<Map<String, List<PersonInsightEvidence>>>(emptyMap()) }
     var profileEvidenceMessages by remember { mutableStateOf<Map<Long, SocialMessage>>(emptyMap()) }
+    var pendingProfileUpdates by remember { mutableStateOf<List<PendingPersonInsightUpdate>>(emptyList()) }
+    var pendingUpdateEvidence by remember { mutableStateOf<Map<String, List<PendingPersonInsightUpdateEvidence>>>(emptyMap()) }
+    var pendingUpdateMessages by remember { mutableStateOf<Map<Long, SocialMessage>>(emptyMap()) }
     var analysingProfile by remember { mutableStateOf(false) }
     var analysisStatus by remember { mutableStateOf("") }
     var editingInsight by remember { mutableStateOf<PersonInsight?>(null) }
@@ -73,15 +78,22 @@ internal fun ContactsManagerCard() {
         }.getOrDefault(emptyList())
         profileMessagesLoading = false
         profileInsightsLoading = contactId != null
-        val insightData = if (contactId == null) emptyList<PersonInsight>() to emptyMap() else runCatching {
+        val insightData = if (contactId == null) Triple(emptyList<PersonInsight>(), emptyMap<String, List<PersonInsightEvidence>>(), emptyList<PendingPersonInsightUpdate>() to (emptyMap<String, List<PendingPersonInsightUpdateEvidence>>() to emptyMap<Long, SocialMessage>())) else runCatching {
             withContext(Dispatchers.IO) {
                 val dao = LocalDatabase.get(context).archiveDao()
                 val insights = dao.activePersonInsights(contactId)
-                insights to insights.associate { insight -> insight.insightId to dao.evidenceForInsight(insight.insightId) }
+                val updates = dao.pendingUpdatesForContact(contactId)
+                val updateEvidence = updates.associate { update -> update.insightId to dao.pendingUpdateEvidence(update.insightId) }
+                val updateIds = updateEvidence.values.flatten().map { it.messageId }.distinct()
+                val updateMessages = if (updateIds.isEmpty()) emptyList() else LocalDatabase.get(context).messageDao().messagesByIds(updateIds)
+                Triple(insights, insights.associate { insight -> insight.insightId to dao.evidenceForInsight(insight.insightId) }, updates to (updateEvidence to updateMessages.associateBy { it.id }))
             }
-        }.getOrDefault(emptyList<PersonInsight>() to emptyMap())
+        }.getOrDefault(Triple(emptyList<PersonInsight>(), emptyMap<String, List<PersonInsightEvidence>>(), emptyList<PendingPersonInsightUpdate>() to (emptyMap<String, List<PendingPersonInsightUpdateEvidence>>() to emptyMap<Long, SocialMessage>())))
         profileInsights = insightData.first
         profileEvidence = insightData.second
+        pendingProfileUpdates = insightData.third.first
+        pendingUpdateEvidence = insightData.third.second.first
+        pendingUpdateMessages = insightData.third.second.second
         profileInsightsLoading = false
     }
 
@@ -237,26 +249,41 @@ internal fun ContactsManagerCard() {
                                         drafts.forEach { draft ->
                                             val existing = archive.personInsight(draft.insight.insightId)
                                             if (existing == null || (existing.status == "active" && existing.origin != "user_confirmed")) {
-                                                // Machine observations may refresh their wording and provenance.
-                                                // User-confirmed corrections are immutable to automatic re-analysis.
                                                 archive.savePersonInsight(draft.insight.copy(status = "active", origin = "observed", createdAt = existing?.createdAt ?: now))
                                                 archive.deleteEvidenceForInsight(draft.insight.insightId)
                                                 draft.evidence.forEach { archive.addPersonInsightEvidence(it) }
+                                            } else if (existing.status == "active" && existing.origin == "user_confirmed") {
+                                                val oldEvidence = archive.evidenceForInsight(draft.insight.insightId)
+                                                val oldFingerprint = oldEvidence.map { it.messageId }.sorted().joinToString(",")
+                                                val newFingerprint = draft.evidence.map { it.messageId }.sorted().joinToString(",")
+                                                val priorProposal = archive.pendingUpdateForInsight(draft.insight.insightId)
+                                                if (newFingerprint != oldFingerprint && newFingerprint.isNotBlank() && (priorProposal == null || priorProposal.fingerprint != newFingerprint)) {
+                                                    archive.deletePendingUpdateEvidence(draft.insight.insightId)
+                                                    archive.savePendingPersonInsightUpdate(PendingPersonInsightUpdate(draft.insight.insightId,draft.insight.statement,draft.insight.confidence,newFingerprint,draft.insight.lastObservedAt,"pending"))
+                                                    archive.savePendingPersonInsightUpdateEvidence(draft.evidence.map { PendingPersonInsightUpdateEvidence(it.insightId,it.messageId,it.conversationKey,it.observedAt) })
+                                                }
                                             }
                                         }
                                         val saved = archive.activePersonInsights(person.contactId)
                                         val evidence = saved.associate { it.insightId to archive.evidenceForInsight(it.insightId) }
                                         val ids = evidence.values.flatten().map { it.messageId }.distinct()
                                         val evidenceMessages = if (ids.isEmpty()) emptyList() else db.messageDao().messagesByIds(ids)
-                                        Triple(saved, evidence, evidenceMessages.associateBy { it.id })
+                                        val updates = archive.pendingUpdatesForContact(person.contactId)
+                                        val updateEvidence = updates.associate { update -> update.insightId to archive.pendingUpdateEvidence(update.insightId) }
+                                        val updateIds = updateEvidence.values.flatten().map { it.messageId }.distinct()
+                                        val updateMessages = if (updateIds.isEmpty()) emptyList() else db.messageDao().messagesByIds(updateIds)
+                                        Triple(saved, evidence, Triple(evidenceMessages.associateBy { it.id }, updates, updateEvidence to updateMessages.associateBy { it.id }))
                                     }
                                 }
                                 result.onSuccess { data ->
                                     profileInsights = data.first
                                     profileEvidence = data.second
-                                    profileEvidenceMessages = data.third
+                                    profileEvidenceMessages = data.third.first
+                                    pendingProfileUpdates = data.third.second
+                                    pendingUpdateEvidence = data.third.third.first
+                                    pendingUpdateMessages = data.third.third.second
                                     val evidenceCount = data.second.values.sumOf { it.size }
-                                    analysisStatus = if (data.first.isEmpty()) "No recurring topics met the minimum evidence threshold yet. At least three separate matching messages are required." else "Updated " + data.first.size + " observation(s) from " + evidenceCount + " supporting message(s)."
+                                    analysisStatus = if (data.first.isEmpty()) "No recurring topics met the minimum evidence threshold yet. At least three separate matching messages are required." else "Updated " + data.first.size + " observation(s) from " + evidenceCount + " supporting message(s)." + if (data.third.second.isNotEmpty()) " · ${data.third.second.size} update(s) await your review." else ""
                                 }.onFailure { error ->
                                     analysisStatus = error.message ?: "Could not analyse linked messages."
                                 }
@@ -292,6 +319,51 @@ internal fun ContactsManagerCard() {
                                             Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                                 Text(source + " · " + java.text.DateFormat.getDateInstance().format(java.util.Date(item.observedAt)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                 Text(excerpt ?: "Supporting message is no longer available in the archive.", style = MaterialTheme.typography.bodySmall, maxLines = 4)
+                                            }
+                                        }
+                                    }
+                                    pendingProfileUpdates.firstOrNull { it.insightId == insight.insightId }?.let { update ->
+                                        Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.medium) {
+                                            Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Text("NEW UPDATE AVAILABLE", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                                Text("Your confirmed version", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text(insight.statement, style = MaterialTheme.typography.bodyMedium)
+                                                Text("New machine observation", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text(update.proposedStatement, style = MaterialTheme.typography.bodyMedium)
+                                                Text("New supporting messages · ${pendingUpdateEvidence[update.insightId].orEmpty().size}", style = MaterialTheme.typography.labelSmall)
+                                                pendingUpdateEvidence[update.insightId].orEmpty().take(4).forEach { item ->
+                                                    Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.small) {
+                                                        Column(Modifier.fillMaxWidth().padding(7.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                            Text(candidates.firstOrNull { it.conversationKey == item.conversationKey }?.conversationLabel ?: "Imported conversation", style = MaterialTheme.typography.labelSmall)
+                                                            Text(pendingUpdateMessages[item.messageId]?.body ?: "Supporting message is no longer available.", style = MaterialTheme.typography.bodySmall, maxLines = 3)
+                                                        }
+                                                    }
+                                                }
+                                                Text("This is a machine-generated proposal, not a verified fact. Your correction stays in place unless you accept it.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                                    TextButton(onClick = {
+                                                        scope.launch {
+                                                            withContext(Dispatchers.IO) { LocalDatabase.get(context).archiveDao().keepCurrentInsight(update.insightId) }
+                                                            pendingProfileUpdates = pendingProfileUpdates.filterNot { it.insightId == update.insightId }
+                                                        }
+                                                    }) { Text("Keep current") }
+                                                    TextButton(onClick = {
+                                                        scope.launch {
+                                                            withContext(Dispatchers.IO) { LocalDatabase.get(context).archiveDao().acceptPendingPersonInsightUpdate(update.insightId, UUID.randomUUID().toString(), System.currentTimeMillis()) }
+                                                            val dao = LocalDatabase.get(context).archiveDao()
+                                                            val saved = withContext(Dispatchers.IO) { dao.activePersonInsights(person.contactId) }
+                                                            val evidence = withContext(Dispatchers.IO) { saved.associate { it.insightId to dao.evidenceForInsight(it.insightId) } }
+                                                            val ids = evidence.values.flatten().map { it.messageId }.distinct()
+                                                            val messages = if (ids.isEmpty()) emptyList() else withContext(Dispatchers.IO) { LocalDatabase.get(context).messageDao().messagesByIds(ids) }
+                                                            profileInsights = saved
+                                                            profileEvidence = evidence
+                                                            profileEvidenceMessages = messages.associateBy { it.id }
+                                                            pendingProfileUpdates = withContext(Dispatchers.IO) { dao.pendingUpdatesForContact(person.contactId) }
+                                                            pendingUpdateEvidence = withContext(Dispatchers.IO) { pendingProfileUpdates.associate { it.insightId to dao.pendingUpdateEvidence(it.insightId) } }
+                                                            pendingUpdateMessages = emptyMap()
+                                                        }
+                                                    }) { Text("Accept update") }
+                                                }
                                             }
                                         }
                                     }

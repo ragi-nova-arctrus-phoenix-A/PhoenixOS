@@ -169,3 +169,40 @@ data class PersonInsightEvidence(
     val conversationKey: String,
     val observedAt: Long
 )
+
+
+/** Latest machine-proposed replacement for a user-reviewed insight. Kept proposals remain stored to prevent repeat prompts. */
+@Entity(tableName = "pending_person_insight_updates", foreignKeys = [androidx.room.ForeignKey(entity = PersonInsight::class, parentColumns = ["insightId"], childColumns = ["insightId"], onDelete = androidx.room.ForeignKey.CASCADE)], indices = [Index(value = ["status"])])
+data class PendingPersonInsightUpdate(
+    @PrimaryKey val insightId: String,
+    val proposedStatement: String,
+    val confidence: Float,
+    val fingerprint: String,
+    val observedAt: Long,
+    val status: String
+)
+
+/** Evidence is kept separate until a proposal is accepted. */
+@Entity(tableName = "pending_person_insight_update_evidence", primaryKeys = ["insightId", "messageId"], foreignKeys = [androidx.room.ForeignKey(entity = PendingPersonInsightUpdate::class, parentColumns = ["insightId"], childColumns = ["insightId"], onDelete = androidx.room.ForeignKey.CASCADE)], indices = [Index(value = ["messageId"]), Index(value = ["insightId"])])
+data class PendingPersonInsightUpdateEvidence(
+    val insightId: String,
+    val messageId: Long,
+    val conversationKey: String,
+    val observedAt: Long
+)
+
+/** Snapshot of a previously accepted insight, retained locally when a proposal is accepted. */
+@Entity(tableName = "person_insight_history", foreignKeys = [androidx.room.ForeignKey(entity = PersonInsight::class, parentColumns = ["insightId"], childColumns = ["insightId"], onDelete = androidx.room.ForeignKey.CASCADE)], indices = [Index(value = ["insightId", "archivedAt"])])
+data class PersonInsightHistory(
+    @PrimaryKey val historyId: String,
+    val insightId: String,
+    val statement: String,
+    val confidence: Float,
+    val origin: String,
+    val status: String,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val lastObservedAt: Long,
+    val evidenceMessageIds: String,
+    val archivedAt: Long
+)
