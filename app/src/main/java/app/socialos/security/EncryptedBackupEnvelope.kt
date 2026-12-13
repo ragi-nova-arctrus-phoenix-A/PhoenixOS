@@ -64,28 +64,32 @@ object EncryptedBackupEnvelope {
                 init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(128, nonce))
             }
             val raw = FileOutputStream(temporary)
-            DataOutputStream(raw).apply {
-                write(MAGIC)
-                writeInt(VERSION)
-                write(salt)
-                write(nonce)
-                flush()
-            }
-            // CipherOutputStream owns and closes the underlying file stream after writing
-            // the GCM authentication tag. Do not close/sync the raw stream a second time.
-            CipherOutputStream(raw, cipher).use { encrypted ->
-                encrypted.write(databasePassphrase)
-                FileInputStream(databaseSnapshot).use { input ->
-                    val buffer = ByteArray(BUFFER_BYTES)
-                    var copied = 0L
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        copied += count
-                        require(copied <= MAX_DATABASE_BYTES) { "Database snapshot exceeded the backup size limit while reading." }
-                        encrypted.write(buffer, 0, count)
+            try {
+                DataOutputStream(raw).apply {
+                    write(MAGIC)
+                    writeInt(VERSION)
+                    write(salt)
+                    write(nonce)
+                    flush()
+                }
+                // CipherOutputStream writes the GCM tag and closes raw. The finally block
+                // also closes raw if writing the header fails before the cipher stream exists.
+                CipherOutputStream(raw, cipher).use { encrypted ->
+                    encrypted.write(databasePassphrase)
+                    FileInputStream(databaseSnapshot).use { input ->
+                        val buffer = ByteArray(BUFFER_BYTES)
+                        var copied = 0L
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            copied += count
+                            require(copied <= MAX_DATABASE_BYTES) { "Database snapshot exceeded the backup size limit while reading." }
+                            encrypted.write(buffer, 0, count)
+                        }
                     }
                 }
+            } finally {
+                runCatching { raw.close() }
             }
             check(temporary.renameTo(destination)) { "Could not atomically publish the encrypted backup." }
         } catch (error: Throwable) {
@@ -109,6 +113,7 @@ object EncryptedBackupEnvelope {
         require(stagingDirectory.isDirectory || stagingDirectory.mkdirs()) { "Could not create private restore staging directory." }
         val payload = File.createTempFile("phoenix-restore-payload-", ".tmp", stagingDirectory)
         var databaseFile: File? = null
+        var decryptedPassphrase: ByteArray? = null
         try {
             FileInputStream(backup).use { raw ->
                 val header = DataInputStream(raw)
@@ -140,7 +145,7 @@ object EncryptedBackupEnvelope {
                         }
                     }
                 } catch (error: IOException) {
-                    if (error.cause is AEADBadTagException) throw SecurityException("Backup password is incorrect or the backup was modified.", error)
+                    if (hasCause<AEADBadTagException>(error)) throw SecurityException("Backup password is incorrect or the backup was modified.", error)
                     throw error
                 } finally {
                     salt.fill(0)
@@ -149,6 +154,7 @@ object EncryptedBackupEnvelope {
             }
             require(payload.length() > KEY_BYTES) { "Backup payload is incomplete." }
             val passphrase = ByteArray(KEY_BYTES)
+            decryptedPassphrase = passphrase
             FileInputStream(payload).use { input ->
                 var offset = 0
                 while (offset < passphrase.size) {
@@ -170,8 +176,10 @@ object EncryptedBackupEnvelope {
             }
             val restoredDatabaseFile = requireNotNull(databaseFile)
             require(restoredDatabaseFile.length() > 0L) { "Backup database snapshot is empty." }
+            decryptedPassphrase = null
             return DecryptedBackup(restoredDatabaseFile, passphrase)
         } catch (error: Throwable) {
+            decryptedPassphrase?.fill(0)
             databaseFile?.delete()
             throw error
         } finally {
@@ -186,9 +194,24 @@ object EncryptedBackupEnvelope {
     private fun deriveKey(password: CharArray, salt: ByteArray): SecretKeySpec {
         val spec = PBEKeySpec(password, salt, ITERATIONS, 256)
         return try {
-            SecretKeySpec(SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded, "AES")
+            val encoded = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+            try {
+                SecretKeySpec(encoded, "AES")
+            } finally {
+                encoded.fill(0)
+            }
         } finally {
             spec.clearPassword()
         }
+    }
+
+    private inline fun <reified T : Throwable> hasCause(error: Throwable): Boolean {
+        val seen = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Throwable, Boolean>())
+        var current: Throwable? = error
+        while (current != null && seen.add(current)) {
+            if (current is T) return true
+            current = current.cause
+        }
+        return false
     }
 }
