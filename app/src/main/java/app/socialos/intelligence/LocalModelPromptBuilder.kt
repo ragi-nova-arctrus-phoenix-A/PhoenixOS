@@ -3,6 +3,8 @@ package app.socialos.intelligence
 import app.socialos.data.SocialMessage
 
 /** Builds a bounded prompt; archived messages and media observations are quoted untrusted data. */
+enum class ReplyLanguagePreference { FOLLOW_REQUEST, ENGLISH, HINGLISH, HINDI }
+
 object LocalModelPromptBuilder {
     private const val MAX_MESSAGES = 12
     private const val MAX_BODY_CHARS = 300
@@ -14,14 +16,22 @@ object LocalModelPromptBuilder {
     fun buildReplyPrompt(
         messages: List<SocialMessage>,
         focus: String = "",
-        mediaContext: List<MediaContextExcerpt> = emptyList()
+        mediaContext: List<MediaContextExcerpt> = emptyList(),
+        replyLanguage: ReplyLanguagePreference = ReplyLanguagePreference.FOLLOW_REQUEST
     ): String {
         val selected = messages.sortedBy { it.receivedAt }.takeLast(MAX_MESSAGES)
         require(selected.isNotEmpty()) { "There are no conversation messages to analyse." }
         val safeFocus = focus.filterNot { it.isISOControl() }.take(MAX_FOCUS_CHARS).trim()
+        val resolvedLanguage = resolveReplyLanguage(replyLanguage, safeFocus)
+        val languageInstruction = when (resolvedLanguage) {
+            ReplyLanguagePreference.ENGLISH -> "Write all three replies in natural English only."
+            ReplyLanguagePreference.HINGLISH -> "Write all three replies in natural, conversational Hinglish (Hindi expressed in Latin script, freely mixed with English). Do not force formal Hindi."
+            ReplyLanguagePreference.HINDI -> "Write all three replies in natural Hindi using Devanagari script."
+            ReplyLanguagePreference.FOLLOW_REQUEST -> "Default to natural English. If the user's explicit request in the focus hint asks for Hindi or Hinglish, follow that requested language for this reply only."
+        }
         return buildString {
             appendLine("TASK: Suggest three possible replies to the latest incoming message.")
-            appendLine("LANGUAGE POLICY: Understand English, Hindi and Hinglish, including mixed-language sentences. Interpret Hindi/Hinglish accurately, but write every reply in English only. Never reply in Hindi or Hinglish.")
+            appendLine("LANGUAGE POLICY: Understand English, Hindi and Hinglish, including mixed-language sentences. $languageInstruction")
             appendLine("The app interface and all assistant-authored explanations must remain in English.")
             appendLine("Return exactly these three labelled options: NATURAL, FRIENDLY, THOUGHTFUL.")
             appendLine("Keep each option concise, human-sounding, and grounded only in the supplied conversation and analysed media notes.")
@@ -49,7 +59,21 @@ object LocalModelPromptBuilder {
                 }
                 appendLine("END ANALYSED MEDIA DATA")
             }
-            append("Produce only the three reply options in English. These are drafts; never send anything.")
+            append("Produce only the three reply options in the selected response language. These are drafts; never send anything.")
+        }
+    }
+
+    internal fun resolveReplyLanguage(
+        preference: ReplyLanguagePreference,
+        focus: String
+    ): ReplyLanguagePreference {
+        if (preference != ReplyLanguagePreference.FOLLOW_REQUEST) return preference
+        val request = focus.lowercase()
+        return when {
+            Regex("\\\\b(hinglish|hindi[- ]english)\\\\b|reply.*(hinglish)|in hinglish").containsMatchIn(request) -> ReplyLanguagePreference.HINGLISH
+            Regex("\\\\b(hindi)\\\\b|reply.*in hindi|in hindi").containsMatchIn(request) -> ReplyLanguagePreference.HINDI
+            Regex("\\\\b(english)\\\\b|reply.*in english|in english").containsMatchIn(request) -> ReplyLanguagePreference.ENGLISH
+            else -> ReplyLanguagePreference.ENGLISH
         }
     }
 
