@@ -70,9 +70,9 @@ object LocalModelPromptBuilder {
         if (preference != ReplyLanguagePreference.FOLLOW_REQUEST) return preference
         val request = focus.lowercase()
         return when {
-            Regex("\\\\b(hinglish|hindi[- ]english)\\\\b|reply.*(hinglish)|in hinglish").containsMatchIn(request) -> ReplyLanguagePreference.HINGLISH
-            Regex("\\\\b(hindi)\\\\b|reply.*in hindi|in hindi").containsMatchIn(request) -> ReplyLanguagePreference.HINDI
-            Regex("\\\\b(english)\\\\b|reply.*in english|in english").containsMatchIn(request) -> ReplyLanguagePreference.ENGLISH
+            request.contains("hinglish") || request.contains("hindi-english") -> ReplyLanguagePreference.HINGLISH
+            request.contains("reply in hindi") || request.contains("in hindi") -> ReplyLanguagePreference.HINDI
+            request.contains("reply in english") || request.contains("in english") -> ReplyLanguagePreference.ENGLISH
             else -> ReplyLanguagePreference.ENGLISH
         }
     }
