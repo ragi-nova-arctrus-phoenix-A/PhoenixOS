@@ -362,7 +362,7 @@ private fun PhoenixOSHome() {
                 ElevatedCard {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Matched media ready for local analysis", style = MaterialTheme.typography.titleMedium)
-                        Text("PhoenixOS processes each selected file in temporary cache, saves only a short description and source link, then deletes the temporary media. Photos use bundled on-device image labelling; GIFs use their first frame. Other formats are marked metadata-only until their local analyser is added.", style = MaterialTheme.typography.bodySmall)
+                        Text("PhoenixOS processes each selected file in temporary cache, saves only a short description and source link, then deletes the temporary media. Photos use bundled on-device image labelling; GIFs are sampled at up to three representative frames. Other formats are marked metadata-only until their local analyser is added.", style = MaterialTheme.typography.bodySmall)
                         pendingMedia.take(20).forEach { attachment ->
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(attachment.fileName ?: "Unnamed attachment", style = MaterialTheme.typography.bodyMedium)
