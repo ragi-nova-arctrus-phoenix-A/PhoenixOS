@@ -26,7 +26,7 @@ class DatabaseAccessScope(
         val lease = runInterruptible { gate.acquireAccess() }
         try {
             currentCoroutineContext().ensureActive()
-            withContext(DatabaseAccessLeaseContext.accessElement()) { block() }
+            withContext(DatabaseAccessLeaseContext.accessElement(gate)) { block() }
         } finally {
             lease.close()
         }
@@ -41,7 +41,7 @@ class DatabaseAccessScope(
         val lease = runInterruptible { gate.acquireMaintenance() }
         try {
             currentCoroutineContext().ensureActive()
-            withContext(DatabaseAccessLeaseContext.maintenanceElement()) { block() }
+            withContext(DatabaseAccessLeaseContext.maintenanceElement(gate)) { block() }
         } finally {
             lease.close()
         }
