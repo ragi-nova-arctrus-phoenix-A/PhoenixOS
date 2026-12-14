@@ -391,6 +391,26 @@ object LocalDatabase {
 
     @Volatile private var instance: SocialDatabase? = null
 
+    /**
+     * Closes the process-wide Room instance while the exclusive maintenance lease is held.
+     *
+     * The maintenance gate must already have drained every scoped database operation.
+     * This method deliberately does not open a replacement instance; the next normal
+     * access lease will lazily create one after maintenance has completed.
+     *
+     * Callers must not retain Room/DAO references beyond an access lease. Closing Room
+     * cannot make escaped references safe, so this is only one part of the lifecycle
+     * contract and must not be used to perform a live database-file swap from the UI.
+     */
+    internal fun closeForMaintenance() {
+        DatabaseAccessLeaseContext.requireMaintenance()
+        synchronized(this) {
+            val current = instance ?: return
+            current.close()
+            instance = null
+        }
+    }
+
     fun get(context: Context): SocialDatabase {
         DatabaseAccessLeaseContext.requireAccess()
         return instance ?: synchronized(this) {
