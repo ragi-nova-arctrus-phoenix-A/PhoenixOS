@@ -170,8 +170,8 @@ class WritingStyleDeviationAnalyzerTest {
         val sample = messages(8) { "नमस्ते, कैसे हो?" }
         val result = WritingStyleDeviationAnalyzer.compare(baseline, sample)!!
         val greeting = result.featureDifferences.single { it.feature == "Greeting frequency" }
-        assertEquals("100 % of messages", greeting.baselineValue)
-        assertEquals("100 % of messages", greeting.sampleValue)
+        assertEquals("100.0 % of messages", greeting.baselineValue)
+        assertEquals("100.0 % of messages", greeting.sampleValue)
         assertEquals(0, greeting.differencePoints)
     }
 
