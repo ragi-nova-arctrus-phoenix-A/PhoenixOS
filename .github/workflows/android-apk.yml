@@ -1,9 +1,8 @@
 name: Build Android APK
 
 on:
+  # Manual-only while CI billing and artifact storage are being moved off GitHub Actions.
   workflow_dispatch:
-  push:
-    branches: [ "main", "architecture/strict-local-only", "feature/**", "fix/**" ]
 
 permissions:
   contents: read
@@ -60,10 +59,3 @@ jobs:
             echo "Packaged native libraries:"
             unzip -Z1 "$apk" | awk -F/ '$1 == "lib" && NF >= 3 { print $2 "/" $3 }' | sort -u
           done
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: PhoenixOS-debug-apks
-          path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          retention-days: 7
