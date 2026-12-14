@@ -77,7 +77,20 @@ object ScreenshotChatParser {
             val previous = grouped.lastOrNull()
             val previousBottom = previous?.maxOfOrNull { it.bottom } ?: Int.MIN_VALUE
             val gap = line.top - previousBottom
-            if (previous != null && gap <= (medianHeight * 0.6f).toInt()) {
+            val sharesBubbleColumn = previous?.let { group ->
+                val groupLeft = group.minOf { it.left }
+                val groupRight = group.maxOf { it.right }
+                val overlap = (minOf(groupRight, line.right) - maxOf(groupLeft, line.left)).coerceAtLeast(0)
+                val narrowerWidth = minOf(groupRight - groupLeft, line.right - line.left).coerceAtLeast(1)
+                overlap.toFloat() / narrowerWidth >= 0.25f
+            } ?: false
+            // Nearby OCR lines belong to the same wrapped bubble only when their
+            // horizontal spans overlap. Without this check, two side-by-side bubbles
+            // with overlapping vertical bounds can be merged into one uncertain row.
+            if (previous != null &&
+                gap <= (medianHeight * 0.6f).toInt() &&
+                sharesBubbleColumn
+            ) {
                 previous += line
             } else {
                 grouped += mutableListOf(line)
