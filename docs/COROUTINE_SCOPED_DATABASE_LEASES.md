@@ -41,6 +41,6 @@ The sample is an API shape, not evidence that production callers have been migra
 
 ## Integration boundary
 
-The scope API is now used by one production caller, but it does **not** replace or restrict `LocalDatabase.get()`. The other production call sites remain unleased. The API must not be considered an active safety barrier until all production callers have migrated and a repository-wide scan proves that no unleased database access remains.
+The scope API is now used by all five primary UI caller files identified in the database audit, but it does **not** replace or restrict `LocalDatabase.get()`. The API is not yet an enforceable process-wide safety barrier: the accessor can still be called without a lease, and the original repository-wide inventory must be repeated on the migrated branch, including a check for any newly introduced services, workers, startup hooks, and retained DAO/Flow references.
 
 Controlled Room close/reopen, startup recovery before Compose, and restore coordinator integration remain separate follow-up work. Backup/restore must remain unavailable until those stages and the fault-injection matrix are complete.
