@@ -24,7 +24,7 @@ internal data class DatabaseFileSetFingerprint(
 ) {
     init {
         require(sha256.matches(Regex("^[0-9a-f]{64}$")))
-        require(files.isNotEmpty() && files.first() == MAIN_SUFFIX)
+        require(files.isNotEmpty() && files.first().isEmpty())
         require(totalBytes >= 0L)
     }
 }
