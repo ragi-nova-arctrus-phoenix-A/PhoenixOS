@@ -37,7 +37,7 @@ The sample is an API shape, not evidence that production callers have been migra
 
 ## Production migration progress
 
-`DatabaseAccess` provides the single process-wide gate/scope instance. `ConversationArchiveCard` and `RelationshipMapCard` are now migrated production callers. Archive loading, message-history/search queries, relationship-map loading, connection removal, and connection save/update each acquire a lease and keep DAO acquisition plus the complete suspend query inside it. No DAO object or Flow escapes these blocks. `ContactsManagerCard`, `LocalAiHomeScreen`, and `MainActivity` still have unleased access paths.
+`DatabaseAccess` provides the single process-wide gate/scope instance. `ConversationArchiveCard`, `RelationshipMapCard`, and `ContactsManagerCard` are now migrated production callers. Archive loading and message searches; relationship-map loading, connection removal and save/update; and contact/profile/insight reads and writes all acquire leases and keep DAO acquisition plus complete suspend database work inside them. Multi-query operations use a single lease, and no DAO object or Flow escapes. `LocalAiHomeScreen` and `MainActivity` still have unleased access paths.
 
 ## Integration boundary
 
