@@ -49,6 +49,7 @@ import app.socialos.data.SocialMessage
 import app.socialos.data.SourceImport
 import app.socialos.data.UserIdentity
 import app.socialos.data.WritingStyleReview
+import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
 import app.socialos.security.DatabaseKeyUnavailableException
 import app.socialos.intelligence.CommunicationStyleAnalyzer
@@ -194,7 +195,7 @@ private fun PhoenixOSHome() {
             TemporaryMediaCacheCleanup.deleteStaleTemporaryFiles(context.cacheDir)
         }
         val startup = runCatching {
-            withContext(Dispatchers.IO) {
+            DatabaseAccess.scope.withAccess {
                 val database = LocalDatabase.get(context)
                 database.openHelper.writableDatabase
                 CommunicationStyleAnalyzer.analyze(database.messageDao().trustedOutgoingForStyleAnalysis())
@@ -219,7 +220,7 @@ private fun PhoenixOSHome() {
 
     LaunchedEffect(screenshotChatParse) {
         if (screenshotChatParse?.isLikelyChat == true && databaseRecoveryError.isBlank()) {
-            screenshotChatContacts = withContext(Dispatchers.IO) {
+            screenshotChatContacts = DatabaseAccess.scope.withAccess {
                 LocalDatabase.get(context).archiveDao().contacts()
             }
         }
@@ -227,7 +228,7 @@ private fun PhoenixOSHome() {
 
     LaunchedEffect(selectedSection, mediaRefreshToken) {
         if (selectedSection == "Conversations" && databaseRecoveryError.isBlank()) {
-            pendingMedia = withContext(Dispatchers.IO) {
+            pendingMedia = DatabaseAccess.scope.withAccess {
                 LocalDatabase.get(context).archiveDao().pendingMediaAttachments(100)
             }
         }
@@ -235,21 +236,26 @@ private fun PhoenixOSHome() {
 
     LaunchedEffect(selectedSection) {
         if (selectedSection == "Communication Profile" && databaseRecoveryError.isBlank()) {
-            styleScanConversations = withContext(Dispatchers.IO) {
-                LocalDatabase.get(context).archiveDao().conversations()
+            val profileData = DatabaseAccess.scope.withAccess {
+                val archive = LocalDatabase.get(context).archiveDao()
+                val dao = LocalDatabase.get(context).messageDao()
+                val conversations = archive.conversations()
+                val style = CommunicationStyleAnalyzer.analyze(dao.trustedOutgoingForStyleAnalysis())
+                val firstPage = dao.firstUnreviewedOutgoingStyleReviewPage()
+                val recent = dao.recentlyReviewedOutgoingForStyleReview()
+                val decisions = dao.writingStyleReviews().associate { it.messageId to it.decision }
+                Triple(conversations, style, Triple(firstPage, recent, decisions))
             }
-            styleProfile = withContext(Dispatchers.IO) {
-                CommunicationStyleAnalyzer.analyze(LocalDatabase.get(context).messageDao().trustedOutgoingForStyleAnalysis())
-            }
-            val dao = LocalDatabase.get(context).messageDao()
-            val firstPage = dao.firstUnreviewedOutgoingStyleReviewPage()
+            styleScanConversations = profileData.first
+            styleProfile = profileData.second
+            val firstPage = profileData.third.first
             styleReviewCandidates = firstPage.take(20)
             val cursor = styleReviewCandidates.lastOrNull()
             styleReviewCursorAt = cursor?.receivedAt ?: 0L
             styleReviewCursorId = cursor?.id ?: 0L
             styleReviewHasMore = firstPage.size > 20
-            styleReviewRecent = dao.recentlyReviewedOutgoingForStyleReview()
-            styleReviewDecisions = dao.writingStyleReviews().associate { it.messageId to it.decision }
+            styleReviewRecent = profileData.third.second
+            styleReviewDecisions = profileData.third.third
             if (selectedStyleScanKey.isBlank()) selectedStyleScanKey = styleScanConversations.firstOrNull()?.conversationKey.orEmpty()
         }
     }
@@ -337,7 +343,7 @@ private fun PhoenixOSHome() {
                 mediaZipMatches = emptyMap()
                 mediaZipStatus = "Optional: select the companion ZIP to match exported media."
                 importStatus = "Reading and identifying participants on this device…"
-                val result = withContext(Dispatchers.IO) {
+                val result = DatabaseAccess.scope.withAccess {
                     runCatching {
                         val parsed = readWhatsAppExport(context, uri)
                         val archive = LocalDatabase.get(context).archiveDao()
@@ -789,7 +795,7 @@ private fun PhoenixOSHome() {
                                                 } else {
                                                     "Imported ${saved.insertedMessages} reviewed messages. Original screenshot bytes were not retained."
                                                 }
-                                                screenshotChatContacts = withContext(Dispatchers.IO) {
+                                                screenshotChatContacts = DatabaseAccess.scope.withAccess {
                                                     LocalDatabase.get(context).archiveDao().contacts()
                                                 }
                                             }.onFailure {
@@ -852,8 +858,9 @@ private fun PhoenixOSHome() {
                                                         }
                                                     }
                                                     val now = System.currentTimeMillis()
-                                                    val db = LocalDatabase.get(context)
-                                                    db.withTransaction {
+                                                    DatabaseAccess.scope.withAccess {
+                                                        val db = LocalDatabase.get(context)
+                                                        db.withTransaction {
                                                         db.archiveDao().saveMediaObservation(
                                                             MediaObservation(
                                                                 observationId = UUID.randomUUID().toString(),
@@ -869,6 +876,7 @@ private fun PhoenixOSHome() {
                                                             attachment.attachmentId,
                                                             if (analysis.category.endsWith("_metadata")) "metadata_only" else "analysed"
                                                         )
+                                                        }
                                                     }
                                                     analysis
                                                 }
@@ -877,7 +885,7 @@ private fun PhoenixOSHome() {
                                                 mediaAnalysisStatus = analysis.description
                                                 mediaRefreshToken++
                                             }.onFailure { error ->
-                                                withContext(Dispatchers.IO) {
+                                                DatabaseAccess.scope.withAccess {
                                                     LocalDatabase.get(context).archiveDao()
                                                         .updateAttachmentAnalysisState(attachment.attachmentId, "analysis_failed")
                                                 }
@@ -1017,7 +1025,7 @@ private fun PhoenixOSHome() {
                                             mediaZipUri = null
                                             mediaRefreshToken++
                                             mediaZipMatches = emptyMap()
-                                            styleProfile = withContext(Dispatchers.IO) {
+                                            styleProfile = DatabaseAccess.scope.withAccess {
                                                 CommunicationStyleAnalyzer.analyze(LocalDatabase.get(context).messageDao().trustedOutgoingForStyleAnalysis())
                                             }
                                         }.onFailure { error ->
@@ -1070,29 +1078,42 @@ private fun PhoenixOSHome() {
                                         TextButton(onClick = {
                                             scope.launch {
                                                 val decision = "approved"
-                                                LocalDatabase.get(context).messageDao().saveWritingStyleReview(WritingStyleReview(message.id, decision, System.currentTimeMillis()))
+                                                val refreshed = DatabaseAccess.scope.withAccess {
+                                                    val dao = LocalDatabase.get(context).messageDao()
+                                                    dao.saveWritingStyleReview(WritingStyleReview(message.id, decision, System.currentTimeMillis()))
+                                                    dao.recentlyReviewedOutgoingForStyleReview() to
+                                                        CommunicationStyleAnalyzer.analyze(dao.trustedOutgoingForStyleAnalysis())
+                                                }
                                                 styleReviewDecisions = styleReviewDecisions + (message.id to decision)
                                                 styleReviewCandidates = styleReviewCandidates.filterNot { it.id == message.id }
-                                                styleReviewRecent = withContext(Dispatchers.IO) { LocalDatabase.get(context).messageDao().recentlyReviewedOutgoingForStyleReview() }
-                                                styleProfile = withContext(Dispatchers.IO) { CommunicationStyleAnalyzer.analyze(LocalDatabase.get(context).messageDao().trustedOutgoingForStyleAnalysis()) }
+                                                styleReviewRecent = refreshed.first
+                                                styleProfile = refreshed.second
                                             }
                                         }) { Text("Approve") }
                                         TextButton(onClick = {
                                             scope.launch {
                                                 val decision = "rejected"
-                                                LocalDatabase.get(context).messageDao().saveWritingStyleReview(WritingStyleReview(message.id, decision, System.currentTimeMillis()))
+                                                val recent = DatabaseAccess.scope.withAccess {
+                                                    val dao = LocalDatabase.get(context).messageDao()
+                                                    dao.saveWritingStyleReview(WritingStyleReview(message.id, decision, System.currentTimeMillis()))
+                                                    dao.recentlyReviewedOutgoingForStyleReview()
+                                                }
                                                 styleReviewDecisions = styleReviewDecisions + (message.id to decision)
                                                 styleReviewCandidates = styleReviewCandidates.filterNot { it.id == message.id }
-                                                styleReviewRecent = withContext(Dispatchers.IO) { LocalDatabase.get(context).messageDao().recentlyReviewedOutgoingForStyleReview() }
+                                                styleReviewRecent = recent
                                             }
                                         }) { Text("Reject") }
                                         TextButton(onClick = {
                                             scope.launch {
                                                 val decision = "uncertain"
-                                                LocalDatabase.get(context).messageDao().saveWritingStyleReview(WritingStyleReview(message.id, decision, System.currentTimeMillis()))
+                                                val recent = DatabaseAccess.scope.withAccess {
+                                                    val dao = LocalDatabase.get(context).messageDao()
+                                                    dao.saveWritingStyleReview(WritingStyleReview(message.id, decision, System.currentTimeMillis()))
+                                                    dao.recentlyReviewedOutgoingForStyleReview()
+                                                }
                                                 styleReviewDecisions = styleReviewDecisions + (message.id to decision)
                                                 styleReviewCandidates = styleReviewCandidates.filterNot { it.id == message.id }
-                                                styleReviewRecent = withContext(Dispatchers.IO) { LocalDatabase.get(context).messageDao().recentlyReviewedOutgoingForStyleReview() }
+                                                styleReviewRecent = recent
                                             }
                                         }) { Text("Uncertain") }
                                     }
@@ -1104,7 +1125,7 @@ private fun PhoenixOSHome() {
                                 OutlinedButton(onClick = {
                                     scope.launch {
                                         styleReviewLoadingMore = true
-                                        val page = withContext(Dispatchers.IO) {
+                                        val page = DatabaseAccess.scope.withAccess {
                                             LocalDatabase.get(context).messageDao().unreviewedOutgoingStyleReviewPageAfter(styleReviewCursorAt, styleReviewCursorId)
                                         }
                                         val visible = page.take(20)
@@ -1129,27 +1150,34 @@ private fun PhoenixOSHome() {
                                         listOf("approved" to "Approve", "rejected" to "Reject", "uncertain" to "Uncertain").forEach { (value, label) ->
                                             TextButton(onClick = {
                                                 scope.launch {
-                                                    withContext(Dispatchers.IO) {
-                                                        LocalDatabase.get(context).messageDao().saveWritingStyleReview(WritingStyleReview(message.id, value, System.currentTimeMillis()))
+                                                    val refreshed = DatabaseAccess.scope.withAccess {
+                                                        val dao = LocalDatabase.get(context).messageDao()
+                                                        dao.saveWritingStyleReview(WritingStyleReview(message.id, value, System.currentTimeMillis()))
+                                                        dao.recentlyReviewedOutgoingForStyleReview() to
+                                                            CommunicationStyleAnalyzer.analyze(dao.trustedOutgoingForStyleAnalysis())
                                                     }
                                                     styleReviewDecisions = styleReviewDecisions + (message.id to value)
-                                                    val dao = LocalDatabase.get(context).messageDao()
-                                                    styleReviewRecent = withContext(Dispatchers.IO) { dao.recentlyReviewedOutgoingForStyleReview() }
-                                                    styleProfile = withContext(Dispatchers.IO) { CommunicationStyleAnalyzer.analyze(dao.trustedOutgoingForStyleAnalysis()) }
+                                                    styleReviewRecent = refreshed.first
+                                                    styleProfile = refreshed.second
                                                 }
                                             }) { Text(label) }
                                         }
                                         TextButton(onClick = {
                                             scope.launch {
-                                                val dao = LocalDatabase.get(context).messageDao()
-                                                withContext(Dispatchers.IO) { dao.clearWritingStyleReview(message.id) }
+                                                val refreshed = DatabaseAccess.scope.withAccess {
+                                                    val dao = LocalDatabase.get(context).messageDao()
+                                                    dao.clearWritingStyleReview(message.id)
+                                                    val page = dao.firstUnreviewedOutgoingStyleReviewPage()
+                                                    Triple(page, dao.recentlyReviewedOutgoingForStyleReview(),
+                                                        CommunicationStyleAnalyzer.analyze(dao.trustedOutgoingForStyleAnalysis()))
+                                                }
                                                 styleReviewDecisions = styleReviewDecisions - message.id
-                                                val page = withContext(Dispatchers.IO) { dao.firstUnreviewedOutgoingStyleReviewPage() }
+                                                val page = refreshed.first
                                                 styleReviewCandidates = page.take(20)
                                                 page.take(20).lastOrNull()?.let { styleReviewCursorAt = it.receivedAt; styleReviewCursorId = it.id }
                                                 styleReviewHasMore = page.size > 20
-                                                styleReviewRecent = withContext(Dispatchers.IO) { dao.recentlyReviewedOutgoingForStyleReview() }
-                                                styleProfile = withContext(Dispatchers.IO) { CommunicationStyleAnalyzer.analyze(dao.trustedOutgoingForStyleAnalysis()) }
+                                                styleReviewRecent = refreshed.second
+                                                styleProfile = refreshed.third
                                             }
                                         }) { Text("Undo") }
                                     }
@@ -1184,7 +1212,7 @@ private fun PhoenixOSHome() {
                                     styleDeviation = null
                                     styleScanStatus = "Comparing message patterns locally…"
                                     val result = runCatching {
-                                        withContext(Dispatchers.IO) {
+                                        DatabaseAccess.scope.withAccess {
                                             val dao = LocalDatabase.get(context).messageDao()
                                             val baseline = dao.trustedOutgoingForStyleAnalysisExcluding(selectedStyleScanKey)
                                             val sample = dao.outgoingMessagesForStyleCheck(selectedStyleScanKey)
@@ -1259,7 +1287,7 @@ private fun PhoenixOSHome() {
                                     scope.launch {
                                         styleScanning = true
                                         val result = runCatching {
-                                            withContext(Dispatchers.IO) {
+                                            DatabaseAccess.scope.withAccess {
                                                 val baseline = LocalDatabase.get(context).messageDao().trustedOutgoingForStyleAnalysis()
                                                 val now = System.currentTimeMillis()
                                                 val sample = screenshotOcrText.lineSequence().map { it.trim() }.filter { it.isNotBlank() }
@@ -1483,7 +1511,8 @@ private suspend fun saveScreenshotChatImport(
     newPersonName: String
 ): ImportSaveResult {
     require(chatKind == "one_to_one" || chatKind == "group") { "Confirm whether this is a one-to-one or group conversation." }
-    val db = LocalDatabase.get(context)
+    return DatabaseAccess.scope.withAccess {
+        val db = LocalDatabase.get(context)
     val archive = db.archiveDao()
     val now = System.currentTimeMillis()
     val conversationTitle = title.trim().ifBlank { "Screenshot conversation" }.take(80)
@@ -1507,7 +1536,7 @@ private suspend fun saveScreenshotChatImport(
     val conversationKey = "screenshot:${sha256(contentHash).take(32)}"
     val importId = UUID.randomUUID().toString()
 
-    return db.withTransaction {
+        db.withTransaction {
         if (archive.hasImport(contentHash) > 0) return@withTransaction ImportSaveResult(0, true)
         val linkedContact = if (chatKind == "one_to_one" && contact == null) {
             val created = ContactIdentity(
@@ -1578,6 +1607,7 @@ private suspend fun saveScreenshotChatImport(
             )
         }
         ImportSaveResult(insertedCount, false)
+        }
     }
 }
 
@@ -1593,13 +1623,14 @@ private suspend fun saveWhatsAppImport(
     require(selectedSelf.isNotBlank()) { "Select which participant is you." }
     require(preview.participants.any { it.first == selectedSelf }) { "The selected identity is not in this export." }
 
-    val db = LocalDatabase.get(context)
+    return DatabaseAccess.scope.withAccess {
+        val db = LocalDatabase.get(context)
     val archive = db.archiveDao()
     val now = System.currentTimeMillis()
     val importId = UUID.randomUUID().toString()
     val conversationKey = selectedConversationKey.ifBlank { preview.conversationKey }
     val contentHash = sha256("$conversationKey|${preview.contentHash}")
-    val inserted = db.withTransaction {
+        db.withTransaction {
         val identity = archive.identity()
         if (identity == null) {
             require(preferredName.isNotBlank()) { "Enter the name PhoenixOS should use for you." }
@@ -1721,8 +1752,8 @@ private suspend fun saveWhatsAppImport(
         )
         ImportSaveResult(newlyInserted, false)
     }
-    return inserted
-}
+        }
+    }
 
 private fun normalizeParticipantLabel(value: String): String =
     java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFKC)
