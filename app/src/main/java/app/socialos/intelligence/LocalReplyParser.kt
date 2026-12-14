@@ -7,12 +7,14 @@ import java.util.Locale
  * Unknown, duplicate or incomplete model output is rejected rather than being mislabelled.
  */
 object LocalReplyParser {
+    private const val MAX_RAW_OUTPUT_CHARS = 12_000
+    private val numberedHeadingPrefix = Regex("""^\\d+[.)]\\s*""")
     private val heading = Regex("""^(NATURAL|FRIENDLY|THOUGHTFUL)\s*[:：-]?\s*(.*)$""", RegexOption.IGNORE_CASE)
     private val unexpectedHeading = Regex("""^[A-Z][A-Z0-9 _-]{1,30}\s*[:：]\s*.*$""")
     private val extraOptionHeading = Regex("""^(?:(?:option|choice)\s*#?\s*(?:\d+|zero|one|two|three|four|five|six|seven|eight|nine|ten|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|extra)|(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)(?:\s+option)?|bonus(?:\s+option)?|extra|alternative(?:\s+\d+)?)\s*(?:[:：-]\s*.*)?$""", RegexOption.IGNORE_CASE)
 
     fun parse(raw: String): List<ReplyDraft> {
-        if (raw.isBlank()) return emptyList()
+        if (raw.isBlank() || raw.length > MAX_RAW_OUTPUT_CHARS) return emptyList()
         val sections = linkedMapOf<ReplyStyle, StringBuilder>()
         var current: ReplyStyle? = null
         var duplicateHeading = false
