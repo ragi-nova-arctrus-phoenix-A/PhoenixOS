@@ -3,7 +3,6 @@ package app.socialos.security
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
@@ -19,7 +18,7 @@ class LocalDatabaseMaintenanceLifecycleTest {
     fun exclusiveMaintenanceClosesRoomAndNextAccessOpensFreshInstance() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val databaseName = "maintenance-${UUID.randomUUID()}.db"
-        val scope = DatabaseAccessScope(DatabaseMaintenanceGate(), Dispatchers.IO)
+        val scope = DatabaseAccess.scope
         var firstDatabase: SocialDatabase? = null
 
         try {
