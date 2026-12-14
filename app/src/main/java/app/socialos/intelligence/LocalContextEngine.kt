@@ -55,7 +55,7 @@ object LocalContextEngine {
             .filter { it.body.isNotBlank() }
             .filter { message -> message.id <= 0L || seenPersistedIds.add(message.id) }
             .sortedByDescending { it.receivedAt }
-            .map { it.copy(body = sanitize(it.body.take(MAX_SOURCE_MESSAGE_CHARS))) }
+            .map { it.copy(body = sanitize(it.body.takeCodePoints(MAX_SOURCE_MESSAGE_CHARS))) }
             .filter { it.body.isNotBlank() }
 
         val focusTerms = ConversationMemoryIndexer.expandQueryTerms(userFocus).toSet()
@@ -118,6 +118,13 @@ object LocalContextEngine {
     private fun terms(value: String): Set<String> =
         tokenPattern.findAll(value.lowercase(Locale.ROOT)).map { it.value }
             .filterNot { it in stopWords }.toSet()
+
+    /** Truncates by Unicode code point so an imported emoji is never split. */
+    private fun String.takeCodePoints(maxCodePoints: Int): String {
+        if (maxCodePoints <= 0 || isEmpty()) return ""
+        val count = codePointCount(0, length)
+        return if (count <= maxCodePoints) this else substring(0, offsetByCodePoints(0, maxCodePoints))
+    }
 
     private fun sanitize(value: String): String =
         value.replace(Regex("[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]"), " ")
