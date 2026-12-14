@@ -47,6 +47,7 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val mutex = Mutex()
     private val closed = AtomicBoolean(false)
+    private val maxResponseChars = 24_000
 
     private var engine: Engine? = null
     private var conversation: Conversation? = null
@@ -145,7 +146,17 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
             val responseBuffer = StringBuilder()
             try {
                 active.sendMessageAsync(prompt).collect { chunk ->
-                    responseBuffer.append(chunk.toString())
+                    val text = chunk.toString()
+                    if (responseBuffer.length + text.length > maxResponseChars) {
+                        responseBuffer.setLength(0)
+                        runCatching { active.cancelProcess() }
+                        mutableState.value = mutableState.value.copy(
+                            response = "",
+                            error = "The local model response exceeded the display safety limit."
+                        )
+                        throw IllegalStateException("The local model response exceeded the display safety limit.")
+                    }
+                    responseBuffer.append(text)
                     mutableState.value = mutableState.value.copy(response = responseBuffer.toString())
                 }
             } catch (cancelled: CancellationException) {
