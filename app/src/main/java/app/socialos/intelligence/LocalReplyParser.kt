@@ -14,6 +14,7 @@ object LocalReplyParser {
         val sections = linkedMapOf<ReplyStyle, StringBuilder>()
         var current: ReplyStyle? = null
         var duplicateHeading = false
+        var unexpectedHeadingFound = false
 
         raw.lineSequence().forEach { line ->
             val normalized = line.trim()
@@ -41,6 +42,9 @@ object LocalReplyParser {
                         }
                     }
                 }
+            } else if (unexpectedHeading.matches(normalized)) {
+                unexpectedHeadingFound = true
+                current = null
             } else if (current != null && line.isNotBlank()) {
                 val cleaned = line.trim().removePrefix("- ").removePrefix("* ").trim()
                 if (cleaned.isNotBlank()) {
@@ -52,7 +56,7 @@ object LocalReplyParser {
         }
 
         val expected = listOf(ReplyStyle.NATURAL, ReplyStyle.FRIENDLY, ReplyStyle.THOUGHTFUL)
-        if (duplicateHeading || sections.keys != expected.toSet()) return emptyList()
+        if (duplicateHeading || unexpectedHeadingFound || sections.keys != expected.toSet()) return emptyList()
         return expected.mapNotNull { style ->
             sections[style]?.toString()?.trim()
                 ?.takeIf { it.isNotBlank() }
