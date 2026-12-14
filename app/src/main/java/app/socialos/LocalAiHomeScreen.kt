@@ -1,8 +1,10 @@
 package app.socialos
 
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.animation.animateContentSize
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -16,9 +18,12 @@ import app.socialos.data.ArchivedConversation
 import app.socialos.data.ContactIdentity
 import app.socialos.intelligence.LocalContextBundle
 import app.socialos.intelligence.LocalContextEngine
+import app.socialos.intelligence.ConversationMemoryIndexer
+import app.socialos.intelligence.MediaContextExcerpt
 import app.socialos.intelligence.OfflineReplyDraftEngine
 import app.socialos.intelligence.ReplyDraft
 import app.socialos.intelligence.LocalModelPromptBuilder
+import app.socialos.intelligence.ReplyLanguagePreference
 import app.socialos.intelligence.LocalModelProviderRegistry
 import app.socialos.intelligence.LocalModelStore
 import androidx.compose.material3.OutlinedTextField
@@ -27,6 +32,10 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.background
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
@@ -64,6 +73,8 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
     var selectedConversation by remember { mutableStateOf<ArchivedConversation?>(null) }
     var conversationMenuOpen by remember { mutableStateOf(false) }
     var focus by remember { mutableStateOf("") }
+    var replyLanguage by remember { mutableStateOf(ReplyLanguagePreference.FOLLOW_REQUEST) }
+    var replyLanguageMenuOpen by remember { mutableStateOf(false) }
     var contextBundle by remember { mutableStateOf<LocalContextBundle?>(null) }
     var contextStatus by remember { mutableStateOf("Choose an archived conversation to prepare local context.") }
     var preparing by remember { mutableStateOf(false) }
@@ -83,73 +94,104 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         Surface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().animateContentSize(),
             shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 2.dp
+            color = Color(0xFF080D19),
+            tonalElevation = 3.dp
         ) {
             Column(
-                modifier = Modifier.padding(22.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.linearGradient(
+                            listOf(Color(0xFF10182B), Color(0xFF080D19), Color(0xFF241A20))
+                        )
+                    )
+                    .padding(22.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                    ) {
-                        Text(
-                            "P",
-                            modifier = Modifier.padding(horizontal = 15.dp, vertical = 10.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    Image(
+                        painter = painterResource(R.drawable.phoenixos_brand_art),
+                        contentDescription = "PhoenixOS phoenix emblem",
+                        modifier = Modifier.size(58.dp),
+                        contentScale = ContentScale.Crop
+                    )
                     Spacer(Modifier.width(12.dp))
                     Column {
-                        Text("PHOENIXOS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                        Text("Your conversations, understood.", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text("PHOENIXOS", style = MaterialTheme.typography.labelMedium, color = Color(0xFFFFC34D), fontWeight = FontWeight.Bold)
+                        Text("Private. On-device. Yours.", style = MaterialTheme.typography.bodySmall, color = Color(0xFFD1D8E8))
                     }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Your conversations,", style = MaterialTheme.typography.headlineSmall, color = Color(0xFFF4F5FA), fontWeight = FontWeight.Medium)
+                    Text("understood.", style = MaterialTheme.typography.headlineMedium, color = Color(0xFFFFC34D), fontWeight = FontWeight.Bold)
                 }
                 Text(
                     "A private space to make sense of the people and conversations that matter.",
                     style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = Color(0xFFD1D8E8)
                 )
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant
+                    shape = RoundedCornerShape(18.dp),
+                    color = Color(0xFF171F32),
+                    contentColor = Color(0xFFF4F5FA)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(9.dp)
-                    ) {
-                        Surface(Modifier.size(8.dp), shape = RoundedCornerShape(50), color = Color(0xFFE3A13B)) {}
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                if (localModelState.ready) "On-device model ready"
-                                else if (localModelState.loading) "Loading local model…"
-                                else "Local model not loaded",
-                                style = MaterialTheme.typography.labelLarge
-                            )
-                            Text(
-                                if (importedModel != null) "A model file is stored privately on this device."
-                                else "Import a local model file to enable on-device reply generation.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("✦  LOCAL AI", style = MaterialTheme.typography.labelLarge, color = Color(0xFFFFC34D), fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.weight(1f))
+                            Surface(shape = RoundedCornerShape(50), color = Color(0xFF164C3C)) {
+                                Text(
+                                    if (localModelState.ready) "● Ready" else if (localModelState.loading) "● Loading" else "● On-device",
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFF9CE8B8)
+                                )
+                            }
                         }
+                        Text(
+                            if (localModelState.ready) "Your local model is ready. Prepare a conversation to explore its context and draft replies."
+                            else "Import a compatible model to generate replies entirely on this device. Your archive stays private.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color(0xFFD1D8E8)
+                        )
+                        Button(onClick = onImportHistory, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+                            Text("Bring in conversation history")
+                        }
+                        Text(
+                            "Nothing is uploaded. No cloud AI. No ad tracking.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFFABB6CB)
+                        )
                     }
                 }
-                Button(onClick = onImportHistory, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
-                    Text("Bring in conversation history")
+            }
+        }
+
+        Surface(
+            modifier = Modifier.fillMaxWidth().animateContentSize(),
+            shape = RoundedCornerShape(22.dp),
+            color = Color(0xFF10182B),
+            tonalElevation = 1.dp
+        ) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("▥", color = Color(0xFFFFC34D), style = MaterialTheme.typography.titleLarge)
+                    Spacer(Modifier.width(10.dp))
+                    Text("YOUR CONTEXT", color = Color(0xFFF4F5FA), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 }
-                Text(
-                    "Nothing is uploaded. Your archive stays on this device.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Recent conversations", color = Color(0xFFABB6CB), style = MaterialTheme.typography.bodySmall)
+                        Text(conversations.size.toString(), color = Color(0xFFF4F5FA), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("People profiles", color = Color(0xFFABB6CB), style = MaterialTheme.typography.bodySmall)
+                        Text(contacts.size.toString(), color = Color(0xFFF4F5FA), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Text("Counts reflect only information you have imported or added to PhoenixOS.", color = Color(0xFFABB6CB), style = MaterialTheme.typography.labelSmall)
             }
         }
 
@@ -271,6 +313,30 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                     placeholder = { Text("e.g. weekend plans, an earlier question…") },
                     singleLine = true
                 )
+                Box {
+                    OutlinedButton(
+                        onClick = { replyLanguageMenuOpen = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Reply language: " + when (replyLanguage) {
+                            ReplyLanguagePreference.FOLLOW_REQUEST -> "Follow my request (English by default)"
+                            ReplyLanguagePreference.ENGLISH -> "English"
+                            ReplyLanguagePreference.HINGLISH -> "Hinglish"
+                            ReplyLanguagePreference.HINDI -> "Hindi"
+                        })
+                    }
+                    DropdownMenu(expanded = replyLanguageMenuOpen, onDismissRequest = { replyLanguageMenuOpen = false }) {
+                        DropdownMenuItem(text = { Text("Follow my request (English by default)") }, onClick = { replyLanguage = ReplyLanguagePreference.FOLLOW_REQUEST; replyLanguageMenuOpen = false })
+                        DropdownMenuItem(text = { Text("English") }, onClick = { replyLanguage = ReplyLanguagePreference.ENGLISH; replyLanguageMenuOpen = false })
+                        DropdownMenuItem(text = { Text("Hinglish") }, onClick = { replyLanguage = ReplyLanguagePreference.HINGLISH; replyLanguageMenuOpen = false })
+                        DropdownMenuItem(text = { Text("Hindi") }, onClick = { replyLanguage = ReplyLanguagePreference.HINDI; replyLanguageMenuOpen = false })
+                    }
+                }
+                Text(
+                    "English is the default. An explicit language request in your focus note is followed for that reply; you can also choose a language above.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Button(
                     onClick = {
                         val person = selectedContact ?: return@Button
@@ -281,15 +347,45 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                             try {
                                 if (localModelState.ready) localModelRuntime.resetConversation()
                                 contextStatus = "Preparing this person's linked history across chats…"
-                                val bundle = withContext(Dispatchers.IO) {
-                                    val messages = LocalDatabase.get(context).messageDao().contextMessagesForContact(person.contactId, 160)
-                                    LocalContextEngine.build(messages, focus, maxMessages = 32, maxCharacters = 8_000)
+                                val prepared = withContext(Dispatchers.IO) {
+                                    val db = LocalDatabase.get(context)
+                                    val links = db.archiveDao().linkedParticipants().filter { it.contactId == person.contactId }
+                                    var indexedTotal = 0
+                                    val recent = db.messageDao().contextMessagesForContact(person.contactId, 160)
+                                    val retrievalFocus = focus.ifBlank { recent.firstOrNull { !it.isOutgoing }?.body.orEmpty() }
+                                    val focusTerms = ConversationMemoryIndexer.expandQueryTerms(retrievalFocus).take(24)
+                                    val signalTypes = ConversationMemoryIndexer.signalTypesForQuery(retrievalFocus)
+                                    val historicalIds = mutableListOf<Long>()
+                                    links.map { it.conversationKey }.distinct().forEach { key ->
+                                        val memory = ConversationMemoryIndexer.indexConversation(db.messageDao(), db.archiveDao(), key)
+                                        indexedTotal += memory.totalIndexed
+                                        if (focusTerms.isNotEmpty()) {
+                                            historicalIds += db.archiveDao().conversationMemoryEvidenceForTerms(key, focusTerms, 16).map { it.messageId }
+                                        }
+                                        if (signalTypes.isNotEmpty()) {
+                                            historicalIds += db.archiveDao().conversationMemorySignalsForTypes(key, signalTypes, 12).map { it.messageId }
+                                        }
+                                    }
+                                    val allowedSenders = links.map { it.conversationKey to it.senderLabel }.toSet()
+                                    val historical = if (historicalIds.isEmpty()) emptyList() else
+                                        db.messageDao().messagesByIds(historicalIds.distinct()).filter {
+                                            it.isOutgoing || (it.conversationKey to it.sender) in allowedSenders
+                                        }
+                                    val selected = LocalContextEngine.build(recent + historical, retrievalFocus, maxMessages = 32, maxCharacters = 8_000)
+                                    val ids = selected.messages.map { it.id }
+                                    val media = if (ids.isEmpty()) emptyList() else db.archiveDao().mediaContextForMessages(ids)
+                                    val withMedia = selected.copy(mediaContext = media.distinctBy { it.attachmentId }.take(6).map {
+                                        MediaContextExcerpt(it.senderLabel, it.mimeType, it.category, it.description, it.transcript)
+                                    })
+                                    indexedTotal to withMedia
                                 }
+                                val indexedTotal = prepared.first
+                                val bundle = prepared.second
                                 contextBundle = bundle
                                 contextStatus = if (bundle.messages.isEmpty()) {
                                     "No messages found for this person. Check that their sender labels are linked in People."
                                 } else {
-                                    "Prepared " + bundle.messages.size + " messages across " + bundle.messages.map { it.conversationKey }.distinct().size + " linked conversations."
+                                    "Indexed " + indexedTotal + " messages across linked full histories. Prepared " + bundle.messages.size + " relevant/recent messages across " + bundle.messages.map { it.conversationKey }.distinct().size + " linked conversations."
                                 }
                             } catch (error: Exception) {
                                 contextBundle = null
@@ -312,12 +408,33 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                             try {
                                 if (localModelState.ready) localModelRuntime.resetConversation()
                                 contextStatus = "Preparing context locally…"
-                                val bundle = withContext(Dispatchers.IO) {
-                                    val messages = LocalDatabase.get(context).messageDao().contextMessages(chosen.conversationKey, 120)
-                                    LocalContextEngine.build(messages, focus)
+                                val prepared = withContext(Dispatchers.IO) {
+                                    val db = LocalDatabase.get(context)
+                                    val memory = ConversationMemoryIndexer.indexConversation(db.messageDao(), db.archiveDao(), chosen.conversationKey)
+                                    val recent = db.messageDao().contextMessages(chosen.conversationKey, 120)
+                                    val retrievalFocus = focus.ifBlank { recent.firstOrNull { !it.isOutgoing }?.body.orEmpty() }
+                                    val focusTerms = ConversationMemoryIndexer.expandQueryTerms(retrievalFocus).take(24)
+                                    val signalTypes = ConversationMemoryIndexer.signalTypesForQuery(retrievalFocus)
+                                    val evidence = if (focusTerms.isEmpty()) emptyList() else db.archiveDao().conversationMemoryEvidenceForTerms(chosen.conversationKey, focusTerms, 32)
+                                    val signalEvidence = if (signalTypes.isEmpty()) emptyList() else db.archiveDao().conversationMemorySignalsForTypes(chosen.conversationKey, signalTypes, 24)
+                                    val historicalIds = (evidence.map { it.messageId } + signalEvidence.map { it.messageId }).distinct()
+                                    val historical = if (historicalIds.isEmpty()) emptyList() else db.messageDao().messagesByIds(historicalIds)
+                                    val selected = LocalContextEngine.build(recent + historical, retrievalFocus, maxMessages = 32, maxCharacters = 8_000)
+                                    val ids = selected.messages.map { it.id }
+                                    val media = if (ids.isEmpty()) emptyList() else db.archiveDao().mediaContextForMessages(ids)
+                                    val withMedia = selected.copy(
+                                        topicHints = (selected.topicHints + memory.topicSignals.map { it.term } + signalTypes.map { "candidate:$it" }).distinct().take(8),
+                                        mediaContext = media.distinctBy { it.attachmentId }.take(6).map {
+                                            MediaContextExcerpt(it.senderLabel, it.mimeType, it.category, it.description, it.transcript)
+                                        }
+                                    )
+                                    memory to withMedia
                                 }
+                                val memory = prepared.first
+                                val bundle = prepared.second
                                 contextBundle = bundle
-                                contextStatus = if (bundle.messages.isEmpty()) "No usable messages found in this conversation." else "Prepared " + bundle.messages.size + " messages from " + bundle.totalAvailable + " available messages."
+                                contextStatus = if (bundle.messages.isEmpty()) "No usable messages found in this conversation." else
+                                    "Indexed ${memory.totalIndexed} messages across the full imported history; added ${memory.processedThisRun} new messages this pass. Prepared ${bundle.messages.size} relevant/recent messages from ${bundle.totalAvailable} candidates."
                             } catch (error: Exception) {
                                 contextBundle = null
                                 contextStatus = error.message ?: "Couldn't prepare this conversation's context."
@@ -335,6 +452,12 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                         Text("Recurring terms in this slice: ${bundle.topicHints.joinToString(", ")}", style = MaterialTheme.typography.labelMedium)
                     }
                     Text("${bundle.characterCount} characters · ${bundle.focusMatchedCount} topic matches · ${bundle.recentContinuityCount} recent turns retained · ${bundle.omittedCount} omitted", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (bundle.mediaContext.isNotEmpty()) {
+                        Text("Analysed media linked to these messages", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        bundle.mediaContext.forEach { media ->
+                            Text("${media.senderLabel} · ${media.mimeType}: ${media.description}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                     bundle.messages.takeLast(8).forEach { message ->
                         Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp)) {
                             Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -349,7 +472,7 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                             scope.launch {
                                 try {
                                     localModelRuntime.resetConversation()
-                                    localModelRuntime.generate(LocalModelPromptBuilder.buildReplyPrompt(bundle.messages, focus))
+                                    localModelRuntime.generate(LocalModelPromptBuilder.buildReplyPrompt(bundle.messages, focus, bundle.mediaContext, replyLanguage))
                                 } catch (error: Exception) {
                                     modelImportStatus = error.message ?: "Local generation failed."
                                 }

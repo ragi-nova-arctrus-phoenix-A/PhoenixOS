@@ -125,3 +125,244 @@ data class RelationshipLink(
     val note: String,
     val createdAt: Long
 )
+
+
+/** Locally generated or user-confirmed person statement with reviewable provenance. */
+@Entity(
+    tableName = "person_insights",
+    foreignKeys = [androidx.room.ForeignKey(
+        entity = ContactIdentity::class,
+        parentColumns = ["contactId"],
+        childColumns = ["contactId"],
+        onDelete = androidx.room.ForeignKey.CASCADE
+    )],
+    indices = [Index(value = ["contactId"]), Index(value = ["status", "updatedAt"])]
+)
+data class PersonInsight(
+    @PrimaryKey val insightId: String,
+    val contactId: String,
+    val category: String,
+    val statement: String,
+    val confidence: Float,
+    val origin: String,
+    val status: String,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val lastObservedAt: Long
+)
+
+/** Exact archived-message provenance for a person insight. */
+@Entity(
+    tableName = "person_insight_evidence",
+    primaryKeys = ["insightId", "messageId"],
+    foreignKeys = [androidx.room.ForeignKey(
+        entity = PersonInsight::class,
+        parentColumns = ["insightId"],
+        childColumns = ["insightId"],
+        onDelete = androidx.room.ForeignKey.CASCADE
+    )],
+    indices = [Index(value = ["messageId"]), Index(value = ["insightId"])]
+)
+data class PersonInsightEvidence(
+    val insightId: String,
+    val messageId: Long,
+    val conversationKey: String,
+    val observedAt: Long
+)
+
+
+/** Latest machine-proposed replacement for a user-reviewed insight. Kept proposals remain stored to prevent repeat prompts. */
+@Entity(tableName = "pending_person_insight_updates", foreignKeys = [androidx.room.ForeignKey(entity = PersonInsight::class, parentColumns = ["insightId"], childColumns = ["insightId"], onDelete = androidx.room.ForeignKey.CASCADE)], indices = [Index(value = ["status"])])
+data class PendingPersonInsightUpdate(
+    @PrimaryKey val insightId: String,
+    val proposedStatement: String,
+    val confidence: Float,
+    val fingerprint: String,
+    val observedAt: Long,
+    val status: String
+)
+
+/** Evidence is kept separate until a proposal is accepted. */
+@Entity(tableName = "pending_person_insight_update_evidence", primaryKeys = ["insightId", "messageId"], foreignKeys = [androidx.room.ForeignKey(entity = PendingPersonInsightUpdate::class, parentColumns = ["insightId"], childColumns = ["insightId"], onDelete = androidx.room.ForeignKey.CASCADE)], indices = [Index(value = ["messageId"]), Index(value = ["insightId"])])
+data class PendingPersonInsightUpdateEvidence(
+    val insightId: String,
+    val messageId: Long,
+    val conversationKey: String,
+    val observedAt: Long
+)
+
+/** Snapshot of a previously accepted insight, retained locally when a proposal is accepted. */
+@Entity(tableName = "person_insight_history", foreignKeys = [androidx.room.ForeignKey(entity = PersonInsight::class, parentColumns = ["insightId"], childColumns = ["insightId"], onDelete = androidx.room.ForeignKey.CASCADE)], indices = [Index(value = ["insightId", "archivedAt"])])
+data class PersonInsightHistory(
+    @PrimaryKey val historyId: String,
+    val insightId: String,
+    val statement: String,
+    val confidence: Float,
+    val origin: String,
+    val status: String,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val lastObservedAt: Long,
+    val evidenceMessageIds: String,
+    val archivedAt: Long
+)
+
+
+/** Metadata pointer to user-authorised media attached to an archived message. No media bytes are stored. */
+@Entity(
+    tableName = "archived_attachments",
+    foreignKeys = [androidx.room.ForeignKey(
+        entity = SocialMessage::class,
+        parentColumns = ["id"],
+        childColumns = ["messageId"],
+        onDelete = androidx.room.ForeignKey.CASCADE
+    )],
+    indices = [Index(value = ["messageId"]), Index(value = ["conversationKey", "senderLabel"])]
+)
+data class ArchivedAttachment(
+    @PrimaryKey val attachmentId: String,
+    val messageId: Long,
+    val conversationKey: String,
+    val senderLabel: String,
+    val platform: String,
+    val mimeType: String,
+    val fileName: String?,
+    val sizeBytes: Long?,
+    val durationMillis: Long?,
+    val width: Int?,
+    val height: Int?,
+    /** Optional authorised content URI; never a copied media file or a network URL. */
+    val sourceUri: String?,
+    val analysisState: String,
+    val createdAt: Long
+)
+
+/** Bounded joined projection used to add analysed media to selected message context. */
+data class MediaContextRecord(
+    val attachmentId: String,
+    val messageId: Long,
+    val senderLabel: String,
+    val mimeType: String,
+    val category: String,
+    val description: String,
+    val transcript: String?,
+    val observedAt: Long
+)
+
+/** Compact derived result only; originals, thumbnails, frames and waveforms are never persisted. */
+@Entity(
+    tableName = "media_observations",
+    foreignKeys = [androidx.room.ForeignKey(
+        entity = ArchivedAttachment::class,
+        parentColumns = ["attachmentId"],
+        childColumns = ["attachmentId"],
+        onDelete = androidx.room.ForeignKey.CASCADE
+    )],
+    indices = [Index(value = ["attachmentId"])]
+)
+data class MediaObservation(
+    @PrimaryKey val observationId: String,
+    val attachmentId: String,
+    val category: String,
+    val description: String,
+    val transcript: String?,
+    val analyzerId: String,
+    val createdAt: Long
+)
+
+
+/** Progress marker for incremental, resumable indexing of every imported message in a conversation. */
+@Entity(tableName = "conversation_memory_index")
+data class ConversationMemoryIndex(
+    @PrimaryKey val conversationKey: String,
+    val lastIndexedMessageId: Long,
+    val indexedMessageCount: Int,
+    val updatedAt: Long,
+    @ColumnInfo(defaultValue = "0") val lastSignalIndexedMessageId: Long = 0
+)
+
+/** Aggregate local topic signal. It is a retrieval hint, not a claim about a person's traits. */
+@Entity(
+    tableName = "conversation_memory_terms",
+    primaryKeys = ["conversationKey", "term"],
+    indices = [Index(value = ["conversationKey", "occurrenceCount"])]
+)
+data class ConversationMemoryTerm(
+    val conversationKey: String,
+    val term: String,
+    val occurrenceCount: Int,
+    val latestObservedAt: Long,
+    val latestEvidenceMessageId: Long
+)
+
+/** Exact message provenance for each indexed term; deleting a message cascades its evidence. */
+@Entity(
+    tableName = "conversation_memory_evidence",
+    primaryKeys = ["conversationKey", "term", "messageId"],
+    foreignKeys = [androidx.room.ForeignKey(
+        entity = SocialMessage::class,
+        parentColumns = ["id"],
+        childColumns = ["messageId"],
+        onDelete = androidx.room.ForeignKey.CASCADE
+    )],
+    indices = [Index(value = ["messageId"]), Index(value = ["conversationKey", "term"])]
+)
+data class ConversationMemoryEvidence(
+    val conversationKey: String,
+    val term: String,
+    val messageId: Long,
+    val observedAt: Long
+)
+
+/** Lightweight batch input; message bodies are not copied into the memory index. */
+data class ConversationMemoryMessageTerms(
+    val messageId: Long,
+    val observedAt: Long,
+    val terms: List<String>
+)
+
+/** Evidence-backed candidate marker for a plan, commitment, decision or date mention. */
+@Entity(
+    tableName = "conversation_memory_signals",
+    primaryKeys = ["conversationKey", "signalType", "messageId"],
+    foreignKeys = [androidx.room.ForeignKey(
+        entity = SocialMessage::class,
+        parentColumns = ["id"],
+        childColumns = ["messageId"],
+        onDelete = androidx.room.ForeignKey.CASCADE
+    )],
+    indices = [Index(value = ["messageId"]), Index(value = ["conversationKey", "signalType", "observedAt"])]
+)
+data class ConversationMemorySignal(
+    val conversationKey: String,
+    val signalType: String,
+    val messageId: Long,
+    val observedAt: Long,
+    val confidence: Float
+)
+
+/** Separate resumable cursor for backfilling event signals after an app upgrade. */
+data class ConversationMemoryMessageSignals(
+    val messageId: Long,
+    val observedAt: Long,
+    val signalTypes: List<String>
+)
+
+
+/** Explicit user decision about whether an outgoing message is a trusted writing sample. */
+@Entity(
+    tableName = "writing_style_reviews",
+    foreignKeys = [androidx.room.ForeignKey(
+        entity = SocialMessage::class,
+        parentColumns = ["id"],
+        childColumns = ["messageId"],
+        onDelete = androidx.room.ForeignKey.CASCADE
+    )],
+    indices = [Index(value = ["messageId"]), Index(value = ["decision", "reviewedAt"])]
+)
+data class WritingStyleReview(
+    @PrimaryKey val messageId: Long,
+    /** One of approved, rejected, or uncertain. Only approved samples enter the baseline. */
+    val decision: String,
+    val reviewedAt: Long
+)

@@ -2,6 +2,7 @@ package app.socialos.data
 
 import androidx.room.Dao
 import androidx.room.Insert
+import androidx.room.ForeignKey
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 
@@ -29,6 +30,74 @@ interface MessageDao {
     /** User-authored messages only; bounded to keep local analysis lightweight. */
     @Query("SELECT * FROM social_messages WHERE isOutgoing = 1 ORDER BY receivedAt DESC LIMIT 5000")
     suspend fun outgoingForStyleAnalysis(): List<SocialMessage>
+
+    /** Messages explicitly approved by the user are the only source for the trusted baseline. */
+    @Query("""
+        SELECT m.* FROM social_messages m
+        INNER JOIN writing_style_reviews r ON r.messageId = m.id
+        WHERE m.isOutgoing = 1
+          AND r.decision = 'approved'
+          AND m.conversationKey != :conversationKey
+        ORDER BY m.receivedAt DESC
+        LIMIT 5000
+    """)
+    suspend fun trustedOutgoingForStyleAnalysisExcluding(conversationKey: String): List<SocialMessage>
+
+    @Query("""
+        SELECT m.* FROM social_messages m
+        INNER JOIN writing_style_reviews r ON r.messageId = m.id
+        WHERE m.isOutgoing = 1 AND r.decision = 'approved'
+        ORDER BY m.receivedAt DESC
+        LIMIT 5000
+    """)
+    suspend fun trustedOutgoingForStyleAnalysis(): List<SocialMessage>
+
+    /** Fetch one bounded page plus one look-ahead row for the review queue. */
+    @Query("""
+        SELECT m.* FROM social_messages m
+        LEFT JOIN writing_style_reviews r ON r.messageId = m.id
+        WHERE m.isOutgoing = 1 AND r.messageId IS NULL
+        ORDER BY m.receivedAt DESC, m.id DESC
+        LIMIT 21
+    """)
+    suspend fun firstUnreviewedOutgoingStyleReviewPage(): List<SocialMessage>
+
+    /** Cursor pagination remains stable when earlier rows are reviewed or removed. */
+    @Query("""
+        SELECT m.* FROM social_messages m
+        LEFT JOIN writing_style_reviews r ON r.messageId = m.id
+        WHERE m.isOutgoing = 1 AND r.messageId IS NULL
+          AND (m.receivedAt < :beforeReceivedAt
+               OR (m.receivedAt = :beforeReceivedAt AND m.id < :beforeMessageId))
+        ORDER BY m.receivedAt DESC, m.id DESC
+        LIMIT 21
+    """)
+    suspend fun unreviewedOutgoingStyleReviewPageAfter(beforeReceivedAt: Long, beforeMessageId: Long): List<SocialMessage>
+
+    @Query("""
+        SELECT m.* FROM social_messages m
+        INNER JOIN writing_style_reviews r ON r.messageId = m.id
+        WHERE m.isOutgoing = 1
+        ORDER BY r.reviewedAt DESC, m.id DESC
+        LIMIT 30
+    """)
+    suspend fun recentlyReviewedOutgoingForStyleReview(): List<SocialMessage>
+
+    @Query("SELECT * FROM writing_style_reviews")
+    suspend fun writingStyleReviews(): List<WritingStyleReview>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveWritingStyleReview(review: WritingStyleReview)
+
+    @Query("DELETE FROM writing_style_reviews WHERE messageId = :messageId")
+    suspend fun clearWritingStyleReview(messageId: Long)
+
+    /** Baseline excludes the conversation currently being checked to reduce self-contamination. */
+    @Query("SELECT * FROM social_messages WHERE isOutgoing = 1 AND conversationKey != :conversationKey ORDER BY receivedAt DESC LIMIT 5000")
+    suspend fun outgoingForStyleAnalysisExcluding(conversationKey: String): List<SocialMessage>
+
+    @Query("SELECT * FROM social_messages WHERE conversationKey = :conversationKey AND isOutgoing = 1 ORDER BY receivedAt ASC LIMIT 2000")
+    suspend fun outgoingMessagesForStyleCheck(conversationKey: String): List<SocialMessage>
 
     @Query("SELECT * FROM social_messages WHERE conversationKey = :key ORDER BY receivedAt ASC")
     suspend fun messagesForConversation(key: String): List<SocialMessage>
@@ -83,6 +152,18 @@ interface MessageDao {
         LIMIT 100
     """)
     suspend fun searchMessagesInConversation(key: String, query: String): List<SocialMessage>
+
+    @Query("SELECT * FROM social_messages WHERE id IN (:messageIds)")
+    suspend fun messagesByIds(messageIds: List<Long>): List<SocialMessage>
+
+    /** Ascending bounded batches used by the resumable full-history indexer. */
+    @Query("""
+        SELECT * FROM social_messages
+        WHERE conversationKey = :key AND id > :afterId
+        ORDER BY id ASC
+        LIMIT :limit
+    """)
+    suspend fun messagesAfterIdForIndexing(key: String, afterId: Long, limit: Int): List<SocialMessage>
 
     @Query("SELECT COUNT(*) FROM social_messages WHERE conversationKey = :key")
     suspend fun countForConversation(key: String): Int

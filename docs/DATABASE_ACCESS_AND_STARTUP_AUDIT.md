@@ -1,0 +1,64 @@
+# Database access and startup audit
+
+Status: repository-wide Kotlin source scan on branch \`feature/screenshot-row-removal\` at commit \`1f0cb583a8bb654cf19d7149d199bc2052230968\`, covering all 47 files under \`app/src/main/java\`. This is a source inventory, not an implementation of restore recovery or proof against reflective/third-party runtime access.
+
+## Findings
+
+### Database lifecycle
+
+- \`app/src/main/java/app/socialos/security/LocalDatabase.kt\` exposes a process-wide \`SocialDatabase\` singleton through \`LocalDatabase.get(context)\`.
+- The singleton is created lazily with Room and SQLCipher, using \`DatabaseKeyStore.getOrCreatePassphrase(context)\`, a \`SupportFactory\`, the filename \`phoenixos.db\`, and sequential migrations through schema version 14.
+- The singleton has no public maintenance/close/reset lifecycle. The implementation caches the instance and returns it on later calls.
+- There is no central database-open gate in this accessor. A caller can request the database whenever its code path executes.
+- The current accessor does not expose an explicit readiness state or an API for a startup recovery coordinator to hold normal opens while a journal is unresolved.
+
+### Application startup
+
+- \`app/src/main/AndroidManifest.xml\` declares \`.MainActivity\` as the launcher activity and does not declare a custom \`Application\` subclass.
+- \`MainActivity.onCreate\` calls \`setContent { PhoenixOSHome() }\` immediately.
+- The initial database open currently occurs in a \`LaunchedEffect(Unit)\` inside \`PhoenixOSHome\`, after Compose content has begun. That effect opens Room and reads trusted outgoing messages for communication-style analysis.
+- Other Compose effects and user-triggered coroutine paths independently call \`LocalDatabase.get(context)\`. Therefore a UI loading flag or a single guarded startup effect would not provide a process-wide maintenance barrier.
+- The existing startup effect also performs temporary-media cleanup before its database attempt. That cleanup is separate from database recovery and should remain bounded and independent.
+
+### Repository-wide database access inventory
+
+A scan of all 47 Kotlin files under \`app/src/main/java\` found direct \`LocalDatabase.get(context)\` calls in these five UI/source files:
+
+- \`MainActivity.kt\`: startup style analysis, screenshot-contact lookup, pending media, Communication Profile review queues, import persistence, media analysis state/observations, writing-style decisions and other archive operations.
+- \`LocalAiHomeScreen.kt\`: archive/context retrieval and user-triggered operations.
+- \`ContactsManagerCard.kt\`: profile/contact reads and writes, participant links, insight review/history and corrections.
+- \`ConversationArchiveCard.kt\`: conversation list and message search/history.
+- \`RelationshipMapCard.kt\`: relationship network reads, link creation and deletion.
+
+The scan found the only \`Room.databaseBuilder\` invocation in \`LocalDatabase.kt\`. It found no \`WorkManager\`, \`CoroutineWorker\`, database \`Flow\`/DAO Flow collector, or database injection implementation in the scanned main Kotlin source. \`LocalModelRuntime\` does use a \`StateFlow\`, but it is model-runtime state, not a database Flow. This inventory should be repeated if new source files, background schedulers, or database access abstractions are introduced.
+
+The five caller files still contain many separate call sites. In particular, UI callbacks and Compose effects can begin database operations independently; the inventory is not a reason to rely on screen-level serialization.
+
+## Restore implications
+
+1. A restore must be a cold-start maintenance operation. Do not rename or replace \`phoenixos.db\` while the active Room instance or any database coroutine/collector may still use it.
+2. A central gate must protect the database accessor itself. UI state alone cannot protect direct DAO callers.
+3. The gate must be established before Compose content can trigger database access. A custom \`Application\` startup coordinator is a candidate, but its lifecycle, failure UI handoff, and process-death behavior must be designed and tested before wiring it in.
+4. The database accessor needs an explicit, synchronized lifecycle contract: block new opens, stop/cancel owned database work, close the existing Room instance, perform recovery, then allow one validated instance to open. Do not expose a generic close call that screens can invoke casually.
+5. Any existing DAO/Flow work must be accounted for. A closed database does not by itself cancel arbitrary coroutines that retain a DAO or already-started operation.
+6. A recovery journal must preserve the old database, SQLite sidecars as a consistent set, and the old wrapped key until the new database has reopened and passed validation.
+7. Do not promote the staged wrapped key independently from the database replacement. The current key staging primitives are useful building blocks but do not constitute an atomic database/key transaction.
+8. Until cold-start recovery, rollback, and interruption tests are complete, backup/restore controls must remain unavailable.
+
+## Recommended implementation sequence
+
+1. Add pure JVM tests for a versioned journal model and every legal/illegal phase transition.
+2. Define the recovery coordinator's inputs and outcomes without touching live database files.
+3. Add an accessor-level maintenance gate and a controlled Room lifecycle, with concurrency tests proving that no normal open can pass while maintenance is active.
+4. Add a pre-Compose startup recovery entry point and explicit failure state that does not attempt to open Room.
+5. Implement same-filesystem staging, old-pair preservation, journalled installation, post-install SQLCipher/Room validation, and idempotent rollback.
+6. Add instrumentation fault-injection tests for process interruption after every journal write, rename, and wrapped-key transition.
+7. Only then connect authenticated backup import/export and expose user-facing restore UI.
+
+## Explicit non-claims
+
+- This inventory covers the 47 main Kotlin source files at the stated commit; it does not prove the absence of access from reflection, third-party initialization, native code, or future code.
+- It does not establish that all database-backed work can currently be cancelled or drained.
+- It does not establish that the live database can safely be swapped today.
+- It does not implement restore recovery, durable journal serialization, database close/reopen, or a maintenance gate.
+- It does not authorize enabling backup/restore UI.

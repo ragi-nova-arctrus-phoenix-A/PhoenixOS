@@ -14,6 +14,16 @@ import app.socialos.data.ContactIdentity
 import app.socialos.data.ParticipantCandidate
 import app.socialos.data.ParticipantContactLink
 import app.socialos.data.RelationshipLink
+import app.socialos.data.PersonInsight
+import app.socialos.data.PersonInsightEvidence
+import app.socialos.data.PendingPersonInsightUpdate
+import app.socialos.data.PendingPersonInsightUpdateEvidence
+import app.socialos.data.PersonInsightHistory
+import app.socialos.data.SocialMessage
+import app.socialos.intelligence.LocalPersonInsightAnalyzer
+import app.socialos.intelligence.PersonInsightUpdatePolicy
+import app.socialos.intelligence.CommunicationPatternAnalyzer
+import app.socialos.intelligence.CommunicationPatternSummary
 import app.socialos.security.LocalDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -37,6 +47,23 @@ internal fun ContactsManagerCard() {
     var viewingProfile by remember { mutableStateOf<ContactIdentity?>(null) }
     var profileMessages by remember { mutableStateOf<List<app.socialos.data.ContactMessagePreview>>(emptyList()) }
     var profileMessagesLoading by remember { mutableStateOf(false) }
+    var communicationPatterns by remember { mutableStateOf<CommunicationPatternSummary?>(null) }
+    var communicationPatternExamples by remember { mutableStateOf<List<SocialMessage>>(emptyList()) }
+    var communicationPatternsLoading by remember { mutableStateOf(false) }
+    var profileInsights by remember { mutableStateOf<List<PersonInsight>>(emptyList()) }
+    var profileEvidence by remember { mutableStateOf<Map<String, List<PersonInsightEvidence>>>(emptyMap()) }
+    var profileEvidenceMessages by remember { mutableStateOf<Map<Long, SocialMessage>>(emptyMap()) }
+    var pendingProfileUpdates by remember { mutableStateOf<List<PendingPersonInsightUpdate>>(emptyList()) }
+    var pendingUpdateEvidence by remember { mutableStateOf<Map<String, List<PendingPersonInsightUpdateEvidence>>>(emptyMap()) }
+    var pendingUpdateMessages by remember { mutableStateOf<Map<Long, SocialMessage>>(emptyMap()) }
+    var analysingProfile by remember { mutableStateOf(false) }
+    var analysisStatus by remember { mutableStateOf("") }
+    var editingInsight by remember { mutableStateOf<PersonInsight?>(null) }
+    var editedInsightStatement by remember { mutableStateOf("") }
+    var profileInsightsLoading by remember { mutableStateOf(false) }
+    var historyForInsight by remember { mutableStateOf<PersonInsight?>(null) }
+    var insightHistory by remember { mutableStateOf<List<PersonInsightHistory>>(emptyList()) }
+    var insightHistoryLoading by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("People are linked only when you confirm the match.") }
 
     suspend fun refresh() {
@@ -60,6 +87,37 @@ internal fun ContactsManagerCard() {
             }
         }.getOrDefault(emptyList())
         profileMessagesLoading = false
+        communicationPatternsLoading = contactId != null
+        val communicationData = if (contactId == null) null else runCatching {
+            withContext(Dispatchers.IO) {
+                val messageDao = LocalDatabase.get(context).messageDao()
+                val thread = messageDao.contextMessagesForContact(contactId, 500)
+                val summary = CommunicationPatternAnalyzer.analyse(thread)
+                val examples = if (summary.sampleMessageIds.isEmpty()) emptyList() else messageDao.messagesByIds(summary.sampleMessageIds)
+                summary to examples.sortedByDescending { it.receivedAt }
+            }
+        }.getOrNull()
+        communicationPatterns = communicationData?.first
+        communicationPatternExamples = communicationData?.second.orEmpty()
+        communicationPatternsLoading = false
+        profileInsightsLoading = contactId != null
+        val insightData = if (contactId == null) Triple(emptyList<PersonInsight>(), emptyMap<String, List<PersonInsightEvidence>>(), emptyList<PendingPersonInsightUpdate>() to (emptyMap<String, List<PendingPersonInsightUpdateEvidence>>() to emptyMap<Long, SocialMessage>())) else runCatching {
+            withContext(Dispatchers.IO) {
+                val dao = LocalDatabase.get(context).archiveDao()
+                val insights = dao.activePersonInsights(contactId)
+                val updates = dao.pendingUpdatesForContact(contactId)
+                val updateEvidence = updates.associate { update -> update.insightId to dao.pendingUpdateEvidence(update.insightId) }
+                val updateIds = updateEvidence.values.flatten().map { it.messageId }.distinct()
+                val updateMessages = if (updateIds.isEmpty()) emptyList() else LocalDatabase.get(context).messageDao().messagesByIds(updateIds)
+                Triple(insights, insights.associate { insight -> insight.insightId to dao.evidenceForInsight(insight.insightId) }, updates to (updateEvidence to updateMessages.associateBy { it.id }))
+            }
+        }.getOrDefault(Triple(emptyList<PersonInsight>(), emptyMap<String, List<PersonInsightEvidence>>(), emptyList<PendingPersonInsightUpdate>() to (emptyMap<String, List<PendingPersonInsightUpdateEvidence>>() to emptyMap<Long, SocialMessage>())))
+        profileInsights = insightData.first
+        profileEvidence = insightData.second
+        pendingProfileUpdates = insightData.third.first
+        pendingUpdateEvidence = insightData.third.second.first
+        pendingUpdateMessages = insightData.third.second.second
+        profileInsightsLoading = false
     }
 
     ElevatedCard {
@@ -196,6 +254,224 @@ internal fun ContactsManagerCard() {
                         }
                     }
                     HorizontalDivider()
+                    Text("Communication patterns", style = MaterialTheme.typography.titleSmall)
+                    when {
+                        communicationPatternsLoading -> Text("Calculating descriptive message statistics…", style = MaterialTheme.typography.bodySmall)
+                        communicationPatterns == null || communicationPatterns?.personMessageCount == 0 -> Text("Import and link messages from this person to see communication patterns.", style = MaterialTheme.typography.bodySmall)
+                        else -> {
+                            val pattern = communicationPatterns!!
+                            Text("Based on ${pattern.personMessageCount} messages from this person and ${pattern.userMessageCount} of your replies across explicitly linked conversations.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ProfileStat("Avg. words", pattern.averagePersonWords.toString(), Modifier.weight(1f))
+                                ProfileStat("Questions", "${pattern.personQuestionPercent}%", Modifier.weight(1f))
+                                ProfileStat("Emoji use", "${pattern.personEmojiPercent}%", Modifier.weight(1f))
+                            }
+                            Text("These are observable message statistics, not personality, mood, intent or identity conclusions.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (communicationPatternExamples.isNotEmpty()) {
+                                Text("Recent examples from the linked sender", style = MaterialTheme.typography.labelLarge)
+                                communicationPatternExamples.forEach { example ->
+                                    Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.small) {
+                                        Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(example.receivedAt)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(example.body, style = MaterialTheme.typography.bodySmall, maxLines = 3)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    HorizontalDivider()
+                    Text("Relationship context", style = MaterialTheme.typography.titleSmall)
+                    if (connectedPeople.isEmpty()) {
+                        Text("No relationships with other saved people have been manually confirmed. Shared group chats alone are not treated as proof of a relationship.", style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        connectedPeople.forEach { (other, link) ->
+                            val sharedConversations = linked.map { it.conversationKey }.toSet()
+                                .intersect(candidates.filter { it.linkedContactId == other.contactId }.map { it.conversationKey }.toSet())
+                            Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.small) {
+                                Column(Modifier.fillMaxWidth().padding(9.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text("${person.displayName} ↔ ${other.displayName}", style = MaterialTheme.typography.labelLarge)
+                                    Text("User-confirmed: ${link.relationshipLabel}", style = MaterialTheme.typography.bodySmall)
+                                    if (link.note.isNotBlank()) Text("Your note: ${link.note}", style = MaterialTheme.typography.bodySmall)
+                                    if (sharedConversations.isNotEmpty()) {
+                                        val labels = candidates.filter { it.conversationKey in sharedConversations }.map { it.conversationLabel }.distinct()
+                                        Text("Both have linked sender labels in: ${labels.joinToString()}", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    Text("Conversation overlap is context only; it does not establish closeness or relationship type.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                    HorizontalDivider()
+                    Text("Recurring topics and evidence", style = MaterialTheme.typography.titleSmall)
+                    Text("Recurring-topic observations use transparent on-device matching and include exact source messages. No personality or feelings are inferred.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                analysingProfile = true
+                                analysisStatus = "Analysing linked messages on this device…"
+                                val result = runCatching {
+                                    withContext(Dispatchers.IO) {
+                                        val db = LocalDatabase.get(context)
+                                        val archive = db.archiveDao()
+                                        val now = System.currentTimeMillis()
+                                        val messages = archive.incomingMessagesForContactAnalysis(person.contactId, 500)
+                                        val drafts = LocalPersonInsightAnalyzer.analyse(person.contactId, messages, now)
+                                        drafts.forEach { draft ->
+                                            val existing = archive.personInsight(draft.insight.insightId)
+                                            if (existing == null || (existing.status == "active" && existing.origin != "user_confirmed")) {
+                                                archive.savePersonInsight(draft.insight.copy(status = "active", origin = "observed", createdAt = existing?.createdAt ?: now))
+                                                archive.deleteEvidenceForInsight(draft.insight.insightId)
+                                                draft.evidence.forEach { archive.addPersonInsightEvidence(it) }
+                                            } else if (existing.status == "active" && existing.origin == "user_confirmed") {
+                                                val oldEvidence = archive.evidenceForInsight(draft.insight.insightId)
+                                                val priorProposal = archive.pendingUpdateForInsight(draft.insight.insightId)
+                                                val newFingerprint = PersonInsightUpdatePolicy.fingerprint(draft.evidence.map { it.messageId })
+                                                if (PersonInsightUpdatePolicy.shouldCreateProposal(oldEvidence.map { it.messageId }, draft.evidence.map { it.messageId }, priorProposal?.fingerprint)) {
+                                                    archive.deletePendingUpdateEvidence(draft.insight.insightId)
+                                                    archive.savePendingPersonInsightUpdate(PendingPersonInsightUpdate(draft.insight.insightId,draft.insight.statement,draft.insight.confidence,newFingerprint,draft.insight.lastObservedAt,"pending"))
+                                                    archive.savePendingPersonInsightUpdateEvidence(draft.evidence.map { PendingPersonInsightUpdateEvidence(it.insightId,it.messageId,it.conversationKey,it.observedAt) })
+                                                }
+                                            }
+                                        }
+                                        val saved = archive.activePersonInsights(person.contactId)
+                                        val evidence = saved.associate { it.insightId to archive.evidenceForInsight(it.insightId) }
+                                        val ids = evidence.values.flatten().map { it.messageId }.distinct()
+                                        val evidenceMessages = if (ids.isEmpty()) emptyList() else db.messageDao().messagesByIds(ids)
+                                        val updates = archive.pendingUpdatesForContact(person.contactId)
+                                        val updateEvidence = updates.associate { update -> update.insightId to archive.pendingUpdateEvidence(update.insightId) }
+                                        val updateIds = updateEvidence.values.flatten().map { it.messageId }.distinct()
+                                        val updateMessages = if (updateIds.isEmpty()) emptyList() else db.messageDao().messagesByIds(updateIds)
+                                        Triple(saved, evidence, Triple(evidenceMessages.associateBy { it.id }, updates, updateEvidence to updateMessages.associateBy { it.id }))
+                                    }
+                                }
+                                result.onSuccess { data ->
+                                    profileInsights = data.first
+                                    profileEvidence = data.second
+                                    profileEvidenceMessages = data.third.first
+                                    pendingProfileUpdates = data.third.second
+                                    pendingUpdateEvidence = data.third.third.first
+                                    pendingUpdateMessages = data.third.third.second
+                                    val evidenceCount = data.second.values.sumOf { it.size }
+                                    analysisStatus = if (data.first.isEmpty()) "No recurring topics met the minimum evidence threshold yet. At least three separate matching messages are required." else "Updated " + data.first.size + " observation(s) from " + evidenceCount + " supporting message(s)." + (if (data.third.second.isNotEmpty()) " · ${data.third.second.size} update(s) await your review." else "")
+                                }.onFailure { error ->
+                                    analysisStatus = error.message ?: "Could not analyse linked messages."
+                                }
+                                analysingProfile = false
+                            }
+                        },
+                        enabled = !analysingProfile && !profileInsightsLoading && linked.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (analysingProfile) "Analysing…" else "Analyse linked messages on this device") }
+                    if (analysisStatus.isNotBlank()) Text(analysisStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    when {
+                        profileInsightsLoading -> Text("Loading saved local insights…", style = MaterialTheme.typography.bodySmall)
+                        profileInsights.isEmpty() -> Text(
+                            "No local observations have been generated for this person yet. PhoenixOS shows an observation only when it can attach supporting imported-message evidence.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        else -> profileInsights.forEach { insight ->
+                            val evidence = profileEvidence[insight.insightId].orEmpty()
+                            val sourceNames = evidence.mapNotNull { item -> candidates.firstOrNull { it.conversationKey == item.conversationKey }?.conversationLabel }.distinct()
+                            Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
+                                Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(insight.category, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                                        Text("${(insight.confidence.coerceIn(0f, 1f) * 100).toInt()}% of linked messages", style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    Text(insight.statement, style = MaterialTheme.typography.bodyMedium)
+                                    Text((if (insight.origin == "user_confirmed") "You confirmed" else if (insight.origin == "observed") "Observed pattern" else "AI hypothesis") + " · ${evidence.size} evidence item(s)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    if (sourceNames.isNotEmpty()) Text("Sources: ${sourceNames.joinToString()}", style = MaterialTheme.typography.bodySmall)
+                                    evidence.forEach { item ->
+                                        val source = candidates.firstOrNull { it.conversationKey == item.conversationKey }?.conversationLabel ?: "Imported conversation"
+                                        val excerpt = profileEvidenceMessages[item.messageId]?.body
+                                        Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.small) {
+                                            Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                Text(source + " · " + java.text.DateFormat.getDateInstance().format(java.util.Date(item.observedAt)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text(excerpt ?: "Supporting message is no longer available in the archive.", style = MaterialTheme.typography.bodySmall, maxLines = 4)
+                                            }
+                                        }
+                                    }
+                                    pendingProfileUpdates.firstOrNull { it.insightId == insight.insightId }?.let { update ->
+                                        Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.medium) {
+                                            Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Text("NEW UPDATE AVAILABLE", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                                Text("Your confirmed version", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text(insight.statement, style = MaterialTheme.typography.bodyMedium)
+                                                Text("New machine observation", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text(update.proposedStatement, style = MaterialTheme.typography.bodyMedium)
+                                                Text("New supporting messages · ${pendingUpdateEvidence[update.insightId].orEmpty().size}", style = MaterialTheme.typography.labelSmall)
+                                                pendingUpdateEvidence[update.insightId].orEmpty().take(4).forEach { item ->
+                                                    Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.small) {
+                                                        Column(Modifier.fillMaxWidth().padding(7.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                            Text(candidates.firstOrNull { it.conversationKey == item.conversationKey }?.conversationLabel ?: "Imported conversation", style = MaterialTheme.typography.labelSmall)
+                                                            Text(pendingUpdateMessages[item.messageId]?.body ?: "Supporting message is no longer available.", style = MaterialTheme.typography.bodySmall, maxLines = 3)
+                                                        }
+                                                    }
+                                                }
+                                                Text("This is a machine-generated proposal, not a verified fact. Your correction stays in place unless you accept it.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                                    TextButton(onClick = {
+                                                        scope.launch {
+                                                            withContext(Dispatchers.IO) { LocalDatabase.get(context).archiveDao().keepCurrentInsight(update.insightId) }
+                                                            pendingProfileUpdates = pendingProfileUpdates.filterNot { it.insightId == update.insightId }
+                                                        }
+                                                    }) { Text("Keep current") }
+                                                    TextButton(onClick = {
+                                                        scope.launch {
+                                                            withContext(Dispatchers.IO) { LocalDatabase.get(context).archiveDao().acceptPendingPersonInsightUpdate(update.insightId, UUID.randomUUID().toString(), System.currentTimeMillis()) }
+                                                            val dao = LocalDatabase.get(context).archiveDao()
+                                                            val saved = withContext(Dispatchers.IO) { dao.activePersonInsights(person.contactId) }
+                                                            val evidence = withContext(Dispatchers.IO) { saved.associate { it.insightId to dao.evidenceForInsight(it.insightId) } }
+                                                            val ids = evidence.values.flatten().map { it.messageId }.distinct()
+                                                            val messages = if (ids.isEmpty()) emptyList() else withContext(Dispatchers.IO) { LocalDatabase.get(context).messageDao().messagesByIds(ids) }
+                                                            profileInsights = saved
+                                                            profileEvidence = evidence
+                                                            profileEvidenceMessages = messages.associateBy { it.id }
+                                                            pendingProfileUpdates = withContext(Dispatchers.IO) { dao.pendingUpdatesForContact(person.contactId) }
+                                                            pendingUpdateEvidence = withContext(Dispatchers.IO) { pendingProfileUpdates.associate { it.insightId to dao.pendingUpdateEvidence(it.insightId) } }
+                                                            pendingUpdateMessages = emptyMap()
+                                                        }
+                                                    }) { Text("Accept update") }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    TextButton(
+                                        onClick = {
+                                            historyForInsight = insight
+                                            insightHistoryLoading = true
+                                            scope.launch {
+                                                insightHistory = withContext(Dispatchers.IO) {
+                                                    LocalDatabase.get(context).archiveDao().personInsightHistory(insight.insightId)
+                                                }
+                                                insightHistoryLoading = false
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) { Text("View previous versions") }
+                                    Text("Last observed · " + java.text.DateFormat.getDateInstance().format(java.util.Date(insight.lastObservedAt)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                    TextButton(onClick = { editingInsight = insight; editedInsightStatement = insight.statement }) { Text("Correct") }
+                                    TextButton(onClick = {
+                                        scope.launch {
+                                            withContext(Dispatchers.IO) { LocalDatabase.get(context).archiveDao().reviewPersonInsight(insight.insightId, "dismissed", insight.statement, System.currentTimeMillis()) }
+                                            profileInsights = profileInsights.filterNot { it.insightId == insight.insightId }
+                                        }
+                                    }) { Text("Dismiss") }
+                                    TextButton(onClick = {
+                                        scope.launch {
+                                            withContext(Dispatchers.IO) { LocalDatabase.get(context).archiveDao().deletePersonInsight(insight.insightId) }
+                                            profileInsights = profileInsights.filterNot { it.insightId == insight.insightId }
+                                            profileEvidence = profileEvidence - insight.insightId
+                                        }
+                                    }) { Text("Delete") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    HorizontalDivider()
                     Text("Recent conversation history", style = MaterialTheme.typography.titleSmall)
                     when {
                         profileMessagesLoading -> Text("Loading recent messages…", style = MaterialTheme.typography.bodySmall)
@@ -303,6 +579,73 @@ internal fun ContactsManagerCard() {
                 }
             },
             confirmButton = { TextButton(onClick = { avatarEditing = null }) { Text("Close") } }
+        )
+    }
+
+    editingInsight?.let { insight ->
+        AlertDialog(
+            onDismissRequest = { editingInsight = null },
+            title = { Text("Correct observation") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Edit the wording to reflect what you believe the messages actually support. Saving marks this as user-confirmed.")
+                    OutlinedTextField(
+                        value = editedInsightStatement,
+                        onValueChange = { editedInsightStatement = it },
+                        label = { Text("Observation") },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = editedInsightStatement.isNotBlank(),
+                    onClick = {
+                        val corrected = editedInsightStatement.trim()
+                        scope.launch {
+                            withContext(Dispatchers.IO) {
+                                LocalDatabase.get(context).archiveDao().confirmPersonInsight(insight.insightId, corrected, System.currentTimeMillis())
+                            }
+                            profileInsights = profileInsights.map {
+                                if (it.insightId == insight.insightId) it.copy(statement = corrected, origin = "user_confirmed", updatedAt = System.currentTimeMillis()) else it
+                            }
+                            editingInsight = null
+                        }
+                    }
+                ) { Text("Save correction") }
+            },
+            dismissButton = { TextButton(onClick = { editingInsight = null }) { Text("Cancel") } }
+        )
+    }
+
+    historyForInsight?.let { insight ->
+        AlertDialog(
+            onDismissRequest = { historyForInsight = null; insightHistory = emptyList() },
+            title = { Text("Previous versions · ${insight.category}") },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    when {
+                        insightHistoryLoading -> Text("Loading local version history…", style = MaterialTheme.typography.bodySmall)
+                        insightHistory.isEmpty() -> Text("No earlier accepted versions have been archived yet. A version is saved here when you accept a machine-generated update.", style = MaterialTheme.typography.bodySmall)
+                        else -> insightHistory.forEach { version ->
+                            Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
+                                Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text("Archived · " + java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(version.archivedAt)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(version.statement, style = MaterialTheme.typography.bodyMedium)
+                                    Text("Previous status: ${version.status} · ${version.evidenceMessageIds.split(",").filter { it.isNotBlank() }.size} evidence message(s)", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { historyForInsight = null; insightHistory = emptyList() }) { Text("Done") }
+            }
         )
     }
 

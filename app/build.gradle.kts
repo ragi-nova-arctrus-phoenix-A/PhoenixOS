@@ -14,6 +14,20 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    // Target phones are ARM64. Keep debug outputs aligned with the supported
+    // runtime ABI; the universal output remains ARM64-only as well.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a")
+            // Add the emulator ABI only for CI instrumentation; production APKs stay ARM64-focused.
+            if (providers.gradleProperty("ciEmulator").isPresent) include("x86_64")
+            isUniversalApk = true
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -43,11 +57,22 @@ dependencies {
     implementation("androidx.room:room-ktx:2.8.5")
     ksp("androidx.room:room-compiler:2.8.5")
     testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test:core:1.6.1")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.sqlite:sqlite-framework:2.5.0")
     implementation("net.zetetic:android-database-sqlcipher:4.5.4")
     implementation("androidx.sqlite:sqlite-ktx:2.7.1")
 
-    // On-device language model runtime. Model files are imported by the user
-    // and stored locally; no model is bundled in the APK or downloaded.
+    // On-device language model runtime. Model files remain user-imported.
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.19.1")
+    // Official sherpa-onnx release AAR is fetched and SHA-256 verified by CI.
+    // Run scripts/fetch-sherpa-onnx-runtime.sh before building locally.
+    implementation(files("libs/sherpa-onnx-2.0.4.aar"))
+
+    // Bundled ML Kit models run locally without cloud processing.
+    implementation("com.google.mlkit:text-recognition:16.0.1")
+    implementation("com.google.mlkit:text-recognition-devanagari:16.0.1")
+    implementation("com.google.mlkit:image-labeling:17.0.9")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 }

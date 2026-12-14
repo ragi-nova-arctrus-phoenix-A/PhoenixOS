@@ -33,6 +33,8 @@ fun ConversationArchiveCard() {
     var search by remember { mutableStateOf("") }
     var messageSearch by remember { mutableStateOf("") }
     var platformFilter by remember { mutableStateOf("All") }
+    var dateFilter by remember { mutableStateOf("All time") }
+    var newestFirst by remember { mutableStateOf(true) }
     var selected by remember { mutableStateOf<ArchivedConversation?>(null) }
     var messages by remember { mutableStateOf<List<SocialMessage>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
@@ -56,13 +58,22 @@ fun ConversationArchiveCard() {
         }.getOrDefault(emptyList())
     }
 
+    val cutoff = when (dateFilter) {
+        "7 days" -> System.currentTimeMillis() - 7L * 24L * 60L * 60L * 1000L
+        "30 days" -> System.currentTimeMillis() - 30L * 24L * 60L * 60L * 1000L
+        else -> Long.MIN_VALUE
+    }
     val visible = conversations.filter { conversation ->
         val matchesPlatform = platformFilter == "All" ||
             conversation.platform.equals(platformFilter, ignoreCase = true)
         val matchesSearch = search.isBlank() ||
             conversation.displayLabel.contains(search, ignoreCase = true) ||
             conversation.platform.contains(search, ignoreCase = true)
-        matchesPlatform && matchesSearch
+        val matchesDate = conversation.lastImportedAt >= cutoff
+        matchesPlatform && matchesSearch && matchesDate
+    }.let { filtered ->
+        if (newestFirst) filtered.sortedByDescending { it.lastImportedAt }
+        else filtered.sortedBy { it.lastImportedAt }
     }
 
     Card(Modifier.fillMaxWidth()) {
@@ -90,6 +101,18 @@ fun ConversationArchiveCard() {
                         label = { Text(platform) }
                     )
                 }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("All time", "7 days", "30 days").forEach { range ->
+                    FilterChip(
+                        selected = dateFilter == range,
+                        onClick = { dateFilter = range },
+                        label = { Text(range) }
+                    )
+                }
+            }
+            TextButton(onClick = { newestFirst = !newestFirst }) {
+                Text(if (newestFirst) "Newest first · change order" else "Oldest first · change order")
             }
             if (loading) {
                 Text("Loading your local archive…", style = MaterialTheme.typography.bodySmall)

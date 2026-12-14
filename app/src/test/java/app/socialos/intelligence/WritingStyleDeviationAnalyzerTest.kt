@@ -1,0 +1,79 @@
+package app.socialos.intelligence
+
+import app.socialos.data.SocialMessage
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class WritingStyleDeviationAnalyzerTest {
+    private fun messages(count: Int, body: (Int) -> String) = (0 until count).map { i ->
+        SocialMessage(platform="test",sender="user",body=body(i),receivedAt=i.toLong(),conversationKey="c",isOutgoing=true)
+    }
+
+    @Test fun requiresEnoughBaselineAndSampleMessages() {
+        assertNull(WritingStyleDeviationAnalyzer.compare(messages(29){"hello there"}, messages(8){"hello"}))
+        assertNull(WritingStyleDeviationAnalyzer.compare(messages(30){"hello there"}, messages(7){"hello"}))
+    }
+
+    @Test fun similarWritingStyleDoesNotFlagForReview() {
+        val baseline = messages(40) { "hey there how are you?" }
+        val sample = messages(10) { "hey there how are you?" }
+        val result = WritingStyleDeviationAnalyzer.compare(baseline, sample)!!
+        assertFalse(result.needsReview)
+        assertEquals(0, result.differenceScore)
+    }
+
+    @Test fun trustedBaselineUsesOnlyExplicitlyApprovedOutgoingMessageIds() {
+        val trusted = messages(30) { "hey there how are you?" }.mapIndexed { index, message ->
+            message.copy(id = index + 1L, receivedAt = index.toLong())
+        }
+        val unreviewedAndIncoming = messages(30) { "COMPLETELY DIFFERENT STYLE!!!" }.mapIndexed { index, message ->
+            message.copy(id = index + 101L, isOutgoing = index % 2 == 0)
+        }
+        val sample = messages(8) { "hey there how are you?" }
+        val result = WritingStyleDeviationAnalyzer.compareTrustedBaseline(
+            availableMessages = trusted + unreviewedAndIncoming,
+            trustedMessageIds = trusted.map { it.id }.toSet(),
+            sampleMessages = sample
+        )
+        assertTrue(result != null)
+        assertEquals(0, result!!.differenceScore)
+    }
+
+    @Test fun emptyTrustedSelectionDoesNotFallBackToAllOutgoingMessages() {
+        val archive = messages(40) { "ordinary outgoing message" }.mapIndexed { index, message ->
+            message.copy(id = index + 1L)
+        }
+        assertNull(
+            WritingStyleDeviationAnalyzer.compareTrustedBaseline(
+                availableMessages = archive,
+                trustedMessageIds = emptySet(),
+                sampleMessages = messages(10) { "different sample" }
+            )
+        )
+    }
+
+    @Test fun trustedBaselineRejectsIncomingAndInvalidIds() {
+        val candidates = messages(40) { "hello there" }.mapIndexed { index, message ->
+            message.copy(id = if (index == 0) 0L else index.toLong(), isOutgoing = index != 1)
+        }
+        val ids = candidates.map { it.id }.toSet()
+        val result = WritingStyleDeviationAnalyzer.compareTrustedBaseline(
+            availableMessages = candidates,
+            trustedMessageIds = ids,
+            sampleMessages = messages(8) { "hello" }
+        )
+        assertTrue(result != null)
+        assertEquals(38, result!!.baselineMessageCount)
+    }
+
+    @Test fun stronglyDifferentBatchIsFlaggedAsReviewSignal() {
+        val baseline = messages(40) { "hey 😊" }
+        val sample = messages(10) { "GOOD AFTERNOON! I WOULD LIKE TO DISCUSS THE PROJECT DETAILS IN DEPTH." }
+        val result = WritingStyleDeviationAnalyzer.compare(baseline, sample)!!
+        assertTrue(result.needsReview)
+        assertTrue(result.notableDifferences.isNotEmpty())
+    }
+}

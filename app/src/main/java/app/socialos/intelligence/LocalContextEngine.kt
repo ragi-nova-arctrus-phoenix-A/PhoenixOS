@@ -11,7 +11,17 @@ data class LocalContextBundle(
     val topicHints: List<String>,
     val characterCount: Int,
     val focusMatchedCount: Int = 0,
-    val recentContinuityCount: Int = 0
+    val recentContinuityCount: Int = 0,
+    val mediaContext: List<MediaContextExcerpt> = emptyList()
+)
+
+/** Compact, sender-attributed description derived from a locally analysed attachment. */
+data class MediaContextExcerpt(
+    val senderLabel: String,
+    val mimeType: String,
+    val category: String,
+    val description: String,
+    val transcript: String? = null
 )
 
 /**
@@ -20,7 +30,7 @@ data class LocalContextBundle(
  * turns so a topic filter cannot silently remove immediate conversational context.
  */
 object LocalContextEngine {
-    private val tokenPattern = Regex("[\\p{L}\\p{N}]{3,}")
+    private val tokenPattern = Regex("[\\p{L}\\p{M}\\p{N}]{3,}")
     private val stopWords = setOf(
         "the", "and", "for", "that", "this", "with", "you", "your", "are",
         "was", "were", "have", "has", "had", "but", "not", "what", "when",
@@ -46,7 +56,7 @@ object LocalContextEngine {
             .map { it.copy(body = sanitize(it.body)) }
             .filter { it.body.isNotBlank() }
 
-        val focusTerms = terms(userFocus)
+        val focusTerms = ConversationMemoryIndexer.expandQueryTerms(userFocus).toSet()
         val rankedRelevant = if (focusTerms.isEmpty()) emptyList() else {
             cleanMessages.mapIndexed { index, message ->
                 Triple(message, focusTerms.count { it in terms(message.body) }, index)
@@ -62,7 +72,14 @@ object LocalContextEngine {
         val candidates = if (focusTerms.isEmpty()) {
             cleanMessages
         } else {
-            (rankedRelevant + recent).distinctBy { it.id }
+            // Reserve part of the budget for the newest turns before filling the
+            // remaining slots with topic matches. Otherwise a dense older topic
+            // can crowd out the live conversation despite the continuity promise.
+            val reservedRecentCount = minOf(recent.size, maxOf(1, maxMessages / 4))
+            val reservedRecent = recent.take(reservedRecentCount)
+            val relevantSlots = (maxMessages - reservedRecent.size).coerceAtLeast(0)
+            (rankedRelevant.filterNot { candidate -> reservedRecent.any { it.id == candidate.id } }
+                .take(relevantSlots) + reservedRecent).distinctBy { it.id }
         }.take(maxMessages)
 
         val chosen = mutableListOf<SocialMessage>()

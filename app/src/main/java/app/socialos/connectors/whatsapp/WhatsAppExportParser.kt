@@ -8,7 +8,9 @@ import java.util.TimeZone
 data class ImportedChatMessage(
     val sender: String,
     val body: String,
-    val timestampMillis: Long
+    val timestampMillis: Long,
+    /** Explicit filename marker from the export; media bytes are not included in a .txt export. */
+    val attachmentFileNames: List<String> = emptyList()
 )
 
 object WhatsAppExportParser {
@@ -77,8 +79,18 @@ object WhatsAppExportParser {
             }
         }
         flush()
-        return result
+        return result.map { message ->
+            message.copy(attachmentFileNames = extractAttachmentFileNames(message.body))
+        }
     }
+
+    private val attachedFilePattern = Regex(
+        """([A-Za-z0-9][A-Za-z0-9._ -]{0,179}[.](?:jpe?g|png|webp|gif|mp4|mov|3gp|m4a|mp3|opus|ogg|wav|aac|pdf|docx?|xlsx?|txt|csv|md|json))[ ]*[(]file attached[)]""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private fun extractAttachmentFileNames(body: String): List<String> =
+        attachedFilePattern.findAll(body).map { it.groupValues[1].trim() }.distinct().toList()
 
     private fun parseTimestamp(value: String): Long? {
         val cleaned = value.trim().replace(Regex("\\s+"), " ")

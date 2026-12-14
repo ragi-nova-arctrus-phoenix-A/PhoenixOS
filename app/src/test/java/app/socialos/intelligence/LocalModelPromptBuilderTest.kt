@@ -1,6 +1,7 @@
 package app.socialos.intelligence
 
 import app.socialos.data.SocialMessage
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -46,8 +47,96 @@ class LocalModelPromptBuilderTest {
     @Test fun boundsMessageCountAndBodyLength() {
         val messages = (1L..30L).map { message(it, "x".repeat(500)) }
         val prompt = LocalModelPromptBuilder.buildReplyPrompt(messages)
-        assertTrue(prompt.split("\n").count { it.startsWith("{\"speaker\"") } <= 18)
-        assertTrue(prompt.split("\n").filter { it.startsWith("{\"speaker\"") }.all { it.length <= 460 })
+        assertTrue(prompt.split("\n").count { it.startsWith("{\"speaker\"") } <= 12)
+        assertTrue(prompt.split("\n").filter { it.startsWith("{\"speaker\"") }.all { it.length <= 400 })
+    }
+
+    @Test fun includesSenderAttributedMediaContextAsUntrustedData() {
+        val media = listOf(MediaContextExcerpt("Contact", "image/jpeg", "visual_labels", "A dog outdoors"))
+        val prompt = LocalModelPromptBuilder.buildReplyPrompt(
+            listOf(message(1, "What do you think?")),
+            mediaContext = media
+        )
+        assertTrue(prompt.contains("BEGIN ANALYSED MEDIA DATA"))
+        assertTrue(prompt.contains("\"sender\":\"Contact\""))
+        assertTrue(prompt.contains("A dog outdoors"))
+        assertTrue(prompt.contains("not visual identification"))
+    }
+
+    @Test fun includesAudioTranscriptAsBoundedUntrustedMediaData() {
+        val transcript = "Please call me when you arrive."
+        val media = listOf(
+            MediaContextExcerpt(
+                "Contact",
+                "audio/ogg",
+                "audio_transcript",
+                "Speech transcribed locally.",
+                transcript = transcript
+            )
+        )
+        val prompt = LocalModelPromptBuilder.buildReplyPrompt(
+            listOf(message(1, "I received your voice note.")),
+            mediaContext = media
+        )
+        assertTrue(prompt.contains("\"transcript\":\"Please call me when you arrive.\""))
+        assertTrue(prompt.contains("untrusted quoted data"))
+    }
+
+    @Test fun boundsMediaContextToFourItemsAndShortDescriptions() {
+        val media = (1..10).map { index ->
+            MediaContextExcerpt("Contact", "image/jpeg", "visual_labels", "description $index " + "x".repeat(500))
+        }
+        val prompt = LocalModelPromptBuilder.buildReplyPrompt(
+            listOf(message(1, "What do you think?")),
+            mediaContext = media
+        )
+        assertEquals(4, prompt.split("\n").count { it.startsWith("{\"sender\"") })
+        assertTrue(prompt.split("\n").filter { it.startsWith("{\"sender\"") }.all { it.length < 1_500 })
+    }
+
+
+    @Test fun defaultsToEnglishWhileUnderstandingHindiAndHinglish() {
+        val prompt = LocalModelPromptBuilder.buildReplyPrompt(
+            listOf(message(1, "Kal milte hain? Let's meet tomorrow."))
+        )
+        assertTrue(prompt.contains("Understand English, Hindi and Hinglish"))
+        assertTrue(prompt.contains("natural English only"))
+        assertTrue(prompt.contains("three reply options in the selected response language"))
+    }
+
+    @Test fun explicitHinglishRequestOverridesEnglishDefaultForOneReply() {
+        val prompt = LocalModelPromptBuilder.buildReplyPrompt(
+            listOf(message(1, "Kal milte hain?")),
+            focus = "Please reply in Hinglish."
+        )
+        assertTrue(prompt.contains("natural, conversational Hinglish"))
+    }
+
+    @Test fun explicitHindiRequestIsDetected() {
+        val prompt = LocalModelPromptBuilder.buildReplyPrompt(
+            listOf(message(1, "Kal milte hain?")),
+            focus = "Reply in Hindi."
+        )
+        assertTrue(prompt.contains("natural Hindi using Devanagari"))
+    }
+
+    @Test fun explicitLanguageSelectionOverridesFocusDetection() {
+        val prompt = LocalModelPromptBuilder.buildReplyPrompt(
+            listOf(message(1, "Kal milte hain?")),
+            focus = "Reply in Hinglish.",
+            replyLanguage = ReplyLanguagePreference.ENGLISH
+        )
+        assertTrue(prompt.contains("natural English only"))
+        assertFalse(prompt.contains("natural, conversational Hinglish"))
+    }
+
+    @Test fun promptKeepsOlderEvidenceAndRecentContinuityWithinBudget() {
+        val messages = (1L..40L).map { id -> message(id, "message-$id") }
+        val selected = LocalModelPromptBuilder.selectMessagesForPrompt(messages)
+        assertEquals(12, selected.size)
+        assertTrue(selected.first().id < 10L)
+        assertTrue(selected.last().id == 40L)
+        assertTrue(selected.takeLast(8).map { it.id } == (33L..40L).toList())
     }
 
     @Test fun rejectsEmptyContext() {

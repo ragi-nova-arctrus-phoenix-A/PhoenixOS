@@ -1,14 +1,22 @@
 package app.socialos
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
+import com.google.android.gms.tasks.Tasks
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
@@ -22,22 +30,49 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.room.withTransaction
 import app.socialos.connectors.ConnectorRegistry
 import app.socialos.connectors.ImplementationStatus
 import app.socialos.connectors.whatsapp.ImportedChatMessage
 import app.socialos.connectors.whatsapp.WhatsAppExportParser
+import app.socialos.data.ArchivedAttachment
 import app.socialos.data.ArchivedConversation
 import app.socialos.data.ConversationParticipant
+import app.socialos.data.ContactIdentity
+import app.socialos.data.ParticipantContactLink
 import app.socialos.data.MessageSource
+import app.socialos.data.MediaObservation
 import app.socialos.data.ParticipantAlias
 import app.socialos.data.SocialMessage
 import app.socialos.data.SourceImport
 import app.socialos.data.UserIdentity
+import app.socialos.data.WritingStyleReview
 import app.socialos.security.LocalDatabase
+import app.socialos.security.DatabaseKeyUnavailableException
 import app.socialos.intelligence.CommunicationStyleAnalyzer
 import app.socialos.intelligence.CommunicationStyleProfile
+import app.socialos.intelligence.WritingStyleDeviation
+import app.socialos.intelligence.WritingStyleDeviationAnalyzer
+import app.socialos.intelligence.ScreenshotChatParser
+import app.socialos.intelligence.ScreenshotOcrLine
+import app.socialos.intelligence.ScreenshotChatParseResult
+import app.socialos.intelligence.ScreenshotReviewedMessage
+import app.socialos.intelligence.ScreenshotChatImportMapper
+import app.socialos.intelligence.ScreenshotPageProcessor
+import app.socialos.intelligence.ScreenshotPageOrderEditor
+import app.socialos.media.TemporaryMediaProcessor
+import app.socialos.media.MediaZipMatch
+import app.socialos.media.WhatsAppMediaZipImport
+import app.socialos.media.LocalMediaImageAnalyzer
+import app.socialos.media.LocalMediaVideoAnalyzer
+import app.socialos.media.LocalDocumentTextExtractor
+import app.socialos.media.LocalAudioTranscriptionAnalyzer
+import app.socialos.media.LocalSpeechModelManager
+import app.socialos.media.TemporaryMediaCacheCleanup
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.security.MessageDigest
@@ -74,6 +109,7 @@ private data class ImportPreview(
 
 private data class ImportSaveResult(val insertedMessages: Int, val alreadyImported: Boolean)
 
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PhoenixOSHome() {
@@ -83,6 +119,13 @@ private fun PhoenixOSHome() {
     var importing by remember { mutableStateOf(false) }
     var importedCount by remember { mutableIntStateOf(0) }
     var preview by remember { mutableStateOf<ImportPreview?>(null) }
+    var mediaZipUri by remember { mutableStateOf<Uri?>(null) }
+    var mediaZipMatches by remember { mutableStateOf<Map<String, MediaZipMatch>>(emptyMap()) }
+    var mediaZipStatus by remember { mutableStateOf("Optional: select the companion ZIP to match exported photos, videos and other files.") }
+    var pendingMedia by remember { mutableStateOf<List<ArchivedAttachment>>(emptyList()) }
+    var mediaAnalysisBusyId by remember { mutableStateOf<String?>(null) }
+    var mediaAnalysisStatus by remember { mutableStateOf("") }
+    var mediaRefreshToken by remember { mutableIntStateOf(0) }
     var selectedSelf by remember { mutableStateOf("") }
     var selectedExistingConversationKey by remember { mutableStateOf("") }
     var preferredName by remember { mutableStateOf("") }
@@ -100,6 +143,41 @@ private fun PhoenixOSHome() {
         else -> systemDarkMode
     }
     var styleProfile by remember { mutableStateOf<CommunicationStyleProfile?>(null) }
+    var styleScanConversations by remember { mutableStateOf<List<ArchivedConversation>>(emptyList()) }
+    var selectedStyleScanKey by remember { mutableStateOf("") }
+    var styleScanMenuExpanded by remember { mutableStateOf(false) }
+    var styleDeviation by remember { mutableStateOf<WritingStyleDeviation?>(null) }
+    var styleScanStatus by remember { mutableStateOf("") }
+    var styleScanning by remember { mutableStateOf(false) }
+    var styleReviewCandidates by remember { mutableStateOf<List<SocialMessage>>(emptyList()) }
+    var styleReviewDecisions by remember { mutableStateOf<Map<Long, String>>(emptyMap()) }
+    var styleReviewRecent by remember { mutableStateOf<List<SocialMessage>>(emptyList()) }
+    var styleReviewCursorAt by remember { mutableLongStateOf(0L) }
+    var styleReviewCursorId by remember { mutableLongStateOf(0L) }
+    var styleReviewHasMore by remember { mutableStateOf(false) }
+    var styleReviewLoadingMore by remember { mutableStateOf(false) }
+    var screenshotOcrText by remember { mutableStateOf("") }
+    var screenshotOcrStatus by remember { mutableStateOf("") }
+    var screenshotOcrBusy by remember { mutableStateOf(false) }
+    var screenshotPages by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    var screenshotChatParse by remember { mutableStateOf<ScreenshotChatParseResult?>(null) }
+    var screenshotReviewedMessages by remember { mutableStateOf<List<ScreenshotReviewedMessage>>(emptyList()) }
+    var screenshotChatTitle by remember { mutableStateOf("") }
+    var screenshotChatKind by remember { mutableStateOf("unconfirmed") }
+    var screenshotChatContacts by remember { mutableStateOf<List<ContactIdentity>>(emptyList()) }
+    var screenshotSelectedContactId by remember { mutableStateOf("") }
+    var screenshotNewPersonName by remember { mutableStateOf("") }
+    var screenshotContactMenuExpanded by remember { mutableStateOf(false) }
+    var screenshotChatImportBusy by remember { mutableStateOf(false) }
+    var screenshotChatImportStatus by remember { mutableStateOf("") }
+    var screenshotSequenceWarnings by remember { mutableStateOf<List<String>>(emptyList()) }
+    var screenshotOverlapRemoved by remember { mutableIntStateOf(0) }
+    var databaseRecoveryError by remember { mutableStateOf("") }
+    var speechModelInstalled by remember { mutableStateOf(false) }
+    var speechTranscriptionEnabled by remember { mutableStateOf(false) }
+    var speechLanguage by remember { mutableStateOf("auto") }
+    var speechModelBusy by remember { mutableStateOf(false) }
+    var speechModelStatus by remember { mutableStateOf("Speech transcription is off until you install a local model and enable it.") }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     var selectedSection by remember { mutableStateOf("Local AI") }
     val navigationItems = listOf("Local AI", "Conversations", "People", "Relationship Map", "Communication Profile", "Settings")
@@ -110,8 +188,143 @@ private fun PhoenixOSHome() {
             .apply()
     }
     LaunchedEffect(Unit) {
-        styleProfile = withContext(Dispatchers.IO) {
-            CommunicationStyleAnalyzer.analyze(LocalDatabase.get(context).messageDao().outgoingForStyleAnalysis())
+        withContext(Dispatchers.IO) {
+            TemporaryMediaProcessor.deleteAbandonedTemporaryFiles(context.cacheDir)
+            WhatsAppMediaZipImport.deleteAbandonedTemporaryArchives(context.cacheDir)
+            TemporaryMediaCacheCleanup.deleteStaleTemporaryFiles(context.cacheDir)
+        }
+        val startup = runCatching {
+            withContext(Dispatchers.IO) {
+                val database = LocalDatabase.get(context)
+                database.openHelper.writableDatabase
+                CommunicationStyleAnalyzer.analyze(database.messageDao().trustedOutgoingForStyleAnalysis())
+            }
+        }
+        startup.onSuccess { styleProfile = it }
+        startup.exceptionOrNull()?.let { error ->
+            if (error is DatabaseKeyUnavailableException) {
+                databaseRecoveryError = error.message ?: "The encrypted local archive could not be unlocked."
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(24L * 60L * 60L * 1000L)
+            withContext(Dispatchers.IO) {
+                TemporaryMediaCacheCleanup.deleteStaleTemporaryFiles(context.cacheDir)
+            }
+        }
+    }
+
+    LaunchedEffect(screenshotChatParse) {
+        if (screenshotChatParse?.isLikelyChat == true && databaseRecoveryError.isBlank()) {
+            screenshotChatContacts = withContext(Dispatchers.IO) {
+                LocalDatabase.get(context).archiveDao().contacts()
+            }
+        }
+    }
+
+    LaunchedEffect(selectedSection, mediaRefreshToken) {
+        if (selectedSection == "Conversations" && databaseRecoveryError.isBlank()) {
+            pendingMedia = withContext(Dispatchers.IO) {
+                LocalDatabase.get(context).archiveDao().pendingMediaAttachments(100)
+            }
+        }
+    }
+
+    LaunchedEffect(selectedSection) {
+        if (selectedSection == "Communication Profile" && databaseRecoveryError.isBlank()) {
+            styleScanConversations = withContext(Dispatchers.IO) {
+                LocalDatabase.get(context).archiveDao().conversations()
+            }
+            styleProfile = withContext(Dispatchers.IO) {
+                CommunicationStyleAnalyzer.analyze(LocalDatabase.get(context).messageDao().trustedOutgoingForStyleAnalysis())
+            }
+            val dao = LocalDatabase.get(context).messageDao()
+            val firstPage = dao.firstUnreviewedOutgoingStyleReviewPage()
+            styleReviewCandidates = firstPage.take(20)
+            val cursor = styleReviewCandidates.lastOrNull()
+            styleReviewCursorAt = cursor?.receivedAt ?: 0L
+            styleReviewCursorId = cursor?.id ?: 0L
+            styleReviewHasMore = firstPage.size > 20
+            styleReviewRecent = dao.recentlyReviewedOutgoingForStyleReview()
+            styleReviewDecisions = dao.writingStyleReviews().associate { it.messageId to it.decision }
+            if (selectedStyleScanKey.isBlank()) selectedStyleScanKey = styleScanConversations.firstOrNull()?.conversationKey.orEmpty()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        speechModelInstalled = withContext(Dispatchers.IO) {
+            LocalSpeechModelManager.isModelInstalled(context)
+        }
+        speechTranscriptionEnabled = LocalSpeechModelManager.restoreIfEnabled(context)
+        speechLanguage = LocalSpeechModelManager.selectedLanguage(context)
+        speechModelStatus = when {
+            speechTranscriptionEnabled -> "Offline speech transcription is enabled."
+            speechModelInstalled -> "Multilingual Whisper Tiny is installed. Transcription remains off until enabled."
+            else -> "No local speech model is installed. Audio remains metadata-only."
+        }
+    }
+
+    val speechModelLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                speechModelBusy = true
+                speechModelStatus = "Importing and validating the model locally…"
+                val wasEnabled = speechTranscriptionEnabled
+                if (wasEnabled) {
+                    runCatching { LocalSpeechModelManager.setTranscriptionEnabled(context, false) }
+                    speechTranscriptionEnabled = false
+                }
+                val imported = runCatching { LocalSpeechModelManager.importModel(context, uri) }
+                if (imported.isSuccess) {
+                    speechModelInstalled = true
+                    if (wasEnabled) {
+                        val activated = runCatching {
+                            LocalSpeechModelManager.setTranscriptionEnabled(context, true)
+                        }
+                        speechTranscriptionEnabled = activated.getOrDefault(false)
+                        speechModelStatus = if (speechTranscriptionEnabled) {
+                            "Model replaced and offline transcription re-enabled."
+                        } else {
+                            "Model imported. Transcription is off; activation needs attention."
+                        }
+                    } else {
+                        speechModelStatus = "Model imported successfully. Enable transcription when ready."
+                    }
+                } else {
+                    if (wasEnabled) {
+                        speechTranscriptionEnabled = runCatching {
+                            LocalSpeechModelManager.setTranscriptionEnabled(context, true)
+                        }.getOrDefault(false)
+                    }
+                    speechModelStatus = imported.exceptionOrNull()?.message
+                        ?: "The selected model archive could not be imported."
+                }
+                speechModelBusy = false
+            }
+        }
+    }
+
+    val screenshotLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) {
+            uris.forEach { uri ->
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                }
+            }
+            screenshotPages = uris
+            screenshotChatParse = null
+            screenshotReviewedMessages = emptyList()
+            screenshotSequenceWarnings = emptyList()
+            screenshotOverlapRemoved = 0
+            screenshotOcrStatus = "Arrange the selected pages in chronological order, then start local OCR."
         }
     }
 
@@ -120,6 +333,9 @@ private fun PhoenixOSHome() {
             scope.launch {
                 importing = true
                 preview = null
+                mediaZipUri = null
+                mediaZipMatches = emptyMap()
+                mediaZipStatus = "Optional: select the companion ZIP to match exported media."
                 importStatus = "Reading and identifying participants on this device…"
                 val result = withContext(Dispatchers.IO) {
                     runCatching {
@@ -171,6 +387,47 @@ private fun PhoenixOSHome() {
         }
     }
 
+    val mediaZipLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null && preview != null) {
+            scope.launch {
+                importing = true
+                mediaZipStatus = "Inspecting the companion ZIP locally…"
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val matches = WhatsAppMediaZipImport.inspect(
+                            context, uri, preview!!.messages.flatMap { it.attachmentFileNames }.distinct()
+                        )
+                        val persisted = runCatching {
+                            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }.isSuccess
+                        matches to persisted
+                    }
+                }
+                result.onSuccess { (matches, persisted) ->
+                    mediaZipMatches = matches
+                    mediaZipUri = if (persisted) uri else null
+                    val matched = matches.values.count { it is MediaZipMatch.Available }
+                    val missing = matches.values.count { it is MediaZipMatch.Missing }
+                    val ambiguous = matches.values.count { it is MediaZipMatch.Ambiguous }
+                    val rejected = matches.values.count { it is MediaZipMatch.Rejected }
+                    mediaZipStatus = buildString {
+                        append("Matched $matched attachment names.")
+                        if (missing > 0) append(" $missing not found.")
+                        if (ambiguous > 0) append(" $ambiguous have duplicate filenames.")
+                        if (rejected > 0) append(" $rejected were rejected by safety checks.")
+                        if (!persisted) append(" Persistent file access was not granted; these matches cannot be linked for later analysis.")
+                        else append(" The ZIP stays in its original location; PhoenixOS stores only its authorised URI and match metadata.")
+                    }
+                }.onFailure { error ->
+                    mediaZipMatches = emptyMap()
+                    mediaZipUri = null
+                    mediaZipStatus = error.message ?: "Could not inspect this ZIP safely."
+                }
+                importing = false
+            }
+        }
+    }
+
     val phoenixDark = darkColorScheme(primary = Color(0xFFFFB84D), onPrimary = Color(0xFF241500), secondary = Color(0xFFFF8057), background = Color(0xFF080D19), surface = Color(0xFF111A2B), surfaceVariant = Color(0xFF1B2740), onSurface = Color(0xFFF2F4FA), onSurfaceVariant = Color(0xFFB4BED1))
     val phoenixLight = lightColorScheme(primary = Color(0xFF9A5700), secondary = Color(0xFFB64C2C), background = Color(0xFFF5F6FA), surface = Color(0xFFFFFFFF), surfaceVariant = Color(0xFFE8ECF4))
     MaterialTheme(colorScheme = if (darkMode) phoenixDark else phoenixLight) {
@@ -178,9 +435,19 @@ private fun PhoenixOSHome() {
         drawerState = drawerState,
         drawerContent = {
             ModalDrawerSheet {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp)) {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp),
+                    horizontalAlignment = Alignment.Start,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.phoenixos_brand_art),
+                        contentDescription = "PhoenixOS phoenix emblem",
+                        modifier = Modifier.size(76.dp),
+                        contentScale = ContentScale.Crop
+                    )
                     Text("PhoenixOS", style = MaterialTheme.typography.headlineSmall)
-                    Text("Private intelligence, on your device", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Private. On-device. Yours.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 HorizontalDivider()
                 navigationItems.forEach { destination ->
@@ -197,10 +464,47 @@ private fun PhoenixOSHome() {
             }
         }
     ) {
-    Scaffold(containerColor = MaterialTheme.colorScheme.background, topBar = {
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        bottomBar = {
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                listOf("Local AI", "People", "Relationship Map").forEach { destination ->
+                    NavigationBarItem(
+                        selected = selectedSection == destination,
+                        onClick = { selectedSection = destination },
+                        icon = {
+                            Text(when (destination) {
+                                "Local AI" -> "✦"
+                                "People" -> "◎"
+                                else -> "⌖"
+                            }, color = if (selectedSection == destination) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                        },
+                        label = { Text(when (destination) {
+                            "Local AI" -> "Home"
+                            "People" -> "People"
+                            else -> "Map"
+                        }) }
+                    )
+                }
+            }
+        },
+        topBar = {
         TopAppBar(
             navigationIcon = { IconButton(onClick = { scope.launch { drawerState.open() } }) { Text("☰") } },
-            title = { Column { Text(selectedSection, style = MaterialTheme.typography.titleLarge); Text("PhoenixOS · private and on-device", style = MaterialTheme.typography.labelSmall) } },
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Image(
+                        painter = painterResource(R.drawable.phoenixos_brand_art),
+                        contentDescription = "PhoenixOS phoenix emblem",
+                        modifier = Modifier.size(34.dp),
+                        contentScale = ContentScale.Crop
+                    )
+                    Column {
+                        Text(selectedSection, style = MaterialTheme.typography.titleLarge)
+                        Text("PhoenixOS · private and on-device", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            },
             actions = { TextButton(onClick = { selectedSection = "Settings" }) { Text("Settings") } },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
         )
@@ -209,7 +513,16 @@ private fun PhoenixOSHome() {
             modifier = Modifier.fillMaxSize().padding(padding).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            if (selectedSection == "Conversations") item {
+            if (databaseRecoveryError.isNotBlank()) item {
+                ElevatedCard {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Encrypted archive needs recovery", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error)
+                        Text(databaseRecoveryError, style = MaterialTheme.typography.bodySmall)
+                        Text("Do not uninstall PhoenixOS, clear app storage, or install a reset build while this is unresolved. The app has deliberately refused to create a new empty archive.", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+            if (selectedSection == "Conversations" && databaseRecoveryError.isBlank()) item {
                 ElevatedCard {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Import conversation history", style = MaterialTheme.typography.titleMedium)
@@ -221,6 +534,366 @@ private fun PhoenixOSHome() {
                         ) { Text(if (importing) "Inspecting export…" else "Choose WhatsApp export") }
                         if (importing) LinearProgressIndicator(Modifier.fillMaxWidth())
                         Text(importStatus, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+            if (selectedSection == "Conversations") item {
+                ElevatedCard {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Import a chat screenshot", style = MaterialTheme.typography.titleMedium)
+                        Text("OCR and chat-layout detection run locally. PhoenixOS will not save the screenshot image; only the message text you review will be added to the encrypted archive.")
+                        Button(
+                            onClick = { screenshotLauncher.launch(arrayOf("image/*")) },
+                            enabled = !screenshotOcrBusy && !screenshotChatImportBusy,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (screenshotOcrBusy) "Reading screenshot…" else "Choose screenshot pages") }
+                        if (screenshotPages.isNotEmpty()) {
+                            Text("Page order · first page to last page", style = MaterialTheme.typography.titleSmall)
+                            Text("The order below is used exactly as shown. PhoenixOS will not guess chronology from filenames or image metadata.")
+                            screenshotPages.forEachIndexed { index, uri ->
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text("Page ${index + 1}", modifier = Modifier.weight(1f))
+                                    TextButton(
+                                        onClick = {
+                                            screenshotPages = ScreenshotPageOrderEditor.move(screenshotPages, index, -1)
+                                        },
+                                        enabled = index > 0 && !screenshotOcrBusy
+                                    ) { Text("Up") }
+                                    TextButton(
+                                        onClick = {
+                                            screenshotPages = ScreenshotPageOrderEditor.move(screenshotPages, index, 1)
+                                        },
+                                        enabled = index < screenshotPages.lastIndex && !screenshotOcrBusy
+                                    ) { Text("Down") }
+                                    TextButton(
+                                        onClick = {
+                                            screenshotPages = screenshotPages.toMutableList().also { it.removeAt(index) }
+                                        },
+                                        enabled = !screenshotOcrBusy
+                                    ) { Text("Remove") }
+                                }
+                            }
+                            Button(
+                                onClick = {
+                                    scope.launch {
+                                        screenshotOcrBusy = true
+                                        screenshotOcrStatus = "Reading ${screenshotPages.size} pages locally in the order shown…"
+                                        screenshotSequenceWarnings = emptyList()
+                                        screenshotOverlapRemoved = 0
+                                        val orderedPages = screenshotPages.toList()
+                                        val result = runCatching {
+                                            ScreenshotPageProcessor.extract(context, orderedPages)
+                                        }
+                                        result.onSuccess { extracted ->
+                                            screenshotOcrText = extracted.text
+                                            screenshotChatParse = extracted.parse
+                                            screenshotReviewedMessages = extracted.stitched.messages
+                                            screenshotSequenceWarnings = extracted.stitched.warnings
+                                            screenshotOverlapRemoved = extracted.stitched.removedOverlapRows
+                                            screenshotChatTitle = extracted.parse.headerCandidate.orEmpty()
+                                            screenshotChatKind = "unconfirmed"
+                                            screenshotSelectedContactId = ""
+                                            screenshotNewPersonName = ""
+                                            screenshotPages = emptyList()
+                                            screenshotOcrStatus = if (extracted.text.isBlank()) {
+                                                "No readable text was found. Try clearer screenshots."
+                                            } else if (extracted.parse.isLikelyChat) {
+                                                "Read ${orderedPages.size} page(s) in your chosen order. Review every message and proposed sender side before importing."
+                                            } else {
+                                                "Text was extracted, but the combined pages could not be identified confidently as a chat."
+                                            }
+                                        }.onFailure { error ->
+                                            screenshotOcrStatus = error.message ?: "Could not read these screenshots."
+                                        }
+                                        screenshotOcrBusy = false
+                                    }
+                                },
+                                enabled = !screenshotOcrBusy && screenshotPages.isNotEmpty(),
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text(if (screenshotOcrBusy) "Reading pages…" else "Run local OCR in this order") }
+                        }
+                        if (screenshotOcrStatus.isNotBlank()) Text(screenshotOcrStatus, style = MaterialTheme.typography.bodySmall)
+                        if (screenshotOverlapRemoved > 0) Text("Removed $screenshotOverlapRemoved confirmed overlapping message row(s) between pages.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                        screenshotSequenceWarnings.forEach { warning -> Text(warning, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                        screenshotChatParse?.let { parsed ->
+                            if (!parsed.isLikelyChat) {
+                                parsed.warnings.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                            } else {
+                                OutlinedTextField(
+                                    value = screenshotChatTitle,
+                                    onValueChange = { screenshotChatTitle = it },
+                                    label = { Text("Conversation title / chat header") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Text("Confirm the conversation type. PhoenixOS does not infer group membership from names or profile pictures.")
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilterChip(
+                                        selected = screenshotChatKind == "one_to_one",
+                                        onClick = { screenshotChatKind = "one_to_one" },
+                                        label = { Text("One-to-one") }
+                                    )
+                                    FilterChip(
+                                        selected = screenshotChatKind == "group",
+                                        onClick = { screenshotChatKind = "group" },
+                                        label = { Text("Group") }
+                                    )
+                                }
+                                if (screenshotChatKind == "one_to_one") {
+                                    Text("Choose the person represented by incoming messages. A match is never applied automatically.")
+                                    val exactNameMatch = screenshotChatContacts.firstOrNull {
+                                        normalizeParticipantLabel(it.displayName) == normalizeParticipantLabel(screenshotChatTitle)
+                                    }
+                                    if (exactNameMatch != null) {
+                                        Text(
+                                            "Possible existing-profile match: ${exactNameMatch.displayName}. Select it below to confirm.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    Box {
+                                        Button(onClick = { screenshotContactMenuExpanded = true }) {
+                                            Text(
+                                                screenshotChatContacts.firstOrNull { it.contactId == screenshotSelectedContactId }?.displayName
+                                                    ?: "Choose existing person"
+                                            )
+                                        }
+                                        DropdownMenu(
+                                            expanded = screenshotContactMenuExpanded,
+                                            onDismissRequest = { screenshotContactMenuExpanded = false }
+                                        ) {
+                                            screenshotChatContacts.forEach { person ->
+                                                DropdownMenuItem(
+                                                    text = { Text(person.displayName) },
+                                                    onClick = {
+                                                        screenshotSelectedContactId = person.contactId
+                                                        screenshotNewPersonName = ""
+                                                        screenshotContactMenuExpanded = false
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    }
+                                    OutlinedTextField(
+                                        value = screenshotNewPersonName,
+                                        onValueChange = {
+                                            screenshotNewPersonName = it
+                                            if (it.isNotBlank()) screenshotSelectedContactId = ""
+                                        },
+                                        label = { Text("Or create a new People profile") },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                } else if (screenshotChatKind == "group") {
+                                    Text(
+                                        "Group import is supported, but incoming senders remain 'Unassigned participant' unless you later link them manually. This prevents messages from different group members being attributed to one person.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                } else {
+                                    Text("Select One-to-one or Group before importing.", style = MaterialTheme.typography.bodySmall)
+                                }
+                                Text(
+                                    "Review each detected message and its side. Edit text, correct sender side, and move rows up or down to fix chronology. Screenshot timestamps are not reliably imported.",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                screenshotReviewedMessages.forEachIndexed { index, message ->
+                                    Column(
+                                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        OutlinedTextField(
+                                            value = message.text,
+                                            onValueChange = { edited ->
+                                                screenshotReviewedMessages = screenshotReviewedMessages.toMutableList().also {
+                                                    it[index] = it[index].copy(text = edited)
+                                                }
+                                            },
+                                            label = { Text("Message ${index + 1}") },
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                        TextButton(
+                                            onClick = {
+                                                val next = when (message.side) {
+                                                    app.socialos.intelligence.ScreenshotMessageSide.INCOMING -> app.socialos.intelligence.ScreenshotMessageSide.OUTGOING
+                                                    app.socialos.intelligence.ScreenshotMessageSide.OUTGOING -> app.socialos.intelligence.ScreenshotMessageSide.UNCERTAIN
+                                                    app.socialos.intelligence.ScreenshotMessageSide.UNCERTAIN -> app.socialos.intelligence.ScreenshotMessageSide.INCOMING
+                                                }
+                                                screenshotReviewedMessages = screenshotReviewedMessages.toMutableList().also {
+                                                    it[index] = it[index].copy(side = next)
+                                                }
+                                            }
+                                        ) {
+                                            Text(
+                                                when (message.side) {
+                                                    app.socialos.intelligence.ScreenshotMessageSide.INCOMING -> "Incoming side · tap to change"
+                                                    app.socialos.intelligence.ScreenshotMessageSide.OUTGOING -> "Outgoing side · tap to change"
+                                                    app.socialos.intelligence.ScreenshotMessageSide.UNCERTAIN -> "Uncertain · tap to resolve"
+                                                }
+                                            )
+                                        }
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            TextButton(
+                                                onClick = {
+                                                    screenshotReviewedMessages =
+                                                        app.socialos.intelligence.ScreenshotChatSequenceEditor.move(
+                                                            screenshotReviewedMessages, index, -1
+                                                        )
+                                                },
+                                                enabled = index > 0
+                                            ) { Text("Move up") }
+                                            TextButton(
+                                                onClick = {
+                                                    screenshotReviewedMessages =
+                                                        app.socialos.intelligence.ScreenshotChatSequenceEditor.move(
+                                                            screenshotReviewedMessages, index, 1
+                                                        )
+                                                },
+                                                enabled = index < screenshotReviewedMessages.lastIndex
+                                            ) { Text("Move down") }
+                                            TextButton(
+                                                onClick = {
+                                                    screenshotReviewedMessages =
+                                                        app.socialos.intelligence.ScreenshotChatSequenceEditor.remove(
+                                                            screenshotReviewedMessages, index
+                                                        )
+                                                }
+                                            ) { Text("Remove row") }
+                                        }
+                                    }
+                                }
+                                Button(
+                                    onClick = {
+                                        scope.launch {
+                                            screenshotChatImportBusy = true
+                                            screenshotChatImportStatus = "Saving reviewed messages to the encrypted local archive…"
+                                            val result = runCatching {
+                                                withContext(Dispatchers.IO) {
+                                                    saveScreenshotChatImport(
+                                                        context,
+                                                        screenshotChatTitle,
+                                                        screenshotChatKind,
+                                                        screenshotReviewedMessages,
+                                                        screenshotSelectedContactId,
+                                                        screenshotNewPersonName
+                                                    )
+                                                }
+                                            }
+                                            result.onSuccess { saved ->
+                                                screenshotChatImportStatus = if (saved.alreadyImported) {
+                                                    "This screenshot conversation has already been imported."
+                                                } else {
+                                                    "Imported ${saved.insertedMessages} reviewed messages. Original screenshot bytes were not retained."
+                                                }
+                                                screenshotChatContacts = withContext(Dispatchers.IO) {
+                                                    LocalDatabase.get(context).archiveDao().contacts()
+                                                }
+                                            }.onFailure {
+                                                screenshotChatImportStatus = it.message ?: "Could not import this screenshot conversation."
+                                            }
+                                            screenshotChatImportBusy = false
+                                        }
+                                    },
+                                    enabled = !screenshotChatImportBusy &&
+                                        screenshotChatKind in setOf("one_to_one", "group") &&
+                                        screenshotReviewedMessages.count { it.text.isNotBlank() } >= 2 &&
+                                        screenshotReviewedMessages.none { it.side == app.socialos.intelligence.ScreenshotMessageSide.UNCERTAIN } &&
+                                        (screenshotChatKind == "group" || screenshotSelectedContactId.isNotBlank() || screenshotNewPersonName.isNotBlank()),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(if (screenshotChatImportBusy) "Importing…" else "Confirm and import reviewed chat")
+                                }
+                            }
+                        }
+                        if (screenshotChatImportStatus.isNotBlank()) {
+                            Text(screenshotChatImportStatus, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+            if (selectedSection == "Conversations" && pendingMedia.isNotEmpty()) item {
+                ElevatedCard {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Matched media ready for local analysis", style = MaterialTheme.typography.titleMedium)
+                        Text("PhoenixOS processes each selected file in temporary cache, saves only a short description or bounded text excerpt/transcript and source link, then deletes the temporary copy. Photos use bundled on-device image labelling; GIFs and supported videos are sampled at up to three representative frames; PDFs use on-device OCR and DOCX/text files use bounded local text extraction. Audio is prepared for offline transcription, but remains metadata-only until a compatible local speech model is installed. Videos longer than three minutes and unsupported formats remain metadata-only.", style = MaterialTheme.typography.bodySmall)
+                        pendingMedia.take(20).forEach { attachment ->
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(attachment.fileName ?: "Unnamed attachment", style = MaterialTheme.typography.bodyMedium)
+                                Text("Sender label: ${attachment.senderLabel} · ${attachment.mimeType}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Button(
+                                    onClick = {
+                                        scope.launch {
+                                            mediaAnalysisBusyId = attachment.attachmentId
+                                            mediaAnalysisStatus = "Analysing ${attachment.fileName ?: "attachment"} locally…"
+                                            val result = withContext(Dispatchers.IO) {
+                                                runCatching {
+                                                    val source = attachment.sourceUri ?: error("The selected ZIP is no longer available. Re-import it and choose the companion ZIP.")
+                                                    val fileName = attachment.fileName ?: error("This attachment has no filename to match.")
+                                                    val analysis = WhatsAppMediaZipImport.process(
+                                                        context = context,
+                                                        uri = Uri.parse(source),
+                                                        requestedFileName = fileName,
+                                                        cacheDirectory = context.cacheDir
+                                                    ) { staged ->
+                                                        when {
+                                                            LocalAudioTranscriptionAnalyzer.supportsAudio(attachment.mimeType, fileName) ->
+                                                                LocalAudioTranscriptionAnalyzer.analyse(staged, attachment.mimeType, fileName, LocalSpeechModelManager.selectedLanguage(context))
+                                                            LocalDocumentTextExtractor.supportsDocument(attachment.mimeType, fileName) ->
+                                                                LocalDocumentTextExtractor.analyse(staged, attachment.mimeType, fileName)
+                                                            LocalMediaVideoAnalyzer.supportsVideo(attachment.mimeType) -> {
+                                                                val video = LocalMediaVideoAnalyzer.analyse(staged, attachment.mimeType)
+                                                                app.socialos.media.LocalMediaAnalysis(video.category, video.description, video.analyzerId)
+                                                            }
+                                                            else -> LocalMediaImageAnalyzer.analyse(staged, attachment.mimeType)
+                                                        }
+                                                    }
+                                                    val now = System.currentTimeMillis()
+                                                    val db = LocalDatabase.get(context)
+                                                    db.withTransaction {
+                                                        db.archiveDao().saveMediaObservation(
+                                                            MediaObservation(
+                                                                observationId = UUID.randomUUID().toString(),
+                                                                attachmentId = attachment.attachmentId,
+                                                                category = analysis.category,
+                                                                description = analysis.description,
+                                                                transcript = analysis.transcript,
+                                                                analyzerId = analysis.analyzerId,
+                                                                createdAt = now
+                                                            )
+                                                        )
+                                                        db.archiveDao().updateAttachmentAnalysisState(
+                                                            attachment.attachmentId,
+                                                            if (analysis.category.endsWith("_metadata")) "metadata_only" else "analysed"
+                                                        )
+                                                    }
+                                                    analysis
+                                                }
+                                            }
+                                            result.onSuccess { analysis ->
+                                                mediaAnalysisStatus = analysis.description
+                                                mediaRefreshToken++
+                                            }.onFailure { error ->
+                                                withContext(Dispatchers.IO) {
+                                                    LocalDatabase.get(context).archiveDao()
+                                                        .updateAttachmentAnalysisState(attachment.attachmentId, "analysis_failed")
+                                                }
+                                                mediaAnalysisStatus = error.message ?: "Could not analyse this attachment."
+                                                mediaRefreshToken++
+                                            }
+                                            mediaAnalysisBusyId = null
+                                        }
+                                    },
+                                    enabled = mediaAnalysisBusyId == null,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text(if (mediaAnalysisBusyId == attachment.attachmentId) "Analysing…" else "Analyse locally") }
+                            }
+                            HorizontalDivider()
+                        }
+                        if (mediaAnalysisStatus.isNotBlank()) Text(mediaAnalysisStatus, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -292,6 +965,15 @@ private fun PhoenixOSHome() {
                                 }
                             }
                             HorizontalDivider()
+                            Text("Optional media files", style = MaterialTheme.typography.titleSmall)
+                            Text("Choose the companion WhatsApp ZIP. PhoenixOS temporarily copies it to app cache for bounded inspection, then deletes that copy. Media entries are never permanently extracted or retained.", style = MaterialTheme.typography.bodySmall)
+                            OutlinedButton(
+                                onClick = { mediaZipLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
+                                enabled = !importing,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text(if (mediaZipMatches.isEmpty()) "Choose matching media ZIP" else "Choose a different media ZIP") }
+                            Text(mediaZipStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            HorizontalDivider()
                             if (currentPreview.savedIdentityName == null) {
                                 Text("Set your identity once", style = MaterialTheme.typography.titleSmall)
                                 OutlinedTextField(
@@ -318,7 +1000,9 @@ private fun PhoenixOSHome() {
                                                     currentPreview,
                                                     selectedSelf,
                                                     preferredName.trim(),
-                                                    selectedExistingConversationKey
+                                                    selectedExistingConversationKey,
+                                                    mediaZipUri?.toString(),
+                                                    mediaZipMatches
                                                 )
                                             }
                                         }
@@ -330,8 +1014,11 @@ private fun PhoenixOSHome() {
                                                 else -> "Added ${saved.insertedMessages} new messages from “${currentPreview.label}”. Previous chats remain stored."
                                             }
                                             preview = null
+                                            mediaZipUri = null
+                                            mediaRefreshToken++
+                                            mediaZipMatches = emptyMap()
                                             styleProfile = withContext(Dispatchers.IO) {
-                                                CommunicationStyleAnalyzer.analyze(LocalDatabase.get(context).messageDao().outgoingForStyleAnalysis())
+                                                CommunicationStyleAnalyzer.analyze(LocalDatabase.get(context).messageDao().trustedOutgoingForStyleAnalysis())
                                             }
                                         }.onFailure { error ->
                                             importStatus = error.message ?: "Could not save this conversation."
@@ -360,13 +1047,261 @@ private fun PhoenixOSHome() {
                         Text("Communication style profile", style = MaterialTheme.typography.titleMedium)
                         val profile = styleProfile
                         if (profile == null || profile.messageCount == 0) {
-                            Text("Import conversations and confirm your sender identity. PhoenixOS will build this profile from your outgoing messages only.")
+                            Text("Import conversations and confirm your sender identity. PhoenixOS builds a baseline from your outgoing messages only.")
                         } else {
-                            Text("Based on ${profile.messageCount} of your messages. Aggregate signals only; message text is not included in this profile.")
+                            Text("Trusted baseline from ${profile.messageCount} messages you explicitly approved below. Unreviewed and rejected messages are excluded.")
                             Text("Average length: ${profile.averageWords} words · Short messages: ${profile.shortMessagePercent}%")
                             Text("Questions: ${profile.questionPercent}% · Exclamations: ${profile.exclamationPercent}%")
                             Text("Emoji use: ${profile.emojiMessagePercent}% · Lowercase starts: ${profile.lowercaseStartPercent}%")
                             Text("Greeting messages: ${profile.greetingPercent}%")
+                        }
+                        HorizontalDivider()
+                        Text("Review outgoing messages for your trusted baseline", style = MaterialTheme.typography.titleSmall)
+                        Text("Only messages you approve become writing samples. Rejected and uncertain messages stay out of the baseline. Your decisions are saved in the encrypted local archive.", style = MaterialTheme.typography.bodySmall)
+                        Text("${styleReviewDecisions.values.count { it == "approved" }} approved · ${styleReviewDecisions.values.count { it == "rejected" }} rejected · ${styleReviewDecisions.values.count { it == "uncertain" }} marked uncertain", style = MaterialTheme.typography.labelMedium)
+                        if (styleReviewCandidates.isEmpty()) {
+                            Text("No unreviewed outgoing messages in the current review batch. Import more conversation history to review additional samples.", style = MaterialTheme.typography.bodySmall)
+                        } else {
+                            styleReviewCandidates.take(20).forEach { message ->
+                                Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(message.body.take(220), style = MaterialTheme.typography.bodyMedium)
+                                    Text("From ${styleScanConversations.firstOrNull { it.conversationKey == message.conversationKey }?.displayLabel ?: "an archived conversation"} · ${java.text.DateFormat.getDateInstance().format(java.util.Date(message.receivedAt))}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        TextButton(onClick = {
+                                            scope.launch {
+                                                val decision = "approved"
+                                                LocalDatabase.get(context).messageDao().saveWritingStyleReview(WritingStyleReview(message.id, decision, System.currentTimeMillis()))
+                                                styleReviewDecisions = styleReviewDecisions + (message.id to decision)
+                                                styleReviewCandidates = styleReviewCandidates.filterNot { it.id == message.id }
+                                                styleReviewRecent = withContext(Dispatchers.IO) { LocalDatabase.get(context).messageDao().recentlyReviewedOutgoingForStyleReview() }
+                                                styleProfile = withContext(Dispatchers.IO) { CommunicationStyleAnalyzer.analyze(LocalDatabase.get(context).messageDao().trustedOutgoingForStyleAnalysis()) }
+                                            }
+                                        }) { Text("Approve") }
+                                        TextButton(onClick = {
+                                            scope.launch {
+                                                val decision = "rejected"
+                                                LocalDatabase.get(context).messageDao().saveWritingStyleReview(WritingStyleReview(message.id, decision, System.currentTimeMillis()))
+                                                styleReviewDecisions = styleReviewDecisions + (message.id to decision)
+                                                styleReviewCandidates = styleReviewCandidates.filterNot { it.id == message.id }
+                                                styleReviewRecent = withContext(Dispatchers.IO) { LocalDatabase.get(context).messageDao().recentlyReviewedOutgoingForStyleReview() }
+                                            }
+                                        }) { Text("Reject") }
+                                        TextButton(onClick = {
+                                            scope.launch {
+                                                val decision = "uncertain"
+                                                LocalDatabase.get(context).messageDao().saveWritingStyleReview(WritingStyleReview(message.id, decision, System.currentTimeMillis()))
+                                                styleReviewDecisions = styleReviewDecisions + (message.id to decision)
+                                                styleReviewCandidates = styleReviewCandidates.filterNot { it.id == message.id }
+                                                styleReviewRecent = withContext(Dispatchers.IO) { LocalDatabase.get(context).messageDao().recentlyReviewedOutgoingForStyleReview() }
+                                            }
+                                        }) { Text("Uncertain") }
+                                    }
+                                }
+                                HorizontalDivider()
+                            }
+                        }
+                            if (styleReviewHasMore) {
+                                OutlinedButton(onClick = {
+                                    scope.launch {
+                                        styleReviewLoadingMore = true
+                                        val page = withContext(Dispatchers.IO) {
+                                            LocalDatabase.get(context).messageDao().unreviewedOutgoingStyleReviewPageAfter(styleReviewCursorAt, styleReviewCursorId)
+                                        }
+                                        val visible = page.take(20)
+                                        styleReviewCandidates = (styleReviewCandidates + visible).distinctBy { it.id }
+                                        visible.lastOrNull()?.let { styleReviewCursorAt = it.receivedAt; styleReviewCursorId = it.id }
+                                        styleReviewHasMore = page.size > 20
+                                        styleReviewLoadingMore = false
+                                    }
+                                }, enabled = !styleReviewLoadingMore, modifier = Modifier.fillMaxWidth()) {
+                                    Text(if (styleReviewLoadingMore) "Loading…" else "Load next 20 messages")
+                                }
+                            }
+                        if (styleReviewRecent.isNotEmpty()) {
+                            HorizontalDivider()
+                            Text("Recently reviewed samples", style = MaterialTheme.typography.titleSmall)
+                            styleReviewRecent.take(10).forEach { message ->
+                                val decision = styleReviewDecisions[message.id] ?: "uncertain"
+                                Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                                    Text(message.body.take(180), style = MaterialTheme.typography.bodySmall)
+                                    Text("Current decision: $decision", style = MaterialTheme.typography.labelSmall)
+                                    Row(Modifier.fillMaxWidth()) {
+                                        listOf("approved" to "Approve", "rejected" to "Reject", "uncertain" to "Uncertain").forEach { (value, label) ->
+                                            TextButton(onClick = {
+                                                scope.launch {
+                                                    withContext(Dispatchers.IO) {
+                                                        LocalDatabase.get(context).messageDao().saveWritingStyleReview(WritingStyleReview(message.id, value, System.currentTimeMillis()))
+                                                    }
+                                                    styleReviewDecisions = styleReviewDecisions + (message.id to value)
+                                                    val dao = LocalDatabase.get(context).messageDao()
+                                                    styleReviewRecent = withContext(Dispatchers.IO) { dao.recentlyReviewedOutgoingForStyleReview() }
+                                                    styleProfile = withContext(Dispatchers.IO) { CommunicationStyleAnalyzer.analyze(dao.trustedOutgoingForStyleAnalysis()) }
+                                                }
+                                            }) { Text(label) }
+                                        }
+                                        TextButton(onClick = {
+                                            scope.launch {
+                                                val dao = LocalDatabase.get(context).messageDao()
+                                                withContext(Dispatchers.IO) { dao.clearWritingStyleReview(message.id) }
+                                                styleReviewDecisions = styleReviewDecisions - message.id
+                                                val page = withContext(Dispatchers.IO) { dao.firstUnreviewedOutgoingStyleReviewPage() }
+                                                styleReviewCandidates = page.take(20)
+                                                page.take(20).lastOrNull()?.let { styleReviewCursorAt = it.receivedAt; styleReviewCursorId = it.id }
+                                                styleReviewHasMore = page.size > 20
+                                                styleReviewRecent = withContext(Dispatchers.IO) { dao.recentlyReviewedOutgoingForStyleReview() }
+                                                styleProfile = withContext(Dispatchers.IO) { CommunicationStyleAnalyzer.analyze(dao.trustedOutgoingForStyleAnalysis()) }
+                                            }
+                                        }) { Text("Undo") }
+                                    }
+                                }
+                            }
+                        }
+                        HorizontalDivider()
+                        Text("Check a conversation for writing-style differences", style = MaterialTheme.typography.titleSmall)
+                        Text("Choose a conversation. PhoenixOS compares it only against messages you have approved from other conversations. Suspect, rejected, incoming and unreviewed messages are excluded.", style = MaterialTheme.typography.bodySmall)
+                        Box {
+                            TextButton(onClick = { styleScanMenuExpanded = true }, enabled = styleScanConversations.isNotEmpty()) {
+                                Text(styleScanConversations.firstOrNull { it.conversationKey == selectedStyleScanKey }?.displayLabel ?: "Choose conversation")
+                            }
+                            DropdownMenu(expanded = styleScanMenuExpanded, onDismissRequest = { styleScanMenuExpanded = false }) {
+                                styleScanConversations.forEach { conversation ->
+                                    DropdownMenuItem(
+                                        text = { Text(conversation.displayLabel) },
+                                        onClick = {
+                                            selectedStyleScanKey = conversation.conversationKey
+                                            styleDeviation = null
+                                            styleScanStatus = ""
+                                            styleScanMenuExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    styleScanning = true
+                                    styleDeviation = null
+                                    styleScanStatus = "Comparing message patterns locally…"
+                                    val result = runCatching {
+                                        withContext(Dispatchers.IO) {
+                                            val dao = LocalDatabase.get(context).messageDao()
+                                            val baseline = dao.trustedOutgoingForStyleAnalysisExcluding(selectedStyleScanKey)
+                                            val sample = dao.outgoingMessagesForStyleCheck(selectedStyleScanKey)
+                                            WritingStyleDeviationAnalyzer.compare(baseline, sample)
+                                        }
+                                    }
+                                    result.onSuccess { deviation ->
+                                        styleDeviation = deviation
+                                        styleScanStatus = when {
+                                            deviation == null -> "Not enough data. PhoenixOS needs at least 30 baseline messages and 8 messages in the selected conversation."
+                                            deviation.needsReview -> "This batch differs from the baseline enough to review. It does not prove someone else wrote these messages."
+                                            else -> "No strong writing-style difference was detected in this batch."
+                                        }
+                                    }.onFailure { styleScanStatus = it.message ?: "Could not compare writing styles." }
+                                    styleScanning = false
+                                }
+                            },
+                            enabled = selectedStyleScanKey.isNotBlank() && !styleScanning,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (styleScanning) "Checking…" else "Check selected conversation") }
+                        HorizontalDivider()
+                        Text("Check a screenshot", style = MaterialTheme.typography.titleSmall)
+                        Text("OCR runs on this device. Screenshots can contain both sides of a chat, so edit the extracted text and leave only messages you wrote. Each non-empty line is treated as one message.", style = MaterialTheme.typography.bodySmall)
+                        OutlinedButton(
+                            onClick = { screenshotLauncher.launch(arrayOf("image/*")) },
+                            enabled = !screenshotOcrBusy,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (screenshotOcrBusy) "Reading screenshot…" else "Choose screenshot pages") }
+                        if (screenshotOcrStatus.isNotBlank()) Text(screenshotOcrStatus, style = MaterialTheme.typography.bodySmall)
+                        screenshotChatParse?.let { parsed ->
+                            if (parsed.messages.isNotEmpty()) {
+                                Card(modifier = Modifier.fillMaxWidth()) {
+                                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text("Chat structure preview", style = MaterialTheme.typography.titleSmall)
+                                        Text(
+                                            "Header candidate: ${parsed.headerCandidate ?: "Not identified"} · ${parsed.messages.size} message rows · ${(parsed.confidence * 100).toInt()}% layout confidence",
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                        Text(
+                                            "Incoming-side: ${parsed.incomingCount} · Outgoing-side: ${parsed.outgoingCount} · Uncertain: ${parsed.uncertainCount}",
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                        parsed.messages.take(12).forEach { message ->
+                                            val side = when (message.side) {
+                                                app.socialos.intelligence.ScreenshotMessageSide.INCOMING -> "Incoming side"
+                                                app.socialos.intelligence.ScreenshotMessageSide.OUTGOING -> "Outgoing side"
+                                                app.socialos.intelligence.ScreenshotMessageSide.UNCERTAIN -> "Uncertain side"
+                                            }
+                                            Text("$side · ${message.text}", style = MaterialTheme.typography.bodySmall)
+                                        }
+                                        if (parsed.messages.size > 12) {
+                                            Text("${parsed.messages.size - 12} more rows detected.", style = MaterialTheme.typography.bodySmall)
+                                        }
+                                        parsed.warnings.forEach { warning ->
+                                            Text("• $warning", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (screenshotOcrText.isNotBlank()) {
+                            OutlinedTextField(
+                                value = screenshotOcrText,
+                                onValueChange = { screenshotOcrText = it },
+                                label = { Text("Edit to keep only your messages") },
+                                minLines = 4,
+                                maxLines = 8,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Button(
+                                onClick = {
+                                    scope.launch {
+                                        styleScanning = true
+                                        val result = runCatching {
+                                            withContext(Dispatchers.IO) {
+                                                val baseline = LocalDatabase.get(context).messageDao().trustedOutgoingForStyleAnalysis()
+                                                val now = System.currentTimeMillis()
+                                                val sample = screenshotOcrText.lineSequence().map { it.trim() }.filter { it.isNotBlank() }
+                                                    .mapIndexed { index, body ->
+                                                        SocialMessage(
+                                                            id = (index + 1).toLong(),
+                                                            platform = "Screenshot OCR",
+                                                            sender = "You",
+                                                            body = body,
+                                                            receivedAt = now + index,
+                                                            conversationKey = "local-screenshot-review",
+                                                            isOutgoing = true
+                                                        )
+                                                    }.toList()
+                                                WritingStyleDeviationAnalyzer.compare(baseline, sample)
+                                            }
+                                        }
+                                        result.onSuccess { deviation ->
+                                            styleDeviation = deviation
+                                            styleScanStatus = when {
+                                                deviation == null -> "Not enough data. At least 30 baseline messages and 8 selected lines are required."
+                                                deviation.needsReview -> "This screenshot sample differs from your baseline enough to review. This is not proof of another author."
+                                                else -> "No strong writing-style difference was detected in the selected screenshot text."
+                                            }
+                                        }.onFailure { styleScanStatus = it.message ?: "Could not compare screenshot text." }
+                                        styleScanning = false
+                                    }
+                                },
+                                enabled = !styleScanning && screenshotOcrText.lineSequence().count { it.isNotBlank() } >= 8,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text(if (styleScanning) "Checking…" else "Compare selected messages with my style") }
+                        }
+                        if (styleScanStatus.isNotBlank()) Text(styleScanStatus, style = MaterialTheme.typography.bodySmall)
+                        styleDeviation?.let { result ->
+                            Text("Difference score: ${result.differenceScore}/100 · Review threshold: 30", style = MaterialTheme.typography.titleSmall)
+                            Text("Compared ${result.sampleMessageCount} messages against ${result.baselineMessageCount} baseline messages.", style = MaterialTheme.typography.bodySmall)
+                            if (result.notableDifferences.isNotEmpty()) Text("Largest differences: ${result.notableDifferences.joinToString()}", style = MaterialTheme.typography.bodySmall)
+                            if (result.exampleMessages.isNotEmpty()) {
+                                Text("Example messages in the checked sample", style = MaterialTheme.typography.labelLarge)
+                                result.exampleMessages.forEach { excerpt -> Text("“${excerpt}”", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            }
+                            Text("Treat this as a prompt to inspect the messages. A different topic, mood, language, device, or context can change writing style; PhoenixOS cannot identify the actual author with certainty.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -391,6 +1326,82 @@ private fun PhoenixOSHome() {
                                 Text(label)
                             }
                         }
+                    }
+                }
+            }
+            if (selectedSection == "Settings") item {
+                ElevatedCard {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Offline speech transcription", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Import a ZIP containing the extracted multilingual Whisper Tiny int8 files (about 100 MB) from on-device storage. It must contain tiny-encoder.int8.onnx, tiny-decoder.int8.onnx and tiny-tokens.txt. PhoenixOS does not download the model. Audio stays metadata-only until you enable transcription.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Local model")
+                                Text(if (speechModelInstalled) "Whisper Tiny · multilingual · int8" else "Not installed", style = MaterialTheme.typography.bodySmall)
+                            }
+                            TextButton(
+                                enabled = !speechModelBusy,
+                                onClick = {
+                                    speechModelLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+                                }
+                            ) { Text(if (speechModelInstalled) "Replace" else "Import ZIP") }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Enable transcription")
+                                Text("Runs locally on the phone using CPU inference.", style = MaterialTheme.typography.bodySmall)
+                            }
+                            Switch(
+                                checked = speechTranscriptionEnabled,
+                                enabled = speechModelInstalled && !speechModelBusy,
+                                onCheckedChange = { enabled ->
+                                    scope.launch {
+                                        speechModelBusy = true
+                                        val result = runCatching {
+                                            LocalSpeechModelManager.setTranscriptionEnabled(context, enabled)
+                                        }
+                                        if (result.isSuccess) {
+                                            speechTranscriptionEnabled = result.getOrDefault(false)
+                                            speechModelStatus = if (speechTranscriptionEnabled) {
+                                                "Offline speech transcription is enabled."
+                                            } else {
+                                                "Offline speech transcription is off. Audio remains metadata-only."
+                                            }
+                                        } else {
+                                            speechModelStatus = result.exceptionOrNull()?.message
+                                                ?: "Could not change the transcription setting."
+                                        }
+                                        speechModelBusy = false
+                                    }
+                                }
+                            )
+                        }
+                        if (speechModelInstalled) {
+                            Text("Speech recognition: automatic multilingual detection", style = MaterialTheme.typography.bodySmall)
+                            Text("Understands English, Hindi and Hinglish, including mixed sentences. Transcripts preserve the recognised speech; AI replies remain English-only.")
+                            TextButton(
+                                enabled = !speechModelBusy,
+                                onClick = {
+                                    scope.launch {
+                                        speechModelBusy = true
+                                        val result = runCatching { LocalSpeechModelManager.removeModel(context) }
+                                        if (result.isSuccess) {
+                                            speechModelInstalled = false
+                                            speechTranscriptionEnabled = false
+                                            speechModelStatus = "Local speech model removed. Audio remains metadata-only."
+                                        } else {
+                                            speechModelStatus = result.exceptionOrNull()?.message ?: "Could not remove the model."
+                                        }
+                                        speechModelBusy = false
+                                    }
+                                }
+                            ) { Text("Remove local model") }
+                        }
+                        Text(speechModelStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -463,12 +1474,121 @@ private fun readWhatsAppExport(context: Context, uri: Uri): ImportPreview {
     return ImportPreview(label, parsed, conversationKey, contentHash)
 }
 
+private suspend fun saveScreenshotChatImport(
+    context: Context,
+    title: String,
+    chatKind: String,
+    reviewedMessages: List<ScreenshotReviewedMessage>,
+    selectedContactId: String,
+    newPersonName: String
+): ImportSaveResult {
+    require(chatKind == "one_to_one" || chatKind == "group") { "Confirm whether this is a one-to-one or group conversation." }
+    val db = LocalDatabase.get(context)
+    val archive = db.archiveDao()
+    val now = System.currentTimeMillis()
+    val conversationTitle = title.trim().ifBlank { "Screenshot conversation" }.take(80)
+    val contact = if (chatKind == "one_to_one") {
+        val selected = if (selectedContactId.isNotBlank()) {
+            archive.contacts().firstOrNull { it.contactId == selectedContactId }
+        } else null
+        selected ?: run {
+            require(newPersonName.isNotBlank()) { "Select an existing person or enter a name for a new People profile." }
+            null
+        }
+    } else null
+    val incomingLabel = when {
+        chatKind == "group" -> "Unassigned participant"
+        contact != null -> contact.displayName
+        else -> newPersonName.trim().take(80)
+    }
+    val messages = ScreenshotChatImportMapper.map(reviewedMessages, chatKind, incomingLabel)
+    val stableBody = messages.joinToString("\n") { "${it.senderLabel}:${it.body}" }
+    val contentHash = sha256("screenshot|$conversationTitle|$chatKind|$stableBody")
+    val conversationKey = "screenshot:${sha256(contentHash).take(32)}"
+    val importId = UUID.randomUUID().toString()
+
+    return db.withTransaction {
+        if (archive.hasImport(contentHash) > 0) return@withTransaction ImportSaveResult(0, true)
+        val linkedContact = if (chatKind == "one_to_one" && contact == null) {
+            val created = ContactIdentity(
+                contactId = UUID.randomUUID().toString(),
+                displayName = incomingLabel,
+                createdAt = now,
+                updatedAt = now
+            )
+            archive.createContact(created)
+            created
+        } else contact
+
+        val importRow = archive.insertImport(
+            SourceImport(
+                importId = importId,
+                platform = "Screenshot",
+                conversationKey = conversationKey,
+                sourceLabel = conversationTitle,
+                contentHash = contentHash,
+                importedAt = now,
+                messageCount = messages.size
+            )
+        )
+        if (importRow == -1L) return@withTransaction ImportSaveResult(0, true)
+
+        archive.upsertConversation(conversationKey, "Screenshot", conversationTitle, now, now)
+        val participantCounts = messages.groupingBy {
+            it.senderLabel
+        }.eachCount()
+        archive.upsertParticipants(participantCounts.map { (sender, count) ->
+            ConversationParticipant(conversationKey, sender, count)
+        })
+        archive.saveAliases(participantCounts.keys.map { sender ->
+            ParticipantAlias(conversationKey, sender, sender == "You", now)
+        })
+
+        var insertedCount = 0
+        messages.forEachIndexed { index, message ->
+            val outgoing = message.isOutgoing
+            val sender = message.senderLabel
+            val receivedAt = now + index
+            val row = SocialMessage(
+                platform = "Screenshot",
+                sender = sender,
+                body = message.body,
+                receivedAt = receivedAt,
+                conversationKey = conversationKey,
+                isOutgoing = outgoing
+            )
+            val inserted = db.messageDao().insert(row)
+            val messageId = if (inserted == -1L) {
+                db.messageDao().findId(conversationKey, receivedAt, sender, message.body)
+            } else {
+                insertedCount++
+                inserted
+            }
+            if (messageId != null) archive.linkMessageSource(MessageSource(messageId, importId))
+        }
+        if (chatKind == "one_to_one" && linkedContact != null) {
+            archive.confirmParticipantContactLink(
+                ParticipantContactLink(
+                    conversationKey = conversationKey,
+                    senderLabel = incomingLabel,
+                    contactId = linkedContact.contactId,
+                    linkedAt = now,
+                    confirmation = "user_confirmed_screenshot_import"
+                )
+            )
+        }
+        ImportSaveResult(insertedCount, false)
+    }
+}
+
 private suspend fun saveWhatsAppImport(
     context: Context,
     preview: ImportPreview,
     selectedSelf: String,
     preferredName: String,
-    selectedConversationKey: String
+    selectedConversationKey: String,
+    mediaZipUri: String?,
+    mediaZipMatches: Map<String, MediaZipMatch>
 ): ImportSaveResult {
     require(selectedSelf.isNotBlank()) { "Select which participant is you." }
     require(preview.participants.any { it.first == selectedSelf }) { "The selected identity is not in this export." }
@@ -536,7 +1656,58 @@ private suspend fun saveWhatsAppImport(
                 newlyInserted++
                 insertedId
             }
-            if (messageId != null) archive.linkMessageSource(MessageSource(messageId, importId))
+            if (messageId != null) {
+                archive.linkMessageSource(MessageSource(messageId, importId))
+                message.attachmentFileNames.forEach { fileName ->
+                    val extension = fileName.substringAfterLast('.', "").lowercase()
+                    val mimeType = when (extension) {
+                        "jpg", "jpeg" -> "image/jpeg"
+                        "png" -> "image/png"
+                        "webp" -> "image/webp"
+                        "gif" -> "image/gif"
+                        "mp4", "m4v" -> "video/mp4"
+                        "mov" -> "video/quicktime"
+                        "3gp" -> "video/3gpp"
+                        "m4a" -> "audio/mp4"
+                        "mp3" -> "audio/mpeg"
+                        "opus" -> "audio/ogg"
+                        "pdf" -> "application/pdf"
+                        "doc" -> "application/msword"
+                        "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                        "xls" -> "application/vnd.ms-excel"
+                        "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                        "txt" -> "text/plain"
+                        "csv" -> "text/csv"
+                        "md" -> "text/markdown"
+                        "json" -> "application/json"
+                        else -> "application/octet-stream"
+                    }
+                    archive.saveArchivedAttachment(
+                        ArchivedAttachment(
+                            attachmentId = sha256("$messageId|$fileName"),
+                            messageId = messageId,
+                            conversationKey = conversationKey,
+                            senderLabel = message.sender,
+                            platform = "WhatsApp",
+                            mimeType = mimeType,
+                            fileName = fileName,
+                            sizeBytes = null,
+                            durationMillis = null,
+                            width = null,
+                            height = null,
+                            sourceUri = if (mediaZipMatches[fileName] is MediaZipMatch.Available) mediaZipUri else null,
+                            analysisState = when (mediaZipMatches[fileName]) {
+                                is MediaZipMatch.Available -> if (mediaZipUri != null) "matched_zip_pending" else "matched_zip_access_not_persisted"
+                                MediaZipMatch.Ambiguous -> "ambiguous_zip_match"
+                                is MediaZipMatch.Rejected -> "rejected_zip_entry"
+                                MediaZipMatch.Missing -> "missing_from_zip"
+                                null -> "awaiting_media_file"
+                            },
+                            createdAt = message.timestampMillis
+                        )
+                    )
+                }
+            }
         }
 
         archive.upsertParticipants(

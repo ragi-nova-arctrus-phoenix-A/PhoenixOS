@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.Index
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import app.socialos.data.ArchiveDao
@@ -15,6 +16,18 @@ import app.socialos.data.MessageSource
 import app.socialos.data.ParticipantAlias
 import app.socialos.data.ParticipantContactLink
 import app.socialos.data.RelationshipLink
+import app.socialos.data.PersonInsight
+import app.socialos.data.PersonInsightEvidence
+import app.socialos.data.PendingPersonInsightUpdate
+import app.socialos.data.PendingPersonInsightUpdateEvidence
+import app.socialos.data.PersonInsightHistory
+import app.socialos.data.ArchivedAttachment
+import app.socialos.data.MediaObservation
+import app.socialos.data.ConversationMemoryIndex
+import app.socialos.data.ConversationMemoryTerm
+import app.socialos.data.ConversationMemoryEvidence
+import app.socialos.data.ConversationMemorySignal
+import app.socialos.data.WritingStyleReview
 import app.socialos.data.SocialMessage
 import app.socialos.data.SourceImport
 import app.socialos.data.UserIdentity
@@ -31,9 +44,21 @@ import net.sqlcipher.database.SupportFactory
         MessageSource::class,
         ContactIdentity::class,
         ParticipantContactLink::class,
-        RelationshipLink::class
+        RelationshipLink::class,
+        PersonInsight::class,
+        PersonInsightEvidence::class,
+        PendingPersonInsightUpdate::class,
+        PendingPersonInsightUpdateEvidence::class,
+        PersonInsightHistory::class,
+        ArchivedAttachment::class,
+        MediaObservation::class,
+        ConversationMemoryIndex::class,
+        ConversationMemoryTerm::class,
+        ConversationMemoryEvidence::class,
+        ConversationMemorySignal::class,
+        WritingStyleReview::class
     ],
-    version = 6,
+    version = 14,
     exportSchema = false
 )
 abstract class SocialDatabase : RoomDatabase() {
@@ -153,6 +178,217 @@ object LocalDatabase {
         }
     }
 
+
+    private val MIGRATION_6_7 = object : Migration(6, 7) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            database.execSQL("""
+                CREATE TABLE IF NOT EXISTS person_insights (
+                    insightId TEXT NOT NULL PRIMARY KEY,
+                    contactId TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    statement TEXT NOT NULL,
+                    confidence REAL NOT NULL,
+                    origin TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    createdAt INTEGER NOT NULL,
+                    updatedAt INTEGER NOT NULL,
+                    lastObservedAt INTEGER NOT NULL,
+                    FOREIGN KEY(contactId) REFERENCES contact_identities(contactId) ON UPDATE NO ACTION ON DELETE CASCADE
+                )
+            """.trimIndent())
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_person_insights_contactId ON person_insights(contactId)")
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_person_insights_status_updatedAt ON person_insights(status, updatedAt)")
+            database.execSQL("""
+                CREATE TABLE IF NOT EXISTS person_insight_evidence (
+                    insightId TEXT NOT NULL,
+                    messageId INTEGER NOT NULL,
+                    conversationKey TEXT NOT NULL,
+                    observedAt INTEGER NOT NULL,
+                    PRIMARY KEY(insightId, messageId),
+                    FOREIGN KEY(insightId) REFERENCES person_insights(insightId) ON UPDATE NO ACTION ON DELETE CASCADE
+                )
+            """.trimIndent())
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_person_insight_evidence_messageId ON person_insight_evidence(messageId)")
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_person_insight_evidence_insightId ON person_insight_evidence(insightId)")
+        }
+    }
+
+
+    private val MIGRATION_7_8 = object : Migration(7, 8) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            database.execSQL("""CREATE TABLE IF NOT EXISTS pending_person_insight_updates (insightId TEXT NOT NULL PRIMARY KEY, proposedStatement TEXT NOT NULL, confidence REAL NOT NULL, fingerprint TEXT NOT NULL, observedAt INTEGER NOT NULL, status TEXT NOT NULL, FOREIGN KEY(insightId) REFERENCES person_insights(insightId) ON UPDATE NO ACTION ON DELETE CASCADE)""")
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_pending_person_insight_updates_status ON pending_person_insight_updates(status)")
+            database.execSQL("""CREATE TABLE IF NOT EXISTS pending_person_insight_update_evidence (insightId TEXT NOT NULL, messageId INTEGER NOT NULL, conversationKey TEXT NOT NULL, observedAt INTEGER NOT NULL, PRIMARY KEY(insightId, messageId), FOREIGN KEY(insightId) REFERENCES pending_person_insight_updates(insightId) ON UPDATE NO ACTION ON DELETE CASCADE)""")
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_pending_person_insight_update_evidence_messageId ON pending_person_insight_update_evidence(messageId)")
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_pending_person_insight_update_evidence_insightId ON pending_person_insight_update_evidence(insightId)")
+            database.execSQL("""CREATE TABLE IF NOT EXISTS person_insight_history (historyId TEXT NOT NULL PRIMARY KEY, insightId TEXT NOT NULL, statement TEXT NOT NULL, confidence REAL NOT NULL, origin TEXT NOT NULL, status TEXT NOT NULL, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL, lastObservedAt INTEGER NOT NULL, evidenceMessageIds TEXT NOT NULL, archivedAt INTEGER NOT NULL, FOREIGN KEY(insightId) REFERENCES person_insights(insightId) ON UPDATE NO ACTION ON DELETE CASCADE)""")
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_person_insight_history_insightId_archivedAt ON person_insight_history(insightId, archivedAt)")
+        }
+    }
+
+
+    private val MIGRATION_8_9 = object : Migration(8, 9) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            database.execSQL("""CREATE TABLE IF NOT EXISTS archived_attachments (
+                attachmentId TEXT NOT NULL PRIMARY KEY,
+                messageId INTEGER NOT NULL,
+                conversationKey TEXT NOT NULL,
+                senderLabel TEXT NOT NULL,
+                platform TEXT NOT NULL,
+                mimeType TEXT NOT NULL,
+                fileName TEXT,
+                sizeBytes INTEGER,
+                durationMillis INTEGER,
+                width INTEGER,
+                height INTEGER,
+                sourceUri TEXT,
+                analysisState TEXT NOT NULL,
+                createdAt INTEGER NOT NULL,
+                FOREIGN KEY(messageId) REFERENCES social_messages(id) ON UPDATE NO ACTION ON DELETE CASCADE
+            )""".trimIndent())
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_archived_attachments_messageId ON archived_attachments(messageId)")
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_archived_attachments_conversationKey_senderLabel ON archived_attachments(conversationKey, senderLabel)")
+            database.execSQL("""CREATE TABLE IF NOT EXISTS media_observations (
+                observationId TEXT NOT NULL PRIMARY KEY,
+                attachmentId TEXT NOT NULL,
+                category TEXT NOT NULL,
+                description TEXT NOT NULL,
+                transcript TEXT,
+                analyzerId TEXT NOT NULL,
+                createdAt INTEGER NOT NULL,
+                FOREIGN KEY(attachmentId) REFERENCES archived_attachments(attachmentId) ON UPDATE NO ACTION ON DELETE CASCADE
+            )""".trimIndent())
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_media_observations_attachmentId ON media_observations(attachmentId)")
+        }
+    }
+
+
+    private val MIGRATION_9_10 = object : Migration(9, 10) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            database.execSQL("""CREATE TABLE IF NOT EXISTS conversation_memory_index (
+                conversationKey TEXT NOT NULL PRIMARY KEY,
+                lastIndexedMessageId INTEGER NOT NULL,
+                indexedMessageCount INTEGER NOT NULL,
+                updatedAt INTEGER NOT NULL
+            )""".trimIndent())
+            database.execSQL("""CREATE TABLE IF NOT EXISTS conversation_memory_terms (
+                conversationKey TEXT NOT NULL,
+                term TEXT NOT NULL,
+                occurrenceCount INTEGER NOT NULL,
+                latestObservedAt INTEGER NOT NULL,
+                latestEvidenceMessageId INTEGER NOT NULL,
+                PRIMARY KEY(conversationKey, term)
+            )""".trimIndent())
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_conversation_memory_terms_conversationKey_occurrenceCount ON conversation_memory_terms(conversationKey, occurrenceCount)")
+            database.execSQL("""CREATE TABLE IF NOT EXISTS conversation_memory_evidence (
+                conversationKey TEXT NOT NULL,
+                term TEXT NOT NULL,
+                messageId INTEGER NOT NULL,
+                observedAt INTEGER NOT NULL,
+                PRIMARY KEY(conversationKey, term, messageId),
+                FOREIGN KEY(messageId) REFERENCES social_messages(id) ON UPDATE NO ACTION ON DELETE CASCADE
+            )""".trimIndent())
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_conversation_memory_evidence_messageId ON conversation_memory_evidence(messageId)")
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_conversation_memory_evidence_conversationKey_term ON conversation_memory_evidence(conversationKey, term)")
+        }
+    }
+
+
+    /** Keep derived memory aggregates consistent when users remove archived messages. */
+    internal val MIGRATION_10_11 = object : Migration(10, 11) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            database.execSQL("""
+                CREATE TRIGGER IF NOT EXISTS conversation_memory_before_message_delete
+                BEFORE DELETE ON social_messages
+                WHEN EXISTS (
+                    SELECT 1 FROM conversation_memory_evidence
+                    WHERE messageId = OLD.id AND term = '__indexed__'
+                )
+                BEGIN
+                    UPDATE conversation_memory_index
+                    SET indexedMessageCount = MAX(0, indexedMessageCount - 1),
+                        updatedAt = CAST(strftime('%s','now') AS INTEGER) * 1000
+                    WHERE conversationKey = OLD.conversationKey;
+                END
+            """.trimIndent())
+            database.execSQL("""
+                CREATE TRIGGER IF NOT EXISTS conversation_memory_after_message_delete
+                AFTER DELETE ON social_messages
+                BEGIN
+                    DELETE FROM conversation_memory_terms
+                    WHERE conversationKey = OLD.conversationKey
+                      AND NOT EXISTS (
+                        SELECT 1 FROM conversation_memory_evidence e
+                        WHERE e.conversationKey = OLD.conversationKey
+                          AND e.term = conversation_memory_terms.term
+                          AND e.term != '__indexed__'
+                      );
+                    UPDATE conversation_memory_terms
+                    SET occurrenceCount = (
+                            SELECT COUNT(*) FROM conversation_memory_evidence e
+                            WHERE e.conversationKey = OLD.conversationKey
+                              AND e.term = conversation_memory_terms.term
+                        ),
+                        latestObservedAt = (
+                            SELECT MAX(e.observedAt) FROM conversation_memory_evidence e
+                            WHERE e.conversationKey = OLD.conversationKey
+                              AND e.term = conversation_memory_terms.term
+                        ),
+                        latestEvidenceMessageId = (
+                            SELECT e.messageId FROM conversation_memory_evidence e
+                            WHERE e.conversationKey = OLD.conversationKey
+                              AND e.term = conversation_memory_terms.term
+                            ORDER BY e.observedAt DESC, e.messageId DESC LIMIT 1
+                        )
+                    WHERE conversationKey = OLD.conversationKey;
+                END
+            """.trimIndent())
+        }
+    }
+
+
+    /** Adds source-linked event/plan/decision candidate markers without copying message text. */
+    internal val MIGRATION_11_12 = object : Migration(11, 12) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            database.execSQL("""CREATE TABLE IF NOT EXISTS conversation_memory_signals (
+                conversationKey TEXT NOT NULL,
+                signalType TEXT NOT NULL,
+                messageId INTEGER NOT NULL,
+                observedAt INTEGER NOT NULL,
+                confidence REAL NOT NULL,
+                PRIMARY KEY(conversationKey, signalType, messageId),
+                FOREIGN KEY(messageId) REFERENCES social_messages(id) ON UPDATE NO ACTION ON DELETE CASCADE
+            )""".trimIndent())
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_conversation_memory_signals_messageId ON conversation_memory_signals(messageId)")
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_conversation_memory_signals_conversationKey_signalType_observedAt ON conversation_memory_signals(conversationKey, signalType, observedAt)")
+        }
+    }
+
+
+    /** Adds an independent cursor to backfill new derived signals over already indexed history. */
+    internal val MIGRATION_12_13 = object : Migration(12, 13) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            database.execSQL("ALTER TABLE conversation_memory_index ADD COLUMN lastSignalIndexedMessageId INTEGER NOT NULL DEFAULT 0")
+        }
+    }
+
+    /** Adds the explicit, encrypted review ledger for trusted writing-style samples. */
+    internal val MIGRATION_13_14 = object : Migration(13, 14) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            database.execSQL("""
+                CREATE TABLE IF NOT EXISTS writing_style_reviews (
+                    messageId INTEGER NOT NULL PRIMARY KEY,
+                    decision TEXT NOT NULL,
+                    reviewedAt INTEGER NOT NULL,
+                    FOREIGN KEY(messageId) REFERENCES social_messages(id)
+                        ON UPDATE NO ACTION ON DELETE CASCADE
+                )
+            """.trimIndent())
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_writing_style_reviews_messageId ON writing_style_reviews(messageId)")
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_writing_style_reviews_decision_reviewedAt ON writing_style_reviews(decision, reviewedAt)")
+        }
+    }
+
     @Volatile private var instance: SocialDatabase? = null
 
     fun get(context: Context): SocialDatabase = instance ?: synchronized(this) {
@@ -161,7 +397,7 @@ object LocalDatabase {
             val factory = SupportFactory(passphrase)
             Room.databaseBuilder(context.applicationContext, SocialDatabase::class.java, "phoenixos.db")
                 .openHelperFactory(factory)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
                 .build()
                 .also { instance = it }
         }

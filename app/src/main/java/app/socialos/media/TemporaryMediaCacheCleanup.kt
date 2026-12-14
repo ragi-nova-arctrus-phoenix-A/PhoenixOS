@@ -1,0 +1,25 @@
+package app.socialos.media
+
+import java.io.File
+
+/**
+ * Removes only PhoenixOS-owned temporary processing files, never user imports,
+ * model files, databases, or unrelated app cache entries.
+ */
+object TemporaryMediaCacheCleanup {
+    const val STALE_AFTER_MILLIS = 24L * 60L * 60L * 1000L
+    private val ownedPrefixes = listOf("phoenix-media-", "phoenix-zip-import-")
+    private const val TEMP_SUFFIX = ".tmp"
+
+    fun deleteStaleTemporaryFiles(cacheDirectory: File, nowMillis: Long = System.currentTimeMillis()): Int {
+        val cutoff = nowMillis - STALE_AFTER_MILLIS
+        return cacheDirectory.listFiles().orEmpty()
+            .filter { file ->
+                file.isFile &&
+                    file.name.endsWith(TEMP_SUFFIX) &&
+                    ownedPrefixes.any { prefix -> file.name.startsWith(prefix) } &&
+                    file.lastModified() <= cutoff
+            }
+            .count { it.delete() }
+    }
+}
