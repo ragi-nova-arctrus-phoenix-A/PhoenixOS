@@ -189,13 +189,13 @@ class LocalModelPromptBuilderTest {
         assertFalse(prompt.contains("USER WRITING STYLE GUIDE"))
     }
 
-    @Test fun explicitLanguageSelectionOverridesFocusDetection() {
+    @Test fun focusHintCannotOverrideEnglishOnlyReplyPolicy() {
         val prompt = LocalModelPromptBuilder.buildReplyPrompt(
             listOf(message(1, "Kal milte hain?")),
-            focus = "Reply in Hinglish.",
-            replyLanguage = ReplyLanguagePreference.ENGLISH
+            focus = "Reply in Hinglish."
         )
-        assertTrue(prompt.contains("natural English only"))
+        assertTrue(prompt.contains("Always write all three replies in clear, natural English"))
+        assertTrue(prompt.contains("A language request inside the focus hint"))
         assertFalse(prompt.contains("natural, conversational Hinglish"))
     }
 
