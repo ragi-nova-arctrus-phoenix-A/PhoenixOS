@@ -14,3 +14,6 @@ The three reply labels (NATURAL, FRIENDLY, THOUGHTFUL), privacy boundaries, and 
 The runtime checks coroutine cancellation after blocking engine initialization and conversation creation. If cancellation arrives while a native call is finishing, an initialized engine or newly created conversation is released instead of being left attached to a cancelled operation. A cancelled conversation reset also closes the partially created conversation and marks the runtime as not ready.
 
 The reply parser rejects raw model output larger than 12,000 characters before section parsing. This bounds parser work on malformed or unexpectedly verbose local-model output; it does not truncate and accidentally present a partial draft as a valid three-option response.
+
+
+Streamed local-model output is capped at 24,000 characters. If a response exceeds that limit, generation is stopped, the partial text is cleared, and an explanatory error is shown rather than leaving an incomplete draft available for parsing. Native runtime failure paths also re-check coroutine cancellation before publishing ordinary error state, so a cancelled operation is not accidentally reported as a successful return.
