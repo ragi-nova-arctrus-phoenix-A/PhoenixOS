@@ -35,8 +35,12 @@ The sample is an API shape, not evidence that production callers have been migra
 - Keep exclusive maintenance work entirely inside a maintenance block.
 - Do not call `LocalDatabase.get()` outside a lease after a caller is migrated.
 
+## Production migration progress
+
+`DatabaseAccess` now provides the single process-wide gate/scope instance. `ConversationArchiveCard` is the first production caller migrated: archive loading and message-history/search queries acquire a lease and keep DAO acquisition plus the complete suspend query inside it. No DAO object or Flow escapes the block. The remaining direct callers are still unleased.
+
 ## Integration boundary
 
-This PR introduces and tests the scoped API only. It does **not** replace or restrict `LocalDatabase.get()`, and existing production call sites remain unleased. The API must not be considered an active safety barrier until all production callers have migrated and a repository-wide scan proves that no unleased database access remains.
+The scope API is now used by one production caller, but it does **not** replace or restrict `LocalDatabase.get()`. The other production call sites remain unleased. The API must not be considered an active safety barrier until all production callers have migrated and a repository-wide scan proves that no unleased database access remains.
 
 Controlled Room close/reopen, startup recovery before Compose, and restore coordinator integration remain separate follow-up work. Backup/restore must remain unavailable until those stages and the fault-injection matrix are complete.
