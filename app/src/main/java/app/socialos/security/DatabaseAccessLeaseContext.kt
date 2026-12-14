@@ -1,5 +1,6 @@
 package app.socialos.security
 
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.ThreadContextElement
 import kotlinx.coroutines.asContextElement
 
@@ -12,18 +13,32 @@ import kotlinx.coroutines.asContextElement
 internal object DatabaseAccessLeaseContext {
     enum class Kind { ACCESS, MAINTENANCE }
 
-    data class LeaseMarker(
+    class LeaseMarker internal constructor(
         val gate: DatabaseMaintenanceGate,
         val kind: Kind
-    )
+    ) {
+        private val active = AtomicBoolean(true)
+
+        val isActive: Boolean
+            get() = active.get()
+
+        fun deactivate() {
+            active.set(false)
+        }
+    }
 
     private val held = ThreadLocal<LeaseMarker?>()
 
-    fun accessElement(gate: DatabaseMaintenanceGate): ThreadContextElement<LeaseMarker?> =
-        held.asContextElement(LeaseMarker(gate, Kind.ACCESS))
+    fun newAccessMarker(gate: DatabaseMaintenanceGate) = LeaseMarker(gate, Kind.ACCESS)
 
-    fun maintenanceElement(gate: DatabaseMaintenanceGate): ThreadContextElement<LeaseMarker?> =
-        held.asContextElement(LeaseMarker(gate, Kind.MAINTENANCE))
+    fun newMaintenanceMarker(gate: DatabaseMaintenanceGate) =
+        LeaseMarker(gate, Kind.MAINTENANCE)
+
+    fun accessElement(marker: LeaseMarker): ThreadContextElement<LeaseMarker?> =
+        held.asContextElement(marker)
+
+    fun maintenanceElement(marker: LeaseMarker): ThreadContextElement<LeaseMarker?> =
+        held.asContextElement(marker)
 
     /**
      * Rejects nested operations that would wait for a lease held by the same coroutine.
@@ -32,39 +47,39 @@ internal object DatabaseAccessLeaseContext {
      */
     fun checkCanAcquireAccess(gate: DatabaseMaintenanceGate) {
         val marker = held.get()
-        check(marker == null || marker.gate !== gate || marker.kind != Kind.MAINTENANCE) {
+        check(marker == null || !marker.isActive || marker.gate !== gate || marker.kind != Kind.MAINTENANCE) {
             "Cannot acquire database ACCESS while holding MAINTENANCE from the same gate."
         }
     }
 
     fun checkCanAcquireMaintenance(gate: DatabaseMaintenanceGate) {
         val marker = held.get()
-        check(marker?.gate !== gate) {
+        check(marker == null || !marker.isActive || marker.gate !== gate) {
             "Cannot acquire database MAINTENANCE while already holding a lease from the same gate."
         }
     }
 
     fun requireAccess(gate: DatabaseMaintenanceGate) {
         val marker = held.get()
-        check(marker?.let { it.gate === gate && it.kind == Kind.ACCESS } == true) {
+        check(marker?.let { it.isActive && it.gate === gate && it.kind == Kind.ACCESS } == true) {
             "LocalDatabase access requires an ACCESS lease from the process-wide database gate."
         }
     }
 
     fun requireMaintenance(gate: DatabaseMaintenanceGate) {
         val marker = held.get()
-        check(marker?.let { it.gate === gate && it.kind == Kind.MAINTENANCE } == true) {
+        check(marker?.let { it.isActive && it.gate === gate && it.kind == Kind.MAINTENANCE } == true) {
             "This operation requires a MAINTENANCE lease from the process-wide database gate."
         }
     }
 
-    fun isAccessHeld(): Boolean = held.get()?.kind == Kind.ACCESS
+    fun isAccessHeld(): Boolean = held.get()?.let { it.isActive && it.kind == Kind.ACCESS } == true
 
-    fun isMaintenanceHeld(): Boolean = held.get()?.kind == Kind.MAINTENANCE
+    fun isMaintenanceHeld(): Boolean = held.get()?.let { it.isActive && it.kind == Kind.MAINTENANCE } == true
 
     fun isAccessHeld(gate: DatabaseMaintenanceGate): Boolean =
-        held.get()?.let { it.gate === gate && it.kind == Kind.ACCESS } == true
+        held.get()?.let { it.isActive && it.gate === gate && it.kind == Kind.ACCESS } == true
 
     fun isMaintenanceHeld(gate: DatabaseMaintenanceGate): Boolean =
-        held.get()?.let { it.gate === gate && it.kind == Kind.MAINTENANCE } == true
+        held.get()?.let { it.isActive && it.gate === gate && it.kind == Kind.MAINTENANCE } == true
 }
