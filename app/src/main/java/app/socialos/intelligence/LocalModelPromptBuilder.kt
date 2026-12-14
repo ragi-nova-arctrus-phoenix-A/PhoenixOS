@@ -147,17 +147,24 @@ object LocalModelPromptBuilder {
         return if (count <= maxCodePoints) this else substring(0, offsetByCodePoints(0, maxCodePoints))
     }
 
-    private fun jsonQuote(value: String): String = buildString {
+    private fun jsonQuote(value: String, maxEncodedContentChars: Int = Int.MAX_VALUE): String = buildString {
         append('"')
-        value.forEach { char ->
-            when (char) {
-                '\\' -> append("\\\\")
-                '"' -> append("\\\"")
-                '\n' -> append("\\n")
-                '\r' -> append("\\r")
-                '\t' -> append("\\t")
-                else -> if (!char.isISOControl()) append(char)
+        var index = 0
+        var encodedLength = 0
+        while (index < value.length) {
+            val codePoint = value.codePointAt(index)
+            val encoded = when (codePoint) {
+                0x5C -> "\\\\"
+                0x22 -> "\\\""
+                0x0A -> "\\n"
+                0x0D -> "\\r"
+                0x09 -> "\\t"
+                else -> if (Character.isISOControl(codePoint)) "" else String(Character.toChars(codePoint))
             }
+            if (encodedLength + encoded.length > maxEncodedContentChars) break
+            append(encoded)
+            encodedLength += encoded.length
+            index += Character.charCount(codePoint)
         }
         append('"')
     }
