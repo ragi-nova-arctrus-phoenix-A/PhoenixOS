@@ -31,7 +31,7 @@ jobs:
       - name: Fetch checksum-verified official sherpa-onnx runtime
         run: bash scripts/fetch-sherpa-onnx-runtime.sh
       - name: Run unit tests
-        run: gradle --no-daemon -PciEmulator=true clean :app:testDebugUnitTest :app:assembleDebug
+        run: gradle --no-daemon -PciEmulator=true clean :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Run database migration instrumentation tests
         uses: reactivecircus/android-emulator-runner@v2
         env:
@@ -44,7 +44,9 @@ jobs:
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none -memory 2048 -cores 2
           disable-animations: true
           script: |
-            gradle --no-daemon -PciEmulator=true :app:assembleDebug :app:assembleDebugAndroidTest
+            adb wait-for-device
+            adb shell 'until [ "$(getprop sys.boot_completed)" = "1" ]; do sleep 2; done'
+            adb shell pm list packages >/dev/null
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             bash -c 'set -euo pipefail; adb shell am instrument -w -r app.socialos.test/androidx.test.runner.AndroidJUnitRunner > instrumentation-results.txt 2>&1; cat instrumentation-results.txt; grep -q "INSTRUMENTATION_CODE: -1" instrumentation-results.txt; if grep -q "INSTRUMENTATION_STATUS_CODE: -2" instrumentation-results.txt; then echo "Instrumentation tests reported failures."; exit 1; fi'
