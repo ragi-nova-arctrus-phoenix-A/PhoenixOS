@@ -146,8 +146,11 @@ object WritingStyleDeviationAnalyzer {
             messageCount = bodies.size,
             averageWords = wordsByMessage.map { it.size }.average(),
             averageWordLength = allWords.map { it.length }.averageOrZero(),
-            uniqueWordPercent = if (allWords.isEmpty()) 0 else
-                (allWords.distinct().size * 100.0 / allWords.size).roundToInt(),
+            // Average each message's own type-token ratio so the result does
+            // not change merely because one batch contains more repeated messages.
+            uniqueWordPercent = wordsByMessage.map { words ->
+                if (words.isEmpty()) 0.0 else words.distinct().size * 100.0 / words.size
+            }.average().roundToInt(),
             shortMessagePercent = percent { tokenPattern.findAll(it).count() <= 5 },
             questionPercent = percent { it.contains('?') },
             exclamationPercent = percent { it.contains('!') },
