@@ -6,7 +6,7 @@ Audit baseline: `feature/process-database-maintenance-gate` at `826ca0fb92c4f511
 
 The process-wide maintenance gate cannot safely be connected only to `LocalDatabase.get()`. The application obtains Room DAOs in multiple Compose screens and coroutine paths, and some callers pass DAO instances into longer-running helpers. A maintenance lease must cover the complete operation, not merely database construction or DAO lookup.
 
-No production call site has been migrated to lease-scoped access by this audit. Backup/restore and live database-file maintenance must remain unavailable until the migration and lifecycle work below is complete.
+This document records the original caller inventory. On the migrated branch, all five primary UI callers have since been moved to scoped access and `LocalDatabase.get()` enforces an access marker. Backup/restore and live database-file maintenance remain unavailable until lifecycle ownership, startup recovery and the full fault matrix are complete.
 
 ## Database construction and lifecycle
 
@@ -34,6 +34,8 @@ The direct `LocalDatabase.get(context)` call sites are concentrated in these UI 
 - `ConversationMemoryIndexer` accepts `MessageDao` and `ArchiveDao` parameters and performs multiple suspend DAO operations. Its caller must hold one lease across the full indexing call.
 - The DAO interfaces expose suspend database methods. The inspected DAO declarations do not expose Room `Flow` return types, but any future Flow query must hold a lease for the full collection lifetime.
 - The analysis and media helper classes inspected in this audit do not construct Room or call `LocalDatabase.get()` directly; where they receive DAO/database-derived data, lease ownership remains with their caller.
+
+On the migrated branch, the `ContactsManagerCard` profile path now reads bounded message inputs under an access lease, runs `CommunicationPatternAnalyzer` and `LocalPersonInsightAnalyzer` after the read lease closes, then reacquires access only for evidence and insight persistence. CPU-bound analysis therefore no longer holds the process-wide database gate while it runs.
 - Temporary media cache cleanup and temporary media processing do not directly access Room in their current implementations.
 
 ## Required migration sequence
