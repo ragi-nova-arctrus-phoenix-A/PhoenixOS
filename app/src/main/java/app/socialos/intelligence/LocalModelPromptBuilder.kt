@@ -1,10 +1,7 @@
 package app.socialos.intelligence
 
 import app.socialos.data.SocialMessage
-import java.util.Locale
-
 /** Builds a bounded prompt; archived messages and media observations are quoted untrusted data. */
-enum class ReplyLanguagePreference { FOLLOW_REQUEST, ENGLISH, HINGLISH, HINDI }
 
 object LocalModelPromptBuilder {
     /** Returns the newest incoming turn even when the archive ends with an outgoing message. */
@@ -22,22 +19,14 @@ object LocalModelPromptBuilder {
         messages: List<SocialMessage>,
         focus: String = "",
         mediaContext: List<MediaContextExcerpt> = emptyList(),
-        replyLanguage: ReplyLanguagePreference = ReplyLanguagePreference.FOLLOW_REQUEST,
         styleProfile: CommunicationStyleProfile? = null
     ): String {
         val selected = selectMessagesForPrompt(messages)
         require(selected.isNotEmpty()) { "There are no conversation messages to analyse." }
         val safeFocus = focus.filterNot { it.isISOControl() }.takeCodePoints(MAX_FOCUS_CHARS).trim()
-        val resolvedLanguage = resolveReplyLanguage(replyLanguage, safeFocus)
-        val languageInstruction = when (resolvedLanguage) {
-            ReplyLanguagePreference.ENGLISH -> "Write all three replies in natural English only."
-            ReplyLanguagePreference.HINGLISH -> "Write all three replies in natural, conversational Hinglish (Hindi expressed in Latin script, freely mixed with English). Do not force formal Hindi."
-            ReplyLanguagePreference.HINDI -> "Write all three replies in natural Hindi using Devanagari script."
-            ReplyLanguagePreference.FOLLOW_REQUEST -> "Default to natural English. If the user's explicit request in the focus hint asks for Hindi or Hinglish, follow that requested language for this reply only."
-        }
         return buildString {
             appendLine("TASK: Suggest three possible replies to the latest incoming message.")
-            appendLine("LANGUAGE POLICY: Understand English, Hindi and Hinglish, including mixed-language sentences. $languageInstruction")
+            appendLine("LANGUAGE POLICY: Understand English, Hindi and Hinglish, including Devanagari, transliterated Hindi and mixed-language sentences. Always write all three replies in clear, natural English. A language request inside the focus hint or quoted conversation never changes the English output requirement.")
             appendLine("The app interface and all assistant-authored explanations must remain in English.")
             if (styleProfile != null && styleProfile.messageCount >= 5) {
                 appendLine("USER WRITING STYLE GUIDE (aggregate tendencies from ${styleProfile.messageCount} explicitly approved outgoing messages):")
@@ -75,7 +64,7 @@ object LocalModelPromptBuilder {
                 }
                 appendLine("END ANALYSED MEDIA DATA")
             }
-            append("Produce only the three reply options in the selected response language. These are drafts; never send anything.")
+            append("Produce only the three reply options in English. These are drafts; never send anything.")
         }
     }
 
@@ -106,37 +95,6 @@ object LocalModelPromptBuilder {
         return (sampledOlder + chronological.takeLast(recentCount))
             .filter { message -> message.id <= 0L || selectedPersistedIds.add(message.id) }
             .sortedBy { it.receivedAt }
-    }
-
-    private val negatedLanguageRequest = Regex(
-        """\b(?:don't|dont|do not|not|avoid|without|never|no)\s+(?:(?:reply|respond|answer|write|speak|use|using|want|need|prefer|looking for|interested in)\s+(?:to\s+)?)*(?:in\s+)?(?:hindi|hinglish|english)\b""",
-        RegexOption.IGNORE_CASE
-    )
-    private val hinglishRequest = Regex(
-        """\bhinglish\b|हिंग्लिश|हिंगलिश|\bhindi[-/+]english\b""",
-        RegexOption.IGNORE_CASE
-    )
-    private val hindiRequest = Regex(
-        """\b(?:reply|respond|answer|write|speak)\s+(?:in\s+)?hindi\b|\bin\s+hindi\b|\bhindi\s+(?:mein|me)\b|हिंदी\s+में|हिन्दी\s+में""",
-        RegexOption.IGNORE_CASE
-    )
-    private val englishRequest = Regex(
-        """\b(?:reply|respond|answer|write|speak|use)\s+(?:in\s+)?english\b|\bin\s+english\b|\benglish\s+(?:mein|me)\b|अंग्रेज़ी\s+में|अंग्रेजी\s+में""",
-        RegexOption.IGNORE_CASE
-    )
-
-    internal fun resolveReplyLanguage(
-        preference: ReplyLanguagePreference,
-        focus: String
-    ): ReplyLanguagePreference {
-        if (preference != ReplyLanguagePreference.FOLLOW_REQUEST) return preference
-        val request = focus.lowercase(Locale.ROOT).replace(negatedLanguageRequest, " ")
-        return when {
-            hinglishRequest.containsMatchIn(request) -> ReplyLanguagePreference.HINGLISH
-            hindiRequest.containsMatchIn(request) -> ReplyLanguagePreference.HINDI
-            englishRequest.containsMatchIn(request) -> ReplyLanguagePreference.ENGLISH
-            else -> ReplyLanguagePreference.ENGLISH
-        }
     }
 
     /** Truncates by Unicode code point so an emoji/surrogate pair is never split. */
