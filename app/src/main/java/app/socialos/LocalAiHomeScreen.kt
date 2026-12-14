@@ -573,6 +573,8 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
             try {
                 storedModel = LocalModelStore.importModel(context, uri)
                 status = "Model imported. Load it when you are ready."
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
                 status = error.message ?: "Model import failed."
             } finally {
@@ -632,6 +634,8 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                                 localModelRuntime.load(storedModel!!)
                                 status = localModelRuntime.state.value.error
                                     ?: if (localModelRuntime.state.value.ready) "Model is loaded and ready." else "Model could not be loaded."
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
                             } catch (error: Exception) {
                                 status = error.message ?: "Model could not be loaded."
                             }
