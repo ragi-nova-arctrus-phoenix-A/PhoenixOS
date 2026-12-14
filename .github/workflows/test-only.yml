@@ -1,4 +1,4 @@
-name: Test-only verification # Seven-change checkpoint: source and test checks only; no APK packaging or artifact upload
+name: Test-only verification # Recheck fixed Kotlin compile error; source and test checks only, no APK or artifact upload
 
 on:
   push:
