@@ -13,7 +13,9 @@ import kotlinx.coroutines.withContext
  *
  * The lease spans the entire suspend block, including DAO suspension and Flow
  * collection performed inside it. Callers must not return DAO instances or start
- * child work that outlives this block.
+ * child work that outlives this block. The authorization marker is shared with
+ * inherited coroutine contexts and revoked before the lease is released, so a
+ * detached child cannot use an expired marker to obtain new Room access.
  *
  * Production access is enforced at [LocalDatabase.get]; callers must keep all DAO
  * use inside this scope and must not retain database references after it exits.
