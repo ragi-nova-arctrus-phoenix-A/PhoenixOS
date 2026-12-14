@@ -211,4 +211,23 @@ class ScreenshotChatParserTest {
         }
     }
 
+    @Test fun keepsSideBySideBubblesAsSeparateRowsWhenTheirVerticalBoundsOverlap() {
+        val result = ScreenshotChatParser.parse(
+            listOf(
+                ScreenshotOcrLine("Chat name", 420, 10, 580, 50),
+                ScreenshotOcrLine("Incoming bubble", 30, 180, 300, 225),
+                ScreenshotOcrLine("Outgoing bubble", 610, 195, 950, 240),
+                ScreenshotOcrLine("Next incoming bubble", 40, 260, 260, 305)
+            ),
+            imageWidth = 1_000,
+            imageHeight = 1_600
+        )
+
+        assertTrue(result.isLikelyChat)
+        assertEquals(3, result.messages.size)
+        assertEquals(ScreenshotMessageSide.INCOMING, result.messages[0].side)
+        assertEquals(ScreenshotMessageSide.OUTGOING, result.messages[1].side)
+        assertEquals(ScreenshotMessageSide.INCOMING, result.messages[2].side)
+    }
+
 }
