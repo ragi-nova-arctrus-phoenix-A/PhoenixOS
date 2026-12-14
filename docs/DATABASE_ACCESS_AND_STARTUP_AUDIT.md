@@ -43,7 +43,7 @@ The five caller files still contain many separate call sites. In particular, UI 
 - `LocalAiHomeScreen.kt` is now migrated; initial archive loading and both context preparation paths hold one lease for all DAO and memory-indexer database operations.
 - `MainActivity.kt` is now migrated; startup, archive/media/profile access, writing-style review, and screenshot/WhatsApp import transactions are lease-scoped.
 - All five primary UI files enumerated in this audit have been migrated, but accessor-level enforcement remains absent and a fresh whole-repository scan is still required.
-- This partial migration does not permit maintenance: the gate is not yet enforced by `LocalDatabase.get()`, and most callers remain unleased.
+- These migrations do not yet permit maintenance: the gate is not enforced by `LocalDatabase.get()`, so a direct caller can still bypass it. Repeat the repository-wide scan on this migrated branch, audit any newly added service/worker/startup paths, and verify no DAO/Flow work escapes its lease before adding accessor enforcement.
 
 ## Restore implications
 
