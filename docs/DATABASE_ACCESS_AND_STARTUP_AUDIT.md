@@ -8,9 +8,10 @@ Status: repository-wide Kotlin source scan on branch \`feature/screenshot-row-re
 
 - \`app/src/main/java/app/socialos/security/LocalDatabase.kt\` exposes a process-wide \`SocialDatabase\` singleton through \`LocalDatabase.get(context)\`.
 - The singleton is created lazily with Room and SQLCipher, using \`DatabaseKeyStore.getOrCreatePassphrase(context)\`, a \`SupportFactory\`, the filename \`phoenixos.db\`, and sequential migrations through schema version 14.
-- The singleton has no public maintenance/close/reset lifecycle. The implementation caches the instance and returns it on later calls.
-- There is no central database-open gate in this accessor. A caller can request the database whenever its code path executes.
-- The current accessor does not expose an explicit readiness state or an API for a startup recovery coordinator to hold normal opens while a journal is unresolved.
+- The singleton caches one Room instance. `LocalDatabase.get()` now requires an ACCESS marker issued by the exact process-wide `DatabaseAccess` gate; a separately constructed `DatabaseAccessScope` cannot authorize access.
+- PR #19 adds a synchronized `closeForMaintenance()` hook that requires a MAINTENANCE marker from that same process-wide gate. It clears the cached instance only after Room closes successfully.
+- An internal named-database overload supports isolated close/reopen instrumentation without touching `phoenixos.db`.
+- The accessor still has no startup-readiness barrier. Normal opens are not yet held behind crash-recovery journal inspection.
 
 ### Application startup
 
@@ -32,7 +33,7 @@ A scan of all 47 Kotlin files under \`app/src/main/java\` found direct \`LocalDa
 
 The scan found the only \`Room.databaseBuilder\` invocation in \`LocalDatabase.kt\`. It found no \`WorkManager\`, \`CoroutineWorker\`, database \`Flow\`/DAO Flow collector, or database injection implementation in the scanned main Kotlin source. \`LocalModelRuntime\` does use a \`StateFlow\`, but it is model-runtime state, not a database Flow. This inventory should be repeated if new source files, background schedulers, or database access abstractions are introduced.
 
-The five caller files still contain many separate call sites. In particular, UI callbacks and Compose effects can begin database operations independently; the inventory is not a reason to rely on screen-level serialization. The first production migration now scopes both conversation-list loading and selected-conversation message queries in `ConversationArchiveCard.kt` through the shared `DatabaseAccess.scope.withAccess { ... }`. DAO acquisition and each suspend query remain inside the lease; no DAO or Flow escapes. The next migration now scopes `RelationshipMapCard.kt` as well: initial contacts/link loading, confirmed-link removal, and confirmed-link save/update all acquire a lease for the complete suspend database operation. No DAO or Flow escapes. `ContactsManagerCard.kt` is now the third migrated production caller. Its refresh/profile reads, communication-pattern and insight evidence queries, insight generation/update actions, contact/participant edits, avatar changes, and deletion operations all execute within scoped access blocks; multi-query DAO work stays inside one lease. `LocalAiHomeScreen.kt` is now the fourth migrated production caller: initial conversation/contact loading and both person/conversation context-preparation paths keep all DAO access and memory-indexer database work inside a single access lease. `MainActivity.kt` is now the fifth migrated production caller. Startup style loading, conversation/media/profile reads, WhatsApp import preview, screenshot/media writes, writing-style review actions, and both import transaction helpers now hold leases across their complete database operations. All five primary UI caller files enumerated in this audit have been migrated; this is not yet sufficient to enable maintenance because `LocalDatabase.get()` remains publicly available and a fresh repository-wide search plus service/worker lifecycle audit is still required.
+The five caller files still contain many separate call sites. In particular, UI callbacks and Compose effects can begin database operations independently; the inventory is not a reason to rely on screen-level serialization. The first production migration now scopes both conversation-list loading and selected-conversation message queries in `ConversationArchiveCard.kt` through the shared `DatabaseAccess.scope.withAccess { ... }`. DAO acquisition and each suspend query remain inside the lease; no DAO or Flow escapes. The next migration now scopes `RelationshipMapCard.kt` as well: initial contacts/link loading, confirmed-link removal, and confirmed-link save/update all acquire a lease for the complete suspend database operation. No DAO or Flow escapes. `ContactsManagerCard.kt` is now the third migrated production caller. Its refresh/profile reads, communication-pattern and insight evidence queries, insight generation/update actions, contact/participant edits, avatar changes, and deletion operations all execute within scoped access blocks; multi-query DAO work stays inside one lease. `LocalAiHomeScreen.kt` is now migrated: initial conversation/contact reads and context retrieval are lease-scoped. The production `ConversationMemoryIndexer` entry point now acquires a separate process-wide lease for each bounded database read/write batch, performing token extraction and signal classification between leases rather than holding a lease for a full archive scan. `MainActivity.kt` is now the fifth migrated production caller. Startup style loading, conversation/media/profile reads, WhatsApp import preview, screenshot/media writes, writing-style review actions, and both import transaction helpers now hold leases across their complete database operations. All five primary UI caller files enumerated in this audit have been migrated. MainActivity's writing-style comparisons and Local AI's query expansion/context ranking are also performed outside DB leases. A fresh repository-wide search plus service/worker/DAO-retention lifecycle audit is still required before maintenance can be enabled.
 
 ## Lease migration progress
 
@@ -40,10 +41,10 @@ The five caller files still contain many separate call sites. In particular, UI 
 - `ConversationArchiveCard` is the first migrated production caller. Its list and message-query operations each hold an access lease for the complete suspend operation.
 - `RelationshipMapCard.kt` is now the second migrated production caller; refresh, removal and save operations are lease-scoped.
 - `ContactsManagerCard.kt` is now migrated; its database reads/writes and multi-query operations are lease-scoped.
-- `LocalAiHomeScreen.kt` is now migrated; initial archive loading and both context preparation paths hold one lease for all DAO and memory-indexer database operations.
+- `LocalAiHomeScreen.kt` is now migrated; initial archive reads and retrieval queries are lease-scoped. The production memory indexer uses bounded per-batch leases, with token/signal processing outside the gate.
 - `MainActivity.kt` is now migrated; startup, archive/media/profile access, writing-style review, and screenshot/WhatsApp import transactions are lease-scoped.
-- All five primary UI files enumerated in this audit have been migrated, but accessor-level enforcement remains absent and a fresh whole-repository scan is still required.
-- These migrations do not yet permit maintenance: the gate is not enforced by `LocalDatabase.get()`, so a direct caller can still bypass it. Repeat the repository-wide scan on this migrated branch, audit any newly added service/worker/startup paths, and verify no DAO/Flow work escapes its lease before adding accessor enforcement.
+- All five primary UI files enumerated in this audit have been migrated. Accessor enforcement now validates the exact process-wide gate identity, so a separately constructed gate cannot authorize Room access.
+- These migrations still do not permit file maintenance or restore: the controlled Room close hook exists but its Android close/reopen instrumentation must pass; repeat the repository-wide scan on the final migrated branch, audit service/worker/startup paths, and verify no DAO/Flow references escape their lease.
 
 ## Restore implications
 
@@ -60,8 +61,8 @@ The five caller files still contain many separate call sites. In particular, UI 
 
 1. Add pure JVM tests for a versioned journal model and every legal/illegal phase transition.
 2. Define the recovery coordinator's inputs and outcomes without touching live database files.
-3. Add an accessor-level maintenance gate and a controlled Room lifecycle, with concurrency tests proving that no normal open can pass while maintenance is active.
-4. Add a pre-Compose startup recovery entry point and explicit failure state that does not attempt to open Room.
+3. Complete Android instrumentation proving that process-wide maintenance closes Room and the next access creates a fresh instance; keep the gate-identity regression tests.
+4. Add a pre-Compose startup recovery barrier through a process-owned `Application` coordinator, with explicit fail-closed state and no Room open while recovery is unresolved.
 5. Implement same-filesystem staging, old-pair preservation, journalled installation, post-install SQLCipher/Room validation, and idempotent rollback.
 6. Add instrumentation fault-injection tests for process interruption after every journal write, rename, and wrapped-key transition.
 7. Only then connect authenticated backup import/export and expose user-facing restore UI.
@@ -71,5 +72,5 @@ The five caller files still contain many separate call sites. In particular, UI 
 - This inventory covers the 47 main Kotlin source files at the stated commit; it does not prove the absence of access from reflection, third-party initialization, native code, or future code.
 - It does not establish that all database-backed work can currently be cancelled or drained.
 - It does not establish that the live database can safely be swapped today.
-- It does not implement restore recovery, durable journal serialization, database close/reopen, or a maintenance gate.
+- It does not implement the pre-Compose startup barrier or restore coordinator. The process-wide gate and a controlled Room close/reopen hook are implemented, but the actual lifecycle instrumentation is still awaiting latest-head CI verification.
 - It does not authorize enabling backup/restore UI.
