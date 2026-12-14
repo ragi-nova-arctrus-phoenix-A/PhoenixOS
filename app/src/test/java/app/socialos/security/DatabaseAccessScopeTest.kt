@@ -180,6 +180,36 @@ class DatabaseAccessScopeTest {
     }
 
     @Test
+    fun detachedChildCannotReuseExpiredMaintenanceLeaseMarker() = runBlocking {
+        val gate = DatabaseMaintenanceGate()
+        val scope = DatabaseAccessScope(gate, Dispatchers.Default)
+        val continueChild = CompletableDeferred<Unit>()
+        val childResult = CompletableDeferred<Boolean>()
+        lateinit var detachedChild: Job
+
+        scope.withMaintenance {
+            val inheritedContext = currentCoroutineContext().minusKey(Job)
+            detachedChild = CoroutineScope(inheritedContext).launch {
+                continueChild.await()
+                val rejectedExpiredMarker = runCatching {
+                    DatabaseAccessLeaseContext.requireMaintenance(gate)
+                }.exceptionOrNull() is IllegalStateException
+
+                val freshMaintenanceWorks = scope.withMaintenance {
+                    DatabaseAccessLeaseContext.requireMaintenance(gate)
+                    true
+                }
+                childResult.complete(rejectedExpiredMarker && freshMaintenanceWorks)
+            }
+        }
+
+        continueChild.complete(Unit)
+        withTimeout(1_000) { detachedChild.join() }
+        assertTrue(withTimeout(1_000) { childResult.await() })
+        assertEquals(0, gate.pendingMaintenanceRequests)
+    }
+
+    @Test
     fun exceptionInsideAccessBlockAlwaysReleasesLease() = runBlocking {
         val gate = DatabaseMaintenanceGate()
         val scope = DatabaseAccessScope(gate, Dispatchers.Default)
