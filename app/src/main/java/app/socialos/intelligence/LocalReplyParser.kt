@@ -8,7 +8,7 @@ import java.util.Locale
  */
 object LocalReplyParser {
     private const val MAX_RAW_OUTPUT_CHARS = 12_000
-    private val numberedHeadingPrefix = Regex("""^\\d+[.)]\\s*""")
+    private val numberedHeadingPrefix = Regex("""^\d+[.)]\s*""")
     private val heading = Regex("""^(NATURAL|FRIENDLY|THOUGHTFUL)\s*[:：-]?\s*(.*)$""", RegexOption.IGNORE_CASE)
     private val unexpectedHeading = Regex("""^[A-Z][A-Z0-9 _-]{1,30}\s*[:：]\s*.*$""")
     private val extraOptionHeading = Regex("""^(?:(?:option|choice)\s*#?\s*(?:\d+|zero|one|two|three|four|five|six|seven|eight|nine|ten|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|extra)|(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)(?:\s+option)?|bonus(?:\s+option)?|extra|alternative(?:\s+\d+)?)\s*(?:[:：-]\s*.*)?$""", RegexOption.IGNORE_CASE)
@@ -24,7 +24,7 @@ object LocalReplyParser {
             val normalized = line.trim()
                 .replace("**", "")
                 .replace("__", "")
-                .replace(Regex("""^\d+[.)]\s*"""), "")
+                .replace(numberedHeadingPrefix, "")
                 .trimStart('#', '>', '-', '*', ' ')
             val match = heading.matchEntire(normalized)
             if (match != null) {
