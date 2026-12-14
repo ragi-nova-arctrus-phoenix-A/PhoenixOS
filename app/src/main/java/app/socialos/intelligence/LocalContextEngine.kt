@@ -39,6 +39,7 @@ object LocalContextEngine {
         "hey", "hello", "will", "would", "could", "should", "can", "did"
     )
     private const val RECENT_CONTINUITY_WINDOW = 4
+    private const val MAX_SOURCE_MESSAGE_CHARS = 20_000
 
     fun build(
         newestFirst: List<SocialMessage>,
@@ -49,11 +50,12 @@ object LocalContextEngine {
         require(maxMessages > 0) { "maxMessages must be positive" }
         require(maxCharacters > 0) { "maxCharacters must be positive" }
 
+        val seenPersistedIds = HashSet<Long>()
         val cleanMessages = newestFirst
             .filter { it.body.isNotBlank() }
-            .distinctBy { it.id }
+            .filter { message -> message.id <= 0L || seenPersistedIds.add(message.id) }
             .sortedByDescending { it.receivedAt }
-            .map { it.copy(body = sanitize(it.body)) }
+            .map { it.copy(body = sanitize(it.body.take(MAX_SOURCE_MESSAGE_CHARS))) }
             .filter { it.body.isNotBlank() }
 
         val focusTerms = ConversationMemoryIndexer.expandQueryTerms(userFocus).toSet()
