@@ -25,10 +25,15 @@ class DatabaseAccessScope(
     suspend fun <T> withAccess(block: suspend () -> T): T = withContext(dispatcher) {
         DatabaseAccessLeaseContext.checkCanAcquireAccess(gate)
         val lease = runInterruptible { gate.acquireAccess() }
+        val marker = DatabaseAccessLeaseContext.newAccessMarker(gate)
         try {
             currentCoroutineContext().ensureActive()
-            withContext(DatabaseAccessLeaseContext.accessElement(gate)) { block() }
+            withContext(DatabaseAccessLeaseContext.accessElement(marker)) { block() }
         } finally {
+            // Child coroutines can inherit the context element. Revoke the shared
+            // marker before releasing the lease so detached children cannot keep
+            // authorisation after this scope exits.
+            marker.deactivate()
             lease.close()
         }
     }
@@ -41,10 +46,12 @@ class DatabaseAccessScope(
     suspend fun <T> withMaintenance(block: suspend () -> T): T = withContext(dispatcher) {
         DatabaseAccessLeaseContext.checkCanAcquireMaintenance(gate)
         val lease = runInterruptible { gate.acquireMaintenance() }
+        val marker = DatabaseAccessLeaseContext.newMaintenanceMarker(gate)
         try {
             currentCoroutineContext().ensureActive()
-            withContext(DatabaseAccessLeaseContext.maintenanceElement(gate)) { block() }
+            withContext(DatabaseAccessLeaseContext.maintenanceElement(marker)) { block() }
         } finally {
+            marker.deactivate()
             lease.close()
         }
     }
