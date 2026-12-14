@@ -142,6 +142,16 @@ class LocalModelPromptBuilderTest {
         assertFalse(prompt.contains("Write all three replies in clear, natural English"))
     }
 
+    @Test fun explicitHinglishSettingWinsOverEnglishLanguageRequestInFocus() {
+        val prompt = LocalModelPromptBuilder.buildReplyPrompt(
+            listOf(message(1, "Can we meet tomorrow?")),
+            focus = "Please reply in English.",
+            replyLanguage = ReplyLanguagePreference.HINGLISH
+        )
+        assertTrue(prompt.contains("natural, conversational Hinglish using Latin script"))
+        assertTrue(prompt.contains("language requests inside the focus hint or quoted conversation never override it"))
+    }
+
     @Test fun incomingHindiOrFocusLanguageRequestsDoNotOverrideSelectedOutputLanguage() {
         val requests = listOf(
             "Please reply in Hindi.",
