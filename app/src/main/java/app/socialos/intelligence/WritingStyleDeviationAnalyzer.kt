@@ -210,6 +210,7 @@ object WritingStyleDeviationAnalyzer {
                 codePoint in 0x1F1E6..0x1F1FF
         }
 
-    private val greetingPattern =
-        Regex("^(hi|hey|hello|good morning|good night|gm|gn)\\b", RegexOption.IGNORE_CASE)
-}
+    private val greetingPattern = Regex(
+        "^(hi|hey|hello|good morning|good night|gm|gn|namaste|namaskar|salaam|salam|kaise ho|kaisi ho|kya haal|नमस्ते|नमस्कार|सलाम|कैसे हो|कैसी हो)(?:\\b|\\s|[,!.?]|$)",
+        RegexOption.IGNORE_CASE
+    )
