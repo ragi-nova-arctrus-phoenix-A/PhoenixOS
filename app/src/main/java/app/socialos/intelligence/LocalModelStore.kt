@@ -20,7 +20,7 @@ object LocalModelStore {
     fun importedModel(context: Context): File? {
         val directory = modelDirectory(context)
         val target = directory.resolve(MODEL_FILE_NAME)
-        ModelFileReplacement.recover(target)
+        runCatching { ModelFileReplacement.recover(target) }
         directory.resolve("$MODEL_FILE_NAME.importing").delete()
         return target.takeIf { it.isFile && it.length() >= MIN_MODEL_BYTES }
     }
