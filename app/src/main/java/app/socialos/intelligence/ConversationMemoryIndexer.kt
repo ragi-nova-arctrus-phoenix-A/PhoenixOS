@@ -227,11 +227,18 @@ object ConversationMemoryIndexer {
     /** Route explicit questions about plans, promises, decisions and dates to their evidence rows. */
     internal fun signalTypesForQuery(query: String): List<String> {
         val text = query.lowercase(Locale.ROOT)
+        fun containsTerm(term: String): Boolean {
+            val phrasePattern = term.split(Regex("""\s+"""))
+                .joinToString("""\s+""") { Regex.escape(it) }
+            return Regex(
+                """(?<![\p{L}\p{M}\p{N}])$phrasePattern(?![\p{L}\p{M}\p{N}])"""
+            ).containsMatchIn(text)
+        }
         return buildList {
-            if (listOf("plan", "planning", "meet", "meeting", "trip", "schedule", "visit", "milte", "jana", "जाना", "मिलना").any { text.contains(it) }) add("plan")
-            if (listOf("promise", "commit", "will", "send", "share", "call", "bhej", "karunga", "कर दू", "भेज दू").any { text.contains(it) }) add("commitment")
-            if (listOf("decide", "decision", "agree", "agreed", "final", "confirm", "तय", "सहमत", "फाइनल").any { text.contains(it) }) add("decision")
-            if (listOf("when", "date", "tomorrow", "today", "tonight", "next week", "weekend", "deadline", "kal", "parso", "कल", "परसों", "हफ्ते").any { text.contains(it) }) add("date")
+            if (listOf("plan", "planning", "meet", "meeting", "trip", "schedule", "visit", "milte", "jana", "जाना", "मिलना").any(::containsTerm)) add("plan")
+            if (listOf("promise", "commit", "will", "send", "share", "call", "bhej", "karunga", "कर दू", "भेज दू").any(::containsTerm)) add("commitment")
+            if (listOf("decide", "decision", "agree", "agreed", "final", "confirm", "तय", "सहमत", "फाइनल").any(::containsTerm)) add("decision")
+            if (listOf("when", "date", "tomorrow", "today", "tonight", "next week", "weekend", "deadline", "kal", "parso", "कल", "परसों", "हफ्ते").any(::containsTerm)) add("date")
         }.distinct()
     }
 
