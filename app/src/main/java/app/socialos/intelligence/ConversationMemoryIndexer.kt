@@ -35,6 +35,8 @@ data class ConversationMemoryIndexProgress(
 object ConversationMemoryIndexer {
     private const val BATCH_SIZE = 64
     private const val TERMS_PER_MESSAGE = 8
+    private const val MAX_MESSAGE_CHARS_FOR_INDEXING = 20_000
+    private const val MAX_QUERY_CHARS_FOR_EXPANSION = 4_000
     private val tokenPattern = Regex("[\\p{L}\\p{M}\\p{N}]{3,}")
     private val querySynonymGroups = listOf(
         setOf("trip", "travel", "journey", "safar", "यात्रा"),
@@ -222,11 +224,13 @@ object ConversationMemoryIndexer {
 
     /** Candidate markers only; the source message remains the evidence and must be reviewed. */
     internal fun extractSignals(body: String): List<String> =
-        signalPatterns.filterValues { patterns -> patterns.any { it.containsMatchIn(body) } }.keys.toList()
+        signalPatterns.filterValues { patterns ->
+            patterns.any { it.containsMatchIn(body.take(MAX_MESSAGE_CHARS_FOR_INDEXING)) }
+        }.keys.toList()
 
     /** Route explicit questions about plans, promises, decisions and dates to their evidence rows. */
     internal fun signalTypesForQuery(query: String): List<String> {
-        val text = query.lowercase(Locale.ROOT)
+        val text = query.take(MAX_QUERY_CHARS_FOR_EXPANSION).lowercase(Locale.ROOT)
         fun containsTerm(term: String): Boolean {
             val phrasePattern = term.split(Regex("""\s+"""))
                 .joinToString("""\s+""") { Regex.escape(it) }
@@ -245,7 +249,8 @@ object ConversationMemoryIndexer {
     /** Transparent lexical expansion, not embedding-based semantic search. */
     internal fun expandQueryTerms(query: String, maxTerms: Int = 24): List<String> {
         require(maxTerms > 0)
-        val base = tokenPattern.findAll(query.lowercase(Locale.ROOT)).map { it.value }
+        val boundedQuery = query.take(MAX_QUERY_CHARS_FOR_EXPANSION)
+        val base = tokenPattern.findAll(boundedQuery.lowercase(Locale.ROOT)).map { it.value }
             .filterNot { it in stopWords }.distinct().toList()
         val expanded = LinkedHashSet<String>()
         base.forEach { term ->
@@ -256,7 +261,7 @@ object ConversationMemoryIndexer {
     }
 
     internal fun extractTerms(body: String): List<String> =
-        tokenPattern.findAll(body.lowercase(Locale.ROOT))
+        tokenPattern.findAll(body.take(MAX_MESSAGE_CHARS_FOR_INDEXING).lowercase(Locale.ROOT))
             .map { it.value }
             .filterNot { it in stopWords || it.all(Char::isDigit) }
             .groupingBy { it }
