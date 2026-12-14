@@ -1400,7 +1400,7 @@ private fun PhoenixOSHome() {
                             Text("Compared ${result.sampleMessageCount} messages against ${result.baselineMessageCount} baseline messages.", style = MaterialTheme.typography.bodySmall)
                             if (result.featureDifferences.isNotEmpty()) {
                                 Text("Style signals", style = MaterialTheme.typography.labelLarge)
-                                result.featureDifferences.take(8).forEach { difference ->
+                                result.featureDifferences.forEach { difference ->
                                     Text(
                                         difference.feature + ": " + difference.baselineValue + " → " +
                                             difference.sampleValue + " · " + difference.differencePoints +
