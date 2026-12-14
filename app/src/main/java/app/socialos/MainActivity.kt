@@ -1341,7 +1341,7 @@ private fun PhoenixOSHome() {
                         }
                         HorizontalDivider()
                         Text("Paste a text sample", style = MaterialTheme.typography.titleSmall)
-                        Text("For exports that are not supported yet, paste only messages you wrote. Put one message on each line; blank lines are ignored. This text is compared locally and is not imported into your archive.", style = MaterialTheme.typography.bodySmall)
+                        Text("For exports that are not supported yet, paste only messages you wrote. Put one message on each line; blank lines are ignored. The comparison uses only messages you explicitly approved as your own writing. This text is compared locally and is not imported into your archive.", style = MaterialTheme.typography.bodySmall)
                         OutlinedTextField(
                             value = manualStyleSampleText,
                             onValueChange = { manualStyleSampleText = it },
