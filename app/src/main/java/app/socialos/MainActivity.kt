@@ -49,6 +49,7 @@ import app.socialos.data.SocialMessage
 import app.socialos.data.SourceImport
 import app.socialos.data.UserIdentity
 import app.socialos.data.WritingStyleReview
+import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
 import app.socialos.security.DatabaseKeyUnavailableException
 import app.socialos.intelligence.CommunicationStyleAnalyzer
@@ -194,7 +195,7 @@ private fun PhoenixOSHome() {
             TemporaryMediaCacheCleanup.deleteStaleTemporaryFiles(context.cacheDir)
         }
         val startup = runCatching {
-            withContext(Dispatchers.IO) {
+            DatabaseAccess.scope.withAccess {
                 val database = LocalDatabase.get(context)
                 database.openHelper.writableDatabase
                 CommunicationStyleAnalyzer.analyze(database.messageDao().trustedOutgoingForStyleAnalysis())
@@ -219,7 +220,7 @@ private fun PhoenixOSHome() {
 
     LaunchedEffect(screenshotChatParse) {
         if (screenshotChatParse?.isLikelyChat == true && databaseRecoveryError.isBlank()) {
-            screenshotChatContacts = withContext(Dispatchers.IO) {
+            screenshotChatContacts = DatabaseAccess.scope.withAccess {
                 LocalDatabase.get(context).archiveDao().contacts()
             }
         }
@@ -227,7 +228,7 @@ private fun PhoenixOSHome() {
 
     LaunchedEffect(selectedSection, mediaRefreshToken) {
         if (selectedSection == "Conversations" && databaseRecoveryError.isBlank()) {
-            pendingMedia = withContext(Dispatchers.IO) {
+            pendingMedia = DatabaseAccess.scope.withAccess {
                 LocalDatabase.get(context).archiveDao().pendingMediaAttachments(100)
             }
         }
@@ -235,21 +236,26 @@ private fun PhoenixOSHome() {
 
     LaunchedEffect(selectedSection) {
         if (selectedSection == "Communication Profile" && databaseRecoveryError.isBlank()) {
-            styleScanConversations = withContext(Dispatchers.IO) {
-                LocalDatabase.get(context).archiveDao().conversations()
+            val profileData = DatabaseAccess.scope.withAccess {
+                val archive = LocalDatabase.get(context).archiveDao()
+                val dao = LocalDatabase.get(context).messageDao()
+                val conversations = archive.conversations()
+                val style = CommunicationStyleAnalyzer.analyze(dao.trustedOutgoingForStyleAnalysis())
+                val firstPage = dao.firstUnreviewedOutgoingStyleReviewPage()
+                val recent = dao.recentlyReviewedOutgoingForStyleReview()
+                val decisions = dao.writingStyleReviews().associate { it.messageId to it.decision }
+                Triple(conversations, style, Triple(firstPage, recent, decisions))
             }
-            styleProfile = withContext(Dispatchers.IO) {
-                CommunicationStyleAnalyzer.analyze(LocalDatabase.get(context).messageDao().trustedOutgoingForStyleAnalysis())
-            }
-            val dao = LocalDatabase.get(context).messageDao()
-            val firstPage = dao.firstUnreviewedOutgoingStyleReviewPage()
+            styleScanConversations = profileData.first
+            styleProfile = profileData.second
+            val firstPage = profileData.third.first
             styleReviewCandidates = firstPage.take(20)
             val cursor = styleReviewCandidates.lastOrNull()
             styleReviewCursorAt = cursor?.receivedAt ?: 0L
             styleReviewCursorId = cursor?.id ?: 0L
             styleReviewHasMore = firstPage.size > 20
-            styleReviewRecent = dao.recentlyReviewedOutgoingForStyleReview()
-            styleReviewDecisions = dao.writingStyleReviews().associate { it.messageId to it.decision }
+            styleReviewRecent = profileData.third.second
+            styleReviewDecisions = profileData.third.third
             if (selectedStyleScanKey.isBlank()) selectedStyleScanKey = styleScanConversations.firstOrNull()?.conversationKey.orEmpty()
         }
     }
@@ -337,7 +343,7 @@ private fun PhoenixOSHome() {
                 mediaZipMatches = emptyMap()
                 mediaZipStatus = "Optional: select the companion ZIP to match exported media."
                 importStatus = "Reading and identifying participants on this device…"
-                val result = withContext(Dispatchers.IO) {
+                val result = DatabaseAccess.scope.withAccess {
                     runCatching {
                         val parsed = readWhatsAppExport(context, uri)
                         val archive = LocalDatabase.get(context).archiveDao()
@@ -789,7 +795,7 @@ private fun PhoenixOSHome() {
                                                 } else {
                                                     "Imported ${saved.insertedMessages} reviewed messages. Original screenshot bytes were not retained."
                                                 }
-                                                screenshotChatContacts = withContext(Dispatchers.IO) {
+                                                screenshotChatContacts = DatabaseAccess.scope.withAccess {
                                                     LocalDatabase.get(context).archiveDao().contacts()
                                                 }
                                             }.onFailure {
@@ -852,8 +858,9 @@ private fun PhoenixOSHome() {
                                                         }
                                                     }
                                                     val now = System.currentTimeMillis()
-                                                    val db = LocalDatabase.get(context)
-                                                    db.withTransaction {
+                                                    val analysisSaved = DatabaseAccess.scope.withAccess {
+                                                        val db = LocalDatabase.get(context)
+                                                        db.withTransaction {
                                                         db.archiveDao().saveMediaObservation(
                                                             MediaObservation(
                                                                 observationId = UUID.randomUUID().toString(),
@@ -869,6 +876,7 @@ private fun PhoenixOSHome() {
                                                             attachment.attachmentId,
                                                             if (analysis.category.endsWith("_metadata")) "metadata_only" else "analysed"
                                                         )
+                                                        }
                                                     }
                                                     analysis
                                                 }
@@ -877,7 +885,7 @@ private fun PhoenixOSHome() {
                                                 mediaAnalysisStatus = analysis.description
                                                 mediaRefreshToken++
                                             }.onFailure { error ->
-                                                withContext(Dispatchers.IO) {
+                                                DatabaseAccess.scope.withAccess {
                                                     LocalDatabase.get(context).archiveDao()
                                                         .updateAttachmentAnalysisState(attachment.attachmentId, "analysis_failed")
                                                 }
@@ -1017,7 +1025,7 @@ private fun PhoenixOSHome() {
                                             mediaZipUri = null
                                             mediaRefreshToken++
                                             mediaZipMatches = emptyMap()
-                                            styleProfile = withContext(Dispatchers.IO) {
+                                            styleProfile = DatabaseAccess.scope.withAccess {
                                                 CommunicationStyleAnalyzer.analyze(LocalDatabase.get(context).messageDao().trustedOutgoingForStyleAnalysis())
                                             }
                                         }.onFailure { error ->
