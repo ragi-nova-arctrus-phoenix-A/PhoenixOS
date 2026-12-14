@@ -461,6 +461,7 @@ internal fun LocalAiHomeScreen(
                     Button(
                         onClick = {
                             scope.launch {
+                                replyStatus = ""
                                 try {
                                     localModelRuntime.resetConversation()
                                     localModelRuntime.generate(LocalModelPromptBuilder.buildReplyPrompt(
