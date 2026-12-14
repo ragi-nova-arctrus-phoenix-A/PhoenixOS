@@ -15,8 +15,8 @@ import kotlinx.coroutines.withContext
  * collection performed inside it. Callers must not return DAO instances or start
  * child work that outlives this block.
  *
- * This is an opt-in migration API. It does not yet replace [LocalDatabase.get];
- * direct callers must be migrated before maintenance is enabled.
+ * Production access is enforced at [LocalDatabase.get]; callers must keep all DAO
+ * use inside this scope and must not retain database references after it exits.
  */
 class DatabaseAccessScope(
     private val gate: DatabaseMaintenanceGate,
@@ -26,7 +26,7 @@ class DatabaseAccessScope(
         val lease = runInterruptible { gate.acquireAccess() }
         try {
             currentCoroutineContext().ensureActive()
-            withContext(DatabaseAccessLeaseContext.element()) { block() }
+            withContext(DatabaseAccessLeaseContext.accessElement()) { block() }
         } finally {
             lease.close()
         }
@@ -41,7 +41,7 @@ class DatabaseAccessScope(
         val lease = runInterruptible { gate.acquireMaintenance() }
         try {
             currentCoroutineContext().ensureActive()
-            withContext(DatabaseAccessLeaseContext.element()) { block() }
+            withContext(DatabaseAccessLeaseContext.maintenanceElement()) { block() }
         } finally {
             lease.close()
         }
