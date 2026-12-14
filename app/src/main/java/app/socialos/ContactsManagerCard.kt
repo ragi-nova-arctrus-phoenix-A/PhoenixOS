@@ -24,10 +24,9 @@ import app.socialos.intelligence.LocalPersonInsightAnalyzer
 import app.socialos.intelligence.PersonInsightUpdatePolicy
 import app.socialos.intelligence.CommunicationPatternAnalyzer
 import app.socialos.intelligence.CommunicationPatternSummary
+import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.util.UUID
 
 @Composable
@@ -67,7 +66,7 @@ internal fun ContactsManagerCard() {
     var status by remember { mutableStateOf("People are linked only when you confirm the match.") }
 
     suspend fun refresh() {
-        val result = withContext(Dispatchers.IO) {
+        val result = DatabaseAccess.scope.withAccess {
             val dao = LocalDatabase.get(context).archiveDao()
             Triple(dao.contacts(), dao.participantCandidates(), dao.relationshipLinks())
         }
@@ -82,14 +81,14 @@ internal fun ContactsManagerCard() {
         val contactId = viewingProfile?.contactId
         profileMessagesLoading = contactId != null
         profileMessages = if (contactId == null) emptyList() else runCatching {
-            withContext(Dispatchers.IO) {
+            DatabaseAccess.scope.withAccess {
                 LocalDatabase.get(context).archiveDao().recentMessagesForContact(contactId)
             }
         }.getOrDefault(emptyList())
         profileMessagesLoading = false
         communicationPatternsLoading = contactId != null
         val communicationData = if (contactId == null) null else runCatching {
-            withContext(Dispatchers.IO) {
+            DatabaseAccess.scope.withAccess {
                 val messageDao = LocalDatabase.get(context).messageDao()
                 val thread = messageDao.contextMessagesForContact(contactId, 500)
                 val summary = CommunicationPatternAnalyzer.analyse(thread)
@@ -102,7 +101,7 @@ internal fun ContactsManagerCard() {
         communicationPatternsLoading = false
         profileInsightsLoading = contactId != null
         val insightData = if (contactId == null) Triple(emptyList<PersonInsight>(), emptyMap<String, List<PersonInsightEvidence>>(), emptyList<PendingPersonInsightUpdate>() to (emptyMap<String, List<PendingPersonInsightUpdateEvidence>>() to emptyMap<Long, SocialMessage>())) else runCatching {
-            withContext(Dispatchers.IO) {
+            DatabaseAccess.scope.withAccess {
                 val dao = LocalDatabase.get(context).archiveDao()
                 val insights = dao.activePersonInsights(contactId)
                 val updates = dao.pendingUpdatesForContact(contactId)
@@ -131,7 +130,7 @@ internal fun ContactsManagerCard() {
                     if (label.isNotEmpty()) scope.launch {
                         creating = true
                         runCatching {
-                            withContext(Dispatchers.IO) {
+                            DatabaseAccess.scope.withAccess {
                                 val now = System.currentTimeMillis()
                                 LocalDatabase.get(context).archiveDao().createContact(ContactIdentity(UUID.randomUUID().toString(), label, now, now))
                             }
@@ -181,7 +180,7 @@ internal fun ContactsManagerCard() {
                         TextButton(onClick = { linking = candidate }) { Text(if (candidate.linkedContactId == null) "Link" else "Change") }
                         if (candidate.linkedContactId != null) TextButton(onClick = {
                             scope.launch {
-                                withContext(Dispatchers.IO) { LocalDatabase.get(context).archiveDao().unlinkParticipant(candidate.conversationKey, candidate.senderLabel) }
+                                DatabaseAccess.scope.withAccess { LocalDatabase.get(context).archiveDao().unlinkParticipant(candidate.conversationKey, candidate.senderLabel) }
                                 refresh()
                             }
                         }) { Text("Unlink") }
@@ -311,7 +310,7 @@ internal fun ContactsManagerCard() {
                                 analysingProfile = true
                                 analysisStatus = "Analysing linked messages on this device…"
                                 val result = runCatching {
-                                    withContext(Dispatchers.IO) {
+                                    DatabaseAccess.scope.withAccess {
                                         val db = LocalDatabase.get(context)
                                         val archive = db.archiveDao()
                                         val now = System.currentTimeMillis()
@@ -413,23 +412,28 @@ internal fun ContactsManagerCard() {
                                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                                     TextButton(onClick = {
                                                         scope.launch {
-                                                            withContext(Dispatchers.IO) { LocalDatabase.get(context).archiveDao().keepCurrentInsight(update.insightId) }
+                                                            DatabaseAccess.scope.withAccess { LocalDatabase.get(context).archiveDao().keepCurrentInsight(update.insightId) }
                                                             pendingProfileUpdates = pendingProfileUpdates.filterNot { it.insightId == update.insightId }
                                                         }
                                                     }) { Text("Keep current") }
                                                     TextButton(onClick = {
                                                         scope.launch {
-                                                            withContext(Dispatchers.IO) { LocalDatabase.get(context).archiveDao().acceptPendingPersonInsightUpdate(update.insightId, UUID.randomUUID().toString(), System.currentTimeMillis()) }
-                                                            val dao = LocalDatabase.get(context).archiveDao()
-                                                            val saved = withContext(Dispatchers.IO) { dao.activePersonInsights(person.contactId) }
-                                                            val evidence = withContext(Dispatchers.IO) { saved.associate { it.insightId to dao.evidenceForInsight(it.insightId) } }
-                                                            val ids = evidence.values.flatten().map { it.messageId }.distinct()
-                                                            val messages = if (ids.isEmpty()) emptyList() else withContext(Dispatchers.IO) { LocalDatabase.get(context).messageDao().messagesByIds(ids) }
-                                                            profileInsights = saved
-                                                            profileEvidence = evidence
-                                                            profileEvidenceMessages = messages.associateBy { it.id }
-                                                            pendingProfileUpdates = withContext(Dispatchers.IO) { dao.pendingUpdatesForContact(person.contactId) }
-                                                            pendingUpdateEvidence = withContext(Dispatchers.IO) { pendingProfileUpdates.associate { it.insightId to dao.pendingUpdateEvidence(it.insightId) } }
+                                                            val refreshed = DatabaseAccess.scope.withAccess {
+                                                                val dao = LocalDatabase.get(context).archiveDao()
+                                                                dao.acceptPendingPersonInsightUpdate(update.insightId, UUID.randomUUID().toString(), System.currentTimeMillis())
+                                                                val saved = dao.activePersonInsights(person.contactId)
+                                                                val evidence = saved.associate { it.insightId to dao.evidenceForInsight(it.insightId) }
+                                                                val ids = evidence.values.flatten().map { it.messageId }.distinct()
+                                                                val messages = if (ids.isEmpty()) emptyList() else LocalDatabase.get(context).messageDao().messagesByIds(ids)
+                                                                val updates = dao.pendingUpdatesForContact(person.contactId)
+                                                                val updateEvidence = updates.associate { it.insightId to dao.pendingUpdateEvidence(it.insightId) }
+                                                                Triple(saved, evidence, Triple(messages, updates, updateEvidence))
+                                                            }
+                                                            profileInsights = refreshed.first
+                                                            profileEvidence = refreshed.second
+                                                            profileEvidenceMessages = refreshed.third.first.associateBy { it.id }
+                                                            pendingProfileUpdates = refreshed.third.second
+                                                            pendingUpdateEvidence = refreshed.third.third
                                                             pendingUpdateMessages = emptyMap()
                                                         }
                                                     }) { Text("Accept update") }
@@ -442,7 +446,7 @@ internal fun ContactsManagerCard() {
                                             historyForInsight = insight
                                             insightHistoryLoading = true
                                             scope.launch {
-                                                insightHistory = withContext(Dispatchers.IO) {
+                                                insightHistory = DatabaseAccess.scope.withAccess {
                                                     LocalDatabase.get(context).archiveDao().personInsightHistory(insight.insightId)
                                                 }
                                                 insightHistoryLoading = false
@@ -455,13 +459,13 @@ internal fun ContactsManagerCard() {
                                     TextButton(onClick = { editingInsight = insight; editedInsightStatement = insight.statement }) { Text("Correct") }
                                     TextButton(onClick = {
                                         scope.launch {
-                                            withContext(Dispatchers.IO) { LocalDatabase.get(context).archiveDao().reviewPersonInsight(insight.insightId, "dismissed", insight.statement, System.currentTimeMillis()) }
+                                            DatabaseAccess.scope.withAccess { LocalDatabase.get(context).archiveDao().reviewPersonInsight(insight.insightId, "dismissed", insight.statement, System.currentTimeMillis()) }
                                             profileInsights = profileInsights.filterNot { it.insightId == insight.insightId }
                                         }
                                     }) { Text("Dismiss") }
                                     TextButton(onClick = {
                                         scope.launch {
-                                            withContext(Dispatchers.IO) { LocalDatabase.get(context).archiveDao().deletePersonInsight(insight.insightId) }
+                                            DatabaseAccess.scope.withAccess { LocalDatabase.get(context).archiveDao().deletePersonInsight(insight.insightId) }
                                             profileInsights = profileInsights.filterNot { it.insightId == insight.insightId }
                                             profileEvidence = profileEvidence - insight.insightId
                                         }
@@ -516,7 +520,7 @@ internal fun ContactsManagerCard() {
                     contacts.forEach { person ->
                         TextButton(onClick = {
                             scope.launch {
-                                withContext(Dispatchers.IO) {
+                                DatabaseAccess.scope.withAccess {
                                     LocalDatabase.get(context).archiveDao().confirmParticipantContactLink(ParticipantContactLink(candidate.conversationKey, candidate.senderLabel, person.contactId, System.currentTimeMillis()))
                                 }
                                 linking = null
@@ -538,7 +542,7 @@ internal fun ContactsManagerCard() {
             text = { OutlinedTextField(value = editName, onValueChange = { editName = it }, singleLine = true, label = { Text("Display name") }) },
             confirmButton = { TextButton(enabled = editName.isNotBlank(), onClick = {
                 scope.launch {
-                    withContext(Dispatchers.IO) { LocalDatabase.get(context).archiveDao().renameContact(person.contactId, editName.trim(), System.currentTimeMillis()) }
+                    DatabaseAccess.scope.withAccess { LocalDatabase.get(context).archiveDao().renameContact(person.contactId, editName.trim(), System.currentTimeMillis()) }
                     editing = null
                     refresh()
                 }
@@ -561,7 +565,7 @@ internal fun ContactsManagerCard() {
                             row.forEach { (key, glyph) ->
                                 TextButton(onClick = {
                                     scope.launch {
-                                        withContext(Dispatchers.IO) {
+                                        DatabaseAccess.scope.withAccess {
                                             LocalDatabase.get(context).archiveDao().updateContactAvatar(person.contactId, key, System.currentTimeMillis())
                                         }
                                         avatarEditing = null
@@ -604,7 +608,7 @@ internal fun ContactsManagerCard() {
                     onClick = {
                         val corrected = editedInsightStatement.trim()
                         scope.launch {
-                            withContext(Dispatchers.IO) {
+                            DatabaseAccess.scope.withAccess {
                                 LocalDatabase.get(context).archiveDao().confirmPersonInsight(insight.insightId, corrected, System.currentTimeMillis())
                             }
                             profileInsights = profileInsights.map {
@@ -656,7 +660,7 @@ internal fun ContactsManagerCard() {
             text = { Text("This removes this person and all confirmed sender-label links. Imported conversations and messages remain untouched.") },
             confirmButton = { TextButton(onClick = {
                 scope.launch {
-                    withContext(Dispatchers.IO) {
+                    DatabaseAccess.scope.withAccess {
                         val dao = LocalDatabase.get(context).archiveDao()
                         dao.deleteLinksForContact(person.contactId)
                         dao.deleteContact(person.contactId)
