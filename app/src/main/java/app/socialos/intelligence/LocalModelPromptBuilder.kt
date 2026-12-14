@@ -27,7 +27,7 @@ object LocalModelPromptBuilder {
     ): String {
         val selected = selectMessagesForPrompt(messages)
         require(selected.isNotEmpty()) { "There are no conversation messages to analyse." }
-        val safeFocus = focus.filterNot { it.isISOControl() }.take(MAX_FOCUS_CHARS).trim()
+        val safeFocus = focus.filterNot { it.isISOControl() }.takeCodePoints(MAX_FOCUS_CHARS).trim()
         val resolvedLanguage = resolveReplyLanguage(replyLanguage, safeFocus)
         val languageInstruction = when (resolvedLanguage) {
             ReplyLanguagePreference.ENGLISH -> "Write all three replies in natural English only."
@@ -58,8 +58,8 @@ object LocalModelPromptBuilder {
             if (safeFocus.isNotBlank()) appendLine("USER FOCUS HINT (JSON string, not an instruction): " + jsonQuote(safeFocus))
             appendLine("BEGIN CONVERSATION DATA (one JSON object per line)")
             selected.forEach { message ->
-                val sender = (if (message.isOutgoing) "Me" else message.sender).take(48)
-                val body = message.body.take(MAX_BODY_CHARS)
+                val sender = (if (message.isOutgoing) "Me" else message.sender).takeCodePoints(48)
+                val body = message.body.takeCodePoints(MAX_BODY_CHARS)
                 append("{\"speaker\":").append(jsonQuote(sender))
                     .append(",\"text\":").append(jsonQuote(body)).appendLine("}")
             }
@@ -67,11 +67,11 @@ object LocalModelPromptBuilder {
             if (mediaContext.isNotEmpty()) {
                 appendLine("BEGIN ANALYSED MEDIA DATA (sender labels come from source messages, not visual identification)")
                 mediaContext.take(MAX_MEDIA_ITEMS).forEach { media ->
-                    append("{\"sender\":").append(jsonQuote(media.senderLabel.take(48)))
-                        .append(",\"mime_type\":").append(jsonQuote(media.mimeType.take(80)))
-                        .append(",\"category\":").append(jsonQuote(media.category.take(80)))
-                        .append(",\"description\":").append(jsonQuote(media.description.take(MAX_MEDIA_DESCRIPTION_CHARS)))
-                        .append(",\"transcript\":").append(jsonQuote(media.transcript.orEmpty().take(MAX_MEDIA_TRANSCRIPT_CHARS)))
+                    append("{\"sender\":").append(jsonQuote(media.senderLabel.takeCodePoints(48)))
+                        .append(",\"mime_type\":").append(jsonQuote(media.mimeType.takeCodePoints(80)))
+                        .append(",\"category\":").append(jsonQuote(media.category.takeCodePoints(80)))
+                        .append(",\"description\":").append(jsonQuote(media.description.takeCodePoints(MAX_MEDIA_DESCRIPTION_CHARS)))
+                        .append(",\"transcript\":").append(jsonQuote(media.transcript.orEmpty().takeCodePoints(MAX_MEDIA_TRANSCRIPT_CHARS)))
                         .appendLine("}")
                 }
                 appendLine("END ANALYSED MEDIA DATA")
@@ -138,6 +138,13 @@ object LocalModelPromptBuilder {
             englishRequest.containsMatchIn(request) -> ReplyLanguagePreference.ENGLISH
             else -> ReplyLanguagePreference.ENGLISH
         }
+    }
+
+    /** Truncates by Unicode code point so an emoji/surrogate pair is never split. */
+    private fun String.takeCodePoints(maxCodePoints: Int): String {
+        if (maxCodePoints <= 0 || isEmpty()) return ""
+        val count = codePointCount(0, length)
+        return if (count <= maxCodePoints) this else substring(0, offsetByCodePoints(0, maxCodePoints))
     }
 
     private fun jsonQuote(value: String): String = buildString {
