@@ -427,7 +427,7 @@ internal fun LocalAiHomeScreen(
                                     localModelRuntime.resetConversation()
                                     localModelRuntime.generate(LocalModelPromptBuilder.buildReplyPrompt(bundle.messages, focus, bundle.mediaContext, replyLanguage))
                                 } catch (error: Exception) {
-                                    modelImportStatus = error.message ?: "Local generation failed."
+                                    replyStatus = error.message ?: "Local generation failed."
                                 }
                             }
                         },
