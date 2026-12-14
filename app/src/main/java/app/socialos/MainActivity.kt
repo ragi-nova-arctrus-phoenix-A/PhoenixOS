@@ -56,6 +56,7 @@ import app.socialos.intelligence.CommunicationStyleAnalyzer
 import app.socialos.intelligence.CommunicationStyleProfile
 import app.socialos.intelligence.WritingStyleDeviation
 import app.socialos.intelligence.WritingStyleDeviationAnalyzer
+import app.socialos.intelligence.WritingStyleSampleParser
 import app.socialos.intelligence.ScreenshotChatParser
 import app.socialos.intelligence.ScreenshotOcrLine
 import app.socialos.intelligence.ScreenshotChatParseResult
