@@ -83,6 +83,9 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
                         cacheDir = appContext.cacheDir.absolutePath
                     )
                 )
+            } catch (cancelled: CancellationException) {
+                mutableState.value = LocalModelState()
+                throw cancelled
             } catch (error: Exception) {
                 mutableState.value = LocalModelState(
                     error = error.message ?: "The model engine could not be created.",
@@ -92,6 +95,10 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
             }
             try {
                 candidate.initialize()
+            } catch (cancelled: CancellationException) {
+                // LiteRT-LM requires that an Engine whose initialize() failed is not closed.
+                mutableState.value = LocalModelState()
+                throw cancelled
             } catch (error: Exception) {
                 // LiteRT-LM requires that an Engine whose initialize() failed is not closed.
                 mutableState.value = LocalModelState(error = error.message ?: "The model could not be loaded.", modelName = modelFile.name)
@@ -111,6 +118,10 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
                     )
                 )
                 mutableState.value = LocalModelState(ready = true, modelName = modelFile.name)
+            } catch (cancelled: CancellationException) {
+                releaseResources()
+                mutableState.value = LocalModelState()
+                throw cancelled
             } catch (error: Exception) {
                 releaseResources()
                 mutableState.value = LocalModelState(error = error.message ?: "The model conversation could not be started.", modelName = modelFile.name)
@@ -167,6 +178,14 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
                     )
                 )
                 mutableState.value = mutableState.value.copy(ready = true, response = "", error = null)
+            } catch (cancelled: CancellationException) {
+                mutableState.value = mutableState.value.copy(
+                    ready = false,
+                    generating = false,
+                    response = "",
+                    error = "The local conversation reset was cancelled."
+                )
+                throw cancelled
             } catch (error: Exception) {
                 mutableState.value = mutableState.value.copy(
                     ready = false,
