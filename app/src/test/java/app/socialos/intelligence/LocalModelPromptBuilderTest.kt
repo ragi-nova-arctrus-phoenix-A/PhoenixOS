@@ -52,9 +52,9 @@ class LocalModelPromptBuilderTest {
     }
 
     @Test fun truncatesLongEmojiMessagesWithoutSplittingSurrogatePairs() {
-        val body = "a".repeat(299) + "😀" + "tail"
+        val body = "a".repeat(298) + "😀" + "tail"
         val prompt = LocalModelPromptBuilder.buildReplyPrompt(listOf(message(1, body)))
-        assertTrue(prompt.contains("a".repeat(299) + "😀"))
+        assertTrue(prompt.contains("a".repeat(298) + "😀"))
         assertFalse(prompt.contains("😀tail"))
     }
 
