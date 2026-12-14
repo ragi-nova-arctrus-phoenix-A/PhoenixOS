@@ -116,85 +116,38 @@ class LocalModelPromptBuilderTest {
     }
 
 
-    @Test fun defaultsToEnglishWhileUnderstandingHindiAndHinglish() {
-        val prompt = LocalModelPromptBuilder.buildReplyPrompt(
-            listOf(message(1, "Kal milte hain? Let's meet tomorrow."))
+    @Test fun understandsHindiAndHinglishButAlwaysGeneratesEnglishReplies() {
+        val samples = listOf(
+            message(1, "Kal milte hain? Let's meet tomorrow."),
+            message(2, "हमें कल मिलना है।"),
+            message(3, "Aaj ka plan kya hai? आज क्या करना है?")
         )
-        assertTrue(prompt.contains("Understand English, Hindi and Hinglish"))
-        assertTrue(prompt.contains("natural English only"))
-        assertTrue(prompt.contains("three reply options in the selected response language"))
-    }
-
-    @Test fun explicitHinglishRequestOverridesEnglishDefaultForOneReply() {
-        val prompt = LocalModelPromptBuilder.buildReplyPrompt(
-            listOf(message(1, "Kal milte hain?")),
-            focus = "Please reply in Hinglish."
-        )
-        assertTrue(prompt.contains("natural, conversational Hinglish"))
-    }
-
-    @Test fun explicitHindiRequestIsDetected() {
-        val prompt = LocalModelPromptBuilder.buildReplyPrompt(
-            listOf(message(1, "Kal milte hain?")),
-            focus = "Reply in Hindi."
-        )
-        assertTrue(prompt.contains("natural Hindi using Devanagari"))
-    }
-
-    @Test fun detectsHindiRequestsWrittenInHinglishAndDevanagari() {
-        assertEquals(
-            ReplyLanguagePreference.HINDI,
-            LocalModelPromptBuilder.resolveReplyLanguage(ReplyLanguagePreference.FOLLOW_REQUEST, "Hindi mein jawab do.")
-        )
-        assertEquals(
-            ReplyLanguagePreference.HINDI,
-            LocalModelPromptBuilder.resolveReplyLanguage(ReplyLanguagePreference.FOLLOW_REQUEST, "हिंदी में जवाब देना।")
-        )
-    }
-
-    @Test fun detectsHinglishRequestWrittenInHinglish() {
-        assertEquals(
-            ReplyLanguagePreference.HINGLISH,
-            LocalModelPromptBuilder.resolveReplyLanguage(ReplyLanguagePreference.FOLLOW_REQUEST, "Hinglish mein reply karo.")
-        )
-    }
-
-    @Test fun negatedLanguageMentionDoesNotOverridePositiveLanguageRequest() {
-        assertEquals(
-            ReplyLanguagePreference.ENGLISH,
-            LocalModelPromptBuilder.resolveReplyLanguage(ReplyLanguagePreference.FOLLOW_REQUEST, "Don't reply in Hindi; use English.")
-        )
-        assertEquals(
-            ReplyLanguagePreference.ENGLISH,
-            LocalModelPromptBuilder.resolveReplyLanguage(ReplyLanguagePreference.FOLLOW_REQUEST, "Please don't use Hinglish.")
-        )
-    }
-
-    @Test fun recognizesNegatedLanguagePreferencesBeyondReplyVerbs() {
-        val requests = listOf(
-            "I don't want Hindi.",
-            "Do not need Hinglish.",
-            "No Hindi, please.",
-            "Avoid English.",
-            "Don't want to use Hinglish."
-        )
-        requests.forEach { request ->
-            assertEquals(
-                request,
-                ReplyLanguagePreference.ENGLISH,
-                LocalModelPromptBuilder.resolveReplyLanguage(ReplyLanguagePreference.FOLLOW_REQUEST, request)
-            )
+        samples.forEach { incoming ->
+            val prompt = LocalModelPromptBuilder.buildReplyPrompt(listOf(incoming))
+            assertTrue(prompt.contains("Understand English, Hindi and Hinglish"))
+            assertTrue(prompt.contains("Devanagari, transliterated Hindi"))
+            assertTrue(prompt.contains("Always write all three replies in clear, natural English"))
+            assertTrue(prompt.contains("Produce only the three reply options in English"))
         }
     }
 
-    @Test fun aLaterPositiveLanguageRequestCanOverrideAnEarlierNegation() {
-        assertEquals(
-            ReplyLanguagePreference.HINGLISH,
-            LocalModelPromptBuilder.resolveReplyLanguage(
-                ReplyLanguagePreference.FOLLOW_REQUEST,
-                "I don't want Hindi; please reply in Hinglish."
-            )
+    @Test fun hindiOrHinglishRequestsInFocusCannotChangeEnglishOutput() {
+        val requests = listOf(
+            "Please reply in Hindi.",
+            "Hinglish mein jawab do.",
+            "हिंदी में जवाब देना।",
+            "Don't use English; use Hinglish."
         )
+        requests.forEach { request ->
+            val prompt = LocalModelPromptBuilder.buildReplyPrompt(
+                listOf(message(1, "Kal milte hain?")),
+                focus = request
+            )
+            assertTrue(prompt.contains("Always write all three replies in clear, natural English"))
+            assertTrue(prompt.contains("Produce only the three reply options in English"))
+            assertFalse(prompt.contains("natural Hindi using Devanagari"))
+            assertFalse(prompt.contains("natural, conversational Hinglish"))
+        }
     }
 
     @Test fun promptUsesOnlyAggregateStyleFromSufficientApprovedSample() {
