@@ -28,4 +28,10 @@ class ScreenshotPageProcessorTest {
 
         assertSame(cancellation, thrown)
     }
+    @Test fun optionalOcrPassReturnsSuccessfulResult() {
+        val result = ScreenshotPageProcessor.optionalPass { "Devanagari OCR succeeded" }
+
+        assertEquals("Devanagari OCR succeeded", result)
+    }
+
 }
