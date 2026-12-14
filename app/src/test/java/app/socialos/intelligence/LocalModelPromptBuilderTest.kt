@@ -142,6 +142,16 @@ class LocalModelPromptBuilderTest {
         assertFalse(prompt.contains("Write all three replies in clear, natural English"))
     }
 
+    @Test fun selectedHinglishUsesLatinScriptRatherThanDevanagariForOutput() {
+        val prompt = LocalModelPromptBuilder.buildReplyPrompt(
+            listOf(message(1, "हमें कल मिलना है।")),
+            replyLanguage = ReplyLanguagePreference.HINGLISH
+        )
+        assertTrue(prompt.contains("Do not use Devanagari for the generated replies"))
+        assertTrue(prompt.contains("natural, conversational Hinglish using Latin script"))
+        assertTrue(prompt.contains("including Devanagari, transliterated Hindi"))
+    }
+
     @Test fun explicitHinglishSettingWinsOverEnglishLanguageRequestInFocus() {
         val prompt = LocalModelPromptBuilder.buildReplyPrompt(
             listOf(message(1, "Can we meet tomorrow?")),
