@@ -306,6 +306,21 @@ class LocalModelPromptBuilderTest {
         assertEquals("newer authoritative copy", selected.single().body)
     }
 
+    @Test fun promptSelectionUsesLaterInputAsTieBreakerForEqualTimestampDuplicates() {
+        val selected = LocalModelPromptBuilder.selectMessagesForPrompt(
+            listOf(
+                message(7, "older archive row").copy(receivedAt = 100),
+                message(8, "same-time separate turn").copy(receivedAt = 100),
+                message(7, "later duplicate row").copy(receivedAt = 100)
+            )
+        )
+
+        assertEquals(
+            listOf("same-time separate turn", "later duplicate row"),
+            selected.map { it.body }
+        )
+    }
+
     @Test fun promptSelectionDeduplicatesNewestFirstThenRestoresChronologicalOrder() {
         val selected = LocalModelPromptBuilder.selectMessagesForPrompt(
             listOf(
