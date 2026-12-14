@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.socialos.data.ArchivedConversation
 import app.socialos.data.SocialMessage
+import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
 import java.text.DateFormat
 import java.util.Date
@@ -42,18 +43,22 @@ fun ConversationArchiveCard() {
     LaunchedEffect(Unit) {
         loading = true
         conversations = runCatching {
-            LocalDatabase.get(context).archiveDao().conversations()
+            DatabaseAccess.scope.withAccess {
+                LocalDatabase.get(context).archiveDao().conversations()
+            }
         }.getOrDefault(emptyList())
         loading = false
     }
     LaunchedEffect(selected?.conversationKey, messageSearch) {
         val key = selected?.conversationKey
         messages = if (key == null) emptyList() else runCatching {
-            val messageDao = LocalDatabase.get(context).messageDao()
-            if (messageSearch.isBlank()) {
-                messageDao.recentMessagesForConversation(key).asReversed()
-            } else {
-                messageDao.searchMessagesInConversation(key, messageSearch.trim()).asReversed()
+            DatabaseAccess.scope.withAccess {
+                val messageDao = LocalDatabase.get(context).messageDao()
+                if (messageSearch.isBlank()) {
+                    messageDao.recentMessagesForConversation(key).asReversed()
+                } else {
+                    messageDao.searchMessagesInConversation(key, messageSearch.trim()).asReversed()
+                }
             }
         }.getOrDefault(emptyList())
     }
