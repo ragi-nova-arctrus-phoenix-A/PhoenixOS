@@ -86,7 +86,11 @@ object LocalModelPromptBuilder {
      * the prompt's safety budget does not silently discard every older message.
      */
     internal fun selectMessagesForPrompt(messages: List<SocialMessage>): List<SocialMessage> {
-        val chronological = messages.distinctBy { it.id }.sortedBy { it.receivedAt }
+        // Persisted rows have positive IDs and can be de-duplicated. Unsaved messages
+        // commonly share the default ID 0, so preserve each of those prompt inputs.
+        val chronological = messages
+            .distinctBy { message -> message.id.takeIf { it > 0L } ?: message }
+            .sortedBy { it.receivedAt }
         if (chronological.size <= MAX_MESSAGES) return chronological
         val recentCount = 8
         val historicalSlots = MAX_MESSAGES - recentCount
