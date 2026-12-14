@@ -25,6 +25,25 @@ internal object DatabaseAccessLeaseContext {
     fun maintenanceElement(gate: DatabaseMaintenanceGate): ThreadContextElement<LeaseMarker?> =
         held.asContextElement(LeaseMarker(gate, Kind.MAINTENANCE))
 
+    /**
+     * Rejects nested operations that would wait for a lease held by the same coroutine.
+     * Re-entrant ACCESS inside ACCESS is safe; MAINTENANCE inside any lease and ACCESS
+     * inside MAINTENANCE would otherwise wait forever for their own outer lease.
+     */
+    fun checkCanAcquireAccess(gate: DatabaseMaintenanceGate) {
+        val marker = held.get()
+        check(marker?.let { it.gate !== gate || it.kind != Kind.MAINTENANCE } != false) {
+            "Cannot acquire database ACCESS while holding MAINTENANCE from the same gate."
+        }
+    }
+
+    fun checkCanAcquireMaintenance(gate: DatabaseMaintenanceGate) {
+        val marker = held.get()
+        check(marker?.gate !== gate) {
+            "Cannot acquire database MAINTENANCE while already holding a lease from the same gate."
+        }
+    }
+
     fun requireAccess(gate: DatabaseMaintenanceGate) {
         val marker = held.get()
         check(marker?.let { it.gate === gate && it.kind == Kind.ACCESS } == true) {
