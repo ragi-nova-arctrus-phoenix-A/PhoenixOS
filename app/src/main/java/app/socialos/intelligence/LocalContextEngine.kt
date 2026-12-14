@@ -82,7 +82,11 @@ object LocalContextEngine {
             val reservedRecentCount = minOf(recent.size, maxOf(1, maxMessages / 4))
             val reservedRecent = recent.take(reservedRecentCount)
             val relevantSlots = (maxMessages - reservedRecent.size).coerceAtLeast(0)
-            val merged = rankedRelevant.filterNot { candidate -> reservedRecent.any { it.id == candidate.id } }
+            val merged = rankedRelevant.filterNot { candidate ->
+                reservedRecent.any { recentMessage ->
+                    if (candidate.id > 0L) recentMessage.id == candidate.id else recentMessage === candidate
+                }
+            }
                 .take(relevantSlots) + reservedRecent
             val seenPersisted = HashSet<Long>()
             val seenUnsaved = Collections.newSetFromMap(IdentityHashMap<SocialMessage, Boolean>())
