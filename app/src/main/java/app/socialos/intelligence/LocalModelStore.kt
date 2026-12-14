@@ -78,6 +78,7 @@ object LocalModelStore {
                 }
             }
             if (copied < MIN_MODEL_BYTES) throw IOException("The selected file is too small to be a valid model.")
+            currentCoroutineContext().ensureActive()
             ModelFileReplacement.replace(temporary, target)
             target
         } catch (e: Exception) {
