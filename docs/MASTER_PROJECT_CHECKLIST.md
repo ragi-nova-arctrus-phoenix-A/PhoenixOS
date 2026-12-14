@@ -295,7 +295,7 @@ This is separate from ordinary reply generation.
 - [x] Database file-set fingerprint observer
 - [x] Process-wide maintenance gate
 - [x] Coroutine-scoped lease API
-- [x] Database caller migration work (five primary UI callers migrated; continue repo-wide audit)
+- [x] Repository-wide production Kotlin database-access audit (all 55 `app/src/main/java` Kotlin files scanned; every discovered `LocalDatabase.get` call is inside `DatabaseAccess.scope.withAccess`; no alternate direct Room accessor call was found)
 - [~] Enforced Room accessor lease marker bound to the exact process-wide gate (a separately constructed gate cannot authorize Room access; latest CI revalidation pending)
 - [x] Controlled Room close-for-maintenance hook (PR #19; process-gate identity enforced and isolated close/reopen instrumentation test passed in run `49253015505`)
 - [x] Fail-fast detection of reentrant lease requests that would deadlock (PR #21; regression tests for ACCESS→MAINTENANCE, MAINTENANCE→ACCESS and nested MAINTENANCE passed in unit/instrumentation run `49253015505`)
@@ -349,6 +349,8 @@ This is separate from ordinary reply generation.
 - PR #23 (`work/database-lease-child-coroutine-audit`) adds a shared, revocable lease marker. A detached child coroutine can inherit a `ThreadContextElement` after the parent lease exits; without revocation it could retain stale Room authorization. The marker is now deactivated before the underlying ACCESS or MAINTENANCE lease is released, expired inherited markers no longer authorize access or block fresh acquisitions, and a regression test covers the detached-child case. Static review only; unit and instrumentation verification is pending. PR #23 is stacked on the CI-paused PR #22 branch and must not be merged until a billing-safe test path validates it.
 - GitHub Actions artifact storage is currently exhausted. The latest failed job reports that the artifact-storage quota was hit; the repository also has a large retained artifact backlog. No more Actions runs should be started until storage and billing controls are resolved. The workflow on PR #22's branch is manual-only and no longer uploads APK artifacts. This does not yet alter the workflow on `main`; development branches must avoid matching the active push filters, and no merge to `main` is authorized.
 - Backup/restore remains disabled as a product feature. No restore UI, startup recovery barrier, or restore coordinator is enabled. Existing journal/key/fingerprint primitives are groundwork only and must not be presented as a working backup/restore system.
+
+- A repository-wide scan of all 55 production Kotlin files under `app/src/main/java` on PR #23's stacked head found database access only in the already-migrated caller set (Contacts Manager, Conversation Archive, Local AI, MainActivity, Relationship Map and ConversationMemoryIndexer). Every discovered `LocalDatabase.get` call was inside a `DatabaseAccess.scope.withAccess` block; the accessor itself still enforces the process-wide lease. This is a static call-site audit, not a proof that DAO references never escape their scope; the caller contract still forbids retaining DAOs or launching detached work that outlives the lease.
 
 ## Working rules
 
