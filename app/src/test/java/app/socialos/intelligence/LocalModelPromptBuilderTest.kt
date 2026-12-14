@@ -267,7 +267,7 @@ class LocalModelPromptBuilderTest {
         )
         val selected = LocalModelPromptBuilder.selectMessagesForPrompt(messages)
         assertEquals(
-            listOf("Unsaved first", "Unsaved second", "Persisted original"),
+            listOf("Unsaved first", "Unsaved second", "Duplicate database row"),
             selected.map { it.body }
         )
     }
