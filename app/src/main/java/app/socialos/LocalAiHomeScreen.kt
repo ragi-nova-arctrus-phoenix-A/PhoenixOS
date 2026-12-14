@@ -496,7 +496,7 @@ internal fun LocalAiHomeScreen(
                                         }
                                     }
                                 } else {
-                                    Text("The model response did not contain all three labelled options. Raw output:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("The model response did not match the required three-option format. Raw output:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text(localModelState.response, style = MaterialTheme.typography.bodyMedium)
                                 }
                                 Text("Generated on this device. Review and edit before using; nothing is sent.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
