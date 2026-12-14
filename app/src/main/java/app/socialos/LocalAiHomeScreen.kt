@@ -27,6 +27,7 @@ import app.socialos.intelligence.OfflineReplyDraftEngine
 import app.socialos.intelligence.ReplyDraft
 import app.socialos.intelligence.LocalReplyParser
 import app.socialos.intelligence.LocalModelPromptBuilder
+import app.socialos.intelligence.ReplyLanguagePreference
 import app.socialos.intelligence.LocalModelRuntimeAdapter
 import app.socialos.intelligence.CommunicationStyleProfile
 import app.socialos.intelligence.LocalModelProviderRegistry
@@ -62,6 +63,8 @@ internal fun LocalAiHomeScreen(
     var selectedConversation by remember { mutableStateOf<ArchivedConversation?>(null) }
     var conversationMenuOpen by remember { mutableStateOf(false) }
     var focus by remember { mutableStateOf("") }
+    var replyLanguage by remember { mutableStateOf(ReplyLanguagePreference.ENGLISH) }
+    var replyLanguageMenuOpen by remember { mutableStateOf(false) }
     var contextBundle by remember { mutableStateOf<LocalContextBundle?>(null) }
     var contextStatus by remember { mutableStateOf("Choose an archived conversation to prepare local context.") }
     var preparing by remember { mutableStateOf(false) }
@@ -260,8 +263,32 @@ internal fun LocalAiHomeScreen(
                     placeholder = { Text("e.g. weekend plans, an earlier question…") },
                     singleLine = true
                 )
+                Box {
+                    OutlinedButton(onClick = { replyLanguageMenuOpen = true }) {
+                        Text("Reply language: ${if (replyLanguage == ReplyLanguagePreference.ENGLISH) "English (default)" else "Hinglish"}")
+                    }
+                    DropdownMenu(
+                        expanded = replyLanguageMenuOpen,
+                        onDismissRequest = { replyLanguageMenuOpen = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("English (default)") },
+                            onClick = {
+                                replyLanguage = ReplyLanguagePreference.ENGLISH
+                                replyLanguageMenuOpen = false
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Hinglish") },
+                            onClick = {
+                                replyLanguage = ReplyLanguagePreference.HINGLISH
+                                replyLanguageMenuOpen = false
+                            }
+                        )
+                    }
+                }
                 Text(
-                    "The Local AI understands English, Hindi and Hinglish (including Devanagari), but always writes suggested replies in English.",
+                    "Understands Hindi and Devanagari input. Replies default to English; choose Hinglish when you want it.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -446,7 +473,8 @@ internal fun LocalAiHomeScreen(
                                         messages = bundle.messages,
                                         focus = focus,
                                         mediaContext = bundle.mediaContext,
-                                        styleProfile = styleProfile
+                                        styleProfile = styleProfile,
+                                        replyLanguage = replyLanguage
                                     ))
                                 } catch (cancelled: CancellationException) {
                                     throw cancelled
