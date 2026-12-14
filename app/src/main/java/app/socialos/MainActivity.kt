@@ -75,7 +75,6 @@ import app.socialos.media.LocalDocumentTextExtractor
 import app.socialos.media.LocalAudioTranscriptionAnalyzer
 import app.socialos.media.LocalSpeechModelManager
 import app.socialos.media.TemporaryMediaCacheCleanup
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -1886,14 +1885,4 @@ private fun normalizeParticipantLabel(value: String): String =
 private fun sha256(value: String): String {
     val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
     return digest.joinToString("") { byte -> "%02x".format(byte) }
-}
-
-
-/** Like runCatching, but never converts structured coroutine cancellation into an ordinary failure. */
-private suspend fun <T> runCatchingCancellable(block: suspend () -> T): Result<T> = try {
-    Result.success(block())
-} catch (cancelled: CancellationException) {
-    throw cancelled
-} catch (error: Throwable) {
-    Result.failure(error)
 }
