@@ -249,4 +249,24 @@ class ScreenshotChatParserTest {
         assertEquals(listOf("Earlier", "No!", "No?", "Next"), result.messages.map { it.text })
     }
 
+    @Test fun keepsWrappedLinesInOneBubbleWhenTheirHorizontalSpansOverlap() {
+        val result = ScreenshotChatParser.parse(
+            listOf(
+                ScreenshotOcrLine("Chat name", 420, 10, 580, 50),
+                ScreenshotOcrLine("A longer incoming message", 30, 180, 300, 210),
+                ScreenshotOcrLine("continued here", 30, 212, 180, 242),
+                ScreenshotOcrLine("Outgoing reply", 610, 280, 950, 310),
+                ScreenshotOcrLine("Another incoming", 40, 350, 250, 380)
+            ),
+            imageWidth = 1_000,
+            imageHeight = 1_600
+        )
+
+        assertTrue(result.isLikelyChat)
+        assertEquals(3, result.messages.size)
+        assertEquals("A longer incoming message continued here", result.messages[0].text)
+        assertEquals(ScreenshotMessageSide.INCOMING, result.messages[0].side)
+        assertEquals(ScreenshotMessageSide.OUTGOING, result.messages[1].side)
+    }
+
 }
