@@ -332,7 +332,7 @@ This is separate from ordinary reply generation.
 
 ## Current implementation / verification notes
 
-- PR #3 is merged into `main`; its pre-merge CI passed. The post-merge `main` workflow has not yet produced a verified green result. Its previous instrumentation attempt failed while installing the split APK, before tests began.
+- PR #3 is merged into `main`; its pre-merge CI passed. Post-merge `main` run `49229189560` passed on retry. An earlier instrumentation attempt failed while installing the split APK, before tests began.
 - PRs #4–#14 remain part of the stacked, unmerged feature chain (except PR #3). Their latest recorded CI runs passed; PR #14's corrected syntax commit was validated successfully.
 - PR #15 contains the distinct ACCESS / MAINTENANCE lease marker and accessor guard. Its earlier instrumentation attempt failed before tests began because the emulator could not install the ABI split APK. The CI packaging fix now builds one universal APK for emulator runs; latest-head run `49234303203` is in progress.
 - PR #16 moves People analysis outside DB access leases. Its branch now includes the updated PR #15 base through a history-preserving merge commit; latest-head run `49234676431` is queued.
