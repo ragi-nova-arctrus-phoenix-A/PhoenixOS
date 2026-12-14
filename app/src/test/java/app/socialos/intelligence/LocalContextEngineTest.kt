@@ -193,4 +193,16 @@ class LocalContextEngineTest {
         assertTrue(result.topicHints.isEmpty())
     }
 
+    @Test fun duplicatePersistedIdsKeepTheNewestAvailableMessage() {
+        val result = LocalContextEngine.build(
+            listOf(
+                message(7, "older stale copy", time = 10),
+                message(7, "newer authoritative copy", time = 20)
+            )
+        )
+
+        assertEquals(1, result.messages.size)
+        assertEquals("newer authoritative copy", result.messages.single().body)
+    }
+
 }
