@@ -1,0 +1,195 @@
+package app.socialos
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import app.socialos.data.ArchivedConversation
+import app.socialos.data.SocialMessage
+import app.socialos.security.DatabaseAccess
+import app.socialos.security.LocalDatabase
+import java.text.DateFormat
+import java.util.Date
+
+@Composable
+fun ConversationArchiveCard() {
+    val context = LocalContext.current
+    var conversations by remember { mutableStateOf<List<ArchivedConversation>>(emptyList()) }
+    var search by remember { mutableStateOf("") }
+    var messageSearch by remember { mutableStateOf("") }
+    var platformFilter by remember { mutableStateOf("All") }
+    var dateFilter by remember { mutableStateOf("All time") }
+    var newestFirst by remember { mutableStateOf(true) }
+    var selected by remember { mutableStateOf<ArchivedConversation?>(null) }
+    var messages by remember { mutableStateOf<List<SocialMessage>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+
+    LaunchedEffect(Unit) {
+        loading = true
+        conversations = runCatching {
+            DatabaseAccess.scope.withAccess {
+                LocalDatabase.get(context).archiveDao().conversations()
+            }
+        }.getOrDefault(emptyList())
+        loading = false
+    }
+    LaunchedEffect(selected?.conversationKey, messageSearch) {
+        val key = selected?.conversationKey
+        messages = if (key == null) emptyList() else runCatching {
+            DatabaseAccess.scope.withAccess {
+                val messageDao = LocalDatabase.get(context).messageDao()
+                if (messageSearch.isBlank()) {
+                    messageDao.recentMessagesForConversation(key).asReversed()
+                } else {
+                    messageDao.searchMessagesInConversation(key, messageSearch.trim()).asReversed()
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    val cutoff = when (dateFilter) {
+        "7 days" -> System.currentTimeMillis() - 7L * 24L * 60L * 60L * 1000L
+        "30 days" -> System.currentTimeMillis() - 30L * 24L * 60L * 60L * 1000L
+        else -> Long.MIN_VALUE
+    }
+    val visible = conversations.filter { conversation ->
+        val matchesPlatform = platformFilter == "All" ||
+            conversation.platform.equals(platformFilter, ignoreCase = true)
+        val matchesSearch = search.isBlank() ||
+            conversation.displayLabel.contains(search, ignoreCase = true) ||
+            conversation.platform.contains(search, ignoreCase = true)
+        val matchesDate = conversation.lastImportedAt >= cutoff
+        matchesPlatform && matchesSearch && matchesDate
+    }.let { filtered ->
+        if (newestFirst) filtered.sortedByDescending { it.lastImportedAt }
+        else filtered.sortedBy { it.lastImportedAt }
+    }
+
+    Card(Modifier.fillMaxWidth()) {
+        Column(
+            Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text("Conversation archive", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Browse imported chats stored on this device.",
+                style = MaterialTheme.typography.bodySmall
+            )
+            OutlinedTextField(
+                value = search,
+                onValueChange = { search = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Search conversations") },
+                singleLine = true
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("All", "WhatsApp").forEach { platform ->
+                    FilterChip(
+                        selected = platformFilter == platform,
+                        onClick = { platformFilter = platform },
+                        label = { Text(platform) }
+                    )
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("All time", "7 days", "30 days").forEach { range ->
+                    FilterChip(
+                        selected = dateFilter == range,
+                        onClick = { dateFilter = range },
+                        label = { Text(range) }
+                    )
+                }
+            }
+            TextButton(onClick = { newestFirst = !newestFirst }) {
+                Text(if (newestFirst) "Newest first · change order" else "Oldest first · change order")
+            }
+            if (loading) {
+                Text("Loading your local archive…", style = MaterialTheme.typography.bodySmall)
+            } else if (visible.isEmpty()) {
+                Text(
+                    if (conversations.isEmpty()) "Your archive is empty. Import a conversation to get started."
+                    else "No conversations match this search.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            } else {
+                Text("${visible.size} conversations", style = MaterialTheme.typography.labelMedium)
+                visible.forEach { conversation ->
+                    TextButton(
+                        onClick = {
+                            val opening = selected?.conversationKey != conversation.conversationKey
+                            selected = if (opening) conversation else null
+                            if (opening) messageSearch = ""
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(Modifier.fillMaxWidth()) {
+                            Text(conversation.displayLabel, color = MaterialTheme.colorScheme.onSurface)
+                            Text(
+                                "${conversation.platform} · Updated ${DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(conversation.lastImportedAt))}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
+            selected?.let { conversation ->
+                androidx.compose.material3.HorizontalDivider()
+                Text(conversation.displayLabel, style = MaterialTheme.typography.titleSmall)
+                OutlinedTextField(
+                    value = messageSearch,
+                    onValueChange = { messageSearch = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Search messages in this conversation") },
+                    singleLine = true
+                )
+                Text(
+                    if (messageSearch.isBlank()) "Showing the latest ${messages.size} messages."
+                    else "${messages.size} matching messages (up to 100).",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                if (messages.isEmpty()) {
+                    Text("No messages found for this conversation.")
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        messages.forEach { message ->
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    if (message.isOutgoing) "You" else message.sender,
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                                Text(message.body, style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                                        .format(Date(message.receivedAt)),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

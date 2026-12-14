@@ -1,0 +1,64 @@
+package app.socialos.intelligence
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ConversationMemoryIndexerTest {
+    @Test fun extractsUsefulTermsFromEnglishAndHinglishText() {
+        val terms = ConversationMemoryIndexer.extractTerms(
+            "Kal college project ke liye database design discuss karte hain"
+        )
+        assertTrue(terms.contains("college"))
+        assertTrue(terms.contains("project"))
+        assertTrue(terms.contains("database"))
+        assertFalse(terms.contains("liye"))
+        assertFalse(terms.contains("karte"))
+    }
+
+    @Test fun termExtractionIsDeterministicAndBounded() {
+        val body = "travel travel plans weekend beach hotel booking train tickets"
+        val first = ConversationMemoryIndexer.extractTerms(body)
+        val second = ConversationMemoryIndexer.extractTerms(body)
+        assertEquals(first, second)
+        assertTrue(first.size <= 8)
+        assertEquals("travel", first.first())
+    }
+
+    @Test fun extractsPlanCommitmentDecisionAndDateSignalsWithEvidenceTypes() {
+        assertTrue(ConversationMemoryIndexer.extractSignals("We should meet tomorrow").containsAll(listOf("plan", "date")))
+        assertTrue(ConversationMemoryIndexer.extractSignals("I'll send the notes next week").containsAll(listOf("commitment", "date")))
+        assertTrue(ConversationMemoryIndexer.extractSignals("We agreed and finalized the plan").contains("decision"))
+        assertTrue(ConversationMemoryIndexer.extractSignals("Kal milte hain, main bhej dunga").containsAll(listOf("plan", "commitment")))
+        assertTrue(ConversationMemoryIndexer.extractSignals("कल मिलते हैं, मैं भेज दूँगा").containsAll(listOf("plan", "commitment")))
+    }
+
+    @Test fun routesQuestionsToRelevantCandidateSignalTypes() {
+        val types = ConversationMemoryIndexer.signalTypesForQuery("What did we decide about the meeting tomorrow?")
+        assertTrue(types.contains("decision"))
+        assertTrue(types.contains("plan"))
+        assertTrue(types.contains("date"))
+    }
+
+    @Test fun expandsEnglishHinglishAndHindiQueryTermsDeterministically() {
+        val expanded = ConversationMemoryIndexer.expandQueryTerms("trip")
+        assertTrue(expanded.containsAll(listOf("trip", "travel", "journey", "safar", "यात्रा")))
+        assertEquals(expanded, ConversationMemoryIndexer.expandQueryTerms("trip"))
+        assertTrue(ConversationMemoryIndexer.expandQueryTerms("पैसा").contains("money"))
+    }
+
+    @Test fun extractsDevanagariWordsIncludingCombiningMarks() {
+        val terms = ConversationMemoryIndexer.extractTerms("यात्रा के लिए पैसा जमा करें")
+        assertTrue(terms.contains("यात्रा"))
+        assertTrue(terms.contains("पैसा"))
+    }
+
+    @Test fun ignoresNumericNoiseAndShortTokens() {
+        val terms = ConversationMemoryIndexer.extractTerms("ok 123 45 x2 plan 2026")
+        assertFalse(terms.contains("123"))
+        assertFalse(terms.contains("45"))
+        assertFalse(terms.contains("ok"))
+        assertTrue(terms.contains("plan"))
+    }
+}

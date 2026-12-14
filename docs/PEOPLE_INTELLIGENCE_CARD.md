@@ -1,0 +1,44 @@
+# People Intelligence Card
+
+## Purpose
+
+Tapping a person from People, the relationship map, or a conversation should open one consistent, compact identity card. It should make PhoenixOS's locally derived understanding inspectable rather than presenting an unexplained personality label.
+
+## Sections
+
+- **Identity:** chosen display name, offline avatar, linked sender labels, source conversations, and message coverage.
+- **About:** concise AI-generated observations grounded in imported messages, each with confidence, last-observed date, and source references.
+- **Communication:** observed conversation style and interaction patterns, with examples or source-message references where available.
+- **Topics & context:** recurring topics and bounded recent context across explicitly linked conversations.
+- **Relationships:** confirmed relationship to the user and confirmed links to other saved people. Potential AI-inferred connections must be visually separate and never silently promoted to confirmed.
+- **Activity:** recent relevant interactions and source coverage, not a simplistic relationship-strength score.
+
+## Evidence and trust rules
+
+- All analysis and storage remain on-device.
+- Never infer a person's sensitive attributes or present speculation as fact.
+- Every AI observation must carry provenance (conversation/message references), confidence, and a last-observed timestamp.
+- Distinguish user-confirmed information, directly observed message patterns, and model-inferred hypotheses.
+- Allow the user to correct, dismiss, hide, or delete every inferred observation.
+- Do not infer closeness from message count or shared group membership alone.
+- A person identity is built only from sender labels the user explicitly linked.
+- No imported message content is sent to a remote service.
+
+## Interaction and visual direction
+
+- Open as a compact bottom sheet/card on phones, expandable to a full profile.
+- Use clear sections, restrained visual hierarchy, and readable evidence details.
+- Animate sheet expansion, section transitions, avatar selection, and relationship-map selection with short, subtle motion.
+- Respect system reduced-motion settings; animations must not delay access to content.
+- Keep the final visual redesign cohesive with the dark/light/system themes and the existing navy/gold direction.
+
+## Implementation sequence
+
+1. Add a versioned local insight model with evidence references and confidence.
+2. Add Room entities/DAO and a migration; preserve existing archive data.
+3. Build deterministic extraction/aggregation first, then connect model-generated observations through the local model interface.
+4. Add correction/dismissal/deletion controls.
+5. Replace the current basic profile dialog with the identity card and reuse it from People and the relationship map.
+6. Add UI tests for provenance labels, corrections, and source deletion behavior.
+
+This document is a product and implementation contract. The existing profile screen is not yet the complete AI identity card, and current relationship inference is not implemented.

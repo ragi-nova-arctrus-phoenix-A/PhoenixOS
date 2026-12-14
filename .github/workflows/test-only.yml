@@ -1,0 +1,40 @@
+name: Test-only verification # Periodic test checkpoint; no APK packaging or artifact upload
+
+on:
+  push:
+    branches: [ "work/writing-style-identity-check" ]
+    paths: [ ".github/workflows/test-only.yml" ]
+  pull_request:
+    branches: [ "work/database-lease-child-coroutine-audit" ]
+    types: [ opened, reopened ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phoenixos-test-only-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+      - name: Fetch checksum-verified official sherpa-onnx runtime
+        run: bash scripts/fetch-sherpa-onnx-runtime.sh
+      - name: Compile and run unit tests (no APK task)
+        run: gradle --no-daemon :app:testDebugUnitTest
+      - name: Compile instrumentation test sources without installing or packaging
+        run: gradle --no-daemon :app:compileDebugAndroidTestKotlin
