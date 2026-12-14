@@ -53,6 +53,33 @@ class ModelFileReplacementTest {
         }
     }
 
+
+    @Test
+    fun recoversPreviousModelAfterInterruptedReplacement() {
+        withTemporaryDirectory { directory ->
+            val target = File(directory, "model.litertlm")
+            val backup = File(directory, "model.litertlm.previous").apply { writeText("known good model") }
+
+            ModelFileReplacement.recover(target)
+
+            assertEquals("known good model", target.readText())
+            assertFalse(backup.exists())
+        }
+    }
+
+    @Test
+    fun removesStaleBackupWhenNewModelIsAlreadyInstalled() {
+        withTemporaryDirectory { directory ->
+            val target = File(directory, "model.litertlm").apply { writeText("new model") }
+            val backup = File(directory, "model.litertlm.previous").apply { writeText("old model") }
+
+            ModelFileReplacement.recover(target)
+
+            assertEquals("new model", target.readText())
+            assertFalse(backup.exists())
+        }
+    }
+
     private fun withTemporaryDirectory(block: (File) -> Unit) {
         val directory = Files.createTempDirectory("phoenix-model-test").toFile()
         try {
