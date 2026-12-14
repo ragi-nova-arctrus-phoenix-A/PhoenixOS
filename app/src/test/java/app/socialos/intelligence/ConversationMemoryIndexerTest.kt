@@ -69,6 +69,16 @@ class ConversationMemoryIndexerTest {
         assertTrue(terms.contains("पैसा"))
     }
 
+    @Test fun boundsMessageAndQueryTextBeforeLexicalAnalysis() {
+        val oversizedMessage = "x".repeat(20_000) + " we should meet tomorrow"
+        assertTrue(ConversationMemoryIndexer.extractTerms(oversizedMessage).isEmpty())
+        assertTrue(ConversationMemoryIndexer.extractSignals(oversizedMessage).isEmpty())
+
+        val oversizedQuery = "x ".repeat(2_001) + "trip"
+        assertTrue(ConversationMemoryIndexer.expandQueryTerms(oversizedQuery).isEmpty())
+        assertTrue(ConversationMemoryIndexer.signalTypesForQuery(oversizedQuery).isEmpty())
+    }
+
     @Test fun ignoresNumericNoiseAndShortTokens() {
         val terms = ConversationMemoryIndexer.extractTerms("ok 123 45 x2 plan 2026")
         assertFalse(terms.contains("123"))
