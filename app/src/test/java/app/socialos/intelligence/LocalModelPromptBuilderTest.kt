@@ -51,6 +51,13 @@ class LocalModelPromptBuilderTest {
         assertTrue(prompt.split("\n").filter { it.startsWith("{\"speaker\"") }.all { it.length <= 400 })
     }
 
+    @Test fun truncatesLongEmojiMessagesWithoutSplittingSurrogatePairs() {
+        val body = "a".repeat(299) + "😀" + "tail"
+        val prompt = LocalModelPromptBuilder.buildReplyPrompt(listOf(message(1, body)))
+        assertTrue(prompt.contains("a".repeat(299) + "😀"))
+        assertFalse(prompt.contains("😀tail"))
+    }
+
     @Test fun includesSenderAttributedMediaContextAsUntrustedData() {
         val media = listOf(MediaContextExcerpt("Contact", "image/jpeg", "visual_labels", "A dog outdoors"))
         val prompt = LocalModelPromptBuilder.buildReplyPrompt(
