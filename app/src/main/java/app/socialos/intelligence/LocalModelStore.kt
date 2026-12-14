@@ -17,8 +17,13 @@ object LocalModelStore {
     private const val STORAGE_RESERVE_BYTES = 64L * 1024L * 1024L
     private const val MODEL_FILE_NAME = "phoenix-local-model.litertlm"
 
-    fun importedModel(context: Context): File? =
-        modelDirectory(context).resolve(MODEL_FILE_NAME).takeIf { it.isFile && it.length() >= MIN_MODEL_BYTES }
+    fun importedModel(context: Context): File? {
+        val directory = modelDirectory(context)
+        val target = directory.resolve(MODEL_FILE_NAME)
+        ModelFileReplacement.recover(target)
+        directory.resolve("$MODEL_FILE_NAME.importing").delete()
+        return target.takeIf { it.isFile && it.length() >= MIN_MODEL_BYTES }
+    }
 
     suspend fun importModel(context: Context, uri: Uri): File = withContext(Dispatchers.IO) {
         val resolver = context.contentResolver
@@ -80,7 +85,15 @@ object LocalModelStore {
 
     fun removeImportedModel(context: Context): Boolean {
         val directory = modelDirectory(context)
-        return !directory.resolve(MODEL_FILE_NAME).exists() || directory.resolve(MODEL_FILE_NAME).delete()
+        var removed = true
+        listOf(
+            directory.resolve(MODEL_FILE_NAME),
+            directory.resolve("$MODEL_FILE_NAME.importing"),
+            directory.resolve("$MODEL_FILE_NAME.previous")
+        ).forEach { file ->
+            if (file.exists() && !file.delete()) removed = false
+        }
+        return removed
     }
 
     private fun modelDirectory(context: Context): File =
