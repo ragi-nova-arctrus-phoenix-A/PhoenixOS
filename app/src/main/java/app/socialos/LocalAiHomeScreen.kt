@@ -386,9 +386,7 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                                 val withMedia = selected.copy(mediaContext = media.distinctBy { it.attachmentId }.take(6).map {
                                     MediaContextExcerpt(it.senderLabel, it.mimeType, it.category, it.description, it.transcript)
                                 })
-                                val prepared = indexedTotal to withMedia
-                                val indexedTotal = prepared.first
-                                val bundle = prepared.second
+                                val bundle = withMedia
                                 contextBundle = bundle
                                 contextStatus = if (bundle.messages.isEmpty()) {
                                     "No messages found for this person. Check that their sender labels are linked in People."
@@ -440,9 +438,7 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                                         MediaContextExcerpt(it.senderLabel, it.mimeType, it.category, it.description, it.transcript)
                                     }
                                 )
-                                val prepared = memory to withMedia
-                                val memory = prepared.first
-                                val bundle = prepared.second
+                                val bundle = withMedia
                                 contextBundle = bundle
                                 contextStatus = if (bundle.messages.isEmpty()) "No usable messages found in this conversation." else
                                     "Indexed ${memory.totalIndexed} messages across the full imported history; added ${memory.processedThisRun} new messages this pass. Prepared ${bundle.messages.size} relevant/recent messages from ${bundle.totalAvailable} candidates."
