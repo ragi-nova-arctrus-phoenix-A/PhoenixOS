@@ -85,12 +85,22 @@ object LocalModelPromptBuilder {
         // commonly share the default ID 0, so preserve each of those prompt inputs.
         val seenPersistedIds = HashSet<Long>()
         // Resolve duplicate persisted rows newest-first, then restore chronological
-        // order for prompt serialization. Sorting only after de-duplication would
-        // retain the stale/oldest copy when an archive contains duplicate IDs.
-        val chronological = messages
-            .sortedByDescending { it.receivedAt }
-            .filter { message -> message.id <= 0L || seenPersistedIds.add(message.id) }
-            .sortedBy { it.receivedAt }
+        // order for prompt serialization. For equal timestamps, later input order is
+        // the best available tie-breaker because archive rows can share millisecond time.
+        val chronological = messages.withIndex()
+            .sortedWith(
+                compareByDescending<IndexedValue<SocialMessage>> { it.value.receivedAt }
+                    .thenByDescending { it.index }
+            )
+            .filter { indexed ->
+                val message = indexed.value
+                message.id <= 0L || seenPersistedIds.add(message.id)
+            }
+            .sortedWith(
+                compareBy<IndexedValue<SocialMessage>> { it.value.receivedAt }
+                    .thenBy { it.index }
+            )
+            .map { it.value }
         if (chronological.size <= MAX_MESSAGES) return chronological
         val recentCount = 8
         val historicalSlots = MAX_MESSAGES - recentCount
