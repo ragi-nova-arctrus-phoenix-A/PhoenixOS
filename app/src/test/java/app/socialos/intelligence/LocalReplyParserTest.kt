@@ -60,6 +60,16 @@ class LocalReplyParserTest {
         }
     }
 
+    @Test fun rejectsUnpunctuatedAndWordBasedExtraHeadings() {
+        val extraHeadings = listOf("Option 10", "Fourth option:", "Fifth option - extra", "Alternative 2:")
+        extraHeadings.forEach { heading ->
+            val parsed = LocalReplyParser.parse(
+                "NATURAL: First.\nFRIENDLY: Second.\nTHOUGHTFUL: Third.\n$heading"
+            )
+            assertTrue("$heading must be rejected", parsed.isEmpty())
+        }
+    }
+
     @Test fun ignoresUnlabelledPreamble() {
         val parsed = LocalReplyParser.parse(
             "Here are three options:\nNATURAL: Okay.\nFRIENDLY: Sounds great!\nTHOUGHTFUL: Let me consider that."
