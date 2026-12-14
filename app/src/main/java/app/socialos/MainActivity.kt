@@ -1218,16 +1218,19 @@ private fun PhoenixOSHome() {
                         }
                         Button(
                             onClick = {
+                                val conversationKeyToCheck = selectedStyleScanKey
                                 scope.launch {
                                     styleScanning = true
                                     styleDeviation = null
                                     styleScanStatus = "Comparing message patterns locally…"
                                     val result = runCatching {
-                                        DatabaseAccess.scope.withAccess {
+                                        val inputs = DatabaseAccess.scope.withAccess {
                                             val dao = LocalDatabase.get(context).messageDao()
-                                            val baseline = dao.trustedOutgoingForStyleAnalysisExcluding(selectedStyleScanKey)
-                                            val sample = dao.outgoingMessagesForStyleCheck(selectedStyleScanKey)
-                                            WritingStyleDeviationAnalyzer.compare(baseline, sample)
+                                            dao.trustedOutgoingForStyleAnalysisExcluding(conversationKeyToCheck) to
+                                                dao.outgoingMessagesForStyleCheck(conversationKeyToCheck)
+                                        }
+                                        withContext(Dispatchers.Default) {
+                                            WritingStyleDeviationAnalyzer.compare(inputs.first, inputs.second)
                                         }
                                     }
                                     result.onSuccess { deviation ->
@@ -1295,24 +1298,27 @@ private fun PhoenixOSHome() {
                             )
                             Button(
                                 onClick = {
+                                    val screenshotSampleText = screenshotOcrText
                                     scope.launch {
                                         styleScanning = true
                                         val result = runCatching {
-                                            DatabaseAccess.scope.withAccess {
-                                                val baseline = LocalDatabase.get(context).messageDao().trustedOutgoingForStyleAnalysis()
-                                                val now = System.currentTimeMillis()
-                                                val sample = screenshotOcrText.lineSequence().map { it.trim() }.filter { it.isNotBlank() }
-                                                    .mapIndexed { index, body ->
-                                                        SocialMessage(
-                                                            id = (index + 1).toLong(),
-                                                            platform = "Screenshot OCR",
-                                                            sender = "You",
-                                                            body = body,
-                                                            receivedAt = now + index,
-                                                            conversationKey = "local-screenshot-review",
-                                                            isOutgoing = true
-                                                        )
-                                                    }.toList()
+                                            val baseline = DatabaseAccess.scope.withAccess {
+                                                LocalDatabase.get(context).messageDao().trustedOutgoingForStyleAnalysis()
+                                            }
+                                            val now = System.currentTimeMillis()
+                                            val sample = screenshotSampleText.lineSequence().map { it.trim() }.filter { it.isNotBlank() }
+                                                .mapIndexed { index, body ->
+                                                    SocialMessage(
+                                                        id = (index + 1).toLong(),
+                                                        platform = "Screenshot OCR",
+                                                        sender = "You",
+                                                        body = body,
+                                                        receivedAt = now + index,
+                                                        conversationKey = "local-screenshot-review",
+                                                        isOutgoing = true
+                                                    )
+                                                }.toList()
+                                            withContext(Dispatchers.Default) {
                                                 WritingStyleDeviationAnalyzer.compare(baseline, sample)
                                             }
                                         }
