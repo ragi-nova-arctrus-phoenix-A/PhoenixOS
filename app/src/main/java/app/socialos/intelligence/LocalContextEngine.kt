@@ -104,12 +104,14 @@ object LocalContextEngine {
         }.take(maxMessages)
 
         val chosen = mutableListOf<SocialMessage>()
+        val selectedCandidates = mutableListOf<SocialMessage>()
         var usedCharacters = 0
         for (message in candidates) {
             val remaining = maxCharacters - usedCharacters
             if (remaining <= 0) break
             val clipped = message.body.takeUtf16Safely(remaining)
             if (clipped.isBlank()) continue
+            selectedCandidates += message
             chosen += message.copy(body = clipped)
             usedCharacters += clipped.length
             if (clipped.length < message.body.length) break
@@ -122,9 +124,11 @@ object LocalContextEngine {
             .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
             .take(5).map { it.key }
 
-        val selectedPersistedIds = chosen.filter { it.id > 0L }.map { it.id }.toSet()
+        // Track selection against the pre-copy candidates: output clipping creates new
+        // SocialMessage instances, but unsaved rows still need their original identity.
+        val selectedPersistedIds = selectedCandidates.filter { it.id > 0L }.map { it.id }.toSet()
         val selectedUnsaved = Collections.newSetFromMap(IdentityHashMap<SocialMessage, Boolean>())
-        chosen.filter { it.id <= 0L }.forEach { selectedUnsaved.add(it) }
+        selectedCandidates.filter { it.id <= 0L }.forEach { selectedUnsaved.add(it) }
         fun isSelected(message: SocialMessage): Boolean =
             if (message.id > 0L) message.id in selectedPersistedIds else selectedUnsaved.contains(message)
         return LocalContextBundle(
