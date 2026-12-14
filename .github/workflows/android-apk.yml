@@ -3,7 +3,7 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [ "main", "architecture/strict-local-only", "feature/**" ]
+    branches: [ "main", "architecture/strict-local-only", "feature/**", "fix/**" ]
 
 permissions:
   contents: read
@@ -43,7 +43,35 @@ jobs:
           emulator-boot-timeout: 900
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none -memory 2048 -cores 2
           disable-animations: true
-          script: gradle --no-daemon -PciEmulator=true :app:connectedDebugAndroidTest
+          script: |
+            set -euo pipefail
+            gradle --no-daemon -PciEmulator=true :app:assembleDebug :app:assembleDebugAndroidTest
+            adb wait-for-device
+            for attempt in $(seq 1 60); do
+              if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
+                break
+              fi
+              sleep 2
+            done
+            test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            set +e
+            adb shell am instrument -w -r app.socialos.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee instrumentation-results.txt
+            instrument_status=${PIPESTATUS[0]}
+            set -e
+            if [ "$instrument_status" -ne 0 ]; then
+              echo "Instrumentation runner exited with status $instrument_status"
+              exit "$instrument_status"
+            fi
+            if grep -q "INSTRUMENTATION_STATUS_CODE: -2" instrumentation-results.txt; then
+              echo "One or more instrumentation tests failed."
+              exit 1
+            fi
+            if ! grep -q "INSTRUMENTATION_CODE: -1" instrumentation-results.txt; then
+              echo "Instrumentation did not report a successful completion."
+              exit 1
+            fi
       - name: Report APK size and packaged native ABIs
         shell: bash
         run: |
