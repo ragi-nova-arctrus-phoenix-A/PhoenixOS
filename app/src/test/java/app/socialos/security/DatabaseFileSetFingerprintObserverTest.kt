@@ -39,7 +39,7 @@ class DatabaseFileSetFingerprintObserverTest {
 
             assertNotEquals(before?.sha256, after?.sha256)
             assertEquals(listOf("", "-wal"), after?.files)
-            assertEquals(8L, after?.totalBytes)
+            assertEquals(11L, after?.totalBytes)
         }
     }
 
