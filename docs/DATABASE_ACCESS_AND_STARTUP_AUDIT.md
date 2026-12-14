@@ -32,7 +32,14 @@ A scan of all 47 Kotlin files under \`app/src/main/java\` found direct \`LocalDa
 
 The scan found the only \`Room.databaseBuilder\` invocation in \`LocalDatabase.kt\`. It found no \`WorkManager\`, \`CoroutineWorker\`, database \`Flow\`/DAO Flow collector, or database injection implementation in the scanned main Kotlin source. \`LocalModelRuntime\` does use a \`StateFlow\`, but it is model-runtime state, not a database Flow. This inventory should be repeated if new source files, background schedulers, or database access abstractions are introduced.
 
-The five caller files still contain many separate call sites. In particular, UI callbacks and Compose effects can begin database operations independently; the inventory is not a reason to rely on screen-level serialization.
+The five caller files still contain many separate call sites. In particular, UI callbacks and Compose effects can begin database operations independently; the inventory is not a reason to rely on screen-level serialization. The first production migration now scopes both conversation-list loading and selected-conversation message queries in `ConversationArchiveCard.kt` through the shared `DatabaseAccess.scope.withAccess { ... }`. DAO acquisition and each suspend query remain inside the lease; no DAO or Flow escapes. The other four caller files remain unleased.
+
+## Lease migration progress
+
+- `DatabaseAccess` now owns the single process-wide `DatabaseMaintenanceGate` and its `DatabaseAccessScope`.
+- `ConversationArchiveCard` is the first migrated production caller. Its list and message-query operations each hold an access lease for the complete suspend operation.
+- `MainActivity.kt`, `LocalAiHomeScreen.kt`, `ContactsManagerCard.kt`, and `RelationshipMapCard.kt` still contain unleased access paths.
+- This partial migration does not permit maintenance: the gate is not yet enforced by `LocalDatabase.get()`, and most callers remain unleased.
 
 ## Restore implications
 
