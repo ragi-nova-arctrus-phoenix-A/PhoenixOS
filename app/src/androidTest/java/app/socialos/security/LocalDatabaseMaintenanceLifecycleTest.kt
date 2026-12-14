@@ -35,7 +35,7 @@ class LocalDatabaseMaintenanceLifecycleTest {
             scope.withMaintenance {
                 LocalDatabase.closeForMaintenance()
             }
-            assertFalse(firstDatabase.isOpen)
+            assertFalse(openedDatabase.isOpen)
 
             val reopenedDatabase = scope.withAccess {
                 LocalDatabase.get(context, databaseName).also {
