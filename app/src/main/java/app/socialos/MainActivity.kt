@@ -1511,7 +1511,8 @@ private suspend fun saveScreenshotChatImport(
     newPersonName: String
 ): ImportSaveResult {
     require(chatKind == "one_to_one" || chatKind == "group") { "Confirm whether this is a one-to-one or group conversation." }
-    val db = LocalDatabase.get(context)
+    return DatabaseAccess.scope.withAccess {
+        val db = LocalDatabase.get(context)
     val archive = db.archiveDao()
     val now = System.currentTimeMillis()
     val conversationTitle = title.trim().ifBlank { "Screenshot conversation" }.take(80)
@@ -1535,7 +1536,7 @@ private suspend fun saveScreenshotChatImport(
     val conversationKey = "screenshot:${sha256(contentHash).take(32)}"
     val importId = UUID.randomUUID().toString()
 
-    return db.withTransaction {
+        db.withTransaction {
         if (archive.hasImport(contentHash) > 0) return@withTransaction ImportSaveResult(0, true)
         val linkedContact = if (chatKind == "one_to_one" && contact == null) {
             val created = ContactIdentity(
@@ -1606,6 +1607,7 @@ private suspend fun saveScreenshotChatImport(
             )
         }
         ImportSaveResult(insertedCount, false)
+        }
     }
 }
 
@@ -1621,13 +1623,14 @@ private suspend fun saveWhatsAppImport(
     require(selectedSelf.isNotBlank()) { "Select which participant is you." }
     require(preview.participants.any { it.first == selectedSelf }) { "The selected identity is not in this export." }
 
-    val db = LocalDatabase.get(context)
+    return DatabaseAccess.scope.withAccess {
+        val db = LocalDatabase.get(context)
     val archive = db.archiveDao()
     val now = System.currentTimeMillis()
     val importId = UUID.randomUUID().toString()
     val conversationKey = selectedConversationKey.ifBlank { preview.conversationKey }
     val contentHash = sha256("$conversationKey|${preview.contentHash}")
-    val inserted = db.withTransaction {
+        db.withTransaction {
         val identity = archive.identity()
         if (identity == null) {
             require(preferredName.isNotBlank()) { "Enter the name PhoenixOS should use for you." }
@@ -1749,7 +1752,8 @@ private suspend fun saveWhatsAppImport(
         )
         ImportSaveResult(newlyInserted, false)
     }
-    return inserted
+        }
+    }
 }
 
 private fun normalizeParticipantLabel(value: String): String =
