@@ -470,6 +470,8 @@ internal fun LocalAiHomeScreen(
                                         replyLanguage,
                                         styleProfile
                                     ))
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
                                 } catch (error: Exception) {
                                     replyStatus = error.message ?: "Local generation failed."
                                 }
