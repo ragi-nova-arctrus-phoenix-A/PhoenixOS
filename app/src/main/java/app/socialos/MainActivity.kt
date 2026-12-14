@@ -1384,6 +1384,14 @@ private fun PhoenixOSHome() {
                             enabled = !styleScanning && manualStyleSampleText.lineSequence().count { it.isNotBlank() } in 8..WritingStyleSampleParser.MAX_SAMPLE_MESSAGES,
                             modifier = Modifier.fillMaxWidth()
                         ) { Text(if (styleScanning) "Checking…" else "Compare pasted messages") }
+                        TextButton(
+                            onClick = {
+                                manualStyleSampleText = ""
+                                styleDeviation = null
+                                styleScanStatus = ""
+                            },
+                            enabled = manualStyleSampleText.isNotBlank() && !styleScanning
+                        ) { Text("Clear pasted sample") }
                         if (styleScanStatus.isNotBlank()) Text(styleScanStatus, style = MaterialTheme.typography.bodySmall)
                         styleDeviation?.let { result ->
                             Text("Heuristic style-difference index: ${result.differenceScore}/100 · Review cue: ${WritingStyleDeviationAnalyzer.REVIEW_THRESHOLD}", style = MaterialTheme.typography.titleSmall)
