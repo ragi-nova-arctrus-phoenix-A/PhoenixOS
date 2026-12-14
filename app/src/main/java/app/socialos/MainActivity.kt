@@ -194,13 +194,7 @@ private fun PhoenixOSHome() {
             WhatsAppMediaZipImport.deleteAbandonedTemporaryArchives(context.cacheDir)
             TemporaryMediaCacheCleanup.deleteStaleTemporaryFiles(context.cacheDir)
         }
-        val startup = runCatching {
-            DatabaseAccess.scope.withAccess {
-                val database = LocalDatabase.get(context)
-                database.openHelper.writableDatabase
-                CommunicationStyleAnalyzer.analyze(database.messageDao().trustedOutgoingForStyleAnalysis())
-            }
-        }
+        val startup = runCatching { analyzeTrustedCommunicationStyle(context) }
         startup.onSuccess { styleProfile = it }
         startup.exceptionOrNull()?.let { error ->
             if (error is DatabaseKeyUnavailableException) {
@@ -239,23 +233,26 @@ private fun PhoenixOSHome() {
             val profileData = DatabaseAccess.scope.withAccess {
                 val archive = LocalDatabase.get(context).archiveDao()
                 val dao = LocalDatabase.get(context).messageDao()
-                val conversations = archive.conversations()
-                val style = CommunicationStyleAnalyzer.analyze(dao.trustedOutgoingForStyleAnalysis())
-                val firstPage = dao.firstUnreviewedOutgoingStyleReviewPage()
-                val recent = dao.recentlyReviewedOutgoingForStyleReview()
-                val decisions = dao.writingStyleReviews().associate { it.messageId to it.decision }
-                Triple(conversations, style, Triple(firstPage, recent, decisions))
+                CommunicationProfileLoadData(
+                    conversations = archive.conversations(),
+                    styleMessages = dao.trustedOutgoingForStyleAnalysis(),
+                    firstPage = dao.firstUnreviewedOutgoingStyleReviewPage(),
+                    recent = dao.recentlyReviewedOutgoingForStyleReview(),
+                    decisions = dao.writingStyleReviews().associate { it.messageId to it.decision }
+                )
             }
-            styleScanConversations = profileData.first
-            styleProfile = profileData.second
-            val firstPage = profileData.third.first
+            styleScanConversations = profileData.conversations
+            styleProfile = withContext(Dispatchers.Default) {
+                CommunicationStyleAnalyzer.analyze(profileData.styleMessages)
+            }
+            val firstPage = profileData.firstPage
             styleReviewCandidates = firstPage.take(20)
             val cursor = styleReviewCandidates.lastOrNull()
             styleReviewCursorAt = cursor?.receivedAt ?: 0L
             styleReviewCursorId = cursor?.id ?: 0L
             styleReviewHasMore = firstPage.size > 20
-            styleReviewRecent = profileData.third.second
-            styleReviewDecisions = profileData.third.third
+            styleReviewRecent = profileData.recent
+            styleReviewDecisions = profileData.decisions
             if (selectedStyleScanKey.isBlank()) selectedStyleScanKey = styleScanConversations.firstOrNull()?.conversationKey.orEmpty()
         }
     }
@@ -343,9 +340,13 @@ private fun PhoenixOSHome() {
                 mediaZipMatches = emptyMap()
                 mediaZipStatus = "Optional: select the companion ZIP to match exported media."
                 importStatus = "Reading and identifying participants on this device…"
-                val result = DatabaseAccess.scope.withAccess {
+                val parsedExport = withContext(Dispatchers.IO) {
+                    runCatching { readWhatsAppExport(context, uri) }
+                }
+                val result = if (parsedExport.isSuccess) {
+                    val parsed = parsedExport.getOrThrow()
                     runCatching {
-                        val parsed = readWhatsAppExport(context, uri)
+                        DatabaseAccess.scope.withAccess {
                         val archive = LocalDatabase.get(context).archiveDao()
                         val identity = archive.identity()
                         val incomingLabels = parsed.participants.map { it.first }
@@ -377,7 +378,10 @@ private fun PhoenixOSHome() {
                             matches = matches,
                             savedIdentityName = identity?.preferredName
                         )
+                        }
                     }
+                } else {
+                    Result.failure(parsedExport.exceptionOrNull() ?: IllegalStateException("WhatsApp export parsing failed."))
                 }
                 result.onSuccess { parsed ->
                     preview = parsed
@@ -1025,9 +1029,7 @@ private fun PhoenixOSHome() {
                                             mediaZipUri = null
                                             mediaRefreshToken++
                                             mediaZipMatches = emptyMap()
-                                            styleProfile = DatabaseAccess.scope.withAccess {
-                                                CommunicationStyleAnalyzer.analyze(LocalDatabase.get(context).messageDao().trustedOutgoingForStyleAnalysis())
-                                            }
+                                            styleProfile = analyzeTrustedCommunicationStyle(context)
                                         }.onFailure { error ->
                                             importStatus = error.message ?: "Could not save this conversation."
                                         }
@@ -1082,12 +1084,14 @@ private fun PhoenixOSHome() {
                                                     val dao = LocalDatabase.get(context).messageDao()
                                                     dao.saveWritingStyleReview(WritingStyleReview(message.id, decision, System.currentTimeMillis()))
                                                     dao.recentlyReviewedOutgoingForStyleReview() to
-                                                        CommunicationStyleAnalyzer.analyze(dao.trustedOutgoingForStyleAnalysis())
+                                                        dao.trustedOutgoingForStyleAnalysis()
                                                 }
                                                 styleReviewDecisions = styleReviewDecisions + (message.id to decision)
                                                 styleReviewCandidates = styleReviewCandidates.filterNot { it.id == message.id }
                                                 styleReviewRecent = refreshed.first
-                                                styleProfile = refreshed.second
+                                                styleProfile = withContext(Dispatchers.Default) {
+                                                    CommunicationStyleAnalyzer.analyze(refreshed.second)
+                                                }
                                             }
                                         }) { Text("Approve") }
                                         TextButton(onClick = {
@@ -1154,11 +1158,13 @@ private fun PhoenixOSHome() {
                                                         val dao = LocalDatabase.get(context).messageDao()
                                                         dao.saveWritingStyleReview(WritingStyleReview(message.id, value, System.currentTimeMillis()))
                                                         dao.recentlyReviewedOutgoingForStyleReview() to
-                                                            CommunicationStyleAnalyzer.analyze(dao.trustedOutgoingForStyleAnalysis())
+                                                            dao.trustedOutgoingForStyleAnalysis()
                                                     }
                                                     styleReviewDecisions = styleReviewDecisions + (message.id to value)
                                                     styleReviewRecent = refreshed.first
-                                                    styleProfile = refreshed.second
+                                                    styleProfile = withContext(Dispatchers.Default) {
+                                                        CommunicationStyleAnalyzer.analyze(refreshed.second)
+                                                    }
                                                 }
                                             }) { Text(label) }
                                         }
@@ -1168,8 +1174,11 @@ private fun PhoenixOSHome() {
                                                     val dao = LocalDatabase.get(context).messageDao()
                                                     dao.clearWritingStyleReview(message.id)
                                                     val page = dao.firstUnreviewedOutgoingStyleReviewPage()
-                                                    Triple(page, dao.recentlyReviewedOutgoingForStyleReview(),
-                                                        CommunicationStyleAnalyzer.analyze(dao.trustedOutgoingForStyleAnalysis()))
+                                                    Triple(
+                                                        page,
+                                                        dao.recentlyReviewedOutgoingForStyleReview(),
+                                                        dao.trustedOutgoingForStyleAnalysis()
+                                                    )
                                                 }
                                                 styleReviewDecisions = styleReviewDecisions - message.id
                                                 val page = refreshed.first
@@ -1177,7 +1186,9 @@ private fun PhoenixOSHome() {
                                                 page.take(20).lastOrNull()?.let { styleReviewCursorAt = it.receivedAt; styleReviewCursorId = it.id }
                                                 styleReviewHasMore = page.size > 20
                                                 styleReviewRecent = refreshed.second
-                                                styleProfile = refreshed.third
+                                                styleProfile = withContext(Dispatchers.Default) {
+                                                    CommunicationStyleAnalyzer.analyze(refreshed.third)
+                                                }
                                             }
                                         }) { Text("Undo") }
                                     }
@@ -1754,6 +1765,25 @@ private suspend fun saveWhatsAppImport(
     }
         }
     }
+
+private data class CommunicationProfileLoadData(
+    val conversations: List<ArchivedConversation>,
+    val styleMessages: List<SocialMessage>,
+    val firstPage: List<SocialMessage>,
+    val recent: List<SocialMessage>,
+    val decisions: Map<Long, String>
+)
+
+private suspend fun analyzeTrustedCommunicationStyle(context: Context): CommunicationStyleProfile {
+    val messages = DatabaseAccess.scope.withAccess {
+        val database = LocalDatabase.get(context)
+        database.openHelper.writableDatabase
+        database.messageDao().trustedOutgoingForStyleAnalysis()
+    }
+    return withContext(Dispatchers.Default) {
+        CommunicationStyleAnalyzer.analyze(messages)
+    }
+}
 
 private fun normalizeParticipantLabel(value: String): String =
     java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFKC)
