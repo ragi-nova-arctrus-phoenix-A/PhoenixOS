@@ -1,4 +1,4 @@
-name: Test-only verification # Recheck cancellable workflows and Unicode-safe prompts; test-only, no APK or artifact upload
+name: Test-only verification # Verify cancellation tests, model-import cancellation and shared Unicode signals; test-only, no APK or artifact upload
 
 on:
   push:
