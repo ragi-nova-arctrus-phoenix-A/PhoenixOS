@@ -1,8 +1,10 @@
 package app.socialos.intelligence
 
+import java.util.Locale
+
 /**
  * Parses the three labelled reply options requested by LocalModelPromptBuilder.
- * Unknown or incomplete model output is rejected rather than being mislabelled.
+ * Unknown, duplicate or incomplete model output is rejected rather than being mislabelled.
  */
 object LocalReplyParser {
     private val heading = Regex("""^(NATURAL|FRIENDLY|THOUGHTFUL)\s*[:：-]?\s*(.*)$""", RegexOption.IGNORE_CASE)
@@ -11,6 +13,7 @@ object LocalReplyParser {
         if (raw.isBlank()) return emptyList()
         val sections = linkedMapOf<ReplyStyle, StringBuilder>()
         var current: ReplyStyle? = null
+        var duplicateHeading = false
 
         raw.lineSequence().forEach { line ->
             val normalized = line.trim()
@@ -20,18 +23,22 @@ object LocalReplyParser {
                 .trimStart('#', '>', '-', '*', ' ')
             val match = heading.matchEntire(normalized)
             if (match != null) {
-                current = when (match.groupValues[1].uppercase()) {
+                val style = when (match.groupValues[1].uppercase(Locale.ROOT)) {
                     "NATURAL" -> ReplyStyle.NATURAL
                     "FRIENDLY" -> ReplyStyle.FRIENDLY
                     "THOUGHTFUL" -> ReplyStyle.THOUGHTFUL
                     else -> null
                 }
-                current?.let { style ->
-                    sections.putIfAbsent(style, StringBuilder())
-                    match.groupValues[2].trim().takeIf { it.isNotBlank() }?.let { body ->
-                        val target = sections.getValue(style)
-                        if (target.isNotEmpty()) target.append(' ')
-                        target.append(body)
+                if (style != null && sections.containsKey(style)) {
+                    duplicateHeading = true
+                    current = null
+                } else {
+                    current = style
+                    current?.let { selectedStyle ->
+                        sections[selectedStyle] = StringBuilder()
+                        match.groupValues[2].trim().takeIf { it.isNotBlank() }?.let { body ->
+                            sections.getValue(selectedStyle).append(body)
+                        }
                     }
                 }
             } else if (current != null && line.isNotBlank()) {
@@ -45,7 +52,7 @@ object LocalReplyParser {
         }
 
         val expected = listOf(ReplyStyle.NATURAL, ReplyStyle.FRIENDLY, ReplyStyle.THOUGHTFUL)
-        if (sections.keys != expected.toSet()) return emptyList()
+        if (duplicateHeading || sections.keys != expected.toSet()) return emptyList()
         return expected.mapNotNull { style ->
             sections[style]?.toString()?.trim()
                 ?.takeIf { it.isNotBlank() }
