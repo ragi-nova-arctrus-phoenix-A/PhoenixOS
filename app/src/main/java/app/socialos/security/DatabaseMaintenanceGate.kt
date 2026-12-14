@@ -1,6 +1,8 @@
 package app.socialos.security
 
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 /**
  * Process-local admission gate for database work.
@@ -14,62 +16,75 @@ import java.util.concurrent.atomic.AtomicBoolean
  * to lease-scoped access.
  */
 class DatabaseMaintenanceGate {
-    private val monitor = Object()
+    private val lock = ReentrantLock(true)
+    private val changed = lock.newCondition()
     private var activeAccesses = 0
     private var waitingMaintainers = 0
     private var maintenanceActive = false
 
     internal val pendingMaintenanceRequests: Int
-        get() = synchronized(monitor) { waitingMaintainers }
+        get() = lock.withLock { waitingMaintainers }
 
     internal val activeAccessCount: Int
-        get() = synchronized(monitor) { activeAccesses }
+        get() = lock.withLock { activeAccesses }
 
     fun acquireAccess(): AccessLease {
-        synchronized(monitor) {
+        lock.lock()
+        try {
             while (maintenanceActive || waitingMaintainers > 0) {
-                monitor.wait()
+                awaitChange()
             }
             activeAccesses += 1
             return AccessLease(this)
+        } finally {
+            lock.unlock()
         }
     }
 
     fun acquireMaintenance(): MaintenanceLease {
-        synchronized(monitor) {
-            waitingMaintainers += 1
-            try {
-                while (maintenanceActive || activeAccesses > 0) {
-                    monitor.wait()
-                }
-                waitingMaintainers -= 1
-                maintenanceActive = true
-                return MaintenanceLease(this)
-            } catch (interrupted: InterruptedException) {
-                waitingMaintainers -= 1
-                monitor.notifyAll()
-                Thread.currentThread().interrupt()
-                throw IllegalStateException(
-                    "Interrupted while waiting for database maintenance access.",
-                    interrupted
-                )
+        lock.lock()
+        waitingMaintainers += 1
+        try {
+            while (maintenanceActive || activeAccesses > 0) {
+                awaitChange()
             }
+            waitingMaintainers -= 1
+            maintenanceActive = true
+            return MaintenanceLease(this)
+        } catch (interrupted: IllegalStateException) {
+            waitingMaintainers -= 1
+            changed.signalAll()
+            throw interrupted
+        } finally {
+            lock.unlock()
+        }
+    }
+
+    private fun awaitChange() {
+        try {
+            changed.await()
+        } catch (interrupted: InterruptedException) {
+            Thread.currentThread().interrupt()
+            throw IllegalStateException(
+                "Interrupted while waiting for database access.",
+                interrupted
+            )
         }
     }
 
     private fun releaseAccess() {
-        synchronized(monitor) {
+        lock.withLock {
             check(activeAccesses > 0) { "No database access lease is active." }
             activeAccesses -= 1
-            monitor.notifyAll()
+            changed.signalAll()
         }
     }
 
     private fun releaseMaintenance() {
-        synchronized(monitor) {
+        lock.withLock {
             check(maintenanceActive) { "Database maintenance is not active." }
             maintenanceActive = false
-            monitor.notifyAll()
+            changed.signalAll()
         }
     }
 
