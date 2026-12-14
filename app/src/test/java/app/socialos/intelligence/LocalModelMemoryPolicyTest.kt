@@ -39,6 +39,41 @@ class LocalModelMemoryPolicyTest {
     }
 
     @Test
+    fun acceptsExactlyAtRequiredMemoryBoundary() {
+        val modelBytes = 256L * 1024L * 1024L
+        val required = modelBytes * LocalModelMemoryPolicy.MODEL_OVERHEAD_NUMERATOR /
+            LocalModelMemoryPolicy.MODEL_OVERHEAD_DENOMINATOR +
+            LocalModelMemoryPolicy.SYSTEM_RESERVE_BYTES
+        val atBoundary = LocalModelMemoryPolicy.evaluate(modelBytes, required, false)
+        val belowBoundary = LocalModelMemoryPolicy.evaluate(modelBytes, required - 1L, false)
+
+        assertTrue(atBoundary.accepted)
+        assertFalse(belowBoundary.accepted)
+    }
+
+    @Test
+    fun saturatesRequiredMemoryInsteadOfOverflowingForHugeModelSizes() {
+        val result = LocalModelMemoryPolicy.evaluate(
+            modelBytes = Long.MAX_VALUE,
+            availableBytes = Long.MAX_VALUE,
+            lowMemory = false
+        )
+
+        assertFalse(result.accepted)
+        assertTrue(result.requiredBytes > 0L)
+    }
+
+    @Test
+    fun rejectsNegativeAvailableMemoryAndNegativeReserve() {
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            LocalModelMemoryPolicy.evaluate(1L, -1L, false)
+        }
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            LocalModelMemoryPolicy.evaluate(1L, 1L, false, systemReserveBytes = -1L)
+        }
+    }
+
+    @Test
     fun rejectsInvalidSizes() {
         try {
             LocalModelMemoryPolicy.evaluate(0L, 1024L, false)
