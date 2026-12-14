@@ -27,6 +27,23 @@ class ScreenshotChatParserTest {
         assertTrue(result.warnings.any { it.contains("suggestions only") })
     }
 
+    @Test fun preservesDevanagariOcrTextWithoutRewritingIt() {
+        val original = "नमस्ते, क्या आप कल मिल सकते हैं?"
+        val result = ScreenshotChatParser.parse(
+            listOf(
+                ScreenshotOcrLine("चैट संपर्क", 420, 20, 650, 58),
+                ScreenshotOcrLine(original, 30, 180, 300, 225),
+                ScreenshotOcrLine("हाँ, बिल्कुल।", 610, 260, 950, 305),
+                ScreenshotOcrLine("धन्यवाद", 40, 340, 180, 385)
+            ),
+            imageWidth = 1_000,
+            imageHeight = 1_600
+        )
+        assertTrue(result.isLikelyChat)
+        assertEquals(original, result.messages.first().text)
+        assertEquals("हाँ, बिल्कुल।", result.messages[1].text)
+    }
+
     @Test fun keepsCenteredRowsUncertain() {
         val result = ScreenshotChatParser.parse(
             listOf(
