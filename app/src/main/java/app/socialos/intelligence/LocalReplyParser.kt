@@ -50,9 +50,11 @@ object LocalReplyParser {
             } else if (current != null && line.isNotBlank()) {
                 val cleaned = line.trim().removePrefix("- ").removePrefix("* ").trim()
                 if (cleaned.isNotBlank()) {
-                    val target = sections.getValue(current!!)
-                    if (target.isNotEmpty()) target.append(' ')
-                    target.append(cleaned)
+                    current?.let { style ->
+                        val target = sections.getValue(style)
+                        if (target.isNotEmpty()) target.append(' ')
+                        target.append(cleaned)
+                    }
                 }
             }
         }
