@@ -3,7 +3,6 @@ package app.socialos.security
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
@@ -30,6 +29,7 @@ class DatabaseMaintenanceGateTest {
             val laterAccessFuture = executor.submit<DatabaseMaintenanceGate.AccessLease> {
                 gate.acquireAccess()
             }
+            awaitPendingAccesses(gate, 1)
 
             assertTimeout(maintenanceFuture)
             assertTimeout(laterAccessFuture)
@@ -75,8 +75,8 @@ class DatabaseMaintenanceGateTest {
             started.countDown()
             try {
                 gate.acquireMaintenance()
-            } catch (_: IllegalStateException) {
-                // Expected: interruption is propagated as a fail-closed acquisition error.
+            } catch (_: InterruptedException) {
+                // Expected: interruption remains distinguishable for cancellable callers.
             } finally {
                 finished.countDown()
             }
@@ -96,6 +96,41 @@ class DatabaseMaintenanceGateTest {
 
         val maintenance = gate.acquireMaintenance()
         maintenance.close()
+        assertEquals(0, gate.activeAccessCount)
+    }
+
+    @Test
+    fun interruptedAccessWaiterDoesNotCreateAnAccessLease() {
+        val gate = DatabaseMaintenanceGate()
+        val maintenance = gate.acquireMaintenance()
+        val started = CountDownLatch(1)
+        val finished = CountDownLatch(1)
+        val waiter = Thread {
+            started.countDown()
+            try {
+                gate.acquireAccess()
+            } catch (_: InterruptedException) {
+                // Expected.
+            } finally {
+                finished.countDown()
+            }
+        }
+
+        try {
+            waiter.start()
+            assertTrue(started.await(1, TimeUnit.SECONDS))
+            awaitPendingAccesses(gate, 1)
+            waiter.interrupt()
+            assertTrue(finished.await(1, TimeUnit.SECONDS))
+            assertEquals(0, gate.activeAccessCount)
+            assertEquals(0, gate.pendingAccessRequests)
+        } finally {
+            maintenance.close()
+            waiter.join(1_000)
+        }
+
+        val access = gate.acquireAccess()
+        access.close()
         assertEquals(0, gate.activeAccessCount)
     }
 
@@ -137,6 +172,14 @@ class DatabaseMaintenanceGateTest {
             Thread.sleep(2)
         }
         assertEquals(expected, gate.pendingMaintenanceRequests)
+    }
+
+    private fun awaitPendingAccesses(gate: DatabaseMaintenanceGate, expected: Int) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1)
+        while (gate.pendingAccessRequests != expected && System.nanoTime() < deadline) {
+            Thread.sleep(2)
+        }
+        assertEquals(expected, gate.pendingAccessRequests)
     }
 
     private fun assertTimeout(future: java.util.concurrent.Future<*>) {

@@ -19,23 +19,39 @@ class DatabaseMaintenanceGate {
     private val lock = ReentrantLock(true)
     private val changed = lock.newCondition()
     private var activeAccesses = 0
+    private var waitingAccesses = 0
     private var waitingMaintainers = 0
     private var maintenanceActive = false
 
     internal val pendingMaintenanceRequests: Int
         get() = lock.withLock { waitingMaintainers }
 
+    internal val pendingAccessRequests: Int
+        get() = lock.withLock { waitingAccesses }
+
     internal val activeAccessCount: Int
         get() = lock.withLock { activeAccesses }
 
     fun acquireAccess(): AccessLease {
         lock.lock()
+        var queued = false
         try {
             while (maintenanceActive || waitingMaintainers > 0) {
+                if (!queued) {
+                    waitingAccesses += 1
+                    queued = true
+                }
                 awaitChange()
             }
+            if (queued) waitingAccesses -= 1
             activeAccesses += 1
             return AccessLease(this)
+        } catch (interrupted: InterruptedException) {
+            if (queued) {
+                waitingAccesses -= 1
+                changed.signalAll()
+            }
+            throw interrupted
         } finally {
             lock.unlock()
         }
@@ -51,7 +67,7 @@ class DatabaseMaintenanceGate {
             waitingMaintainers -= 1
             maintenanceActive = true
             return MaintenanceLease(this)
-        } catch (interrupted: IllegalStateException) {
+        } catch (interrupted: InterruptedException) {
             waitingMaintainers -= 1
             changed.signalAll()
             throw interrupted
@@ -60,16 +76,12 @@ class DatabaseMaintenanceGate {
         }
     }
 
+    /**
+     * Keep InterruptedException intact so coroutine callers using runInterruptible
+     * can translate thread interruption into structured cancellation.
+     */
     private fun awaitChange() {
-        try {
-            changed.await()
-        } catch (interrupted: InterruptedException) {
-            Thread.currentThread().interrupt()
-            throw IllegalStateException(
-                "Interrupted while waiting for database access.",
-                interrupted
-            )
-        }
+        changed.await()
     }
 
     private fun releaseAccess() {

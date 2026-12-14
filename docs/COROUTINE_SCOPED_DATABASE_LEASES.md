@@ -1,0 +1,42 @@
+# Coroutine-Scoped Database Leases
+
+## Purpose
+
+`DatabaseAccessScope` is the coroutine-facing adapter for the process-wide `DatabaseMaintenanceGate`. It keeps a lease alive for the entire suspend block rather than only while obtaining the Room singleton or DAO references.
+
+Example migration shape:
+
+```kotlin
+databaseAccessScope.withAccess {
+    val database = LocalDatabase.get(context)
+    val messages = database.messageDao().getMessages(conversationKey)
+    // Keep every related DAO call and Flow collection inside this block.
+}
+```
+
+The sample is an API shape, not evidence that production callers have been migrated.
+
+## Guarantees
+
+- Access and maintenance admission run on the configured dispatcher (IO by default).
+- Blocking gate acquisition uses coroutine-aware thread interruption through `runInterruptible`.
+- Cancellation while waiting interrupts the condition wait; interrupted access acquisition does not create a lease.
+- Cancellation while waiting for maintenance removes the pending-maintenance count.
+- Access leases remain held across suspend DAO calls and Flow collection inside the block.
+- Both access and maintenance leases release in `finally`, including exceptions and cancellation.
+- The underlying gate remains process-local and does not close Room, cancel workers, or manipulate database files.
+
+## Caller contract
+
+- Do not return a DAO or database object from the block.
+- Do not launch child work that outlives the block while retaining a DAO.
+- Collect Room Flows entirely inside the access block.
+- Keep a complete logical operation inside one access block where multiple DAO calls must be coordinated.
+- Keep exclusive maintenance work entirely inside a maintenance block.
+- Do not call `LocalDatabase.get()` outside a lease after a caller is migrated.
+
+## Integration boundary
+
+This PR introduces and tests the scoped API only. It does **not** replace or restrict `LocalDatabase.get()`, and existing production call sites remain unleased. The API must not be considered an active safety barrier until all production callers have migrated and a repository-wide scan proves that no unleased database access remains.
+
+Controlled Room close/reopen, startup recovery before Compose, and restore coordinator integration remain separate follow-up work. Backup/restore must remain unavailable until those stages and the fault-injection matrix are complete.
