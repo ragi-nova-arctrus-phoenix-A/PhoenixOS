@@ -17,6 +17,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -108,6 +110,9 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
             engine = candidate
             loadedPath = modelFile.absolutePath
             try {
+                // initialize() is a blocking native call. It may finish after the caller
+                // has cancelled, so publish ownership before checking cancellation.
+                currentCoroutineContext().ensureActive()
                 conversation = candidate.createConversation(
                     ConversationConfig(
                         systemInstruction = Contents.of(
@@ -117,6 +122,7 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
                         )
                     )
                 )
+                currentCoroutineContext().ensureActive()
                 mutableState.value = LocalModelState(ready = true, modelName = modelFile.name)
             } catch (cancelled: CancellationException) {
                 releaseResources()
@@ -179,8 +185,11 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
                         )
                     )
                 )
+                currentCoroutineContext().ensureActive()
                 mutableState.value = mutableState.value.copy(ready = true, response = "", error = null)
             } catch (cancelled: CancellationException) {
+                runCatching { conversation?.close() }
+                conversation = null
                 mutableState.value = mutableState.value.copy(
                     ready = false,
                     generating = false,
