@@ -102,6 +102,27 @@ class DatabaseAccessScopeTest {
         assertTrue(scope.withAccess { true })
     }
 
+    @Test
+    fun cancellationDuringSuspendedMaintenanceReleasesExclusiveLease() = runBlocking {
+        val gate = DatabaseMaintenanceGate()
+        val scope = DatabaseAccessScope(gate, Dispatchers.Default)
+        val entered = CompletableDeferred<Unit>()
+        val neverFinish = CompletableDeferred<Unit>()
+
+        val work = async {
+            scope.withMaintenance {
+                entered.complete(Unit)
+                neverFinish.await()
+            }
+        }
+        entered.await()
+        work.cancelAndJoin()
+
+        assertTrue(scope.withAccess { true })
+        assertEquals(0, gate.activeAccessCount)
+        assertEquals(0, gate.pendingMaintenanceRequests)
+    }
+
     private suspend fun awaitPendingMaintenance(gate: DatabaseMaintenanceGate) {
         withTimeout(1_000) {
             while (gate.pendingMaintenanceRequests == 0) delay(1)
