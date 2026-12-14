@@ -14,6 +14,7 @@ class WritingStyleDeviationAnalyzerTest {
             platform = "test",
             sender = "user",
             body = body(i),
+            id = i + 1L,
             receivedAt = i.toLong(),
             conversationKey = "c",
             isOutgoing = true
@@ -143,13 +144,13 @@ class WritingStyleDeviationAnalyzerTest {
             messages(1) { "" }.single(),
             messages(1) { "incoming baseline" }.single().copy(isOutgoing = false)
         )
-        val sample = messages(8) { "sample text" }.toMutableList().apply {
+        val sample = messages(12) { "sample text" }.toMutableList().apply {
             this[0] = this[0].copy(body = "")
             this[1] = this[1].copy(isOutgoing = false)
         }
         val result = WritingStyleDeviationAnalyzer.compare(baseline, sample)!!
         assertEquals(40, result.baselineMessageCount)
-        assertEquals(6, result.sampleMessageCount)
+        assertEquals(10, result.sampleMessageCount)
     }
 
     @Test
