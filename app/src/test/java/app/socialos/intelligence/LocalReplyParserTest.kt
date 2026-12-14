@@ -30,6 +30,13 @@ class LocalReplyParserTest {
         assertTrue(LocalReplyParser.parse("").isEmpty())
     }
 
+    @Test fun rejectsDuplicateOptionHeadingsInsteadOfCombiningTwoReplies() {
+        val parsed = LocalReplyParser.parse(
+            "NATURAL: First answer.\\nFRIENDLY: Friendly answer.\\nNATURAL: Replacement answer.\\nTHOUGHTFUL: Careful answer."
+        )
+        assertTrue(parsed.isEmpty())
+    }
+
     @Test fun ignoresUnlabelledPreamble() {
         val parsed = LocalReplyParser.parse(
             "Here are three options:\nNATURAL: Okay.\nFRIENDLY: Sounds great!\nTHOUGHTFUL: Let me consider that."
