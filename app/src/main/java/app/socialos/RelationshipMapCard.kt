@@ -18,10 +18,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.socialos.data.ContactIdentity
 import app.socialos.data.RelationshipLink
+import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
@@ -63,7 +62,7 @@ internal fun RelationshipMapCard() {
     var status by remember { mutableStateOf("Connections are only added when you confirm them.") }
 
     suspend fun refresh() {
-        val data = withContext(Dispatchers.IO) {
+        val data = DatabaseAccess.scope.withAccess {
             val dao = LocalDatabase.get(context).archiveDao()
             dao.contacts() to dao.relationshipLinks()
         }
@@ -145,7 +144,9 @@ internal fun RelationshipMapCard() {
                                         }) { Text("Edit") }
                                         TextButton(onClick = {
                                             scope.launch {
-                                                withContext(Dispatchers.IO) { LocalDatabase.get(context).archiveDao().deleteRelationshipLink(link.personAId, link.personBId) }
+                                                DatabaseAccess.scope.withAccess {
+                                                    LocalDatabase.get(context).archiveDao().deleteRelationshipLink(link.personAId, link.personBId)
+                                                }
                                                 if (selectedLink?.personAId == link.personAId && selectedLink?.personBId == link.personBId) selectedLink = null
                                                 status = "Connection removed."
                                                 refresh()
@@ -194,7 +195,7 @@ internal fun RelationshipMapCard() {
                         val ordered = listOf(firstId, secondId).sorted()
                         val wasEditing = editingLink != null
                         val savedAt = editingLink?.createdAt ?: System.currentTimeMillis()
-                        withContext(Dispatchers.IO) {
+                        DatabaseAccess.scope.withAccess {
                             LocalDatabase.get(context).archiveDao().saveRelationshipLink(RelationshipLink(ordered[0], ordered[1], relation.trim(), note.trim(), savedAt))
                         }
                         showAdd = false; editingLink = null; firstId = ""; secondId = ""; relation = "Friend"; note = ""
