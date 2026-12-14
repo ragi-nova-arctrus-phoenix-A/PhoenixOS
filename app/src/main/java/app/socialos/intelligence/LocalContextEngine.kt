@@ -82,12 +82,20 @@ object LocalContextEngine {
             val reservedRecentCount = minOf(recent.size, maxOf(1, maxMessages / 4))
             val reservedRecent = recent.take(reservedRecentCount)
             val relevantSlots = (maxMessages - reservedRecent.size).coerceAtLeast(0)
-            val merged = rankedRelevant.filterNot { candidate ->
-                reservedRecent.any { recentMessage ->
-                    if (candidate.id > 0L) recentMessage.id == candidate.id else recentMessage === candidate
-                }
-            }
-                .take(relevantSlots) + reservedRecent
+            fun sameMessage(left: SocialMessage, right: SocialMessage): Boolean =
+                if (left.id > 0L) right.id == left.id else left === right
+
+            val focused = rankedRelevant.filterNot { candidate ->
+                reservedRecent.any { recentMessage -> sameMessage(candidate, recentMessage) }
+            }.take(relevantSlots)
+            val prioritized = focused + reservedRecent
+            // If the focus terms match fewer rows than the available budget, fill the
+            // remaining slots with the newest distinct turns instead of returning a
+            // needlessly sparse context bundle.
+            val fallback = cleanMessages.filterNot { candidate ->
+                prioritized.any { selected -> sameMessage(candidate, selected) }
+            }.take((maxMessages - prioritized.size).coerceAtLeast(0))
+            val merged = prioritized + fallback
             val seenPersisted = HashSet<Long>()
             val seenUnsaved = Collections.newSetFromMap(IdentityHashMap<SocialMessage, Boolean>())
             merged.filter { candidate ->
