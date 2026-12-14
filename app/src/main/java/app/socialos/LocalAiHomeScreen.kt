@@ -287,6 +287,16 @@ internal fun LocalAiHomeScreen(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                val trustedStyleMessages = styleProfile?.messageCount ?: 0
+                Text(
+                    if (trustedStyleMessages >= 5) {
+                        "Personal writing-style guide active · based on $trustedStyleMessages outgoing messages you approved. Only aggregate style signals are used."
+                    } else {
+                        "Personal writing-style guide not active yet · approve at least 5 outgoing messages in Communication Profile to enable it."
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Button(
                     onClick = {
                         val person = selectedContact ?: return@Button
