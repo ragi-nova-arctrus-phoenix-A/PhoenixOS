@@ -1349,6 +1349,11 @@ private fun PhoenixOSHome() {
                             maxLines = 8,
                             modifier = Modifier.fillMaxWidth()
                         )
+                        Text(
+                            "${manualStyleSampleText.lineSequence().count { it.isNotBlank() }} messages detected · 8 minimum · 2,000 maximum",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         Button(
                             onClick = {
                                 val pastedText = manualStyleSampleText
@@ -1376,7 +1381,7 @@ private fun PhoenixOSHome() {
                                     styleScanning = false
                                 }
                             },
-                            enabled = !styleScanning && manualStyleSampleText.lineSequence().count { it.isNotBlank() } >= 8,
+                            enabled = !styleScanning && manualStyleSampleText.lineSequence().count { it.isNotBlank() } in 8..WritingStyleSampleParser.MAX_SAMPLE_MESSAGES,
                             modifier = Modifier.fillMaxWidth()
                         ) { Text(if (styleScanning) "Checking…" else "Compare pasted messages") }
                         if (styleScanStatus.isNotBlank()) Text(styleScanStatus, style = MaterialTheme.typography.bodySmall)

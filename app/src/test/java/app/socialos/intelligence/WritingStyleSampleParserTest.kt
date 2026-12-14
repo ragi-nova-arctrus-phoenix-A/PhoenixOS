@@ -19,6 +19,13 @@ class WritingStyleSampleParserTest {
     }
 
     @Test
+    fun rejectsSamplesAboveTheBoundedMessageLimit() {
+        val oversized = (0..WritingStyleSampleParser.MAX_SAMPLE_MESSAGES).joinToString("\n") { "Message $it" }
+        val error = runCatching { WritingStyleSampleParser.parseLines(oversized) }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+    }
+
+    @Test
     fun emptyTextProducesNoSampleMessages() {
         assertTrue(WritingStyleSampleParser.parseLines(" \n\n ").isEmpty())
     }
