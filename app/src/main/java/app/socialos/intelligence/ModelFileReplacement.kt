@@ -10,6 +10,23 @@ import java.nio.file.StandardCopyOption
  * If the new file cannot be installed, the previous model is restored.
  */
 internal object ModelFileReplacement {
+    /** Restores a known-good backup left behind by an interrupted replacement. */
+    fun recover(target: File) {
+        val backup = File(target.parentFile, "${target.name}.previous")
+        if (!backup.exists()) return
+        if (target.exists()) {
+            if (!backup.delete()) throw IOException("Couldn't clear the previous model's temporary backup.")
+            return
+        }
+        try {
+            Files.move(backup.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        } catch (error: Exception) {
+            if (!backup.renameTo(target)) {
+                throw IOException("A previous model backup exists but couldn't be restored.", error)
+            }
+        }
+    }
+
     fun replace(temporary: File, target: File) {
         val backup = File(target.parentFile, "${target.name}.previous")
         if (backup.exists()) {
