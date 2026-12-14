@@ -27,6 +27,8 @@ import app.socialos.intelligence.LocalReplyParser
 import app.socialos.intelligence.LocalModelPromptBuilder
 import app.socialos.intelligence.ReplyLanguagePreference
 import app.socialos.intelligence.LocalModelRuntime
+import app.socialos.intelligence.LocalModelProviderRegistry
+import app.socialos.intelligence.LocalModelStore
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
