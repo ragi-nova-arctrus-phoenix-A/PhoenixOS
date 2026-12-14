@@ -1,6 +1,7 @@
 package app.socialos.intelligence
 
 import app.socialos.data.SocialMessage
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -131,7 +132,7 @@ object WritingStyleDeviationAnalyzer {
         }
 
         val wordsByMessage = bodies.map { body ->
-            tokenPattern.findAll(body.lowercase()).map { it.value }.toList()
+            tokenPattern.findAll(body.lowercase(Locale.ROOT)).map { it.value }.toList()
         }
         val allWords = wordsByMessage.flatten()
         val sentencesByMessage = bodies.map { body ->
