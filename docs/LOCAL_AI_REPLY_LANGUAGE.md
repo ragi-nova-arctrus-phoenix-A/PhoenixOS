@@ -7,3 +7,10 @@ Reply generation defaults to English. The Local AI screen offers an explicit Hin
 There is no Hindi reply-generation mode requirement. Incoming message text and focus hints do not silently change the selected output language. The explicit reply-language setting controls generated drafts; changing it does not translate or rewrite the imported conversation.
 
 The three reply labels (NATURAL, FRIENDLY, THOUGHTFUL), privacy boundaries, and draft-only behavior remain unchanged. No reply is sent automatically.
+
+
+## Runtime and parser safeguards
+
+The runtime checks coroutine cancellation after blocking engine initialization and conversation creation. If cancellation arrives while a native call is finishing, an initialized engine or newly created conversation is released instead of being left attached to a cancelled operation. A cancelled conversation reset also closes the partially created conversation and marks the runtime as not ready.
+
+The reply parser rejects raw model output larger than 12,000 characters before section parsing. This bounds parser work on malformed or unexpectedly verbose local-model output; it does not truncate and accidentally present a partial draft as a valid three-option response.
