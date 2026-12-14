@@ -44,6 +44,13 @@ class LocalReplyParserTest {
         assertTrue(parsed.isEmpty())
     }
 
+    @Test fun rejectsTitleCaseNumberedExtraOption() {
+        val parsed = LocalReplyParser.parse(
+            "NATURAL: First.\nFRIENDLY: Second.\nTHOUGHTFUL: Third.\nOption 4: Unrequested extra option."
+        )
+        assertTrue(parsed.isEmpty())
+    }
+
     @Test fun ignoresUnlabelledPreamble() {
         val parsed = LocalReplyParser.parse(
             "Here are three options:\nNATURAL: Okay.\nFRIENDLY: Sounds great!\nTHOUGHTFUL: Let me consider that."
