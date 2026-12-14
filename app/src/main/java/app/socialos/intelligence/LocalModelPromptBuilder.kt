@@ -88,8 +88,9 @@ object LocalModelPromptBuilder {
     internal fun selectMessagesForPrompt(messages: List<SocialMessage>): List<SocialMessage> {
         // Persisted rows have positive IDs and can be de-duplicated. Unsaved messages
         // commonly share the default ID 0, so preserve each of those prompt inputs.
+        val seenPersistedIds = HashSet<Long>()
         val chronological = messages
-            .distinctBy { message -> message.id.takeIf { it > 0L } ?: message }
+            .filter { message -> message.id <= 0L || seenPersistedIds.add(message.id) }
             .sortedBy { it.receivedAt }
         if (chronological.size <= MAX_MESSAGES) return chronological
         val recentCount = 8
