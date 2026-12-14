@@ -56,8 +56,8 @@ object LocalContextEngine {
         val seenPersistedIds = HashSet<Long>()
         val cleanMessages = newestFirst
             .filter { it.body.isNotEmpty() }
-            .filter { message -> message.id <= 0L || seenPersistedIds.add(message.id) }
             .sortedByDescending { it.receivedAt }
+            .filter { message -> message.id <= 0L || seenPersistedIds.add(message.id) }
             .map { it.copy(body = sanitize(it.body.takeCodePoints(MAX_SOURCE_MESSAGE_CHARS))) }
             .filter { it.body.isNotBlank() }
 
