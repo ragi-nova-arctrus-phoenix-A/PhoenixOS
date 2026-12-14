@@ -160,6 +160,7 @@ private fun PhoenixOSHome() {
     var screenshotOcrText by remember { mutableStateOf("") }
     var screenshotOcrStatus by remember { mutableStateOf("") }
     var screenshotOcrBusy by remember { mutableStateOf(false) }
+    var manualStyleSampleText by remember { mutableStateOf("") }
     var screenshotPages by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var screenshotChatParse by remember { mutableStateOf<ScreenshotChatParseResult?>(null) }
     var screenshotReviewedMessages by remember { mutableStateOf<List<ScreenshotReviewedMessage>>(emptyList()) }
@@ -1337,6 +1338,47 @@ private fun PhoenixOSHome() {
                                 modifier = Modifier.fillMaxWidth()
                             ) { Text(if (styleScanning) "Checking…" else "Compare selected messages with my style") }
                         }
+                        HorizontalDivider()
+                        Text("Paste a text sample", style = MaterialTheme.typography.titleSmall)
+                        Text("For exports that are not supported yet, paste only messages you wrote. Put one message on each line; blank lines are ignored. This text is compared locally and is not imported into your archive.", style = MaterialTheme.typography.bodySmall)
+                        OutlinedTextField(
+                            value = manualStyleSampleText,
+                            onValueChange = { manualStyleSampleText = it },
+                            label = { Text("Your messages, one per line") },
+                            minLines = 4,
+                            maxLines = 8,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Button(
+                            onClick = {
+                                val pastedText = manualStyleSampleText
+                                scope.launch {
+                                    styleScanning = true
+                                    styleDeviation = null
+                                    styleScanStatus = "Comparing pasted messages locally…"
+                                    val result = runCatching {
+                                        val baseline = DatabaseAccess.scope.withAccess {
+                                            LocalDatabase.get(context).messageDao().trustedOutgoingForStyleAnalysis()
+                                        }
+                                        val sample = WritingStyleSampleParser.parseLines(pastedText)
+                                        withContext(Dispatchers.Default) {
+                                            WritingStyleDeviationAnalyzer.compare(baseline, sample)
+                                        }
+                                    }
+                                    result.onSuccess { deviation ->
+                                        styleDeviation = deviation
+                                        styleScanStatus = when {
+                                            deviation == null -> "Not enough data. At least 30 approved baseline messages and 8 non-empty sample lines are required."
+                                            deviation.needsReview -> "This pasted sample differs from your baseline enough to review. This is not proof of another author."
+                                            else -> "No strong writing-style difference was detected in the pasted sample."
+                                        }
+                                    }.onFailure { styleScanStatus = it.message ?: "Could not compare pasted messages." }
+                                    styleScanning = false
+                                }
+                            },
+                            enabled = !styleScanning && manualStyleSampleText.lineSequence().count { it.isNotBlank() } >= 8,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (styleScanning) "Checking…" else "Compare pasted messages") }
                         if (styleScanStatus.isNotBlank()) Text(styleScanStatus, style = MaterialTheme.typography.bodySmall)
                         styleDeviation?.let { result ->
                             Text("Heuristic style-difference index: ${result.differenceScore}/100 · Review cue: ${WritingStyleDeviationAnalyzer.REVIEW_THRESHOLD}", style = MaterialTheme.typography.titleSmall)
