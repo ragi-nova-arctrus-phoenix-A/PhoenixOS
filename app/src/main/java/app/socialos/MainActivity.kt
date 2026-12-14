@@ -1754,7 +1754,6 @@ private suspend fun saveWhatsAppImport(
     }
         }
     }
-}
 
 private fun normalizeParticipantLabel(value: String): String =
     java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFKC)
