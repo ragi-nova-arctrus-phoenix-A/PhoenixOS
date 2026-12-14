@@ -7,7 +7,10 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 data class ScreenshotPageExtraction(
@@ -21,21 +24,30 @@ object ScreenshotPageProcessor {
     suspend fun extract(context: Context, orderedUris: List<Uri>): ScreenshotPageExtraction =
         withContext(Dispatchers.IO) {
             require(orderedUris.isNotEmpty()) { "Choose at least one screenshot page." }
+            val coroutineContext = currentCoroutineContext()
             val pageResults = orderedUris.map { uri ->
+                coroutineContext.ensureActive()
                 val image = InputImage.fromFilePath(context, uri)
                 val latinRecognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-                val devanagariRecognizer = TextRecognition.getClient(
-                    DevanagariTextRecognizerOptions.Builder().build()
-                )
                 try {
-                    val latin = Tasks.await(latinRecognizer.process(image))
-                    val devanagari = runCatching {
-                        Tasks.await(devanagariRecognizer.process(image))
-                    }.getOrNull()
-                    val lines = (
-                        latin.textBlocks.flatMap { it.lines } +
-                            (devanagari?.textBlocks?.flatMap { it.lines } ?: emptyList())
-                        )
+                    val devanagariRecognizer = TextRecognition.getClient(
+                        DevanagariTextRecognizerOptions.Builder().build()
+                    )
+                    try {
+                        val latin = Tasks.await(latinRecognizer.process(image))
+                        coroutineContext.ensureActive()
+                        val devanagari = try {
+                            Tasks.await(devanagariRecognizer.process(image))
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            null
+                        }
+                        coroutineContext.ensureActive()
+                        val lines = (
+                            latin.textBlocks.flatMap { it.lines } +
+                                (devanagari?.textBlocks?.flatMap { it.lines } ?: emptyList())
+                            )
                         .mapNotNull { line ->
                             val bounds = line.boundingBox ?: return@mapNotNull null
                             ScreenshotOcrLine(
@@ -48,11 +60,13 @@ object ScreenshotPageProcessor {
                         }
                         .distinctBy { "${it.text.trim().lowercase()}|${it.top / 4}|${it.left / 4}" }
                         .sortedWith(compareBy<ScreenshotOcrLine> { it.top }.thenBy { it.left })
-                    val text = lines.joinToString("\n") { it.text }
-                    Triple(text, ScreenshotChatParser.parse(lines, image.width, image.height), uri)
+                        val text = lines.joinToString("\n") { it.text }
+                        Triple(text, ScreenshotChatParser.parse(lines, image.width, image.height), uri)
+                    } finally {
+                        devanagariRecognizer.close()
+                    }
                 } finally {
                     latinRecognizer.close()
-                    devanagariRecognizer.close()
                 }
             }
 
