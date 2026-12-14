@@ -4,6 +4,10 @@ on:
   push:
     branches: [ "work/writing-style-identity-check" ]
     paths: [ ".github/workflows/one-time-device-apk.yml" ]
+  pull_request:
+    branches: [ "work/database-lease-child-coroutine-audit" ]
+    types: [ opened, reopened, synchronize ]
+    paths: [ ".github/workflows/one-time-device-apk.yml" ]
   workflow_dispatch:
 
 permissions:
