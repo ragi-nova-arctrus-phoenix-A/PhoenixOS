@@ -137,9 +137,11 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
                 return@withLock
             }
             mutableState.value = mutableState.value.copy(generating = true, response = "", error = null)
+            val responseBuffer = StringBuilder()
             try {
                 active.sendMessageAsync(prompt).collect { chunk ->
-                    mutableState.value = mutableState.value.copy(response = mutableState.value.response + chunk.toString())
+                    responseBuffer.append(chunk.toString())
+                    mutableState.value = mutableState.value.copy(response = responseBuffer.toString())
                 }
             } catch (cancelled: CancellationException) {
                 runCatching { active.cancelProcess() }
