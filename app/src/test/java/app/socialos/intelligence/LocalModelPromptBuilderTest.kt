@@ -219,6 +219,20 @@ class LocalModelPromptBuilderTest {
         )
     }
 
+    @Test fun deduplicatesPersistedIdsButKeepsEveryUnsavedMessage() {
+        val messages = listOf(
+            message(7, "Persisted original"),
+            message(7, "Duplicate database row"),
+            message(0, "Unsaved first"),
+            message(0, "Unsaved second")
+        )
+        val selected = LocalModelPromptBuilder.selectMessagesForPrompt(messages)
+        assertEquals(
+            listOf("Unsaved first", "Unsaved second", "Persisted original"),
+            selected.map { it.body }
+        )
+    }
+
     @Test fun promptSamplingDoesNotCollapseUnsavedMessagesWithZeroIds() {
         val unsaved = (1..20).map { index -> message(0, "Unsaved turn $index") }
         val selected = LocalModelPromptBuilder.selectMessagesForPrompt(unsaved)
