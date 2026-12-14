@@ -93,6 +93,11 @@ class LocalReplyParserTest {
         }
     }
 
+    @Test fun rejectsOversizedRawModelOutputBeforeParsing() {
+        val oversized = "NATURAL: " + "x".repeat(12_001)
+        assertTrue(LocalReplyParser.parse(oversized).isEmpty())
+    }
+
     @Test fun ignoresUnlabelledPreamble() {
         val parsed = LocalReplyParser.parse(
             "Here are three options:\nNATURAL: Okay.\nFRIENDLY: Sounds great!\nTHOUGHTFUL: Let me consider that."
