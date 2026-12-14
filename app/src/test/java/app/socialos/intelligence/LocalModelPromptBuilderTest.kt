@@ -306,4 +306,21 @@ class LocalModelPromptBuilderTest {
         assertEquals("newer authoritative copy", selected.single().body)
     }
 
+    @Test fun promptSelectionDeduplicatesNewestFirstThenRestoresChronologicalOrder() {
+        val selected = LocalModelPromptBuilder.selectMessagesForPrompt(
+            listOf(
+                message(7, "stale copy").copy(receivedAt = 10),
+                message(8, "middle turn").copy(receivedAt = 15),
+                message(7, "authoritative copy").copy(receivedAt = 20),
+                message(9, "latest turn").copy(receivedAt = 25)
+            )
+        )
+
+        assertEquals(
+            listOf("middle turn", "authoritative copy", "latest turn"),
+            selected.map { it.body }
+        )
+        assertEquals(selected.map { it.receivedAt }.sorted(), selected.map { it.receivedAt })
+    }
+
 }
