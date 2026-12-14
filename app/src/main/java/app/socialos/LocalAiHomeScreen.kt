@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
 import app.socialos.data.ArchivedConversation
 import app.socialos.data.ContactIdentity
@@ -82,8 +83,8 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
     var replyStatus by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
-        val db = LocalDatabase.get(context)
-        val loaded = withContext(Dispatchers.IO) {
+        val loaded = DatabaseAccess.scope.withAccess {
+            val db = LocalDatabase.get(context)
             db.archiveDao().conversations() to db.archiveDao().contacts()
         }
         conversations = loaded.first
@@ -347,7 +348,7 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                             try {
                                 if (localModelState.ready) localModelRuntime.resetConversation()
                                 contextStatus = "Preparing this person's linked history across chats…"
-                                val prepared = withContext(Dispatchers.IO) {
+                                val prepared = DatabaseAccess.scope.withAccess {
                                     val db = LocalDatabase.get(context)
                                     val links = db.archiveDao().linkedParticipants().filter { it.contactId == person.contactId }
                                     var indexedTotal = 0
@@ -408,7 +409,7 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                             try {
                                 if (localModelState.ready) localModelRuntime.resetConversation()
                                 contextStatus = "Preparing context locally…"
-                                val prepared = withContext(Dispatchers.IO) {
+                                val prepared = DatabaseAccess.scope.withAccess {
                                     val db = LocalDatabase.get(context)
                                     val memory = ConversationMemoryIndexer.indexConversation(db.messageDao(), db.archiveDao(), chosen.conversationKey)
                                     val recent = db.messageDao().contextMessages(chosen.conversationKey, 120)
