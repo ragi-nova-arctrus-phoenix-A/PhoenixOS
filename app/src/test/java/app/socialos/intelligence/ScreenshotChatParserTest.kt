@@ -230,4 +230,23 @@ class ScreenshotChatParserTest {
         assertEquals(ScreenshotMessageSide.INCOMING, result.messages[2].side)
     }
 
+    @Test fun stitchDoesNotTreatPunctuationDifferencesAsExactOverlap() {
+        val result = ScreenshotChatSequenceStitcher.stitch(
+            listOf(
+                listOf(
+                    ScreenshotReviewedMessage("Earlier", ScreenshotMessageSide.OUTGOING),
+                    ScreenshotReviewedMessage("No!", ScreenshotMessageSide.INCOMING)
+                ),
+                listOf(
+                    ScreenshotReviewedMessage("No?", ScreenshotMessageSide.INCOMING),
+                    ScreenshotReviewedMessage("Next", ScreenshotMessageSide.OUTGOING)
+                )
+            )
+        )
+
+        assertEquals(4, result.messages.size)
+        assertEquals(0, result.removedOverlapRows)
+        assertEquals(listOf("Earlier", "No!", "No?", "Next"), result.messages.map { it.text })
+    }
+
 }
