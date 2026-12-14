@@ -390,18 +390,60 @@ object LocalDatabase {
     }
 
     @Volatile private var instance: SocialDatabase? = null
+    @Volatile private var instanceDatabaseName: String? = null
 
-    fun get(context: Context): SocialDatabase {
+    private const val DATABASE_NAME = "phoenixos.db"
+
+    /**
+     * Closes the process-wide Room instance while the exclusive maintenance lease is held.
+     *
+     * The maintenance gate must already have drained every scoped database operation.
+     * This method deliberately does not open a replacement instance; the next normal
+     * access lease will lazily create one after maintenance has completed.
+     *
+     * Callers must not retain Room/DAO references beyond an access lease. Closing Room
+     * cannot make escaped references safe, so this is only one part of the lifecycle
+     * contract and must not be used to perform a live database-file swap from the UI.
+     */
+    internal fun closeForMaintenance() {
+        DatabaseAccessLeaseContext.requireMaintenance()
+        synchronized(this) {
+            val current = instance ?: return
+            current.close()
+            instance = null
+            instanceDatabaseName = null
+        }
+    }
+
+    fun get(context: Context): SocialDatabase = get(context, DATABASE_NAME)
+
+    /**
+     * The named overload lets instrumentation exercise the real singleton lifecycle using
+     * a unique database file, without opening, closing, or deleting the user's app database.
+     */
+    internal fun get(context: Context, databaseName: String): SocialDatabase {
+        require(databaseName.isNotBlank()) { "Database name must not be blank." }
         DatabaseAccessLeaseContext.requireAccess()
-        return instance ?: synchronized(this) {
-            instance ?: run {
+        return instance?.also {
+            check(instanceDatabaseName == databaseName) {
+                "A different process-wide Room database is already open."
+            }
+        } ?: synchronized(this) {
+            instance?.also {
+                check(instanceDatabaseName == databaseName) {
+                    "A different process-wide Room database is already open."
+                }
+            } ?: run {
                 val passphrase = DatabaseKeyStore.getOrCreatePassphrase(context)
                 val factory = SupportFactory(passphrase)
-                Room.databaseBuilder(context.applicationContext, SocialDatabase::class.java, "phoenixos.db")
+                Room.databaseBuilder(context.applicationContext, SocialDatabase::class.java, databaseName)
                     .openHelperFactory(factory)
                     .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
                     .build()
-                    .also { instance = it }
+                    .also {
+                        instanceDatabaseName = databaseName
+                        instance = it
+                    }
             }
         }
     }
