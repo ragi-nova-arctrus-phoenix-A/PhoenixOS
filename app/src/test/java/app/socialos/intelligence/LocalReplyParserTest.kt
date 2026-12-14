@@ -39,7 +39,7 @@ class LocalReplyParserTest {
 
     @Test fun rejectsUnexpectedFourthLabelInsteadOfAppendingItToThoughtfulReply() {
         val parsed = LocalReplyParser.parse(
-            "NATURAL: First.\\nFRIENDLY: Second.\\nTHOUGHTFUL: Third.\\nFOURTH: Unrequested extra option."
+            "NATURAL: First.\nFRIENDLY: Second.\nTHOUGHTFUL: Third.\nFOURTH: Unrequested extra option."
         )
         assertTrue(parsed.isEmpty())
     }
