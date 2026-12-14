@@ -3,7 +3,12 @@ name: Test-only verification # Verify bounded JSON prompts, cancellation safety 
 on:
   push:
     branches: [ "work/writing-style-identity-check" ]
-    paths: [ ".github/workflows/test-only.yml" ]
+    paths:
+      - ".github/workflows/test-only.yml"
+      - "app/src/main/**"
+      - "app/src/test/**"
+      - "app/src/androidTest/**"
+      - "scripts/fetch-sherpa-onnx-runtime.sh"
   pull_request:
     branches: [ "work/database-lease-child-coroutine-audit" ]
     types: [ opened, reopened ]
