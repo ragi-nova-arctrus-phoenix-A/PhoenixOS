@@ -183,4 +183,14 @@ class LocalContextEngineTest {
         val result = LocalContextEngine.build(listOf(message(1, "hello\u0000\u0007there")))
         assertEquals("hello there", result.messages.single().body)
     }
+    @Test fun topicHintsIgnoreOversizedSingleTokens() {
+        val oversizedToken = "x".repeat(5_000)
+        val result = LocalContextEngine.build(
+            listOf(message(1, oversizedToken)),
+            maxCharacters = 6_000
+        )
+
+        assertTrue(result.topicHints.isEmpty())
+    }
+
 }
