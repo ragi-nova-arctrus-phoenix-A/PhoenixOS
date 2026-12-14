@@ -1,0 +1,349 @@
+# PhoenixOS Master Project Checklist
+
+> **Source of truth:** This is the canonical, version-controlled project checklist. Progress reports and future chat handoffs must use this file rather than abbreviated or reconstructed lists.
+>
+> **Update rule:** Update this checklist in the same work stream as the implementation it tracks. Mark an item `[x]` only when the implementation exists and the relevant verification has passed. Use `[~]` for partial implementation or implementation awaiting required verification. Keep `[ ]` for pending work. Never infer completion from code presence alone.
+>
+> **Status legend:** `[x]` implemented and verified; `[~]` partial / awaiting verification; `[ ]` pending or not verified.
+
+## 1. Core app experience, navigation and visual design
+
+### Main structure
+- [x] Collapsible navigation drawer foundation
+- [x] Local AI landing screen and initial workspace
+- [x] Tile-based navigation between major sections
+- [x] Appearance settings foundation
+- [ ] Final navigation structure and transitions
+- [ ] Final Local AI conversation interface
+- [ ] Unified visual language across every screen
+- [ ] Full coordinated UI redesign to match the approved mockup
+- [ ] Consistent navigation behaviour on phone and larger screens
+
+### Main screens
+- [ ] Local AI — primary home and conversation workspace
+- [ ] People — identities and linked participants
+- [ ] Relationship Map — interactive network
+- [ ] Conversations — imported conversations and archive
+- [ ] Intelligence Profile — communication and writing-style intelligence
+- [ ] Settings — appearance, privacy, permissions, integrations and data controls
+
+### Branding and appearance
+- [ ] Use supplied phoenix artwork correctly
+- [ ] Verify launcher icon
+- [ ] Adaptive icon variants
+- [ ] Round icon variant
+- [ ] Correct splash screen
+- [ ] Dark theme
+- [ ] Light theme
+- [ ] Follow-system appearance
+- [ ] Typography and spacing consistency
+- [ ] Correct image cropping and sharpness
+- [ ] Polished icons and component styling
+- [ ] Purposeful animations and transitions
+- [ ] Reduced-motion support
+- [ ] Accessibility and touch-target checks
+- [ ] Onboarding screens
+- [ ] Clear privacy and permission explanations
+
+## 2. People, identities and relationship intelligence
+
+### Identity management
+- [x] Persistent identity database foundation
+- [x] Create people manually
+- [x] Link sender labels from imported conversations
+- [x] Rename people
+- [x] Unlink sender labels
+- [x] Prevent automatic identity merging
+- [x] Self-identity filtering foundation
+- [ ] Verify self-exclusion across every relevant screen and analysis
+- [ ] More complete identity correction and management tools
+- [ ] Reliable identity matching across differently named exports
+
+### Profiles and avatars
+- [x] People profile foundation
+- [x] Offline avatar placeholders
+- [ ] Upload a personal photo
+- [ ] Generate or choose an avatar and change it later
+- [ ] Reset avatar
+- [ ] Individual relationship profiles
+- [ ] Detailed per-person timelines
+- [ ] Richer profile history
+- [ ] Cross-conversation activity summaries
+
+### Relationship intelligence
+- [x] Manual relationship creation
+- [x] Confirmed relationship storage
+- [x] Relationship Map foundation
+- [x] Honeycomb/network map foundation
+- [ ] Complete interactive honeycomb map
+- [ ] Represent relationships among all relevant contacts
+- [ ] Relationship descriptions and strength
+- [ ] Distinguish confirmed relationships from inferred possibilities
+- [ ] Evidence and confidence indicators
+- [ ] Explain why a relationship was suggested
+- [ ] Zoom and drag
+- [ ] Search people on map
+- [ ] Filter relationships
+- [ ] Tap a person to open their profile
+- [ ] Tap a connection to inspect details
+- [ ] Manual corrections and hiding
+- [ ] Larger-network layout and performance improvements
+- [ ] On-device relationship inference
+
+### Conversation archive
+- [x] Persistent conversation archive
+- [x] Conversation search
+- [x] Message-history retrieval
+- [x] Per-conversation message search foundation
+- [ ] Date filters
+- [ ] More complete conversation details
+- [ ] Improved archive navigation and filtering
+
+## 3. Intelligence Card and evidence-backed insights
+
+### Observation generation
+- [x] Insight database and DAO foundation
+- [x] Deterministic local insight analyzer
+- [x] Evidence records linked to source messages
+- [x] Evidence display in People profiles
+- [x] Minimum evidence threshold for recurring-topic observations
+- [x] Manual correction of observations
+- [x] Dismiss observations
+- [x] Delete observations
+- [x] Protect user-confirmed observations from silent replacement
+- [x] Evidence refresh foundation
+- [ ] Actual local-model-generated summaries
+- [ ] Better communication-style and recurring-topic intelligence
+- [ ] Richer relationship context
+- [ ] More complete confidence explanations
+- [ ] Shared identity/intelligence card across app
+- [ ] Full validation of insight generation on realistic datasets
+
+### Reviewable insight updates
+- [x] Store proposed updates separately from confirmed observations
+- [x] Show visible new-update indicator
+- [x] Present existing and proposed observations side by side
+- [x] Show supporting evidence for proposed change
+- [x] Provide **Accept update**
+- [x] Provide **Keep current**
+- [x] Preserve previous accepted versions
+- [x] Avoid repeatedly showing a dismissed proposal without genuinely new evidence
+- [ ] Complete history viewer and review-flow polish
+- [ ] Full CI and regression verification of workflow
+
+**Invariant:** Confirmed user corrections must never be silently overwritten by machine-generated changes.
+
+## 4. Writing-Style Identity Check
+
+This is separate from ordinary reply generation.
+- [ ] Establish baseline from messages confirmed to have been written by the user
+- [ ] Analyse vocabulary
+- [ ] Analyse punctuation
+- [ ] Analyse sentence structure
+- [ ] Analyse message structure and length
+- [ ] Analyse emoji usage
+- [ ] Analyse abbreviations and informal phrasing
+- [ ] Analyse tone and recurring writing habits
+- [ ] Maintain local writing-style profile
+- [ ] Analyse complete TXT chat exports
+- [ ] Analyse screenshots
+- [ ] OCR screenshot text
+- [ ] Support other appropriate imported formats
+- [ ] Compare samples against confirmed-user baseline
+- [ ] Highlight differences
+- [ ] Show examples explaining differences
+- [ ] Provide likelihood/confidence indicator, not certainty
+- [ ] Avoid treating difference as proof another person wrote something
+- [ ] Confirm suspected match
+- [ ] Reject suspected match
+- [ ] Mark result uncertain
+- [ ] Learn from corrections
+- [ ] Never silently rewrite confirmed writing identity
+- [ ] Keep processing on-device
+
+## 5. Local AI, models and conversation intelligence
+
+### Context engine
+- [x] Local context-engine foundation
+- [x] Bounded context preparation
+- [x] Topic retrieval
+- [x] Recent conversation continuity
+- [x] Cross-conversation context foundation
+- [ ] Richer cross-chat context
+- [ ] Linked-person context
+- [ ] Better conversation-history understanding
+- [ ] Topic and ongoing-discussion tracking
+- [ ] Connect People intelligence to Local AI
+- [ ] Validate context relevance and prevent unrelated information leaking into prompts
+
+### Reply generation
+- [x] Offline starter reply drafts
+- [x] Natural reply style
+- [x] Friendly reply style
+- [x] Thoughtful reply style
+- [ ] Complete three-alternative reply workflow
+- [ ] Improve response quality
+- [ ] Learn user's communication style
+- [ ] Use relationship context appropriately
+- [ ] Better fallback behaviour
+- [ ] Test replies against realistic conversations
+
+### Model runtime
+- [x] Model-agnostic provider architecture
+- [x] LiteRT-LM integration foundation
+- [x] CPU inference support
+- [x] Streaming generation
+- [x] Model loading and unloading
+- [x] Memory-release behaviour
+- [x] User-selected model import
+- [x] Private model storage
+- [x] `.litertlm` recognition
+- [x] `.gguf` recognition
+- [x] `.safetensors` recognition
+- [x] Unsupported-format rejection
+- [x] Models excluded from APK
+- [x] No automatic model downloads
+- [x] Bounded prompt construction
+- [x] Untrusted-message and prompt-injection safeguards
+- [x] Provider registry foundation
+- [x] Memory preflight foundation
+- [ ] Verify real model loading on target devices
+- [ ] Speed and memory benchmarks
+- [ ] Reply-quality evaluation
+- [ ] Model selection UI
+- [ ] Additional runtime providers
+- [ ] Model conversion and compatibility validation
+- [ ] Model compatibility profiles
+- [ ] Reliable fallback when model cannot load/run
+
+### Media context
+- [x] Bounded media descriptions and metadata context foundation
+- [ ] More complete image/document/audio/video context integration
+- [ ] Verify original media is not unnecessarily copied into prompts
+- [ ] Test media processing and memory use on target phone
+
+## 6. Messaging platform integrations
+
+### Telegram
+- [ ] TDLib integration investigation
+- [ ] Properly authorised account connection
+- [ ] Conversation history
+- [ ] Live updates
+- [ ] Optional explicitly enabled sending
+- [ ] Clear capability and permission disclosure
+
+### WhatsApp
+- [x] Export TXT parsing foundation
+- [x] Snapshot import
+- [x] Duplicate-safe import foundation
+- [x] Participant identification
+- [x] ZIP media matching foundation
+- [ ] More robust incremental import
+- [ ] Matching conversations despite changed export filenames
+- [ ] Ongoing personal-account sync investigation
+- [ ] Supported attachment handling
+- [ ] Verify duplicate prevention with large imports
+- [ ] Clear distinction between imported history and live sync
+
+### Google Messages / Android Messages
+- [ ] Preserve default SMS-role requirements
+- [ ] Investigate supported history access
+- [ ] Handle live updates only where permitted
+- [ ] Respect Android restrictions
+- [ ] Do not claim unsupported RCS access or sending
+
+### Other platforms
+- [ ] Instagram messaging capability investigation
+- [ ] Discord capability investigation
+- [ ] Connector architecture for future supported platforms
+- [ ] Clear distinction between history, live updates, attachments and sending
+- [ ] Explicitly disclose what each connector can and cannot do
+
+## 7. Privacy, security and data control
+
+### Core privacy
+- [x] Local-only architecture foundation
+- [x] SQLCipher encrypted database foundation
+- [x] Android Keystore-backed key storage
+- [x] Explicit import flow
+- [x] Import provenance foundation
+- [x] Temporary media safeguards
+- [ ] Secure database-key lifecycle
+- [ ] Password-protected complete data wipe
+- [ ] Per-source consent
+- [ ] Source revocation
+- [ ] Per-conversation deletion
+- [ ] Per-conversation reset
+- [ ] Secure app lock and protection
+- [ ] Verify no plaintext secrets in logs
+- [ ] Verify no unsafe backup paths
+- [ ] Malformed-import protections
+- [ ] Large-import protections
+- [ ] Recovery from interrupted imports
+- [ ] Verify database migration reliability
+- [ ] Verify no analytics
+- [ ] Verify no cloud AI
+- [ ] Verify no remote conversation storage
+- [ ] Verify no ads
+- [ ] Verify no crash reporting without explicit product/privacy decision
+- [ ] Verify network behaviour and permissions
+
+### Database and restore safety
+- [x] Durable restore journal primitive
+- [x] Recovery planner primitive
+- [x] Rollback-key custody primitive
+- [x] Database file-set fingerprint observer
+- [x] Process-wide maintenance gate
+- [x] Coroutine-scoped lease API
+- [x] Database caller migration work (five primary UI callers migrated; continue repo-wide audit)
+- [~] Enforced Room accessor lease marker (implementation present; latest CI instrumentation failed at emulator split-APK installation, so full verification is outstanding)
+- [ ] Complete Room close/reopen lifecycle
+- [ ] Startup recovery before Compose
+- [ ] Full restore coordinator
+- [ ] Database and wrapped-key pair validation
+- [ ] Preserve SQLite sidecars consistently
+- [ ] Crash/fault-injection testing at every restore phase
+- [ ] Verify rollback after interrupted installation
+- [ ] Keep backup/restore unavailable until complete safety matrix passes
+
+## 8. Build, testing and release quality
+
+- [x] Automated Android CI workflow
+- [x] Clean-checkout build foundation
+- [x] Unit-test workflow
+- [x] Database migration instrumentation workflow definition
+- [ ] Complete unit-test regression coverage
+- [ ] Complete migration instrumentation coverage
+- [ ] Import and ZIP/media regression tests
+- [ ] AI runtime tests
+- [ ] Privacy and security tests
+- [ ] Restore/recovery fault-injection tests
+- [ ] Physical-device testing
+- [ ] Lava Blaze 5G testing (6 GB RAM / 128 GB storage)
+- [ ] Additional device compatibility testing
+- [ ] CPU performance checks
+- [ ] Memory benchmarks
+- [ ] Battery and background-work checks
+- [ ] Startup performance
+- [ ] UI visual verification
+- [ ] Accessibility checks
+- [ ] Final release validation
+
+## Current implementation / verification notes
+
+- PR #3 is merged into `main`; its pre-merge CI passed. The post-merge `main` run later failed during Android instrumentation because the emulator could not install the split APK. Unit tests passed.
+- PRs #4–#14 are still part of the stacked, unmerged feature chain (except PR #3). PRs #10–#14 have their implementation work; PR #14's latest recorded CI passed.
+- PR #15 contains the distinct ACCESS / MAINTENANCE lease marker and accessor guard. Its unit tests passed, but its instrumentation job failed at emulator split-APK installation; do not call the PR fully green until a clean successful run verifies it.
+- PR #16 moves People analysis outside DB access leases. Its latest recorded CI run was still in progress at checklist creation.
+- The current failure signature on PR #15 and post-merge `main` is an emulator/device install failure (`Failed to install split APK(s)`), not a reported Kotlin compilation or unit-test assertion failure. Diagnose and resolve or establish a successful retry before treating instrumentation as verified.
+- Do not mark Room close/reopen, startup recovery, restore coordination, backup/restore UI, or physical-device testing complete until their explicit implementation and verification exist.
+
+## Working rules
+
+1. This file is the master checklist; progress summaries must preserve all eight sections and their subheadings.
+2. Keep the checklist broad. Do not replace it with a short summary checklist.
+3. Update statuses only from repository evidence and completed verification.
+4. Record important newly discovered work in the appropriate section instead of silently dropping it.
+5. Keep PRs isolated and validate each PR's latest head SHA. A superseded or cancelled workflow does not count as a pass.
+6. Do not merge PRs or push directly to `main` without explicit user authorization.
+7. Preserve the approved phoenix artwork and privacy-first, on-device product direction.
