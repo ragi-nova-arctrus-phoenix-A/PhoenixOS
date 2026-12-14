@@ -213,6 +213,29 @@ class DatabaseAccessScopeTest {
         assertFalse(DatabaseAccessLeaseContext.isAccessHeld())
     }
 
+    @Test
+    fun localDatabaseCloseHookRejectsOrdinaryAccessLease() = runBlocking {
+        val scope = DatabaseAccessScope(DatabaseMaintenanceGate(), Dispatchers.Default)
+        var rejected = false
+        try {
+            scope.withAccess { LocalDatabase.closeForMaintenance() }
+        } catch (_: IllegalStateException) {
+            rejected = true
+        }
+        assertTrue(rejected)
+        assertFalse(DatabaseAccessLeaseContext.isMaintenanceHeld())
+    }
+
+    @Test
+    fun localDatabaseCloseHookAcceptsExclusiveMaintenanceLease() = runBlocking {
+        val scope = DatabaseAccessScope(DatabaseMaintenanceGate(), Dispatchers.Default)
+        scope.withMaintenance {
+            assertTrue(DatabaseAccessLeaseContext.isMaintenanceHeld())
+            LocalDatabase.closeForMaintenance()
+        }
+        assertFalse(DatabaseAccessLeaseContext.isMaintenanceHeld())
+    }
+
     private suspend fun awaitPendingMaintenance(gate: DatabaseMaintenanceGate) {
         withTimeout(1_000) {
             while (gate.pendingMaintenanceRequests == 0) delay(1)
