@@ -7,6 +7,20 @@ import org.junit.Test
 
 class LocalModelFileIdentityTest {
     @Test
+    fun identityIsStableForAnUnchangedModelFile() {
+        val file = File.createTempFile("phoenix-model", ".litertlm")
+        try {
+            file.writeBytes(ByteArray(256 * 1024) { (it % 251).toByte() })
+            val first = LocalModelFileIdentity.from(file)
+            val second = LocalModelFileIdentity.from(file)
+
+            assertEquals(first, second)
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
     fun identityChangesWhenModelIsReplacedAtTheSamePathWithDifferentSize() {
         val file = File.createTempFile("phoenix-model", ".litertlm")
         try {
