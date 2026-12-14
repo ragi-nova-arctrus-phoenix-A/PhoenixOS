@@ -51,6 +51,15 @@ class LocalReplyParserTest {
         assertTrue(parsed.isEmpty())
     }
 
+    @Test fun rejectsMultiDigitNumberedExtraOptions() {
+        listOf(10, 42, 100).forEach { optionNumber ->
+            val parsed = LocalReplyParser.parse(
+                "NATURAL: First.\\nFRIENDLY: Second.\\nTHOUGHTFUL: Third.\\nOption $optionNumber: Unrequested extra option."
+            )
+            assertTrue("Option $optionNumber must be rejected", parsed.isEmpty())
+        }
+    }
+
     @Test fun ignoresUnlabelledPreamble() {
         val parsed = LocalReplyParser.parse(
             "Here are three options:\nNATURAL: Okay.\nFRIENDLY: Sounds great!\nTHOUGHTFUL: Let me consider that."
