@@ -10,6 +10,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import kotlinx.coroutines.launch
 import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
@@ -42,6 +44,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String) -> Unit) {
     val context = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     val localModelRuntime = remember(context) { LocalModelProviderRegistry.createRuntime(context.applicationContext, "google-litert-lm") }
     val localModelState by localModelRuntime.state.collectAsState()
@@ -499,6 +502,9 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                             Text(draft.style.label.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                                             Text(draft.text, style = MaterialTheme.typography.bodyMedium)
+                                            TextButton(onClick = { clipboardManager.setText(AnnotatedString(draft.text)) }) {
+                                                Text("Copy reply")
+                                            }
                                         }
                                     }
                                 } else {
