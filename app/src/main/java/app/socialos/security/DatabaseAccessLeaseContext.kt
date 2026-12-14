@@ -4,34 +4,48 @@ import kotlinx.coroutines.ThreadContextElement
 import kotlinx.coroutines.asContextElement
 
 /**
- * Identifies the kind of process-wide database lease currently held by this coroutine.
+ * Identifies both the kind of lease and the exact gate that issued it.
  *
- * The marker follows suspension and dispatcher changes and restores the previous
- * thread-local value on exit. It is an accessor admission guard, not permission to
- * retain a database or DAO beyond the lease scope.
+ * A scope backed by a separately constructed gate must never be able to authorize
+ * access to the process-wide Room singleton.
  */
 internal object DatabaseAccessLeaseContext {
-    enum class Kind { NONE, ACCESS, MAINTENANCE }
+    enum class Kind { ACCESS, MAINTENANCE }
 
-    private val held = ThreadLocal.withInitial { Kind.NONE }
+    data class LeaseMarker(
+        val gate: DatabaseMaintenanceGate,
+        val kind: Kind
+    )
 
-    fun accessElement(): ThreadContextElement<Kind> = held.asContextElement(Kind.ACCESS)
+    private val held = ThreadLocal<LeaseMarker?>()
 
-    fun maintenanceElement(): ThreadContextElement<Kind> = held.asContextElement(Kind.MAINTENANCE)
+    fun accessElement(gate: DatabaseMaintenanceGate): ThreadContextElement<LeaseMarker?> =
+        held.asContextElement(LeaseMarker(gate, Kind.ACCESS))
 
-    fun requireAccess() {
-        check(held.get() == Kind.ACCESS) {
-            "LocalDatabase access requires an active database access lease."
+    fun maintenanceElement(gate: DatabaseMaintenanceGate): ThreadContextElement<LeaseMarker?> =
+        held.asContextElement(LeaseMarker(gate, Kind.MAINTENANCE))
+
+    fun requireAccess(gate: DatabaseMaintenanceGate) {
+        val marker = held.get()
+        check(marker?.gate === gate && marker.kind == Kind.ACCESS) {
+            "LocalDatabase access requires an ACCESS lease from the process-wide database gate."
         }
     }
 
-    fun requireMaintenance() {
-        check(held.get() == Kind.MAINTENANCE) {
-            "This operation requires an active database maintenance lease."
+    fun requireMaintenance(gate: DatabaseMaintenanceGate) {
+        val marker = held.get()
+        check(marker?.gate === gate && marker.kind == Kind.MAINTENANCE) {
+            "This operation requires a MAINTENANCE lease from the process-wide database gate."
         }
     }
 
-    fun isAccessHeld(): Boolean = held.get() == Kind.ACCESS
+    fun isAccessHeld(): Boolean = held.get()?.kind == Kind.ACCESS
 
-    fun isMaintenanceHeld(): Boolean = held.get() == Kind.MAINTENANCE
+    fun isMaintenanceHeld(): Boolean = held.get()?.kind == Kind.MAINTENANCE
+
+    fun isAccessHeld(gate: DatabaseMaintenanceGate): Boolean =
+        held.get()?.let { it.gate === gate && it.kind == Kind.ACCESS } == true
+
+    fun isMaintenanceHeld(gate: DatabaseMaintenanceGate): Boolean =
+        held.get()?.let { it.gate === gate && it.kind == Kind.MAINTENANCE } == true
 }
