@@ -42,6 +42,7 @@ object LocalContextEngine {
     )
     private const val RECENT_CONTINUITY_WINDOW = 4
     private const val MAX_SOURCE_MESSAGE_CHARS = 20_000
+    private const val MAX_TOKEN_CHARS = 64
 
     fun build(
         newestFirst: List<SocialMessage>,
@@ -144,6 +145,7 @@ object LocalContextEngine {
 
     private fun terms(value: String): Set<String> =
         tokenPattern.findAll(value.lowercase(Locale.ROOT)).map { it.value }
+            .filter { it.length <= MAX_TOKEN_CHARS }
             .filterNot { it in stopWords }.toSet()
 
     /** Truncates to a UTF-16 budget without leaving an unmatched surrogate. */
