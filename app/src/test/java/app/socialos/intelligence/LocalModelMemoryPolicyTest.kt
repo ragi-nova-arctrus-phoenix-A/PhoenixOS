@@ -74,6 +74,25 @@ class LocalModelMemoryPolicyTest {
     }
 
     @Test
+    fun supportsRamScaledSystemReserveForLowerAndHigherMemoryDevices() {
+        val modelBytes = 200L * 1024L * 1024L
+        val fixedReserve = LocalModelMemoryPolicy.SYSTEM_RESERVE_BYTES
+        val fourGbReserve = maxOf(fixedReserve, 4L * 1024L * 1024L * 1024L / 10L)
+        val sixGbReserve = maxOf(fixedReserve, 6L * 1024L * 1024L * 1024L / 10L)
+
+        val fourGb = LocalModelMemoryPolicy.evaluate(
+            modelBytes, Long.MAX_VALUE, false, systemReserveBytes = fourGbReserve
+        )
+        val sixGb = LocalModelMemoryPolicy.evaluate(
+            modelBytes, Long.MAX_VALUE, false, systemReserveBytes = sixGbReserve
+        )
+
+        assertTrue(fourGb.accepted)
+        assertTrue(sixGb.accepted)
+        assertTrue(sixGb.requiredBytes > fourGb.requiredBytes)
+    }
+
+    @Test
     fun rejectsInvalidSizes() {
         try {
             LocalModelMemoryPolicy.evaluate(0L, 1024L, false)
