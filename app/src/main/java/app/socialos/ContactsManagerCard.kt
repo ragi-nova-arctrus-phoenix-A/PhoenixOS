@@ -88,13 +88,16 @@ internal fun ContactsManagerCard() {
         profileMessagesLoading = false
         communicationPatternsLoading = contactId != null
         val communicationData = if (contactId == null) null else runCatching {
-            DatabaseAccess.scope.withAccess {
-                val messageDao = LocalDatabase.get(context).messageDao()
-                val thread = messageDao.contextMessagesForContact(contactId, 500)
-                val summary = CommunicationPatternAnalyzer.analyse(thread)
-                val examples = if (summary.sampleMessageIds.isEmpty()) emptyList() else messageDao.messagesByIds(summary.sampleMessageIds)
-                summary to examples.sortedByDescending { it.receivedAt }
+            val thread = DatabaseAccess.scope.withAccess {
+                LocalDatabase.get(context).messageDao().contextMessagesForContact(contactId, 500)
             }
+            val summary = CommunicationPatternAnalyzer.analyse(thread)
+            val examples = if (summary.sampleMessageIds.isEmpty()) emptyList() else {
+                DatabaseAccess.scope.withAccess {
+                    LocalDatabase.get(context).messageDao().messagesByIds(summary.sampleMessageIds)
+                }
+            }
+            summary to examples.sortedByDescending { it.receivedAt }
         }.getOrNull()
         communicationPatterns = communicationData?.first
         communicationPatternExamples = communicationData?.second.orEmpty()
@@ -310,12 +313,16 @@ internal fun ContactsManagerCard() {
                                 analysingProfile = true
                                 analysisStatus = "Analysing linked messages on this device…"
                                 val result = runCatching {
+                                    val now = System.currentTimeMillis()
+                                    val messages = DatabaseAccess.scope.withAccess {
+                                        LocalDatabase.get(context).archiveDao()
+                                            .incomingMessagesForContactAnalysis(person.contactId, 500)
+                                    }
+                                    // CPU-bound analysis runs after releasing the database lease.
+                                    val drafts = LocalPersonInsightAnalyzer.analyse(person.contactId, messages, now)
                                     DatabaseAccess.scope.withAccess {
                                         val db = LocalDatabase.get(context)
                                         val archive = db.archiveDao()
-                                        val now = System.currentTimeMillis()
-                                        val messages = archive.incomingMessagesForContactAnalysis(person.contactId, 500)
-                                        val drafts = LocalPersonInsightAnalyzer.analyse(person.contactId, messages, now)
                                         drafts.forEach { draft ->
                                             val existing = archive.personInsight(draft.insight.insightId)
                                             if (existing == null || (existing.status == "active" && existing.origin != "user_confirmed")) {
