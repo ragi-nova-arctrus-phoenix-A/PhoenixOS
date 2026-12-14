@@ -15,7 +15,7 @@ internal object ModelFileReplacement {
         val backup = File(target.parentFile, "${target.name}.previous")
         if (!backup.exists()) return
         if (target.exists()) {
-            if (!backup.delete()) throw IOException("Couldn't clear the previous model's temporary backup.")
+            backup.delete()
             return
         }
         try {
