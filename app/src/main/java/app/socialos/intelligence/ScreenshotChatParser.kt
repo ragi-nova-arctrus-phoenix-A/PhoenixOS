@@ -268,10 +268,10 @@ object ScreenshotChatSequenceStitcher {
         normalize(a.text) == normalize(b.text) && a.side == b.side
 
     private fun normalize(value: String): String =
-        value.lowercase(java.util.Locale.ROOT)
-            .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
-            .trim()
-            .replace(Regex("\\s+"), " ")
+        // Preserve punctuation and case: removing them can turn distinct short replies
+        // (for example, "No!" and "No?") into a false overlap and silently drop a row.
+        // Whitespace-only normalization tolerates OCR line spacing without rewriting text.
+        value.trim().replace(Regex("\\s+"), " ")
 }
 
 
