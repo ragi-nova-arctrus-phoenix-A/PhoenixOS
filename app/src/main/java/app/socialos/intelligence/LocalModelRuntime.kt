@@ -74,7 +74,13 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
             val memoryDecision = LocalModelMemoryPolicy.evaluate(
                 modelBytes = modelFile.length(),
                 availableBytes = memoryInfo.availMem,
-                lowMemory = memoryInfo.lowMemory
+                lowMemory = memoryInfo.lowMemory,
+                // Keep at least the fixed reserve, and scale it to device RAM so
+                // larger devices do not run with an unnecessarily tiny OS cushion.
+                systemReserveBytes = maxOf(
+                    LocalModelMemoryPolicy.SYSTEM_RESERVE_BYTES,
+                    memoryInfo.totalMem / 10L
+                )
             )
             require(memoryDecision.accepted) { memoryDecision.explanation }
 
