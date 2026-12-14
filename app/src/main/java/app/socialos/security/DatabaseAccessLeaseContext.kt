@@ -32,7 +32,7 @@ internal object DatabaseAccessLeaseContext {
      */
     fun checkCanAcquireAccess(gate: DatabaseMaintenanceGate) {
         val marker = held.get()
-        check(marker?.let { it.gate !== gate || it.kind != Kind.MAINTENANCE } != false) {
+        check(marker == null || marker.gate !== gate || marker.kind != Kind.MAINTENANCE) {
             "Cannot acquire database ACCESS while holding MAINTENANCE from the same gate."
         }
     }
