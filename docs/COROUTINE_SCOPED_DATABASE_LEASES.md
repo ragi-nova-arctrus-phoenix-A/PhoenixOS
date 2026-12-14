@@ -22,8 +22,8 @@ The sample is an API shape, not evidence that production callers have been migra
 - Blocking gate acquisition uses coroutine-aware thread interruption through `runInterruptible`.
 - Cancellation while waiting interrupts the condition wait; interrupted access acquisition does not create a lease.
 - Cancellation while waiting for maintenance removes the pending-maintenance count.
-- Access and maintenance scopes install a coroutine-propagated lease marker that follows suspension and dispatcher changes, and restore the previous thread-local state on exit.
-- `LocalDatabase.get()` rejects calls without the active marker, including first-open and cached-instance access.
+- Access and maintenance scopes install distinct coroutine-propagated markers that follow suspension and dispatcher changes, and restore the previous thread-local state on exit.
+- `LocalDatabase.get()` requires an access marker and rejects calls outside an access lease, including first-open and cached-instance access. A maintenance marker does not authorize Room access.
 - The marker is an accessor guard only: it cannot prevent callers from retaining a database or DAO after leaving the block. Callers must keep all DAO work inside the lease and must not return DAO/database references.
 - Access leases remain held across suspend DAO calls and Flow collection inside the block.
 - Both access and maintenance leases release in `finally`, including exceptions and cancellation.
@@ -44,6 +44,6 @@ The sample is an API shape, not evidence that production callers have been migra
 
 ## Integration boundary
 
-The scope API is now used by all five primary UI caller files identified in the database audit, and `LocalDatabase.get()` now rejects calls outside a lease context. This is a meaningful enforcement boundary, but it does not make escaped DAO/database references safe. The original repository-wide inventory must still be repeated on the migrated branch, including any newly introduced services, workers, startup hooks, and retained DAO/Flow references. The accessor guard must remain disabled from release use until the complete migration chain and its instrumentation checks pass.
+The scope API is now used by all five primary UI caller files identified in the database audit, and `LocalDatabase.get()` now rejects calls outside a lease context. Maintenance blocks cannot call `LocalDatabase.get()`; a future lifecycle coordinator must explicitly close Room before filesystem maintenance and reopen it only after recovery/validation. This is a meaningful enforcement boundary, but it does not make escaped DAO/database references safe. The original repository-wide inventory must still be repeated on the migrated branch, including any newly introduced services, workers, startup hooks, and retained DAO/Flow references. The accessor guard must remain disabled from release use until the complete migration chain and its instrumentation checks pass.
 
 Controlled Room close/reopen, startup recovery before Compose, and restore coordinator integration remain separate follow-up work. Backup/restore must remain unavailable until those stages and the fault-injection matrix are complete.
