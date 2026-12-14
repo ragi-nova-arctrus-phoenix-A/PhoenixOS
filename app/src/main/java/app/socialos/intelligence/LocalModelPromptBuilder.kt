@@ -91,19 +91,19 @@ object LocalModelPromptBuilder {
     }
 
     private val negatedLanguageRequest = Regex(
-        """\\b(?:don't|dont|do not|not|avoid|without|never)\\s+(?:(?:reply|respond|answer|write|speak|use)\\s+)?(?:in\\s+)?(?:hindi|hinglish|english)\\b""",
+        """\b(?:don't|dont|do not|not|avoid|without|never)\s+(?:(?:reply|respond|answer|write|speak|use)\s+)?(?:in\s+)?(?:hindi|hinglish|english)\b""",
         RegexOption.IGNORE_CASE
     )
     private val hinglishRequest = Regex(
-        """\\bhinglish\\b|हिंग्लिश|हिंगलिश|\\bhindi[-/+]english\\b""",
+        """\bhinglish\b|हिंग्लिश|हिंगलिश|\bhindi[-/+]english\b""",
         RegexOption.IGNORE_CASE
     )
     private val hindiRequest = Regex(
-        """\\b(?:reply|respond|answer|write|speak)\\s+(?:in\\s+)?hindi\\b|\\bin\\s+hindi\\b|\\bhindi\\s+(?:mein|me)\\b|हिंदी\\s+में|हिन्दी\\s+में""",
+        """\b(?:reply|respond|answer|write|speak)\s+(?:in\s+)?hindi\b|\bin\s+hindi\b|\bhindi\s+(?:mein|me)\b|हिंदी\s+में|हिन्दी\s+में""",
         RegexOption.IGNORE_CASE
     )
     private val englishRequest = Regex(
-        """\\b(?:reply|respond|answer|write|speak|use)\\s+(?:in\\s+)?english\\b|\\bin\\s+english\\b|\\benglish\\s+(?:mein|me)\\b|अंग्रेज़ी\\s+में|अंग्रेजी\\s+में""",
+        """\b(?:reply|respond|answer|write|speak|use)\s+(?:in\s+)?english\b|\bin\s+english\b|\benglish\s+(?:mein|me)\b|अंग्रेज़ी\s+में|अंग्रेजी\s+में""",
         RegexOption.IGNORE_CASE
     )
 
