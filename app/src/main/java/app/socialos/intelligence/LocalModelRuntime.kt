@@ -55,7 +55,7 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
 
     private var engine: Engine? = null
     private var conversation: Conversation? = null
-    private var loadedPath: String? = null
+    private var loadedFileIdentity: LocalModelFileIdentity? = null
 
     private val mutableState = MutableStateFlow(LocalModelState())
     override val state: StateFlow<LocalModelState> = mutableState.asStateFlow()
@@ -66,7 +66,8 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
             require(modelFile.isFile && modelFile.length() >= 1024L * 1024L) {
                 "Import a valid .litertlm model file first."
             }
-            if (loadedPath == modelFile.absolutePath && engine != null && conversation != null) return@withLock
+            val requestedIdentity = LocalModelFileIdentity.from(modelFile)
+            if (loadedFileIdentity == requestedIdentity && engine != null && conversation != null) return@withLock
 
             val activityManager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
             val memoryInfo = ActivityManager.MemoryInfo()
@@ -120,7 +121,7 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
             }
 
             engine = candidate
-            loadedPath = modelFile.absolutePath
+            loadedFileIdentity = requestedIdentity
             try {
                 // initialize() is a blocking native call. It may finish after the caller
                 // has cancelled, so publish ownership before checking cancellation.
@@ -238,7 +239,7 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
         conversation = null
         runCatching { engine?.close() }
         engine = null
-        loadedPath = null
+        loadedFileIdentity = null
     }
 
     override fun close() {
