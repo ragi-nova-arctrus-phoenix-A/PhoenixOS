@@ -109,7 +109,7 @@ object LocalModelPromptBuilder {
     }
 
     private val negatedLanguageRequest = Regex(
-        """\b(?:don't|dont|do not|not|avoid|without|never|no)\s+(?:(?:reply|respond|answer|write|speak|use|using|want|need|prefer|looking for|interested in)\s+)*(?:to\s+)?(?:in\s+)?(?:hindi|hinglish|english)\b""",
+        """\b(?:don't|dont|do not|not|avoid|without|never|no)\s+(?:(?:reply|respond|answer|write|speak|use|using|want|need|prefer|looking for|interested in)\s+(?:to\s+)?)*(?:in\s+)?(?:hindi|hinglish|english)\b""",
         RegexOption.IGNORE_CASE
     )
     private val hinglishRequest = Regex(
