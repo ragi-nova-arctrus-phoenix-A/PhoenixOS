@@ -20,3 +20,6 @@ Streamed local-model output is capped at 24,000 characters. If a response exceed
 
 
 Context retrieval preserves distinct unsaved message inputs that share the default non-positive database ID; only persisted positive IDs are de-duplicated. Source message text is bounded to 20,000 Unicode code points before sanitization and ranking, in addition to the final prompt character budget. This keeps malformed or unusually large imported rows from forcing unbounded preprocessing while preserving separate unsaved turns.
+
+
+Focused retrieval now fills unused message slots with the newest distinct turns when a topic query has too few matches. The lexical index also ignores single tokens longer than 64 characters, preventing malformed giant strings from becoming topic terms. Failed or cancelled local generation clears partial streamed text so incomplete drafts are not left selectable in the UI.
