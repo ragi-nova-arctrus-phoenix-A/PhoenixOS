@@ -296,9 +296,9 @@ This is separate from ordinary reply generation.
 - [x] Process-wide maintenance gate
 - [x] Coroutine-scoped lease API
 - [x] Database caller migration work (five primary UI callers migrated; continue repo-wide audit)
-- [~] Enforced Room accessor lease marker (implementation present; retry CI still running, so full verification is outstanding)
-- [~] Controlled Room close-for-maintenance hook (PR #19; latest-head CI queued, and no startup recovery or file-swap support is included)
-- [ ] Complete Room close/reopen lifecycle
+- [~] Enforced Room accessor lease marker (implementation present; latest CI is re-running after the emulator packaging fix)
+- [~] Controlled Room close-for-maintenance hook (PR #19; isolated close/reopen instrumentation test added, latest CI queued)
+- [ ] Complete Room close/reopen lifecycle and startup ownership
 - [ ] Startup recovery before Compose
 - [ ] Full restore coordinator
 - [ ] Database and wrapped-key pair validation
@@ -332,15 +332,15 @@ This is separate from ordinary reply generation.
 
 ## Current implementation / verification notes
 
-- PR #3 is merged into `main`; its pre-merge CI passed. The post-merge `main` run later failed during Android instrumentation because the emulator could not install the split APK. Unit tests passed.
-- PRs #4–#14 are still part of the stacked, unmerged feature chain (except PR #3). PRs #10–#14 have their implementation work; PR #14's latest recorded CI passed.
-- PR #15 contains the distinct ACCESS / MAINTENANCE lease marker and accessor guard. Its unit tests passed, but its instrumentation job failed at emulator split-APK installation; do not call the PR fully green until a clean successful run verifies it.
-- PR #16 moves People analysis outside DB access leases. Latest-head CI run `49230735933` passed.
-- PR #17 adds this canonical checklist and links it from the repository README. It is documentation-only and stacked on PR #16.
-- PR #18 moves MainActivity's bounded WhatsApp TXT read/parse work to `Dispatchers.IO` before the DB lease, and moves all `CommunicationStyleAnalyzer` work out of DB leases to `Dispatchers.Default`. Latest-head CI run `49232218395` is still in progress.
-- PR #19 adds a maintenance-only `LocalDatabase.closeForMaintenance()` hook, its lease-guard tests and lifecycle-boundary documentation. Latest-head CI run `49233175835` is in progress; its unit tests cover lease admission only, not an actual Room close/reopen instrumentation cycle. Do not mark it verified until the latest-head workflow passes.
-- The current failure signature on PR #15 and post-merge `main` is an emulator/device install failure (`Failed to install split APK(s)`), not a reported Kotlin compilation or unit-test assertion failure. Diagnose and resolve or establish a successful retry before treating instrumentation as verified.
-- Do not mark Room close/reopen, startup recovery, restore coordination, backup/restore UI, or physical-device testing complete until their explicit implementation and verification exist.
+- PR #3 is merged into `main`; its pre-merge CI passed. The post-merge `main` workflow has not yet produced a verified green result. Its previous instrumentation attempt failed while installing the split APK, before tests began.
+- PRs #4–#14 remain part of the stacked, unmerged feature chain (except PR #3). Their latest recorded CI runs passed; PR #14's corrected syntax commit was validated successfully.
+- PR #15 contains the distinct ACCESS / MAINTENANCE lease marker and accessor guard. Its earlier instrumentation attempt failed before tests began because the emulator could not install the ABI split APK. The CI packaging fix now builds one universal APK for emulator runs; latest-head run `49234303203` is in progress.
+- PR #16 moves People analysis outside DB access leases. Its branch now includes the updated PR #15 base through a history-preserving merge commit; latest-head run `49234676431` is queued.
+- PR #17 adds this canonical checklist and links it from the repository README. Its branch has been synchronized with the updated PR #16 base.
+- PR #18 moves bounded WhatsApp TXT reading/parsing to `Dispatchers.IO` before acquiring the DB lease, and moves `CommunicationStyleAnalyzer` work to `Dispatchers.Default`. Its branch now includes the updated PR #16 base; latest-head run `49234687178` is queued.
+- PR #19 adds a maintenance-only `LocalDatabase.closeForMaintenance()` hook, records the open database name to prevent singleton file switching, and adds an isolated Android instrumentation test for close/reopen. Its branch now includes the updated PR #18 base; latest-head run `49234691846` is queued. Do not mark the lifecycle verified until that test runs successfully.
+- The CI packaging correction disables ABI split APKs only for emulator CI builds and uses a single universal APK there. Ordinary builds remain ARM64-focused. This correction is present in PR #15 and its stacked descendants; `main` has not been changed.
+- Do not mark startup recovery, restore coordination, backup/restore UI, fault-injection coverage, or physical-device testing complete until their explicit implementation and verification exist.
 
 ## Working rules
 
