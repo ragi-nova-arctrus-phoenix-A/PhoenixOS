@@ -120,6 +120,35 @@ class LocalModelPromptBuilderTest {
         assertTrue(prompt.contains("natural Hindi using Devanagari"))
     }
 
+    @Test fun detectsHindiRequestsWrittenInHinglishAndDevanagari() {
+        assertEquals(
+            ReplyLanguagePreference.HINDI,
+            LocalModelPromptBuilder.resolveReplyLanguage(ReplyLanguagePreference.FOLLOW_REQUEST, "Hindi mein jawab do.")
+        )
+        assertEquals(
+            ReplyLanguagePreference.HINDI,
+            LocalModelPromptBuilder.resolveReplyLanguage(ReplyLanguagePreference.FOLLOW_REQUEST, "हिंदी में जवाब देना।")
+        )
+    }
+
+    @Test fun detectsHinglishRequestWrittenInHinglish() {
+        assertEquals(
+            ReplyLanguagePreference.HINGLISH,
+            LocalModelPromptBuilder.resolveReplyLanguage(ReplyLanguagePreference.FOLLOW_REQUEST, "Hinglish mein reply karo.")
+        )
+    }
+
+    @Test fun negatedLanguageMentionDoesNotOverridePositiveLanguageRequest() {
+        assertEquals(
+            ReplyLanguagePreference.ENGLISH,
+            LocalModelPromptBuilder.resolveReplyLanguage(ReplyLanguagePreference.FOLLOW_REQUEST, "Don't reply in Hindi; use English.")
+        )
+        assertEquals(
+            ReplyLanguagePreference.ENGLISH,
+            LocalModelPromptBuilder.resolveReplyLanguage(ReplyLanguagePreference.FOLLOW_REQUEST, "Please don't use Hinglish.")
+        )
+    }
+
     @Test fun explicitLanguageSelectionOverridesFocusDetection() {
         val prompt = LocalModelPromptBuilder.buildReplyPrompt(
             listOf(message(1, "Kal milte hain?")),

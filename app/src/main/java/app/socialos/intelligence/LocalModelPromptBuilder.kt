@@ -90,16 +90,33 @@ object LocalModelPromptBuilder {
             .sortedBy { it.receivedAt }
     }
 
+    private val negatedLanguageRequest = Regex(
+        """\\b(?:don't|dont|do not|not|avoid|without|never)\\s+(?:(?:reply|respond|answer|write|speak|use)\\s+)?(?:in\\s+)?(?:hindi|hinglish|english)\\b""",
+        RegexOption.IGNORE_CASE
+    )
+    private val hinglishRequest = Regex(
+        """\\bhinglish\\b|हिंग्लिश|हिंगलिश|\\bhindi[-/+]english\\b""",
+        RegexOption.IGNORE_CASE
+    )
+    private val hindiRequest = Regex(
+        """\\b(?:reply|respond|answer|write|speak)\\s+(?:in\\s+)?hindi\\b|\\bin\\s+hindi\\b|\\bhindi\\s+(?:mein|me)\\b|हिंदी\\s+में|हिन्दी\\s+में""",
+        RegexOption.IGNORE_CASE
+    )
+    private val englishRequest = Regex(
+        """\\b(?:reply|respond|answer|write|speak|use)\\s+(?:in\\s+)?english\\b|\\bin\\s+english\\b|\\benglish\\s+(?:mein|me)\\b|अंग्रेज़ी\\s+में|अंग्रेजी\\s+में""",
+        RegexOption.IGNORE_CASE
+    )
+
     internal fun resolveReplyLanguage(
         preference: ReplyLanguagePreference,
         focus: String
     ): ReplyLanguagePreference {
         if (preference != ReplyLanguagePreference.FOLLOW_REQUEST) return preference
-        val request = focus.lowercase()
+        val request = focus.lowercase(Locale.ROOT).replace(negatedLanguageRequest, " ")
         return when {
-            request.contains("hinglish") || request.contains("hindi-english") -> ReplyLanguagePreference.HINGLISH
-            request.contains("reply in hindi") || request.contains("in hindi") -> ReplyLanguagePreference.HINDI
-            request.contains("reply in english") || request.contains("in english") -> ReplyLanguagePreference.ENGLISH
+            hinglishRequest.containsMatchIn(request) -> ReplyLanguagePreference.HINGLISH
+            hindiRequest.containsMatchIn(request) -> ReplyLanguagePreference.HINDI
+            englishRequest.containsMatchIn(request) -> ReplyLanguagePreference.ENGLISH
             else -> ReplyLanguagePreference.ENGLISH
         }
     }
