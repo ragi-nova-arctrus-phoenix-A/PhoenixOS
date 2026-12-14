@@ -9,7 +9,7 @@ import java.util.Locale
 object LocalReplyParser {
     private val heading = Regex("""^(NATURAL|FRIENDLY|THOUGHTFUL)\s*[:：-]?\s*(.*)$""", RegexOption.IGNORE_CASE)
     private val unexpectedHeading = Regex("""^[A-Z][A-Z0-9 _-]{1,30}\s*[:：]\s*.*$""")
-    private val extraOptionHeading = Regex("""^(?:option\s*(?:[4-9]|four|five|six|extra)|fourth|fifth|sixth|bonus|extra|alternative)\s*[:：-]\s*.*$""", RegexOption.IGNORE_CASE)
+    private val extraOptionHeading = Regex("""^(?:option\s*(?:[4-9]|[1-9]\d+|four|five|six|extra)|fourth|fifth|sixth|bonus|extra|alternative)\s*[:：-]\s*.*$""", RegexOption.IGNORE_CASE)
 
     fun parse(raw: String): List<ReplyDraft> {
         if (raw.isBlank()) return emptyList()
