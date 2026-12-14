@@ -103,8 +103,9 @@ object LocalModelPromptBuilder {
                 older[index]
             }
         }
+        val selectedPersistedIds = HashSet<Long>()
         return (sampledOlder + chronological.takeLast(recentCount))
-            .distinctBy { it.id }
+            .filter { message -> message.id <= 0L || selectedPersistedIds.add(message.id) }
             .sortedBy { it.receivedAt }
     }
 
