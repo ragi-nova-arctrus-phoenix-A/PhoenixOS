@@ -59,9 +59,8 @@ object LocalModelPromptBuilder {
             appendLine("BEGIN CONVERSATION DATA (one JSON object per line)")
             selected.forEach { message ->
                 val sender = (if (message.isOutgoing) "Me" else message.sender).takeCodePoints(48)
-                val body = message.body.takeCodePoints(MAX_BODY_CHARS)
                 append("{\"speaker\":").append(jsonQuote(sender))
-                    .append(",\"text\":").append(jsonQuote(body)).appendLine("}")
+                    .append(",\"text\":").append(jsonQuote(message.body, MAX_BODY_CHARS)).appendLine("}")
             }
             appendLine("END CONVERSATION DATA")
             if (mediaContext.isNotEmpty()) {
