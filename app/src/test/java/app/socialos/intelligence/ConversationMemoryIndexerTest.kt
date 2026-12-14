@@ -41,6 +41,21 @@ class ConversationMemoryIndexerTest {
         assertTrue(types.contains("date"))
     }
 
+    @Test fun querySignalMatchingDoesNotMatchInsideUnrelatedWords() {
+        val types = ConversationMemoryIndexer.signalTypesForQuery(
+            "William likes planets and planetary science."
+        )
+        assertTrue(types.isEmpty())
+    }
+
+    @Test fun querySignalMatchingSupportsWholeHindiPhrasesAndAvoidsLatinSubstrings() {
+        val hindi = ConversationMemoryIndexer.signalTypesForQuery("हमने कल मिलना तय किया था")
+        assertTrue(hindi.contains("plan"))
+        assertTrue(hindi.contains("date"))
+        val unrelated = ConversationMemoryIndexer.signalTypesForQuery("I williams-ed a calendar")
+        assertFalse(unrelated.contains("commitment"))
+    }
+
     @Test fun expandsEnglishHinglishAndHindiQueryTermsDeterministically() {
         val expanded = ConversationMemoryIndexer.expandQueryTerms("trip")
         assertTrue(expanded.containsAll(listOf("trip", "travel", "journey", "safar", "यात्रा")))
