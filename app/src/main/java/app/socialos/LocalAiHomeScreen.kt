@@ -244,7 +244,7 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                                 }
                             }
                         },
-                        enabled = !localModelState.loading && !localModelState.ready,
+                        enabled = modelInfo.compatible && !localModelState.loading && !localModelState.ready,
                         modifier = Modifier.fillMaxWidth()
                     ) { Text(if (localModelState.loading) "Loading…" else if (localModelState.ready) "Model ready" else "Load model into memory") }
                 }
@@ -259,6 +259,7 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                                 modelImportStatus = "Model unloaded; its memory has been released."
                             }
                         },
+                        enabled = !localModelState.generating,
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Unload model and free memory") }
                 }
