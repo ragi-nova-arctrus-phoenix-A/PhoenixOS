@@ -15,7 +15,8 @@ permissions:
 
 concurrency:
   group: phoenixos-one-time-device-apk
-  cancel-in-progress: false
+  # If this one-time workflow is revised before completion, keep only the newest build.
+  cancel-in-progress: true
 
 jobs:
   build-arm64-debug:
