@@ -58,6 +58,20 @@ class LocalModelPromptBuilderTest {
         assertFalse(prompt.contains("😀tail"))
     }
 
+    @Test fun boundsSerializedLengthWhenMessageContainsManyJsonEscapeCharacters() {
+        val body = buildString {
+            repeat(200) {
+                append('"')
+                append('\\')
+                append('\\n')
+            }
+        }
+        val prompt = LocalModelPromptBuilder.buildReplyPrompt(listOf(message(1, body)))
+        val messageLine = prompt.lineSequence().single { it.startsWith("{\\"speaker\\":") }
+        assertTrue(messageLine.length <= 400)
+        assertTrue(messageLine.contains("\\"text\\":"))
+    }
+
     @Test fun includesSenderAttributedMediaContextAsUntrustedData() {
         val media = listOf(MediaContextExcerpt("Contact", "image/jpeg", "visual_labels", "A dog outdoors"))
         val prompt = LocalModelPromptBuilder.buildReplyPrompt(
