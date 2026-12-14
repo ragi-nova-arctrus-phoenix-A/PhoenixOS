@@ -220,6 +220,18 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                     val modelInfo = LocalModelProviderRegistry.inspect(file)
                     Text("Stored model: ${file.name} · ${file.length() / (1024L * 1024L)} MB", style = MaterialTheme.typography.labelMedium)
                     Text(modelInfo.explanation, style = MaterialTheme.typography.labelSmall, color = if (modelInfo.compatible) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
+                    OutlinedButton(
+                        onClick = {
+                            if (LocalModelStore.removeImportedModel(context)) {
+                                importedModel = null
+                                modelImportStatus = "Stored model removed from this device."
+                            } else {
+                                modelImportStatus = "Could not remove the stored model file."
+                            }
+                        },
+                        enabled = !localModelState.ready && !localModelState.loading && !modelImporting,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Remove stored model") }
                     Button(
                         onClick = {
                             scope.launch {
