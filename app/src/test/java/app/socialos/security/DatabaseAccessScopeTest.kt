@@ -145,11 +145,12 @@ class DatabaseAccessScopeTest {
 
     @Test
     fun leaseMarkerFollowsSuspensionAndDispatcherChangesAndCoversMaintenance() = runBlocking {
-        val scope = DatabaseAccessScope(DatabaseMaintenanceGate(), Dispatchers.Default)
+        val gate = DatabaseMaintenanceGate()
+        val scope = DatabaseAccessScope(gate, Dispatchers.Default)
         assertFalse(DatabaseAccessLeaseContext.isAccessHeld())
 
         try {
-            DatabaseAccessLeaseContext.requireAccess()
+            DatabaseAccessLeaseContext.requireAccess(gate)
             throw AssertionError("Database access must be rejected outside a lease.")
         } catch (_: IllegalStateException) {
             // Expected.
@@ -160,7 +161,7 @@ class DatabaseAccessScopeTest {
             delay(5)
             withContext(Dispatchers.IO) {
                 assertTrue(DatabaseAccessLeaseContext.isAccessHeld())
-                DatabaseAccessLeaseContext.requireAccess()
+                DatabaseAccessLeaseContext.requireAccess(gate)
             }
         }
         assertFalse(DatabaseAccessLeaseContext.isAccessHeld())
@@ -169,10 +170,10 @@ class DatabaseAccessScopeTest {
             assertTrue(DatabaseAccessLeaseContext.isMaintenanceHeld())
             withContext(Dispatchers.Default) {
                 assertTrue(DatabaseAccessLeaseContext.isMaintenanceHeld())
-                DatabaseAccessLeaseContext.requireMaintenance()
+                DatabaseAccessLeaseContext.requireMaintenance(gate)
             }
             try {
-                DatabaseAccessLeaseContext.requireAccess()
+                DatabaseAccessLeaseContext.requireAccess(gate)
                 throw AssertionError("Maintenance must not authorize Room access.")
             } catch (_: IllegalStateException) {
                 // Expected: maintenance is exclusive and must not open/use Room.
@@ -180,6 +181,20 @@ class DatabaseAccessScopeTest {
         }
         assertFalse(DatabaseAccessLeaseContext.isAccessHeld())
         assertFalse(DatabaseAccessLeaseContext.isMaintenanceHeld())
+    }
+
+    @Test
+    fun aSeparatelyConstructedGateCannotAuthorizeProcessRoomAccess() = runBlocking {
+        val separateScope = DatabaseAccessScope(DatabaseMaintenanceGate(), Dispatchers.Default)
+        var rejected = false
+        separateScope.withAccess {
+            try {
+                DatabaseAccess.requireAccess()
+            } catch (_: IllegalStateException) {
+                rejected = true
+            }
+        }
+        assertTrue(rejected)
     }
 
     @Test
