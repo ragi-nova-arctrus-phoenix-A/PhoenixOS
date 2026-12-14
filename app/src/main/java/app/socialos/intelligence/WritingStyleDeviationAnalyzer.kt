@@ -214,3 +214,4 @@ object WritingStyleDeviationAnalyzer {
         "^(hi|hey|hello|good morning|good night|gm|gn|namaste|namaskar|salaam|salam|kaise ho|kaisi ho|kya haal|नमस्ते|नमस्कार|सलाम|कैसे हो|कैसी हो)(?:\\b|\\s|[,!.?]|$)",
         RegexOption.IGNORE_CASE
     )
+}
