@@ -2,6 +2,8 @@ package app.socialos.security
 
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 
@@ -23,6 +25,7 @@ class DatabaseAccessScope(
     suspend fun <T> withAccess(block: suspend () -> T): T = withContext(dispatcher) {
         val lease = runInterruptible { gate.acquireAccess() }
         try {
+            currentCoroutineContext().ensureActive()
             block()
         } finally {
             lease.close()
@@ -37,6 +40,7 @@ class DatabaseAccessScope(
     suspend fun <T> withMaintenance(block: suspend () -> T): T = withContext(dispatcher) {
         val lease = runInterruptible { gate.acquireMaintenance() }
         try {
+            currentCoroutineContext().ensureActive()
             block()
         } finally {
             lease.close()
