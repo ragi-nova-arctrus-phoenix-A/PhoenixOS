@@ -79,6 +79,11 @@ class ConversationMemoryIndexerTest {
         assertTrue(ConversationMemoryIndexer.signalTypesForQuery(oversizedQuery).isEmpty())
     }
 
+    @Test fun ignoresOversizedSingleTokensInsteadOfIndexingThemAsTopics() {
+        assertTrue(ConversationMemoryIndexer.extractTerms("x".repeat(20_000)).isEmpty())
+        assertTrue(ConversationMemoryIndexer.expandQueryTerms("x".repeat(4_000)).isEmpty())
+    }
+
     @Test fun ignoresNumericNoiseAndShortTokens() {
         val terms = ConversationMemoryIndexer.extractTerms("ok 123 45 x2 plan 2026")
         assertFalse(terms.contains("123"))
