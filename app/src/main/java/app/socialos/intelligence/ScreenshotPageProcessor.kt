@@ -40,7 +40,6 @@ object ScreenshotPageProcessor {
                 val image = InputImage.fromFilePath(context, uri)
                 val latinRecognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
                 try {
-                    try {
                         val latin = Tasks.await(latinRecognizer.process(image))
                         coroutineContext.ensureActive()
                         // The Devanagari pass is optional: even recognizer construction can
@@ -75,9 +74,9 @@ object ScreenshotPageProcessor {
                         .sortedWith(compareBy<ScreenshotOcrLine> { it.top }.thenBy { it.left })
                         val text = lines.joinToString("\n") { it.text }
                         Triple(text, ScreenshotChatParser.parse(lines, image.width, image.height), uri)
-                    } finally {
-                        latinRecognizer.close()
-                    }
+                } finally {
+                    latinRecognizer.close()
+                }
             }
 
             val stitched = ScreenshotChatSequenceStitcher.stitch(
