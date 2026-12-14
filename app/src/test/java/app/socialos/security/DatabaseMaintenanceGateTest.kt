@@ -29,6 +29,7 @@ class DatabaseMaintenanceGateTest {
             val laterAccessFuture = executor.submit<DatabaseMaintenanceGate.AccessLease> {
                 gate.acquireAccess()
             }
+            awaitPendingAccesses(gate, 1)
 
             assertTimeout(maintenanceFuture)
             assertTimeout(laterAccessFuture)
@@ -118,10 +119,11 @@ class DatabaseMaintenanceGateTest {
         try {
             waiter.start()
             assertTrue(started.await(1, TimeUnit.SECONDS))
-            Thread.sleep(30)
+            awaitPendingAccesses(gate, 1)
             waiter.interrupt()
             assertTrue(finished.await(1, TimeUnit.SECONDS))
             assertEquals(0, gate.activeAccessCount)
+            assertEquals(0, gate.pendingAccessRequests)
         } finally {
             maintenance.close()
             waiter.join(1_000)
@@ -170,6 +172,14 @@ class DatabaseMaintenanceGateTest {
             Thread.sleep(2)
         }
         assertEquals(expected, gate.pendingMaintenanceRequests)
+    }
+
+    private fun awaitPendingAccesses(gate: DatabaseMaintenanceGate, expected: Int) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1)
+        while (gate.pendingAccessRequests != expected && System.nanoTime() < deadline) {
+            Thread.sleep(2)
+        }
+        assertEquals(expected, gate.pendingAccessRequests)
     }
 
     private fun assertTimeout(future: java.util.concurrent.Future<*>) {
