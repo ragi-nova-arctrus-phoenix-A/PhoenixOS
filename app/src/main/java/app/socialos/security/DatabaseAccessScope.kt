@@ -23,6 +23,7 @@ class DatabaseAccessScope(
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO
 ) {
     suspend fun <T> withAccess(block: suspend () -> T): T = withContext(dispatcher) {
+        DatabaseAccessLeaseContext.checkCanAcquireAccess(gate)
         val lease = runInterruptible { gate.acquireAccess() }
         try {
             currentCoroutineContext().ensureActive()
@@ -38,6 +39,7 @@ class DatabaseAccessScope(
      * lifecycle work inside this block.
      */
     suspend fun <T> withMaintenance(block: suspend () -> T): T = withContext(dispatcher) {
+        DatabaseAccessLeaseContext.checkCanAcquireMaintenance(gate)
         val lease = runInterruptible { gate.acquireMaintenance() }
         try {
             currentCoroutineContext().ensureActive()
