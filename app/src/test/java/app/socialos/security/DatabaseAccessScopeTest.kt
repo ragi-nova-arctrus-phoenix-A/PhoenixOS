@@ -85,6 +85,65 @@ class DatabaseAccessScopeTest {
     }
 
     @Test
+    fun maintenanceInsideAccessFailsFastInsteadOfWaitingForItsOwnLease() = runBlocking {
+        val gate = DatabaseMaintenanceGate()
+        val scope = DatabaseAccessScope(gate, Dispatchers.Default)
+
+        scope.withAccess {
+            val error = runCatching {
+                withTimeout(1_000) {
+                    scope.withMaintenance { error("Nested maintenance must never run.") }
+                }
+            }.exceptionOrNull()
+
+            assertTrue(error is IllegalStateException)
+            assertEquals(1, gate.activeAccessCount)
+            assertEquals(0, gate.pendingMaintenanceRequests)
+        }
+
+        assertEquals(0, gate.activeAccessCount)
+        assertTrue(scope.withMaintenance { true })
+    }
+
+    @Test
+    fun accessInsideMaintenanceFailsFastInsteadOfWaitingForItsOwnLease() = runBlocking {
+        val gate = DatabaseMaintenanceGate()
+        val scope = DatabaseAccessScope(gate, Dispatchers.Default)
+
+        scope.withMaintenance {
+            val error = runCatching {
+                withTimeout(1_000) {
+                    scope.withAccess { error("Nested access must never run.") }
+                }
+            }.exceptionOrNull()
+
+            assertTrue(error is IllegalStateException)
+            assertEquals(0, gate.pendingAccessRequests)
+        }
+
+        assertTrue(scope.withAccess { true })
+    }
+
+    @Test
+    fun nestedMaintenanceFailsFastInsteadOfDeadlocking() = runBlocking {
+        val gate = DatabaseMaintenanceGate()
+        val scope = DatabaseAccessScope(gate, Dispatchers.Default)
+
+        scope.withMaintenance {
+            val error = runCatching {
+                withTimeout(1_000) {
+                    scope.withMaintenance { error("Nested maintenance must never run.") }
+                }
+            }.exceptionOrNull()
+
+            assertTrue(error is IllegalStateException)
+            assertEquals(0, gate.pendingMaintenanceRequests)
+        }
+
+        assertTrue(scope.withMaintenance { true })
+    }
+
+    @Test
     fun exceptionInsideAccessBlockAlwaysReleasesLease() = runBlocking {
         val gate = DatabaseMaintenanceGate()
         val scope = DatabaseAccessScope(gate, Dispatchers.Default)
