@@ -208,6 +208,17 @@ class LocalModelPromptBuilderTest {
         assertEquals(3L, LocalModelPromptBuilder.latestIncomingMessage(messages)?.id)
     }
 
+    @Test fun keepsDistinctUnsavedMessagesThatShareTheDefaultZeroId() {
+        val unsaved = listOf(
+            message(0, "First unsaved turn"),
+            message(0, "Second unsaved turn")
+        )
+        assertEquals(
+            listOf("First unsaved turn", "Second unsaved turn"),
+            LocalModelPromptBuilder.selectMessagesForPrompt(unsaved).map { it.body }
+        )
+    }
+
     @Test fun returnsNullWhenThereAreNoIncomingMessages() {
         assertEquals(null, LocalModelPromptBuilder.latestIncomingMessage(
             listOf(message(1, "Hello", outgoing = true))
