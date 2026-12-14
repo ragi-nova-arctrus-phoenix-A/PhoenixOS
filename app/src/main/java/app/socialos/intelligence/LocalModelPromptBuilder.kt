@@ -1,6 +1,7 @@
 package app.socialos.intelligence
 
 import app.socialos.data.SocialMessage
+import java.util.Locale
 
 /** Builds a bounded prompt; archived messages and media observations are quoted untrusted data. */
 enum class ReplyLanguagePreference { FOLLOW_REQUEST, ENGLISH, HINGLISH, HINDI }
