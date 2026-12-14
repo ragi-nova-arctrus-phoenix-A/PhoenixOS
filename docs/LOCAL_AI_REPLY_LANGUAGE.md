@@ -17,3 +17,6 @@ The reply parser rejects raw model output larger than 12,000 characters before s
 
 
 Streamed local-model output is capped at 24,000 characters. If a response exceeds that limit, generation is stopped, the partial text is cleared, and an explanatory error is shown rather than leaving an incomplete draft available for parsing. Native runtime failure paths also re-check coroutine cancellation before publishing ordinary error state, so a cancelled operation is not accidentally reported as a successful return.
+
+
+Context retrieval preserves distinct unsaved message inputs that share the default non-positive database ID; only persisted positive IDs are de-duplicated. Source message text is bounded to 20,000 characters before sanitization and ranking, in addition to the final prompt character budget. This keeps malformed or unusually large imported rows from forcing unbounded preprocessing while preserving separate unsaved turns.
