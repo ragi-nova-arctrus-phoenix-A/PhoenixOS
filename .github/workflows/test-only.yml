@@ -1,4 +1,4 @@
-name: Test-only verification # Verify bounded JSON prompts, cancellation safety and normalized text signals; test-only, no APK or artifact upload; parser rejects malformed extra reply headings; validates parser ordinals, language negation and word-boundary retrieval
+name: Test-only verification # Verify bounded JSON prompts, cancellation safety and normalized text signals; test-only, no APK or artifact upload; parser rejects malformed extra reply headings; validates parser ordinals, language negation and word-boundary retrieval; English-only reply policy with Hindi comprehension; cancellation-safe dual-script screenshot OCR; prompt JSON escaping regression
 
 on:
   push:
