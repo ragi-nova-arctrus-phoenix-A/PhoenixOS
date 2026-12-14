@@ -8,6 +8,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -63,7 +64,7 @@ internal fun LocalAiHomeScreen(
     var selectedConversation by remember { mutableStateOf<ArchivedConversation?>(null) }
     var conversationMenuOpen by remember { mutableStateOf(false) }
     var focus by remember { mutableStateOf("") }
-    var replyLanguage by remember { mutableStateOf(ReplyLanguagePreference.ENGLISH) }
+    var replyLanguage by rememberSaveable { mutableStateOf(ReplyLanguagePreference.ENGLISH) }
     var replyLanguageMenuOpen by remember { mutableStateOf(false) }
     var contextBundle by remember { mutableStateOf<LocalContextBundle?>(null) }
     var contextStatus by remember { mutableStateOf("Choose an archived conversation to prepare local context.") }
