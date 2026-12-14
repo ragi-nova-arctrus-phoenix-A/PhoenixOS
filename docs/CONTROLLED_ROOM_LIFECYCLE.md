@@ -26,7 +26,7 @@ All production callers must continue to keep DAO/database references inside acce
 
 ## Required follow-up sequence
 
-1. Add instrumentation coverage proving an access lease opens the singleton, exclusive maintenance closes it, and a later access lease receives a newly opened instance.
+1. Added `LocalDatabaseMaintenanceLifecycleTest`: it opens a uniquely named encrypted Room database under an access lease, closes it under exclusive maintenance, and verifies a later access lease receives a distinct open instance. CI must pass before this lifecycle primitive is considered verified.
 2. Add a process-owned database operation registry/cancellation policy if any database work can outlive its caller's scoped block.
 3. Introduce a custom `Application` startup coordinator or equivalent process entry point that completes journal recovery before `MainActivity` calls `setContent`.
 4. Keep the app in a database-unavailable state when recovery cannot be completed; do not open Room as a fallback.
