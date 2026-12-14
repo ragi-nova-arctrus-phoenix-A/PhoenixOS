@@ -63,7 +63,7 @@ class LocalModelPromptBuilderTest {
             repeat(200) {
                 append('"')
                 append('\\')
-                append('\\n')
+                append('\n')
             }
         }
         val prompt = LocalModelPromptBuilder.buildReplyPrompt(listOf(message(1, body)))
