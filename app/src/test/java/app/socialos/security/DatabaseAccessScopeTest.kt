@@ -146,32 +146,40 @@ class DatabaseAccessScopeTest {
     @Test
     fun leaseMarkerFollowsSuspensionAndDispatcherChangesAndCoversMaintenance() = runBlocking {
         val scope = DatabaseAccessScope(DatabaseMaintenanceGate(), Dispatchers.Default)
-        assertFalse(DatabaseAccessLeaseContext.isHeld())
+        assertFalse(DatabaseAccessLeaseContext.isAccessHeld())
 
         try {
-            DatabaseAccessLeaseContext.requireHeld()
+            DatabaseAccessLeaseContext.requireAccess()
             throw AssertionError("Database access must be rejected outside a lease.")
         } catch (_: IllegalStateException) {
             // Expected.
         }
 
         scope.withAccess {
-            assertTrue(DatabaseAccessLeaseContext.isHeld())
+            assertTrue(DatabaseAccessLeaseContext.isAccessHeld())
             delay(5)
             withContext(Dispatchers.IO) {
-                assertTrue(DatabaseAccessLeaseContext.isHeld())
-                DatabaseAccessLeaseContext.requireHeld()
+                assertTrue(DatabaseAccessLeaseContext.isAccessHeld())
+                DatabaseAccessLeaseContext.requireAccess()
             }
         }
-        assertFalse(DatabaseAccessLeaseContext.isHeld())
+        assertFalse(DatabaseAccessLeaseContext.isAccessHeld())
 
         scope.withMaintenance {
-            assertTrue(DatabaseAccessLeaseContext.isHeld())
+            assertTrue(DatabaseAccessLeaseContext.isMaintenanceHeld())
             withContext(Dispatchers.Default) {
-                assertTrue(DatabaseAccessLeaseContext.isHeld())
+                assertTrue(DatabaseAccessLeaseContext.isMaintenanceHeld())
+                DatabaseAccessLeaseContext.requireMaintenance()
+            }
+            try {
+                DatabaseAccessLeaseContext.requireAccess()
+                throw AssertionError("Maintenance must not authorize Room access.")
+            } catch (_: IllegalStateException) {
+                // Expected: maintenance is exclusive and must not open/use Room.
             }
         }
-        assertFalse(DatabaseAccessLeaseContext.isHeld())
+        assertFalse(DatabaseAccessLeaseContext.isAccessHeld())
+        assertFalse(DatabaseAccessLeaseContext.isMaintenanceHeld())
     }
 
     @Test
@@ -180,29 +188,29 @@ class DatabaseAccessScopeTest {
 
         try {
             scope.withAccess {
-                assertTrue(DatabaseAccessLeaseContext.isHeld())
+                assertTrue(DatabaseAccessLeaseContext.isAccessHeld())
                 throw IllegalStateException("expected test failure")
             }
         } catch (_: IllegalStateException) {
             // Expected.
         }
-        assertFalse(DatabaseAccessLeaseContext.isHeld())
+        assertFalse(DatabaseAccessLeaseContext.isAccessHeld())
 
         val entered = CompletableDeferred<Unit>()
         val neverFinish = CompletableDeferred<Unit>()
         val work = async {
             scope.withAccess {
-                assertTrue(DatabaseAccessLeaseContext.isHeld())
+                assertTrue(DatabaseAccessLeaseContext.isAccessHeld())
                 entered.complete(Unit)
                 neverFinish.await()
             }
         }
         entered.await()
         work.cancelAndJoin()
-        assertFalse(DatabaseAccessLeaseContext.isHeld())
+        assertFalse(DatabaseAccessLeaseContext.isAccessHeld())
 
-        assertTrue(scope.withAccess { DatabaseAccessLeaseContext.isHeld() })
-        assertFalse(DatabaseAccessLeaseContext.isHeld())
+        assertTrue(scope.withAccess { DatabaseAccessLeaseContext.isAccessHeld() })
+        assertFalse(DatabaseAccessLeaseContext.isAccessHeld())
     }
 
     private suspend fun awaitPendingMaintenance(gate: DatabaseMaintenanceGate) {
