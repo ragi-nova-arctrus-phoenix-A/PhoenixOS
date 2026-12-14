@@ -12,8 +12,18 @@ import java.nio.file.StandardCopyOption
 internal object ModelFileReplacement {
     fun replace(temporary: File, target: File) {
         val backup = File(target.parentFile, "${target.name}.previous")
-        if (backup.exists() && !backup.delete()) {
-            throw IOException("Couldn't clear the previous model's temporary backup.")
+        if (backup.exists()) {
+            if (target.exists()) {
+                if (!backup.delete()) {
+                    throw IOException("Couldn't clear the previous model's temporary backup.")
+                }
+            } else {
+                try {
+                    Files.move(backup.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                } catch (error: Exception) {
+                    throw IOException("A previous model backup exists but couldn't be restored.", error)
+                }
+            }
         }
 
         if (!target.exists()) {
