@@ -228,6 +228,27 @@ class DatabaseAccessScopeTest {
         assertFalse(DatabaseAccessLeaseContext.isAccessHeld())
     }
 
+    @Test
+    fun localDatabaseCloseHookRejectsOrdinaryProcessAccessLease() = runBlocking {
+        var rejected = false
+        DatabaseAccess.scope.withAccess {
+            try {
+                LocalDatabase.closeForMaintenance()
+            } catch (_: IllegalStateException) {
+                rejected = true
+            }
+        }
+        assertTrue(rejected)
+    }
+
+    @Test
+    fun localDatabaseCloseHookAcceptsExclusiveProcessMaintenanceLease() = runBlocking {
+        DatabaseAccess.scope.withMaintenance {
+            LocalDatabase.closeForMaintenance()
+        }
+        assertFalse(DatabaseAccessLeaseContext.isMaintenanceHeld())
+    }
+
     private suspend fun awaitPendingMaintenance(gate: DatabaseMaintenanceGate) {
         withTimeout(1_000) {
             while (gate.pendingMaintenanceRequests == 0) delay(1)
