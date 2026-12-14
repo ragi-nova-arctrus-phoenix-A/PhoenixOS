@@ -6,6 +6,10 @@ import app.socialos.data.SocialMessage
 enum class ReplyLanguagePreference { FOLLOW_REQUEST, ENGLISH, HINGLISH, HINDI }
 
 object LocalModelPromptBuilder {
+    /** Returns the newest incoming turn even when the archive ends with an outgoing message. */
+    fun latestIncomingMessage(messages: List<SocialMessage>): SocialMessage? =
+        messages.lastOrNull { !it.isOutgoing }
+
     private const val MAX_MESSAGES = 12
     private const val MAX_BODY_CHARS = 300
     private const val MAX_FOCUS_CHARS = 120

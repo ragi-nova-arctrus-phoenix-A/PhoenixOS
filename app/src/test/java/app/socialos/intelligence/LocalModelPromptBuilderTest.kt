@@ -139,6 +139,22 @@ class LocalModelPromptBuilderTest {
         assertTrue(selected.takeLast(8).map { it.id } == (33L..40L).toList())
     }
 
+    @Test fun findsLatestIncomingMessageWhenArchiveEndsWithOutgoingTurn() {
+        val messages = listOf(
+            message(1, "Hi", outgoing = false),
+            message(2, "Hello", outgoing = true),
+            message(3, "Are you free tomorrow?", outgoing = false),
+            message(4, "I will check", outgoing = true)
+        )
+        assertEquals(3L, LocalModelPromptBuilder.latestIncomingMessage(messages)?.id)
+    }
+
+    @Test fun returnsNullWhenThereAreNoIncomingMessages() {
+        assertEquals(null, LocalModelPromptBuilder.latestIncomingMessage(
+            listOf(message(1, "Hello", outgoing = true))
+        ))
+    }
+
     @Test fun rejectsEmptyContext() {
         try {
             LocalModelPromptBuilder.buildReplyPrompt(emptyList())

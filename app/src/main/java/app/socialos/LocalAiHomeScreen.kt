@@ -477,7 +477,7 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                             }
                         }
                     }
-                    val latestIncoming = bundle.messages.lastOrNull { !it.isOutgoing }
+                    val latestIncoming = LocalModelPromptBuilder.latestIncomingMessage(bundle.messages)
                     Button(
                         onClick = {
                             scope.launch {
