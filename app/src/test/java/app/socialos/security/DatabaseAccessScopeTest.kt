@@ -56,13 +56,14 @@ class DatabaseAccessScopeTest {
         val waitingAccess = async {
             scope.withAccess { error("Access must not begin while maintenance is active.") }
         }
-        delay(60)
+        awaitPendingAccess(gate)
         waitingAccess.cancelAndJoin()
         maintenance.close()
 
         val completed = scope.withAccess { true }
         assertTrue(completed)
         assertEquals(0, gate.activeAccessCount)
+        assertEquals(0, gate.pendingAccessRequests)
     }
 
     @Test
@@ -126,6 +127,12 @@ class DatabaseAccessScopeTest {
     private suspend fun awaitPendingMaintenance(gate: DatabaseMaintenanceGate) {
         withTimeout(1_000) {
             while (gate.pendingMaintenanceRequests == 0) delay(1)
+        }
+    }
+
+    private suspend fun awaitPendingAccess(gate: DatabaseMaintenanceGate) {
+        withTimeout(1_000) {
+            while (gate.pendingAccessRequests == 0) delay(1)
         }
     }
 }
