@@ -54,8 +54,34 @@ class LocalModelFileIdentityTest {
             val replacement = LocalModelFileIdentity.from(file)
             assertEquals(original.byteLength, replacement.byteLength)
             assertEquals(original.lastModifiedMillis, replacement.lastModifiedMillis)
-            assertNotEquals(original.edgeFingerprint, replacement.edgeFingerprint)
+            assertNotEquals(original.sampledFingerprint, replacement.sampledFingerprint)
             assertNotEquals(original, replacement)
+        } finally {
+            file.delete()
+        }
+    }
+
+
+    @Test
+    fun identityDetectsSameSizeSameTimestampReplacementInMiddleOfLargeModel() {
+        val file = File.createTempFile("phoenix-model", ".litertlm")
+        try {
+            val originalBytes = ByteArray(512 * 1024) { 3 }
+            file.writeBytes(originalBytes)
+            val original = LocalModelFileIdentity.from(file)
+            val originalTimestamp = file.lastModified()
+
+            // Change only a region away from the beginning and end samples.
+            java.io.RandomAccessFile(file, "rw").use { output ->
+                output.seek(220L * 1024L)
+                output.write(ByteArray(64 * 1024) { 9 })
+            }
+            assertEquals(true, file.setLastModified(originalTimestamp))
+
+            val replacement = LocalModelFileIdentity.from(file)
+            assertEquals(original.byteLength, replacement.byteLength)
+            assertEquals(original.lastModifiedMillis, replacement.lastModifiedMillis)
+            assertNotEquals(original.sampledFingerprint, replacement.sampledFingerprint)
         } finally {
             file.delete()
         }
