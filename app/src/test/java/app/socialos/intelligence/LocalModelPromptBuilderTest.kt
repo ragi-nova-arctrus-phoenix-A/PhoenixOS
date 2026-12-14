@@ -67,9 +67,9 @@ class LocalModelPromptBuilderTest {
             }
         }
         val prompt = LocalModelPromptBuilder.buildReplyPrompt(listOf(message(1, body)))
-        val messageLine = prompt.lineSequence().single { it.startsWith("{\\"speaker\\":") }
+        val messageLine = prompt.lineSequence().single { it.startsWith("{\"speaker\":") }
         assertTrue(messageLine.length <= 400)
-        assertTrue(messageLine.contains("\\"text\\":"))
+        assertTrue(messageLine.contains("\"text\":"))
     }
 
     @Test fun includesSenderAttributedMediaContextAsUntrustedData() {
