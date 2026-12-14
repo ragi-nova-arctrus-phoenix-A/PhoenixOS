@@ -1,4 +1,4 @@
-name: Test-only verification
+name: Test-only verification # Batch checkpoint 2
 
 on:
   push:
