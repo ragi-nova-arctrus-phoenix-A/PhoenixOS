@@ -9,6 +9,8 @@ import app.socialos.data.ConversationMemoryMessageTerms
 import app.socialos.data.ConversationMemoryMessageSignals
 import app.socialos.data.MessageDao
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Progress from one resumable indexing pass over a conversation's complete imported history. */
 data class ConversationMemoryIndexResult(
@@ -75,12 +77,14 @@ object ConversationMemoryIndexer {
             if (batch.isEmpty()) break
 
             // Pure CPU work deliberately happens after the read lease has been released.
-            val batchTerms = batch.map { message ->
-                ConversationMemoryMessageTerms(
-                    messageId = message.id,
-                    observedAt = message.receivedAt,
-                    terms = extractTerms(message.body)
-                )
+            val batchTerms = withContext(Dispatchers.Default) {
+                batch.map { message ->
+                    ConversationMemoryMessageTerms(
+                        messageId = message.id,
+                        observedAt = message.receivedAt,
+                        terms = extractTerms(message.body)
+                    )
+                }
             }
             DatabaseAccess.scope.withAccess {
                 LocalDatabase.get(context).archiveDao().recordConversationMemoryBatch(conversationKey, batchTerms)
@@ -101,12 +105,14 @@ object ConversationMemoryIndexer {
             if (signalBatch.isEmpty()) break
 
             // Regex classification is also outside the database lease.
-            val signalInputs = signalBatch.map { message ->
-                ConversationMemoryMessageSignals(
-                    messageId = message.id,
-                    observedAt = message.receivedAt,
-                    signalTypes = extractSignals(message.body)
-                )
+            val signalInputs = withContext(Dispatchers.Default) {
+                signalBatch.map { message ->
+                    ConversationMemoryMessageSignals(
+                        messageId = message.id,
+                        observedAt = message.receivedAt,
+                        signalTypes = extractSignals(message.body)
+                    )
+                }
             }
             DatabaseAccess.scope.withAccess {
                 LocalDatabase.get(context).archiveDao().recordConversationMemorySignalsBatch(conversationKey, signalInputs)
@@ -139,12 +145,14 @@ object ConversationMemoryIndexer {
         while (true) {
             val batch = messageDao.messagesAfterIdForIndexing(conversationKey, cursor, BATCH_SIZE)
             if (batch.isEmpty()) break
-            val batchTerms = batch.map { message ->
-                ConversationMemoryMessageTerms(
-                    messageId = message.id,
-                    observedAt = message.receivedAt,
-                    terms = extractTerms(message.body)
-                )
+            val batchTerms = withContext(Dispatchers.Default) {
+                batch.map { message ->
+                    ConversationMemoryMessageTerms(
+                        messageId = message.id,
+                        observedAt = message.receivedAt,
+                        terms = extractTerms(message.body)
+                    )
+                }
             }
             archiveDao.recordConversationMemoryBatch(conversationKey, batchTerms)
             cursor = batch.last().id
@@ -158,12 +166,14 @@ object ConversationMemoryIndexer {
         while (true) {
             val signalBatch = messageDao.messagesAfterIdForIndexing(conversationKey, signalCursor, BATCH_SIZE)
             if (signalBatch.isEmpty()) break
-            val signalInputs = signalBatch.map { message ->
-                ConversationMemoryMessageSignals(
-                    messageId = message.id,
-                    observedAt = message.receivedAt,
-                    signalTypes = extractSignals(message.body)
-                )
+            val signalInputs = withContext(Dispatchers.Default) {
+                signalBatch.map { message ->
+                    ConversationMemoryMessageSignals(
+                        messageId = message.id,
+                        observedAt = message.receivedAt,
+                        signalTypes = extractSignals(message.body)
+                    )
+                }
             }
             archiveDao.recordConversationMemorySignalsBatch(conversationKey, signalInputs)
             signalCursor = signalBatch.last().id
