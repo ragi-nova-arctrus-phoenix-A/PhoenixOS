@@ -3,7 +3,7 @@ name: Test-only verification # Periodic test checkpoint; no APK packaging or art
 on:
   push:
     branches: [ "work/writing-style-identity-check" ]
-    paths: [ ".github/workflows/test-only.yml" ]
+    paths: [ ".github/workflows/test-only.yml", "app/src/**", "app/build.gradle.kts", "build.gradle.kts", "gradle/**", "scripts/**" ]
   pull_request:
     branches: [ "work/database-lease-child-coroutine-audit" ]
     types: [ opened, reopened ]
