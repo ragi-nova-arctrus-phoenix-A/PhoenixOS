@@ -531,9 +531,6 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 Text(draft.style.label.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                                 Text(draft.text, style = MaterialTheme.typography.bodyMedium)
-                                TextButton(onClick = { clipboardManager.setText(AnnotatedString(draft.text)) }) {
-                                    Text("Copy reply")
-                                }
                             }
                         }
                     }

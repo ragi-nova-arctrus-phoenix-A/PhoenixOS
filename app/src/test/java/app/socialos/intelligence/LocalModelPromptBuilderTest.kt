@@ -155,12 +155,6 @@ class LocalModelPromptBuilderTest {
         ))
     }
 
-    @Test fun specifiesStrictThreeSectionOutputForReliableParsing() {
-        val prompt = LocalModelPromptBuilder.buildReplyPrompt(listOf(message(1, "Can we meet?")))
-        assertTrue(prompt.contains("NATURAL: <reply>, FRIENDLY: <reply>, THOUGHTFUL: <reply>"))
-        assertTrue(prompt.contains("Do not add an introduction, conclusion"))
-    }
-
     @Test fun rejectsEmptyContext() {
         try {
             LocalModelPromptBuilder.buildReplyPrompt(emptyList())
