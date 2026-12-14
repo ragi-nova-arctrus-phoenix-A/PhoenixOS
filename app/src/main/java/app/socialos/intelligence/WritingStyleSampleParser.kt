@@ -8,7 +8,8 @@ object WritingStyleSampleParser {
 
     fun parseLines(
         text: String,
-        timestampBaseMillis: Long = System.currentTimeMillis()
+        timestampBaseMillis: Long = System.currentTimeMillis(),
+        sourceLabel: String = "Pasted text"
     ): List<SocialMessage> {
         // Read only one item beyond the cap so oversized pasted input cannot
         // allocate an unbounded intermediate list before validation.
@@ -23,7 +24,7 @@ object WritingStyleSampleParser {
         return lines.mapIndexed { index, body ->
             SocialMessage(
                 id = index + 1L,
-                platform = "Pasted text",
+                platform = sourceLabel,
                 sender = "You",
                 body = body,
                 receivedAt = timestampBaseMillis + index,

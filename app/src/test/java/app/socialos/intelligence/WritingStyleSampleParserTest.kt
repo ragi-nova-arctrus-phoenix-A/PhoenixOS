@@ -32,6 +32,17 @@ class WritingStyleSampleParserTest {
     }
 
     @Test
+    fun parserPreservesScreenshotOcrSourceLabel() {
+        val sample = WritingStyleSampleParser.parseLines(
+            "First OCR line\nSecond OCR line",
+            timestampBaseMillis = 5_000L,
+            sourceLabel = "Screenshot OCR"
+        )
+        assertEquals(2, sample.size)
+        assertTrue(sample.all { it.platform == "Screenshot OCR" })
+    }
+
+    @Test
     fun emptyTextProducesNoSampleMessages() {
         assertTrue(WritingStyleSampleParser.parseLines(" \n\n ").isEmpty())
     }

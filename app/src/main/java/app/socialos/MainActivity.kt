@@ -1298,6 +1298,11 @@ private fun PhoenixOSHome() {
                                 maxLines = 8,
                                 modifier = Modifier.fillMaxWidth()
                             )
+                            Text(
+                                "${screenshotOcrText.lineSequence().count { it.isNotBlank() }} messages detected · 8 minimum · 2,000 maximum",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                             Button(
                                 onClick = {
                                     val screenshotSampleText = screenshotOcrText
@@ -1307,19 +1312,10 @@ private fun PhoenixOSHome() {
                                             val baseline = DatabaseAccess.scope.withAccess {
                                                 LocalDatabase.get(context).messageDao().trustedOutgoingForStyleAnalysis()
                                             }
-                                            val now = System.currentTimeMillis()
-                                            val sample = screenshotSampleText.lineSequence().map { it.trim() }.filter { it.isNotBlank() }
-                                                .mapIndexed { index, body ->
-                                                    SocialMessage(
-                                                        id = (index + 1).toLong(),
-                                                        platform = "Screenshot OCR",
-                                                        sender = "You",
-                                                        body = body,
-                                                        receivedAt = now + index,
-                                                        conversationKey = "local-screenshot-review",
-                                                        isOutgoing = true
-                                                    )
-                                                }.toList()
+                                            val sample = WritingStyleSampleParser.parseLines(
+                                                screenshotSampleText,
+                                                sourceLabel = "Screenshot OCR"
+                                            )
                                             withContext(Dispatchers.Default) {
                                                 WritingStyleDeviationAnalyzer.compare(baseline, sample)
                                             }
@@ -1335,7 +1331,7 @@ private fun PhoenixOSHome() {
                                         styleScanning = false
                                     }
                                 },
-                                enabled = !styleScanning && screenshotOcrText.lineSequence().count { it.isNotBlank() } >= 8,
+                                enabled = !styleScanning && screenshotOcrText.lineSequence().count { it.isNotBlank() } in 8..WritingStyleSampleParser.MAX_SAMPLE_MESSAGES,
                                 modifier = Modifier.fillMaxWidth()
                             ) { Text(if (styleScanning) "Checking…" else "Compare selected messages with my style") }
                         }
