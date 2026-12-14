@@ -51,7 +51,7 @@ class DatabaseMaintenanceGate {
             waitingMaintainers -= 1
             maintenanceActive = true
             return MaintenanceLease(this)
-        } catch (interrupted: IllegalStateException) {
+        } catch (interrupted: InterruptedException) {
             waitingMaintainers -= 1
             changed.signalAll()
             throw interrupted
@@ -60,16 +60,12 @@ class DatabaseMaintenanceGate {
         }
     }
 
+    /**
+     * Keep InterruptedException intact so coroutine callers using runInterruptible
+     * can translate thread interruption into structured cancellation.
+     */
     private fun awaitChange() {
-        try {
-            changed.await()
-        } catch (interrupted: InterruptedException) {
-            Thread.currentThread().interrupt()
-            throw IllegalStateException(
-                "Interrupted while waiting for database access.",
-                interrupted
-            )
-        }
+        changed.await()
     }
 
     private fun releaseAccess() {
