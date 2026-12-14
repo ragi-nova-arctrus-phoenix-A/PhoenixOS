@@ -20,9 +20,7 @@ import app.socialos.data.ContactIdentity
 import app.socialos.data.RelationshipLink
 import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
