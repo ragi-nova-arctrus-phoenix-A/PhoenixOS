@@ -20,6 +20,13 @@ data class ConversationMemoryIndexResult(
     val topicSignals: List<ConversationMemoryTerm>
 )
 
+enum class ConversationMemoryIndexStage { KEYWORDS, SIGNALS }
+
+data class ConversationMemoryIndexProgress(
+    val stage: ConversationMemoryIndexStage,
+    val processedMessages: Int
+)
+
 /**
  * Extractive, local-only archive index. It processes every imported message in bounded
  * batches and records exact message provenance for each keyword signal. These signals
@@ -63,7 +70,7 @@ object ConversationMemoryIndexer {
     suspend fun indexConversation(
         context: Context,
         conversationKey: String,
-        onProgress: (suspend (processedThisRun: Int) -> Unit)? = null
+        onProgress: (suspend (progress: ConversationMemoryIndexProgress) -> Unit)? = null
     ): ConversationMemoryIndexResult {
         require(conversationKey.isNotBlank())
         var cursor = DatabaseAccess.scope.withAccess {
@@ -91,10 +98,11 @@ object ConversationMemoryIndexer {
             }
             cursor = batch.last().id
             processed += batch.size
-            onProgress?.invoke(processed)
+            onProgress?.invoke(ConversationMemoryIndexProgress(ConversationMemoryIndexStage.KEYWORDS, processed))
             if (batch.size < BATCH_SIZE) break
         }
 
+        var signalProcessed = 0
         var signalCursor = DatabaseAccess.scope.withAccess {
             LocalDatabase.get(context).archiveDao().conversationMemoryIndex(conversationKey)?.lastSignalIndexedMessageId ?: 0L
         }
@@ -118,6 +126,8 @@ object ConversationMemoryIndexer {
                 LocalDatabase.get(context).archiveDao().recordConversationMemorySignalsBatch(conversationKey, signalInputs)
             }
             signalCursor = signalBatch.last().id
+            signalProcessed += signalBatch.size
+            onProgress?.invoke(ConversationMemoryIndexProgress(ConversationMemoryIndexStage.SIGNALS, signalProcessed))
             if (signalBatch.size < BATCH_SIZE) break
         }
 
@@ -137,7 +147,7 @@ object ConversationMemoryIndexer {
         messageDao: MessageDao,
         archiveDao: ArchiveDao,
         conversationKey: String,
-        onProgress: (suspend (processedThisRun: Int) -> Unit)? = null
+        onProgress: (suspend (progress: ConversationMemoryIndexProgress) -> Unit)? = null
     ): ConversationMemoryIndexResult {
         require(conversationKey.isNotBlank())
         var cursor = archiveDao.conversationMemoryIndex(conversationKey)?.lastIndexedMessageId ?: 0L
@@ -157,11 +167,12 @@ object ConversationMemoryIndexer {
             archiveDao.recordConversationMemoryBatch(conversationKey, batchTerms)
             cursor = batch.last().id
             processed += batch.size
-            onProgress?.invoke(processed)
+            onProgress?.invoke(ConversationMemoryIndexProgress(ConversationMemoryIndexStage.KEYWORDS, processed))
             if (batch.size < BATCH_SIZE) break
         }
         // This cursor is separate from keyword indexing so a future app update can
         // backfill newly introduced signal types across already-indexed old messages.
+        var signalProcessed = 0
         var signalCursor = archiveDao.conversationMemoryIndex(conversationKey)?.lastSignalIndexedMessageId ?: 0L
         while (true) {
             val signalBatch = messageDao.messagesAfterIdForIndexing(conversationKey, signalCursor, BATCH_SIZE)
@@ -177,6 +188,8 @@ object ConversationMemoryIndexer {
             }
             archiveDao.recordConversationMemorySignalsBatch(conversationKey, signalInputs)
             signalCursor = signalBatch.last().id
+            signalProcessed += signalBatch.size
+            onProgress?.invoke(ConversationMemoryIndexProgress(ConversationMemoryIndexStage.SIGNALS, signalProcessed))
             if (signalBatch.size < BATCH_SIZE) break
         }
         val index = archiveDao.conversationMemoryIndex(conversationKey)

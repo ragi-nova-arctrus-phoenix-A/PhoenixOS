@@ -12,6 +12,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
@@ -20,6 +21,7 @@ import app.socialos.data.ContactIdentity
 import app.socialos.intelligence.LocalContextBundle
 import app.socialos.intelligence.LocalContextEngine
 import app.socialos.intelligence.ConversationMemoryIndexer
+import app.socialos.intelligence.ConversationMemoryIndexStage
 import app.socialos.intelligence.MediaContextExcerpt
 import app.socialos.intelligence.OfflineReplyDraftEngine
 import app.socialos.intelligence.ReplyDraft
@@ -64,7 +66,7 @@ internal fun LocalAiHomeScreen(
     var contextBundle by remember { mutableStateOf<LocalContextBundle?>(null) }
     var contextStatus by remember { mutableStateOf("Choose an archived conversation to prepare local context.") }
     var preparing by remember { mutableStateOf(false) }
-    var indexingProgress by remember { mutableIntStateOf(0) }
+    var indexingProgress by remember { mutableStateOf("") }
     var replyDrafts by remember { mutableStateOf<List<ReplyDraft>>(emptyList()) }
     var replyStatus by remember { mutableStateOf("") }
 
@@ -291,7 +293,7 @@ internal fun LocalAiHomeScreen(
                             replyDrafts = emptyList()
                             replyStatus = ""
                             try {
-                                indexingProgress = 0
+                                indexingProgress = "Starting local indexing…"
                                 if (localModelState.ready) localModelRuntime.resetConversation()
                                 contextStatus = "Preparing this person's linked history across chats…"
                                 val sourceData = DatabaseAccess.scope.withAccess {
@@ -305,10 +307,15 @@ internal fun LocalAiHomeScreen(
                                 val focusTerms = ConversationMemoryIndexer.expandQueryTerms(retrievalFocus).take(24)
                                 val signalTypes = ConversationMemoryIndexer.signalTypesForQuery(retrievalFocus)
                                 var indexedTotal = 0
-                                links.map { it.conversationKey }.distinct().forEach { key ->
-                                    val progressBeforeConversation = indexingProgress
-                                    val memory = ConversationMemoryIndexer.indexConversation(context, key) { processed ->
-                                        indexingProgress = progressBeforeConversation + processed
+                                val conversationKeys = links.map { it.conversationKey }.distinct()
+                                conversationKeys.forEachIndexed { conversationIndex, key ->
+                                    indexingProgress = "Conversation ${conversationIndex + 1}/${conversationKeys.size}: starting…"
+                                    val memory = ConversationMemoryIndexer.indexConversation(context, key) { progress ->
+                                        val stage = when (progress.stage) {
+                                            ConversationMemoryIndexStage.KEYWORDS -> "Extracting keywords"
+                                            ConversationMemoryIndexStage.SIGNALS -> "Checking plans, dates and commitments"
+                                        }
+                                        indexingProgress = "Conversation ${conversationIndex + 1}/${conversationKeys.size}: $stage · ${progress.processedMessages} messages"
                                     }
                                     indexedTotal += memory.totalIndexed
                                 }
@@ -344,6 +351,8 @@ internal fun LocalAiHomeScreen(
                                 } else {
                                     "Indexed " + indexedTotal + " messages across linked full histories. Prepared " + bundle.messages.size + " relevant/recent messages across " + bundle.messages.map { it.conversationKey }.distinct().size + " linked conversations."
                                 }
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
                             } catch (error: Exception) {
                                 contextBundle = null
                                 contextStatus = error.message ?: "Couldn't prepare this person's conversation context."
@@ -363,11 +372,15 @@ internal fun LocalAiHomeScreen(
                             replyDrafts = emptyList()
                             replyStatus = ""
                             try {
-                                indexingProgress = 0
+                                indexingProgress = "Starting local indexing…"
                                 if (localModelState.ready) localModelRuntime.resetConversation()
                                 contextStatus = "Preparing context locally…"
-                                val memory = ConversationMemoryIndexer.indexConversation(context, chosen.conversationKey) { processed ->
-                                    indexingProgress = processed
+                                val memory = ConversationMemoryIndexer.indexConversation(context, chosen.conversationKey) { progress ->
+                                    val stage = when (progress.stage) {
+                                        ConversationMemoryIndexStage.KEYWORDS -> "Extracting keywords"
+                                        ConversationMemoryIndexStage.SIGNALS -> "Checking plans, dates and commitments"
+                                    }
+                                    indexingProgress = "$stage · ${progress.processedMessages} messages"
                                 }
                                 val recent = DatabaseAccess.scope.withAccess {
                                     LocalDatabase.get(context).messageDao().contextMessages(chosen.conversationKey, 120)
@@ -396,6 +409,8 @@ internal fun LocalAiHomeScreen(
                                 contextBundle = bundle
                                 contextStatus = if (bundle.messages.isEmpty()) "No usable messages found in this conversation." else
                                     "Indexed ${memory.totalIndexed} messages across the full imported history; added ${memory.processedThisRun} new messages this pass. Prepared ${bundle.messages.size} relevant/recent messages from ${bundle.totalAvailable} candidates."
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
                             } catch (error: Exception) {
                                 contextBundle = null
                                 contextStatus = error.message ?: "Couldn't prepare this conversation's context."
@@ -408,8 +423,8 @@ internal fun LocalAiHomeScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(if (preparing) "Preparing…" else "Prepare local context") }
                 Text(contextStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (preparing && indexingProgress > 0) {
-                    Text("Indexed $indexingProgress messages so far…", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                if (preparing && indexingProgress.isNotBlank()) {
+                    Text(indexingProgress, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 }
                 contextBundle?.let { bundle ->
                     if (bundle.topicHints.isNotEmpty()) {
