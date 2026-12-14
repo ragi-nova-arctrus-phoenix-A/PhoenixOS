@@ -72,16 +72,65 @@ object LocalModelStore {
                 }
             }
             if (copied < MIN_MODEL_BYTES) throw IOException("The selected file is too small to be a valid model.")
-            try {
-                Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            } catch (e: Exception) {
-                if (target.exists() && !target.delete()) throw IOException("Couldn't replace the previous model.")
-                if (!temporary.renameTo(target)) throw IOException("Couldn't finish saving the model.")
-            }
+            replaceModelSafely(temporary, target)
             target
         } catch (e: Exception) {
             temporary.delete()
             throw e
+        }
+    }
+
+    /**
+     * Replaces an existing model without deleting the last good copy first.
+     * If installing the new file fails, the previous model is restored.
+     */
+    private fun replaceModelSafely(temporary: File, target: File) {
+        val backup = File(target.parentFile, "$MODEL_FILE_NAME.previous")
+        if (backup.exists() && !backup.delete()) {
+            throw IOException("Couldn't clear the previous model's temporary backup.")
+        }
+
+        if (!target.exists()) {
+            try {
+                Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            } catch (_: Exception) {
+                if (!temporary.renameTo(target)) {
+                    throw IOException("Couldn't finish saving the model.")
+                }
+            }
+            return
+        }
+
+        try {
+            Files.move(target.toPath(), backup.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        } catch (error: Exception) {
+            throw IOException("Couldn't protect the currently stored model before replacement.", error)
+        }
+
+        try {
+            try {
+                Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            } catch (_: Exception) {
+                if (!temporary.renameTo(target)) {
+                    throw IOException("Couldn't finish saving the new model.")
+                }
+            }
+        } catch (installError: Exception) {
+            try {
+                Files.move(backup.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            } catch (restoreError: Exception) {
+                installError.addSuppressed(restoreError)
+                throw IOException(
+                    "The new model couldn't be installed and the previous model needs manual recovery from its backup.",
+                    installError
+                )
+            }
+            throw installError
+        }
+
+        if (backup.exists() && !backup.delete()) {
+            // The new model is already installed; a stale backup is harmless and can be
+            // cleaned up on the next successful import.
         }
     }
 
