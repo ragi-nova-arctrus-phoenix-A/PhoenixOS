@@ -2,6 +2,8 @@ package app.socialos.intelligence
 
 import app.socialos.data.SocialMessage
 import java.util.Locale
+import java.util.Collections
+import java.util.IdentityHashMap
 
 /** Explainable, bounded context selected entirely from the local archive. */
 data class LocalContextBundle(
@@ -80,8 +82,13 @@ object LocalContextEngine {
             val reservedRecentCount = minOf(recent.size, maxOf(1, maxMessages / 4))
             val reservedRecent = recent.take(reservedRecentCount)
             val relevantSlots = (maxMessages - reservedRecent.size).coerceAtLeast(0)
-            (rankedRelevant.filterNot { candidate -> reservedRecent.any { it.id == candidate.id } }
-                .take(relevantSlots) + reservedRecent).distinctBy { it.id }
+            val merged = rankedRelevant.filterNot { candidate -> reservedRecent.any { it.id == candidate.id } }
+                .take(relevantSlots) + reservedRecent
+            val seenPersisted = HashSet<Long>()
+            val seenUnsaved = Collections.newSetFromMap(IdentityHashMap<SocialMessage, Boolean>())
+            merged.filter { candidate ->
+                if (candidate.id > 0L) seenPersisted.add(candidate.id) else seenUnsaved.add(candidate)
+            }
         }.take(maxMessages)
 
         val chosen = mutableListOf<SocialMessage>()
@@ -89,7 +96,7 @@ object LocalContextEngine {
         for (message in candidates) {
             val remaining = maxCharacters - usedCharacters
             if (remaining <= 0) break
-            val clipped = message.body.take(remaining)
+            val clipped = message.body.takeUtf16Safely(remaining)
             if (clipped.isBlank()) continue
             chosen += message.copy(body = clipped)
             usedCharacters += clipped.length
@@ -103,21 +110,35 @@ object LocalContextEngine {
             .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
             .take(5).map { it.key }
 
-        val selectedIds = chosen.map { it.id }.toSet()
+        val selectedPersistedIds = chosen.filter { it.id > 0L }.map { it.id }.toSet()
+        val selectedUnsaved = Collections.newSetFromMap(IdentityHashMap<SocialMessage, Boolean>())
+        chosen.filter { it.id <= 0L }.forEach { selectedUnsaved.add(it) }
+        fun isSelected(message: SocialMessage): Boolean =
+            if (message.id > 0L) message.id in selectedPersistedIds else selectedUnsaved.contains(message)
         return LocalContextBundle(
             messages = chronological,
             totalAvailable = cleanMessages.size,
             omittedCount = (cleanMessages.size - chronological.size).coerceAtLeast(0),
             topicHints = topicHints,
             characterCount = usedCharacters,
-            focusMatchedCount = rankedRelevant.count { it.id in selectedIds },
-            recentContinuityCount = recent.count { it.id in selectedIds }
+            focusMatchedCount = rankedRelevant.count(::isSelected),
+            recentContinuityCount = recent.count(::isSelected)
         )
     }
 
     private fun terms(value: String): Set<String> =
         tokenPattern.findAll(value.lowercase(Locale.ROOT)).map { it.value }
             .filterNot { it in stopWords }.toSet()
+
+    /** Truncates to a UTF-16 budget without leaving an unmatched surrogate. */
+    private fun String.takeUtf16Safely(maxChars: Int): String {
+        if (maxChars <= 0 || isEmpty()) return ""
+        var end = minOf(maxChars, length)
+        if (end < length && end > 0 &&
+            Character.isHighSurrogate(this[end - 1]) && Character.isLowSurrogate(this[end])
+        ) end--
+        return substring(0, end)
+    }
 
     /** Truncates by Unicode code point so an imported emoji is never split. */
     private fun String.takeCodePoints(maxCodePoints: Int): String {
