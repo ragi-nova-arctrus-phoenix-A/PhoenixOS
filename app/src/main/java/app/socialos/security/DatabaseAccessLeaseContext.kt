@@ -27,14 +27,14 @@ internal object DatabaseAccessLeaseContext {
 
     fun requireAccess(gate: DatabaseMaintenanceGate) {
         val marker = held.get()
-        check(marker?.gate === gate && marker.kind == Kind.ACCESS) {
+        check(marker?.let { it.gate === gate && it.kind == Kind.ACCESS } == true) {
             "LocalDatabase access requires an ACCESS lease from the process-wide database gate."
         }
     }
 
     fun requireMaintenance(gate: DatabaseMaintenanceGate) {
         val marker = held.get()
-        check(marker?.gate === gate && marker.kind == Kind.MAINTENANCE) {
+        check(marker?.let { it.gate === gate && it.kind == Kind.MAINTENANCE } == true) {
             "This operation requires a MAINTENANCE lease from the process-wide database gate."
         }
     }
