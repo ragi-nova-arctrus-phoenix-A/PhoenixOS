@@ -70,6 +70,16 @@ class LocalReplyParserTest {
         }
     }
 
+    @Test fun rejectsWrittenOutHigherOptionNumbers() {
+        val extraHeadings = listOf("Option seven:", "Option eight:", "Option ten:", "Seventh option:")
+        extraHeadings.forEach { heading ->
+            val parsed = LocalReplyParser.parse(
+                "NATURAL: First.\nFRIENDLY: Second.\nTHOUGHTFUL: Third.\n$heading"
+            )
+            assertTrue("$heading must be rejected", parsed.isEmpty())
+        }
+    }
+
     @Test fun ignoresUnlabelledPreamble() {
         val parsed = LocalReplyParser.parse(
             "Here are three options:\nNATURAL: Okay.\nFRIENDLY: Sounds great!\nTHOUGHTFUL: Let me consider that."
