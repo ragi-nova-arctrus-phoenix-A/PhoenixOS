@@ -1,5 +1,8 @@
 package app.socialos.intelligence
 
+import android.content.Context
+import app.socialos.security.DatabaseAccess
+import app.socialos.security.LocalDatabase
 import app.socialos.data.ArchiveDao
 import app.socialos.data.ConversationMemoryTerm
 import app.socialos.data.ConversationMemoryMessageTerms
@@ -49,6 +52,80 @@ object ConversationMemoryIndexer {
         "meri", "mere", "tera", "teri", "tere", "yeh", "woh", "toh", "bhi", "ab", "liye", "karte", "karti", "karta", "karna", "karne",
         "kal", "bas", "kar", "karo", "raha", "rahi", "rahe"
     )
+
+    /**
+     * Production entry point. Each bounded database read/write gets its own access lease,
+     * while token extraction and signal classification run between leases. This prevents
+     * a large archive indexing pass from holding the maintenance gate during CPU work.
+     */
+    suspend fun indexConversation(
+        context: Context,
+        conversationKey: String,
+        onProgress: (suspend (processedThisRun: Int) -> Unit)? = null
+    ): ConversationMemoryIndexResult {
+        require(conversationKey.isNotBlank())
+        var cursor = DatabaseAccess.scope.withAccess {
+            LocalDatabase.get(context).archiveDao().conversationMemoryIndex(conversationKey)?.lastIndexedMessageId ?: 0L
+        }
+        var processed = 0
+        while (true) {
+            val batch = DatabaseAccess.scope.withAccess {
+                LocalDatabase.get(context).messageDao().messagesAfterIdForIndexing(conversationKey, cursor, BATCH_SIZE)
+            }
+            if (batch.isEmpty()) break
+
+            // Pure CPU work deliberately happens after the read lease has been released.
+            val batchTerms = batch.map { message ->
+                ConversationMemoryMessageTerms(
+                    messageId = message.id,
+                    observedAt = message.receivedAt,
+                    terms = extractTerms(message.body)
+                )
+            }
+            DatabaseAccess.scope.withAccess {
+                LocalDatabase.get(context).archiveDao().recordConversationMemoryBatch(conversationKey, batchTerms)
+            }
+            cursor = batch.last().id
+            processed += batch.size
+            onProgress?.invoke(processed)
+            if (batch.size < BATCH_SIZE) break
+        }
+
+        var signalCursor = DatabaseAccess.scope.withAccess {
+            LocalDatabase.get(context).archiveDao().conversationMemoryIndex(conversationKey)?.lastSignalIndexedMessageId ?: 0L
+        }
+        while (true) {
+            val signalBatch = DatabaseAccess.scope.withAccess {
+                LocalDatabase.get(context).messageDao().messagesAfterIdForIndexing(conversationKey, signalCursor, BATCH_SIZE)
+            }
+            if (signalBatch.isEmpty()) break
+
+            // Regex classification is also outside the database lease.
+            val signalInputs = signalBatch.map { message ->
+                ConversationMemoryMessageSignals(
+                    messageId = message.id,
+                    observedAt = message.receivedAt,
+                    signalTypes = extractSignals(message.body)
+                )
+            }
+            DatabaseAccess.scope.withAccess {
+                LocalDatabase.get(context).archiveDao().recordConversationMemorySignalsBatch(conversationKey, signalInputs)
+            }
+            signalCursor = signalBatch.last().id
+            if (signalBatch.size < BATCH_SIZE) break
+        }
+
+        val finalIndex = DatabaseAccess.scope.withAccess {
+            val archive = LocalDatabase.get(context).archiveDao()
+            archive.conversationMemoryIndex(conversationKey) to archive.conversationMemoryTerms(conversationKey, 12)
+        }
+        return ConversationMemoryIndexResult(
+            processedThisRun = processed,
+            totalIndexed = finalIndex.first?.indexedMessageCount ?: 0,
+            lastIndexedMessageId = finalIndex.first?.lastIndexedMessageId ?: 0L,
+            topicSignals = finalIndex.second
+        )
+    }
 
     suspend fun indexConversation(
         messageDao: MessageDao,
