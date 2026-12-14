@@ -5,6 +5,7 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
+import java.nio.file.NoSuchFileException
 import java.nio.file.attribute.BasicFileAttributes
 import java.security.MessageDigest
 
@@ -125,14 +126,20 @@ internal class DatabaseFileSetFingerprintObserver(
 
     private fun attributes(path: Path): BasicFileAttributes {
         check(!Files.isSymbolicLink(path)) { "Symbolic links are not accepted as database artifacts." }
-        check(Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
-            "Database artifact disappeared during fingerprint observation."
+        return try {
+            Files.readAttributes(path, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+        } catch (missing: NoSuchFileException) {
+            throw IllegalStateException("Database artifact disappeared during fingerprint observation.", missing)
         }
-        return Files.readAttributes(path, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
     }
 
     private fun existsNoFollow(path: Path): Boolean =
-        Files.exists(path, LinkOption.NOFOLLOW_LINKS)
+        try {
+            Files.readAttributes(path, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+            true
+        } catch (_: NoSuchFileException) {
+            false
+        }
 
     private fun updateLengthPrefixed(digest: MessageDigest, value: Long) {
         for (shift in 56 downTo 0 step 8) {
