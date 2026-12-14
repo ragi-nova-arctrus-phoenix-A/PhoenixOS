@@ -10,7 +10,13 @@ object WritingStyleSampleParser {
         text: String,
         timestampBaseMillis: Long = System.currentTimeMillis()
     ): List<SocialMessage> {
-        val lines = text.lineSequence().map { it.trim() }.filter { it.isNotBlank() }.toList()
+        // Read only one item beyond the cap so oversized pasted input cannot
+        // allocate an unbounded intermediate list before validation.
+        val lines = text.lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .take(MAX_SAMPLE_MESSAGES + 1)
+            .toList()
         require(lines.size <= MAX_SAMPLE_MESSAGES) {
             "A pasted sample can contain at most $MAX_SAMPLE_MESSAGES messages."
         }
