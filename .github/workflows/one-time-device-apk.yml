@@ -17,7 +17,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Disabled after the single user-approved attempt. Re-enable only after fresh approval.
   build-arm64-debug:
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
