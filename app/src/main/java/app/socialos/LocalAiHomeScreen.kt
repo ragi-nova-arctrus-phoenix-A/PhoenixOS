@@ -26,7 +26,7 @@ import app.socialos.intelligence.ReplyDraft
 import app.socialos.intelligence.LocalReplyParser
 import app.socialos.intelligence.LocalModelPromptBuilder
 import app.socialos.intelligence.ReplyLanguagePreference
-import app.socialos.intelligence.LocalModelRuntime
+import app.socialos.intelligence.LocalModelRuntimeAdapter
 import app.socialos.intelligence.LocalModelProviderRegistry
 import app.socialos.intelligence.LocalModelStore
 import androidx.compose.material3.OutlinedTextField
@@ -44,7 +44,7 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun LocalAiHomeScreen(
-    localModelRuntime: LocalModelRuntime,
+    localModelRuntime: LocalModelRuntimeAdapter,
     onImportHistory: () -> Unit,
     onNavigate: (String) -> Unit
 ) {
@@ -531,7 +531,7 @@ internal fun LocalAiHomeScreen(
 
 
 @Composable
-internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntime) {
+internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val modelState by localModelRuntime.state.collectAsState()

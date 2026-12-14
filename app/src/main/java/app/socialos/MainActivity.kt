@@ -58,7 +58,7 @@ import app.socialos.intelligence.WritingStyleDeviation
 import app.socialos.intelligence.WritingStyleDeviationAnalyzer
 import app.socialos.intelligence.WritingStyleSampleParser
 import app.socialos.intelligence.LocalModelProviderRegistry
-import app.socialos.intelligence.LocalModelRuntime
+import app.socialos.intelligence.LocalModelRuntimeAdapter
 import app.socialos.intelligence.ScreenshotChatParser
 import app.socialos.intelligence.ScreenshotOcrLine
 import app.socialos.intelligence.ScreenshotChatParseResult
