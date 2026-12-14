@@ -1,0 +1,60 @@
+name: One-time ARM64 device debug APK
+
+on:
+  push:
+    branches: [ "work/writing-style-identity-check" ]
+    paths: [ ".github/workflows/one-time-device-apk.yml" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phoenixos-one-time-device-apk
+  cancel-in-progress: false
+
+jobs:
+  build-arm64-debug:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+      - name: Fetch checksum-verified official sherpa-onnx runtime
+        run: bash scripts/fetch-sherpa-onnx-runtime.sh
+      - name: Run unit tests
+        run: gradle --no-daemon :app:testDebugUnitTest
+      - name: Compile instrumentation test sources
+        run: gradle --no-daemon :app:compileDebugAndroidTestKotlin
+      - name: Assemble ARM64-only debug APK
+        run: gradle --no-daemon :app:assembleArm64Debug
+      - name: Verify APK ABI and package contents
+        shell: bash
+        run: |
+          APK="app/build/outputs/apk/arm64/debug/app-arm64-v8a-debug.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='app.socialos'"
+          unzip -l "$APK" | grep -q 'lib/arm64-v8a/'
+          if unzip -l "$APK" | grep -Eq 'lib/(armeabi-v7a|x86|x86_64)/'; then
+            echo "Unexpected non-ARM64 native library found."
+            exit 1
+          fi
+          sha256sum "$APK"
+      - name: Upload the single ARM64 APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: PhoenixOS-ARM64-device-debug-APK
+          path: app/build/outputs/apk/arm64/debug/app-arm64-v8a-debug.apk
+          if-no-files-found: error
+          retention-days: 7
