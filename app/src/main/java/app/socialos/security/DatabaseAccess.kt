@@ -10,4 +10,8 @@ object DatabaseAccess {
     private val gate = DatabaseMaintenanceGate()
 
     val scope: DatabaseAccessScope = DatabaseAccessScope(gate)
+
+    internal fun requireAccess() = DatabaseAccessLeaseContext.requireAccess(gate)
+
+    internal fun requireMaintenance() = DatabaseAccessLeaseContext.requireMaintenance(gate)
 }
