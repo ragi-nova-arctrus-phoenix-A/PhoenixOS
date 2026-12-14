@@ -177,6 +177,15 @@ class LocalModelPromptBuilderTest {
         assertTrue(prompt.contains("gentle style guidance"))
     }
 
+    @Test fun promptIncludesStyleGuideAtTheMinimumApprovedSampleSize() {
+        val profile = CommunicationStyleProfile(5, 7, 60, 20, 0, 0, 20, 20)
+        val prompt = LocalModelPromptBuilder.buildReplyPrompt(
+            listOf(message(1, "How are you?")),
+            styleProfile = profile
+        )
+        assertTrue(prompt.contains("5 explicitly approved outgoing messages"))
+    }
+
     @Test fun promptOmitsStyleGuideWhenApprovedSampleIsTooSmall() {
         val profile = CommunicationStyleProfile(4, 8, 50, 25, 0, 0, 25, 25)
         val prompt = LocalModelPromptBuilder.buildReplyPrompt(
