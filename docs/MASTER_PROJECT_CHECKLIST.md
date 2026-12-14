@@ -338,7 +338,7 @@ This is separate from ordinary reply generation.
 - PR #16 moves People analysis outside DB access leases. Latest-head CI run `49230735933` passed.
 - PR #17 adds this canonical checklist and links it from the repository README. It is documentation-only and stacked on PR #16.
 - PR #18 moves MainActivity's bounded WhatsApp TXT read/parse work to `Dispatchers.IO` before the DB lease, and moves all `CommunicationStyleAnalyzer` work out of DB leases to `Dispatchers.Default`. Latest-head CI run `49232218395` is still in progress.
-- PR #19 adds a maintenance-only `LocalDatabase.closeForMaintenance()` hook, its lease-guard tests and lifecycle-boundary documentation. Latest-head CI run `49233175835` is queued; do not mark it verified until the latest-head workflow passes.
+- PR #19 adds a maintenance-only `LocalDatabase.closeForMaintenance()` hook, its lease-guard tests and lifecycle-boundary documentation. Latest-head CI run `49233175835` is in progress; its unit tests cover lease admission only, not an actual Room close/reopen instrumentation cycle. Do not mark it verified until the latest-head workflow passes.
 - The current failure signature on PR #15 and post-merge `main` is an emulator/device install failure (`Failed to install split APK(s)`), not a reported Kotlin compilation or unit-test assertion failure. Diagnose and resolve or establish a successful retry before treating instrumentation as verified.
 - Do not mark Room close/reopen, startup recovery, restore coordination, backup/restore UI, or physical-device testing complete until their explicit implementation and verification exist.
 
