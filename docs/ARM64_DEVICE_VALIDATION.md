@@ -1,0 +1,48 @@
+# ARM64 device validation matrix
+
+This document tracks build compatibility and device-specific validation for the two requested Android phones.
+
+## Target devices
+
+| Device | Memory | SoC | Intended ABI | Runtime backend |
+|---|---:|---|---|---|
+| Lava Blaze 5G | 6 GB | MediaTek Dimensity 700 | `arm64-v8a` | CPU |
+| POCO C75 5G | 4 GB | Snapdragon 4s Gen 2 | `arm64-v8a` | CPU |
+
+Both devices are targeted by the same ARM64 APK. The build must not bundle 32-bit ARM or x86 native libraries.
+
+## Automated checks
+
+- Compile and run JVM unit tests.
+- Compile Android instrumentation-test sources.
+- Assemble the ARM64 ABI split debug APK.
+- Inspect the package and confirm that native libraries, when present, are limited to `arm64-v8a`.
+- Exercise the model memory preflight with exact-boundary, low-memory, invalid-input, and overflow cases.
+- Exercise temporary media cleanup on success, analyzer failure, timeout, and startup cleanup.
+- Keep inference on the CPU backend; no GPU/NPU acceleration is assumed.
+
+## Device-specific safety behaviour
+
+- Model loading uses Android's current available-memory and low-memory signals.
+- The reserved memory cushion is the greater of 256 MiB or 10% of reported physical RAM. This scales the OS headroom for the 4 GB and 6 GB classes instead of using one fixed reserve on both.
+- The on-disk model size is not treated as its runtime memory requirement; preflight estimates 1.5x model size plus the reserve.
+- A failed preflight rejects loading before native engine creation. A successful preflight is only an estimate; native model loading can still fail because of model format, runtime support, or transient memory pressure.
+- Media staging is bounded and temporary files are removed after success, failure, timeout, or cancellation.
+
+## Physical-device test record
+
+No physical handset is attached to the hosted build environment. Do not mark either phone as physically tested based only on APK assembly, emulator CI, or source-level tests.
+
+For each phone, record the OS build, free memory before load, model file size/quantisation, model-load duration, peak memory if measurable, first-token latency, steady generation speed, and whether the app survives background/foreground transitions. For media, record sample type/size, processing duration, peak memory, battery delta, and cleanup result.
+
+| Check | Lava Blaze 5G | POCO C75 5G |
+|---|---|---|
+| APK install / launch | Pending physical test | Pending physical test |
+| Model load (CPU) | Pending physical test | Pending physical test |
+| First-token / steady inference | Pending physical test | Pending physical test |
+| Low-memory rejection and recovery | Pending physical test | Pending physical test |
+| Image / video / audio media memory | Pending physical test | Pending physical test |
+| Battery impact under repeat workload | Pending physical test | Pending physical test |
+| Background / foreground stability | Pending physical test | Pending physical test |
+
+A debug APK is for testing and is not a release-signed distribution package.
