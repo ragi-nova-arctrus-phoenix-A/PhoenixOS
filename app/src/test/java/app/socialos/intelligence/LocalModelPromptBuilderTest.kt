@@ -219,6 +219,14 @@ class LocalModelPromptBuilderTest {
         )
     }
 
+    @Test fun promptSamplingDoesNotCollapseUnsavedMessagesWithZeroIds() {
+        val unsaved = (1..20).map { index -> message(0, "Unsaved turn $index") }
+        val selected = LocalModelPromptBuilder.selectMessagesForPrompt(unsaved)
+        assertEquals(12, selected.size)
+        assertEquals("Unsaved turn 20", selected.last().body)
+        assertEquals(12, selected.map { it.body }.distinct().size)
+    }
+
     @Test fun returnsNullWhenThereAreNoIncomingMessages() {
         assertEquals(null, LocalModelPromptBuilder.latestIncomingMessage(
             listOf(message(1, "Hello", outgoing = true))
