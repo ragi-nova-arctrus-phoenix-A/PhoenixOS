@@ -5,7 +5,7 @@ package app.socialos.intelligence
  * Unknown or incomplete model output is rejected rather than being mislabelled.
  */
 object LocalReplyParser {
-    private val heading = Regex("""^(NATURAL|FRIENDLY|THOUGHTFUL)\\s*[:：-]?\\s*(.*)$""", RegexOption.IGNORE_CASE)
+    private val heading = Regex("""^(NATURAL|FRIENDLY|THOUGHTFUL)\s*[:：-]?\s*(.*)$""", RegexOption.IGNORE_CASE)
 
     fun parse(raw: String): List<ReplyDraft> {
         if (raw.isBlank()) return emptyList()
@@ -16,7 +16,7 @@ object LocalReplyParser {
             val normalized = line.trim()
                 .replace("**", "")
                 .replace("__", "")
-                .replace(Regex("""^\\d+[.)]\\s*"""), "")
+                .replace(Regex("""^\d+[.)]\s*"""), "")
                 .trimStart('#', '>', '-', '*', ' ')
             val match = heading.matchEntire(normalized)
             if (match != null) {
