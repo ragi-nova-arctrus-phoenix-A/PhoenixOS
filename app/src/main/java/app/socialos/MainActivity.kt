@@ -1346,7 +1346,8 @@ private fun PhoenixOSHome() {
                                 result.featureDifferences.take(8).forEach { difference ->
                                     Text(
                                         difference.feature + ": " + difference.baselineValue + " → " +
-                                            difference.sampleValue + " · " + difference.differencePoints + "% difference",
+                                            difference.sampleValue + " · " + difference.differencePoints +
+                                            (if (difference.differenceKind == "percentage points") " percentage-point gap" else "% relative difference"),
                                         style = MaterialTheme.typography.bodySmall
                                     )
                                 }

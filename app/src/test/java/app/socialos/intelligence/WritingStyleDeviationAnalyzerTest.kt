@@ -119,6 +119,16 @@ class WritingStyleDeviationAnalyzerTest {
     }
 
     @Test
+    fun distinguishesRelativeDifferencesFromPercentagePointGaps() {
+        val baseline = messages(40) { "hello there friend" }
+        val sample = messages(10) { "HELLO!!!" }
+        val result = WritingStyleDeviationAnalyzer.compare(baseline, sample)!!
+        val features = result.featureDifferences.associateBy { it.feature }
+        assertEquals("relative", features.getValue("Average message length").differenceKind)
+        assertEquals("percentage points", features.getValue("Exclamation frequency").differenceKind)
+    }
+
+    @Test
     fun resultNeverLabelsDifferenceAsAuthorProbability() {
         val result = WritingStyleDeviationAnalyzer.compare(
             messages(40) { "hey there" },

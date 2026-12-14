@@ -8,7 +8,9 @@ data class WritingStyleFeatureDifference(
     val feature: String,
     val baselineValue: String,
     val sampleValue: String,
-    val differencePoints: Int
+    val differencePoints: Int,
+    /** Relative percentage for numeric averages; percentage-point gap for frequency features. */
+    val differenceKind: String = "relative"
 )
 
 data class WritingStyleDeviation(
@@ -178,7 +180,8 @@ object WritingStyleDeviationAnalyzer {
             feature = name,
             baselineValue = formatValue(baseline, unit),
             sampleValue = formatValue(sample, unit),
-            differencePoints = delta.coerceIn(0, 100)
+            differencePoints = delta.coerceIn(0, 100),
+            differenceKind = if (relative) "relative" else "percentage points"
         )
     }
 
