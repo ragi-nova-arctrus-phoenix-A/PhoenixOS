@@ -170,6 +170,33 @@ class LocalModelPromptBuilderTest {
         )
     }
 
+    @Test fun recognizesNegatedLanguagePreferencesBeyondReplyVerbs() {
+        val requests = listOf(
+            "I don't want Hindi.",
+            "Do not need Hinglish.",
+            "No Hindi, please.",
+            "Avoid English.",
+            "Don't want to use Hinglish."
+        )
+        requests.forEach { request ->
+            assertEquals(
+                request,
+                ReplyLanguagePreference.ENGLISH,
+                LocalModelPromptBuilder.resolveReplyLanguage(ReplyLanguagePreference.FOLLOW_REQUEST, request)
+            )
+        }
+    }
+
+    @Test fun aLaterPositiveLanguageRequestCanOverrideAnEarlierNegation() {
+        assertEquals(
+            ReplyLanguagePreference.HINGLISH,
+            LocalModelPromptBuilder.resolveReplyLanguage(
+                ReplyLanguagePreference.FOLLOW_REQUEST,
+                "I don't want Hindi; please reply in Hinglish."
+            )
+        )
+    }
+
     @Test fun promptUsesOnlyAggregateStyleFromSufficientApprovedSample() {
         val profile = CommunicationStyleProfile(
             messageCount = 40,
