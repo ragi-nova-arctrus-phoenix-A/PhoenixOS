@@ -136,30 +136,31 @@
 ## 4. Writing-Style Identity Check
 
 This is separate from ordinary reply generation.
-- [ ] Establish baseline from messages confirmed to have been written by the user
-- [ ] Analyse vocabulary
-- [ ] Analyse punctuation
-- [ ] Analyse sentence structure
-- [ ] Analyse message structure and length
-- [ ] Analyse emoji usage
-- [ ] Analyse abbreviations and informal phrasing
-- [ ] Analyse tone and recurring writing habits
-- [ ] Maintain local writing-style profile
-- [ ] Analyse complete TXT chat exports
-- [ ] Analyse screenshots
-- [ ] OCR screenshot text
-- [ ] Support other appropriate imported formats
-- [ ] Compare samples against confirmed-user baseline
-- [ ] Highlight differences
-- [ ] Show examples explaining differences
-- [ ] Provide likelihood/confidence indicator, not certainty
-- [ ] Avoid treating difference as proof another person wrote something
+- [x] Establish baseline from messages confirmed to have been written by the user (explicitly approved outgoing messages only)
+- [x] Analyse vocabulary (per-message vocabulary variety)
+- [x] Analyse punctuation
+- [x] Analyse sentence structure
+- [x] Analyse message structure and length
+- [x] Analyse emoji usage
+- [x] Analyse abbreviations and informal phrasing
+- [~] Analyse tone and recurring writing habits (recurring measurable signals exist; a dedicated tone model remains pending)
+- [~] Maintain local writing-style profile (local profile comparison is implemented; persistent profile lifecycle remains pending)
+- [x] Analyse TXT chat exports through the supported WhatsApp import/review path
+- [x] Analyse screenshots through the reviewed OCR sample path
+- [x] OCR screenshot text
+- [~] Support other appropriate imported formats (plain-text paste is supported, one outgoing message per line, capped at 2,000)
+- [x] Compare samples against confirmed-user baseline (only explicitly approved outgoing messages; selected conversation excluded)
+- [x] Highlight differences across 16 measurable style signals
+- [x] Show example messages and per-signal baseline/sample values
+- [ ] Provide a calibrated likelihood/confidence indicator, not certainty (must not be inferred from the heuristic difference index)
+- [x] Avoid treating difference as proof another person wrote something
+- [x] Show evidence-volume indicator based on message counts only; do not present it as author probability
 - [ ] Confirm suspected match
 - [ ] Reject suspected match
 - [ ] Mark result uncertain
 - [ ] Learn from corrections
 - [ ] Never silently rewrite confirmed writing identity
-- [ ] Keep processing on-device
+- [x] Keep processing on-device; pasted samples are analysed in memory and are not archived
 
 ## 5. Local AI, models and conversation intelligence
 
@@ -346,8 +347,9 @@ This is separate from ordinary reply generation.
 - The CI packaging correction disables ABI split APKs only for emulator CI builds and uses a single universal APK there. Ordinary builds remain ARM64-focused. This correction is present in PR #15 and its stacked descendants. The later UTP failure is separate: UTP/ddmlib still failed while trying to install the single APK, so PR #22 tests a direct ADB installation path. The first direct-ADB attempt also failed with a package-manager broken pipe; the next attempt builds both APKs before emulator startup and checks device/package-manager readiness. `main` has not been changed.
 - Do not mark startup recovery, restore coordination, backup/restore UI, fault-injection coverage, or physical-device testing complete until their explicit implementation and verification exist.
 
+- PR #24 (`work/writing-style-identity-check`) implements the first verified Writing-Style Identity Check pass: 16 measurable style signals, explicit approved-message baseline, selected-conversation exclusion, explainable differences, local screenshot/TXT/pasted-sample paths, and no author-probability claim. Test-only run `49306482130` passed `:app:testDebugUnitTest` and `:app:compileDebugAndroidTestKotlin`; it did not assemble/install an APK and uploaded no artifacts. Persistent style-profile lifecycle, dedicated tone analysis, calibrated likelihood/confidence, and further format support remain pending. PR #24 is open and stacked on PR #23; it has not been merged.
 - PR #23 (`work/database-lease-child-coroutine-audit`) adds a shared, revocable lease marker. A detached child coroutine can inherit a `ThreadContextElement` after the parent lease exits; without revocation it could retain stale Room authorization. The marker is now deactivated before the underlying ACCESS or MAINTENANCE lease is released, expired inherited markers no longer authorize access or block fresh acquisitions, and a regression test covers the detached-child case. Static review only; unit and instrumentation verification is pending. PR #23 is stacked on the CI-paused PR #22 branch and must not be merged until a billing-safe test path validates it.
-- GitHub Actions artifact storage is currently exhausted. The latest failed job reports that the artifact-storage quota was hit; the repository also has a large retained artifact backlog. No more Actions runs should be started until storage and billing controls are resolved. The workflow on PR #22's branch is manual-only and no longer uploads APK artifacts. This does not yet alter the workflow on `main`; development branches must avoid matching the active push filters, and no merge to `main` is authorized.
+- GitHub Actions artifact storage was exhausted by the retained APK artifact backlog. The user has since explicitly authorized batched test-only verification on the current feature branch: unit tests plus instrumentation-source compilation only, with no APK assembly/install and no artifact upload. Run `49306482130` completed successfully and produced zero artifacts. This exception does not authorize running the APK-producing workflow, uploading artifacts, or changing the workflow on `main`; continue to avoid those actions until storage/billing controls are resolved. No merge to `main` is authorized.
 - Backup/restore remains disabled as a product feature. No restore UI, startup recovery barrier, or restore coordinator is enabled. Existing journal/key/fingerprint primitives are groundwork only and must not be presented as a working backup/restore system.
 
 - A repository-wide scan of all 55 production Kotlin files under `app/src/main/java` on PR #23's stacked head found database access only in the already-migrated caller set (Contacts Manager, Conversation Archive, Local AI, MainActivity, Relationship Map and ConversationMemoryIndexer). Every discovered `LocalDatabase.get` call was inside a `DatabaseAccess.scope.withAccess` block; the accessor itself still enforces the process-wide lease. This is a static call-site audit, not a proof that DAO references never escape their scope; the caller contract still forbids retaining DAOs or launching detached work that outlives the lease.
