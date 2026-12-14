@@ -392,7 +392,7 @@ object LocalDatabase {
     @Volatile private var instance: SocialDatabase? = null
 
     fun get(context: Context): SocialDatabase {
-        DatabaseAccessLeaseContext.requireAccess()
+        DatabaseAccess.requireAccess()
         return instance ?: synchronized(this) {
             instance ?: run {
                 val passphrase = DatabaseKeyStore.getOrCreatePassphrase(context)
