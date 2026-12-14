@@ -67,6 +67,23 @@ class DatabaseAccessScopeTest {
     }
 
     @Test
+    fun cancellationWhileWaitingForMaintenanceDoesNotLeaveRequestsQueued() = runBlocking {
+        val gate = DatabaseMaintenanceGate()
+        val scope = DatabaseAccessScope(gate, Dispatchers.Default)
+        val access = gate.acquireAccess()
+
+        val waitingMaintenance = async {
+            scope.withMaintenance { error("Maintenance must not begin while access is active.") }
+        }
+        awaitPendingMaintenance(gate)
+        waitingMaintenance.cancelAndJoin()
+        access.close()
+
+        assertEquals(0, gate.pendingMaintenanceRequests)
+        assertTrue(scope.withAccess { true })
+    }
+
+    @Test
     fun exceptionInsideAccessBlockAlwaysReleasesLease() = runBlocking {
         val gate = DatabaseMaintenanceGate()
         val scope = DatabaseAccessScope(gate, Dispatchers.Default)
