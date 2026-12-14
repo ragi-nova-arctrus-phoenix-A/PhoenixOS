@@ -154,6 +154,17 @@ class WritingStyleDeviationAnalyzerTest {
     }
 
     @Test
+    fun vocabularyVarietyDoesNotDependOnBatchSizeForRepeatedMessages() {
+        val result = WritingStyleDeviationAnalyzer.compare(
+            messages(30) { "hello there friend" },
+            messages(8) { "hello there friend" }
+        )!!
+        val vocabulary = result.featureDifferences.single { it.feature == "Vocabulary variety" }
+        assertEquals(0, vocabulary.differencePoints)
+        assertEquals(0, result.differenceScore)
+    }
+
+    @Test
     fun resultNeverLabelsDifferenceAsAuthorProbability() {
         val result = WritingStyleDeviationAnalyzer.compare(
             messages(40) { "hey there" },
