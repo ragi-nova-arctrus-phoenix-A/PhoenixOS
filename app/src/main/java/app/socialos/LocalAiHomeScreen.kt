@@ -417,22 +417,19 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                                 if (localModelState.ready) localModelRuntime.resetConversation()
                                 contextStatus = "Preparing context locally…"
                                 val memory = ConversationMemoryIndexer.indexConversation(context, chosen.conversationKey)
-                                val retrievalData = DatabaseAccess.scope.withAccess {
+                                val recent = DatabaseAccess.scope.withAccess {
+                                    LocalDatabase.get(context).messageDao().contextMessages(chosen.conversationKey, 120)
+                                }
+                                val retrievalFocus = focus.ifBlank { recent.firstOrNull { !it.isOutgoing }?.body.orEmpty() }
+                                val focusTerms = ConversationMemoryIndexer.expandQueryTerms(retrievalFocus).take(24)
+                                val signalTypes = ConversationMemoryIndexer.signalTypesForQuery(retrievalFocus)
+                                val historical = DatabaseAccess.scope.withAccess {
                                     val db = LocalDatabase.get(context)
-                                    val recent = db.messageDao().contextMessages(chosen.conversationKey, 120)
-                                    val retrievalFocus = focus.ifBlank { recent.firstOrNull { !it.isOutgoing }?.body.orEmpty() }
-                                    val focusTerms = ConversationMemoryIndexer.expandQueryTerms(retrievalFocus).take(24)
-                                    val signalTypes = ConversationMemoryIndexer.signalTypesForQuery(retrievalFocus)
                                     val evidence = if (focusTerms.isEmpty()) emptyList() else db.archiveDao().conversationMemoryEvidenceForTerms(chosen.conversationKey, focusTerms, 32)
                                     val signalEvidence = if (signalTypes.isEmpty()) emptyList() else db.archiveDao().conversationMemorySignalsForTypes(chosen.conversationKey, signalTypes, 24)
                                     val historicalIds = (evidence.map { it.messageId } + signalEvidence.map { it.messageId }).distinct()
-                                    val historical = if (historicalIds.isEmpty()) emptyList() else db.messageDao().messagesByIds(historicalIds)
-                                    Triple(recent, retrievalFocus, historical) to signalTypes
+                                    if (historicalIds.isEmpty()) emptyList() else db.messageDao().messagesByIds(historicalIds)
                                 }
-                                val recent = retrievalData.first.first
-                                val retrievalFocus = retrievalData.first.second
-                                val historical = retrievalData.first.third
-                                val signalTypes = retrievalData.second
                                 val selected = LocalContextEngine.build(recent + historical, retrievalFocus, maxMessages = 32, maxCharacters = 8_000)
                                 val media = if (selected.messages.isEmpty()) emptyList() else DatabaseAccess.scope.withAccess {
                                     LocalDatabase.get(context).archiveDao().mediaContextForMessages(selected.messages.map { it.id })
