@@ -166,8 +166,12 @@ class WritingStyleDeviationAnalyzerTest {
 
     @Test
     fun greetingFrequencyRecognizesHindiAndHinglishAsWellAsEnglish() {
-        val baseline = messages(40) { "नमस्ते, कैसे हो?" }
-        val sample = messages(8) { "नमस्ते, कैसे हो?" }
+        val baseline = messages(40) { index ->
+            if (index % 2 == 0) "नमस्ते, कैसे हो?" else "Namaste, kaise ho?"
+        }
+        val sample = messages(8) { index ->
+            if (index % 2 == 0) "नमस्ते, कैसे हो?" else "Namaste, kaise ho?"
+        }
         val result = WritingStyleDeviationAnalyzer.compare(baseline, sample)!!
         val greeting = result.featureDifferences.single { it.feature == "Greeting frequency" }
         assertEquals("100.0 % of messages", greeting.baselineValue)
