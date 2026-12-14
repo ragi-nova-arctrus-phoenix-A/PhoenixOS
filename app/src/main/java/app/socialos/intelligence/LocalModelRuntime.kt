@@ -36,6 +36,10 @@ data class LocalModelState(
     val modelName: String? = null
 )
 
+/** A failed or cancelled generation must never leave a partial draft available to the UI. */
+internal fun LocalModelState.withIncompleteGenerationFailure(errorMessage: String?): LocalModelState =
+    copy(generating = false, response = "", error = errorMessage)
+
 /**
  * Owns one LiteRT-LM Engine and Conversation on a single background thread.
  * Models are imported by the user; no download or network code exists here.
@@ -164,9 +168,12 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
                 }
             } catch (cancelled: CancellationException) {
                 runCatching { active.cancelProcess() }
+                mutableState.value = mutableState.value.withIncompleteGenerationFailure(null)
                 throw cancelled
             } catch (error: Exception) {
-                mutableState.value = mutableState.value.copy(error = error.message ?: "Local generation failed.")
+                mutableState.value = mutableState.value.withIncompleteGenerationFailure(
+                    error.message ?: "Local generation failed."
+                )
             } finally {
                 mutableState.value = mutableState.value.copy(generating = false)
             }
