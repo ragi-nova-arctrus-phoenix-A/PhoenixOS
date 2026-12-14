@@ -31,7 +31,7 @@ jobs:
       - name: Fetch checksum-verified official sherpa-onnx runtime
         run: bash scripts/fetch-sherpa-onnx-runtime.sh
       - name: Run unit tests
-        run: gradle --no-daemon clean :app:testDebugUnitTest :app:assembleDebug
+        run: gradle --no-daemon -PciEmulator=true clean :app:testDebugUnitTest :app:assembleDebug
       - name: Run database migration instrumentation tests
         uses: reactivecircus/android-emulator-runner@v2
         env:
