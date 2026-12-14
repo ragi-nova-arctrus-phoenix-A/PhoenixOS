@@ -334,7 +334,9 @@ This is separate from ordinary reply generation.
 - PR #3 is merged into `main`; its pre-merge CI passed. The post-merge `main` run later failed during Android instrumentation because the emulator could not install the split APK. Unit tests passed.
 - PRs #4–#14 are still part of the stacked, unmerged feature chain (except PR #3). PRs #10–#14 have their implementation work; PR #14's latest recorded CI passed.
 - PR #15 contains the distinct ACCESS / MAINTENANCE lease marker and accessor guard. Its unit tests passed, but its instrumentation job failed at emulator split-APK installation; do not call the PR fully green until a clean successful run verifies it.
-- PR #16 moves People analysis outside DB access leases. Its latest recorded CI run was still in progress at checklist creation.
+- PR #16 moves People analysis outside DB access leases. Its push and pull-request workflow attempts were still running/cancelled during the latest check; verify the latest head SHA before treating it as green.
+- PR #17 adds this canonical checklist and links it from the repository README. It is documentation-only and stacked on PR #16.
+- PR #18 moves MainActivity's bounded WhatsApp TXT read/parse work to `Dispatchers.IO` before the DB lease, and moves all `CommunicationStyleAnalyzer` work out of DB leases to `Dispatchers.Default`. Its CI was queued at the latest check; do not mark it verified until the latest-head workflow passes.
 - The current failure signature on PR #15 and post-merge `main` is an emulator/device install failure (`Failed to install split APK(s)`), not a reported Kotlin compilation or unit-test assertion failure. Diagnose and resolve or establish a successful retry before treating instrumentation as verified.
 - Do not mark Room close/reopen, startup recovery, restore coordination, backup/restore UI, or physical-device testing complete until their explicit implementation and verification exist.
 
