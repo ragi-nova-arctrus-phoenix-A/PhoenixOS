@@ -27,6 +27,8 @@ data class WritingStyleDeviation(
 
 /** Compares outgoing samples with messages explicitly approved as the user's own writing. */
 object WritingStyleDeviationAnalyzer {
+    const val REVIEW_THRESHOLD = 30
+
     private val tokenPattern = Regex("[\\p{L}\\p{N}']+")
     private val abbreviationPattern = Regex(
         "\\b(?:idk|imo|imho|tbh|ngl|btw|brb|lol|lmao|omw|rn|pls|thx|ty|afaik|fyi)\\b",
@@ -113,7 +115,7 @@ object WritingStyleDeviationAnalyzer {
                 .take(5)
                 .map { it.body.take(240) }
                 .toList(),
-            needsReview = score >= 30,
+            needsReview = score >= REVIEW_THRESHOLD,
             featureDifferences = differences,
             evidenceVolume = evidenceVolume
         )

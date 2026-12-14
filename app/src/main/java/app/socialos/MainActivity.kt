@@ -1339,7 +1339,8 @@ private fun PhoenixOSHome() {
                         }
                         if (styleScanStatus.isNotBlank()) Text(styleScanStatus, style = MaterialTheme.typography.bodySmall)
                         styleDeviation?.let { result ->
-                            Text("Difference score: ${result.differenceScore}/100 · Review threshold: 30", style = MaterialTheme.typography.titleSmall)
+                            Text("Heuristic style-difference index: ${result.differenceScore}/100 · Review cue: ${WritingStyleDeviationAnalyzer.REVIEW_THRESHOLD}", style = MaterialTheme.typography.titleSmall)
+                            Text("This index averages normalized writing-style differences. It is a review aid, not a calibrated identity score or author probability.", style = MaterialTheme.typography.bodySmall)
                             Text("Compared ${result.sampleMessageCount} messages against ${result.baselineMessageCount} baseline messages.", style = MaterialTheme.typography.bodySmall)
                             if (result.featureDifferences.isNotEmpty()) {
                                 Text("Style signals", style = MaterialTheme.typography.labelLarge)

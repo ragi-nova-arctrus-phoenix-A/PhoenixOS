@@ -129,6 +129,15 @@ class WritingStyleDeviationAnalyzerTest {
     }
 
     @Test
+    fun reviewThresholdIsExplicitAndConsistent() {
+        assertEquals(30, WritingStyleDeviationAnalyzer.REVIEW_THRESHOLD)
+        val baseline = messages(40) { "hey 😊" }
+        val sample = messages(10) { "GOOD AFTERNOON! I WOULD LIKE TO DISCUSS THE PROJECT DETAILS IN DEPTH." }
+        val result = WritingStyleDeviationAnalyzer.compare(baseline, sample)!!
+        assertEquals(result.differenceScore >= WritingStyleDeviationAnalyzer.REVIEW_THRESHOLD, result.needsReview)
+    }
+
+    @Test
     fun resultNeverLabelsDifferenceAsAuthorProbability() {
         val result = WritingStyleDeviationAnalyzer.compare(
             messages(40) { "hey there" },
