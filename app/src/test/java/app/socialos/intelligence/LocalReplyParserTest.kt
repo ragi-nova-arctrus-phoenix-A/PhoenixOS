@@ -98,6 +98,12 @@ class LocalReplyParserTest {
         assertTrue(LocalReplyParser.parse(oversized).isEmpty())
     }
 
+    @Test fun acceptsCompleteOutputAtTheParserSizeLimit() {
+        val natural = "x".repeat(11_950)
+        val raw = "NATURAL: $natural\nFRIENDLY: Hi\nTHOUGHTFUL: Okay"
+        assertEquals(3, LocalReplyParser.parse(raw).size)
+    }
+
     @Test fun ignoresUnlabelledPreamble() {
         val parsed = LocalReplyParser.parse(
             "Here are three options:\nNATURAL: Okay.\nFRIENDLY: Sounds great!\nTHOUGHTFUL: Let me consider that."
