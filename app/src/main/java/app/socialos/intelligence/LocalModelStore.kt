@@ -8,6 +8,8 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /** Imports a user-selected model into app-private storage. No network access. */
@@ -62,6 +64,7 @@ object LocalModelStore {
                 FileOutputStream(temporary).buffered().use { output ->
                     val buffer = ByteArray(64 * 1024)
                     while (true) {
+                        currentCoroutineContext().ensureActive()
                         val count = source.read(buffer)
                         if (count < 0) break
                         if (count == 0) continue
