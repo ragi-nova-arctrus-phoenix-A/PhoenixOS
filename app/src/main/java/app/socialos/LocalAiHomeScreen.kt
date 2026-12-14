@@ -346,40 +346,47 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                             try {
                                 if (localModelState.ready) localModelRuntime.resetConversation()
                                 contextStatus = "Preparing this person's linked history across chats…"
-                                val prepared = DatabaseAccess.scope.withAccess {
+                                val sourceData = DatabaseAccess.scope.withAccess {
                                     val db = LocalDatabase.get(context)
-                                    val links = db.archiveDao().linkedParticipants().filter { it.contactId == person.contactId }
-                                    var indexedTotal = 0
-                                    val recent = db.messageDao().contextMessagesForContact(person.contactId, 160)
-                                    val retrievalFocus = focus.ifBlank { recent.firstOrNull { !it.isOutgoing }?.body.orEmpty() }
-                                    val focusTerms = ConversationMemoryIndexer.expandQueryTerms(retrievalFocus).take(24)
-                                    val signalTypes = ConversationMemoryIndexer.signalTypesForQuery(retrievalFocus)
+                                    db.archiveDao().linkedParticipants().filter { it.contactId == person.contactId } to
+                                        db.messageDao().contextMessagesForContact(person.contactId, 160)
+                                }
+                                val links = sourceData.first
+                                val recent = sourceData.second
+                                val retrievalFocus = focus.ifBlank { recent.firstOrNull { !it.isOutgoing }?.body.orEmpty() }
+                                val focusTerms = ConversationMemoryIndexer.expandQueryTerms(retrievalFocus).take(24)
+                                val signalTypes = ConversationMemoryIndexer.signalTypesForQuery(retrievalFocus)
+                                var indexedTotal = 0
+                                links.map { it.conversationKey }.distinct().forEach { key ->
+                                    val memory = ConversationMemoryIndexer.indexConversation(context, key)
+                                    indexedTotal += memory.totalIndexed
+                                }
+                                val historical = DatabaseAccess.scope.withAccess {
+                                    val db = LocalDatabase.get(context)
+                                    val archive = db.archiveDao()
                                     val historicalIds = mutableListOf<Long>()
                                     links.map { it.conversationKey }.distinct().forEach { key ->
-                                        val memory = ConversationMemoryIndexer.indexConversation(db.messageDao(), db.archiveDao(), key)
-                                        indexedTotal += memory.totalIndexed
                                         if (focusTerms.isNotEmpty()) {
-                                            historicalIds += db.archiveDao().conversationMemoryEvidenceForTerms(key, focusTerms, 16).map { it.messageId }
+                                            historicalIds += archive.conversationMemoryEvidenceForTerms(key, focusTerms, 16).map { it.messageId }
                                         }
                                         if (signalTypes.isNotEmpty()) {
-                                            historicalIds += db.archiveDao().conversationMemorySignalsForTypes(key, signalTypes, 12).map { it.messageId }
+                                            historicalIds += archive.conversationMemorySignalsForTypes(key, signalTypes, 12).map { it.messageId }
                                         }
                                     }
                                     val allowedSenders = links.map { it.conversationKey to it.senderLabel }.toSet()
-                                    val historical = if (historicalIds.isEmpty()) emptyList() else
+                                    if (historicalIds.isEmpty()) emptyList() else
                                         db.messageDao().messagesByIds(historicalIds.distinct()).filter {
                                             it.isOutgoing || (it.conversationKey to it.sender) in allowedSenders
                                         }
-                                    val selected = LocalContextEngine.build(recent + historical, retrievalFocus, maxMessages = 32, maxCharacters = 8_000)
-                                    val ids = selected.messages.map { it.id }
-                                    val media = if (ids.isEmpty()) emptyList() else db.archiveDao().mediaContextForMessages(ids)
-                                    val withMedia = selected.copy(mediaContext = media.distinctBy { it.attachmentId }.take(6).map {
-                                        MediaContextExcerpt(it.senderLabel, it.mimeType, it.category, it.description, it.transcript)
-                                    })
-                                    indexedTotal to withMedia
                                 }
-                                val indexedTotal = prepared.first
-                                val bundle = prepared.second
+                                val selected = LocalContextEngine.build(recent + historical, retrievalFocus, maxMessages = 32, maxCharacters = 8_000)
+                                val media = if (selected.messages.isEmpty()) emptyList() else DatabaseAccess.scope.withAccess {
+                                    LocalDatabase.get(context).archiveDao().mediaContextForMessages(selected.messages.map { it.id })
+                                }
+                                val withMedia = selected.copy(mediaContext = media.distinctBy { it.attachmentId }.take(6).map {
+                                    MediaContextExcerpt(it.senderLabel, it.mimeType, it.category, it.description, it.transcript)
+                                })
+                                val bundle = withMedia
                                 contextBundle = bundle
                                 contextStatus = if (bundle.messages.isEmpty()) {
                                     "No messages found for this person. Check that their sender labels are linked in People."
@@ -407,30 +414,31 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                             try {
                                 if (localModelState.ready) localModelRuntime.resetConversation()
                                 contextStatus = "Preparing context locally…"
-                                val prepared = DatabaseAccess.scope.withAccess {
+                                val memory = ConversationMemoryIndexer.indexConversation(context, chosen.conversationKey)
+                                val recent = DatabaseAccess.scope.withAccess {
+                                    LocalDatabase.get(context).messageDao().contextMessages(chosen.conversationKey, 120)
+                                }
+                                val retrievalFocus = focus.ifBlank { recent.firstOrNull { !it.isOutgoing }?.body.orEmpty() }
+                                val focusTerms = ConversationMemoryIndexer.expandQueryTerms(retrievalFocus).take(24)
+                                val signalTypes = ConversationMemoryIndexer.signalTypesForQuery(retrievalFocus)
+                                val historical = DatabaseAccess.scope.withAccess {
                                     val db = LocalDatabase.get(context)
-                                    val memory = ConversationMemoryIndexer.indexConversation(db.messageDao(), db.archiveDao(), chosen.conversationKey)
-                                    val recent = db.messageDao().contextMessages(chosen.conversationKey, 120)
-                                    val retrievalFocus = focus.ifBlank { recent.firstOrNull { !it.isOutgoing }?.body.orEmpty() }
-                                    val focusTerms = ConversationMemoryIndexer.expandQueryTerms(retrievalFocus).take(24)
-                                    val signalTypes = ConversationMemoryIndexer.signalTypesForQuery(retrievalFocus)
                                     val evidence = if (focusTerms.isEmpty()) emptyList() else db.archiveDao().conversationMemoryEvidenceForTerms(chosen.conversationKey, focusTerms, 32)
                                     val signalEvidence = if (signalTypes.isEmpty()) emptyList() else db.archiveDao().conversationMemorySignalsForTypes(chosen.conversationKey, signalTypes, 24)
                                     val historicalIds = (evidence.map { it.messageId } + signalEvidence.map { it.messageId }).distinct()
-                                    val historical = if (historicalIds.isEmpty()) emptyList() else db.messageDao().messagesByIds(historicalIds)
-                                    val selected = LocalContextEngine.build(recent + historical, retrievalFocus, maxMessages = 32, maxCharacters = 8_000)
-                                    val ids = selected.messages.map { it.id }
-                                    val media = if (ids.isEmpty()) emptyList() else db.archiveDao().mediaContextForMessages(ids)
-                                    val withMedia = selected.copy(
-                                        topicHints = (selected.topicHints + memory.topicSignals.map { it.term } + signalTypes.map { "candidate:$it" }).distinct().take(8),
-                                        mediaContext = media.distinctBy { it.attachmentId }.take(6).map {
-                                            MediaContextExcerpt(it.senderLabel, it.mimeType, it.category, it.description, it.transcript)
-                                        }
-                                    )
-                                    memory to withMedia
+                                    if (historicalIds.isEmpty()) emptyList() else db.messageDao().messagesByIds(historicalIds)
                                 }
-                                val memory = prepared.first
-                                val bundle = prepared.second
+                                val selected = LocalContextEngine.build(recent + historical, retrievalFocus, maxMessages = 32, maxCharacters = 8_000)
+                                val media = if (selected.messages.isEmpty()) emptyList() else DatabaseAccess.scope.withAccess {
+                                    LocalDatabase.get(context).archiveDao().mediaContextForMessages(selected.messages.map { it.id })
+                                }
+                                val withMedia = selected.copy(
+                                    topicHints = (selected.topicHints + memory.topicSignals.map { it.term } + signalTypes.map { "candidate:$it" }).distinct().take(8),
+                                    mediaContext = media.distinctBy { it.attachmentId }.take(6).map {
+                                        MediaContextExcerpt(it.senderLabel, it.mimeType, it.category, it.description, it.transcript)
+                                    }
+                                )
+                                val bundle = withMedia
                                 contextBundle = bundle
                                 contextStatus = if (bundle.messages.isEmpty()) "No usable messages found in this conversation." else
                                     "Indexed ${memory.totalIndexed} messages across the full imported history; added ${memory.processedThisRun} new messages this pass. Prepared ${bundle.messages.size} relevant/recent messages from ${bundle.totalAvailable} candidates."
