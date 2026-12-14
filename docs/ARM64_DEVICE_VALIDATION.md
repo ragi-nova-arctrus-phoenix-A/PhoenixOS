@@ -46,3 +46,8 @@ For each phone, record the OS build, free memory before load, model file size/qu
 | Background / foreground stability | Pending physical test | Pending physical test |
 
 A debug APK is for testing and is not a release-signed distribution package.
+
+
+## Model replacement safety
+
+The runtime does not treat a model's destination path as sufficient proof that the same model is still loaded. It records a lightweight file identity (canonical path, byte length, and last-modified timestamp) and only reuses the current native engine when that identity still matches. Replacing a model in place therefore causes the runtime to unload/recreate the engine on the next load request instead of silently reusing stale model weights. This metadata is local and does not hash or upload model contents.
