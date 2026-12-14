@@ -37,7 +37,7 @@ jobs:
         run: gradle --no-daemon :app:testDebugUnitTest
       - name: Compile instrumentation test sources
         run: gradle --no-daemon :app:compileDebugAndroidTestKotlin
-      - name: Assemble ARM64-only debug APK
+      - name: Assemble ARM64-only debug APK for Lava Blaze 5G and POCO C75 5G (same arm64-v8a package)
         run: gradle --no-daemon :app:assembleArm64Debug
       - name: Verify APK ABI and package contents
         shell: bash
