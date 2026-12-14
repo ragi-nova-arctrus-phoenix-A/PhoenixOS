@@ -89,6 +89,7 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
                 mutableState.value = LocalModelState()
                 throw cancelled
             } catch (error: Exception) {
+                currentCoroutineContext().ensureActive()
                 mutableState.value = LocalModelState(
                     error = error.message ?: "The model engine could not be created.",
                     modelName = modelFile.name
@@ -102,6 +103,7 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
                 mutableState.value = LocalModelState()
                 throw cancelled
             } catch (error: Exception) {
+                currentCoroutineContext().ensureActive()
                 // LiteRT-LM requires that an Engine whose initialize() failed is not closed.
                 mutableState.value = LocalModelState(error = error.message ?: "The model could not be loaded.", modelName = modelFile.name)
                 return@withLock
@@ -129,6 +131,7 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
                 mutableState.value = LocalModelState()
                 throw cancelled
             } catch (error: Exception) {
+                currentCoroutineContext().ensureActive()
                 releaseResources()
                 mutableState.value = LocalModelState(error = error.message ?: "The model conversation could not be started.", modelName = modelFile.name)
             }
@@ -208,6 +211,7 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
                 )
                 throw cancelled
             } catch (error: Exception) {
+                currentCoroutineContext().ensureActive()
                 mutableState.value = mutableState.value.copy(
                     ready = false,
                     error = error.message ?: "The local conversation could not be reset."
