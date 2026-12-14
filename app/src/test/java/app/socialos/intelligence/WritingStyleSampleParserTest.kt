@@ -26,6 +26,12 @@ class WritingStyleSampleParserTest {
     }
 
     @Test
+    fun acceptsTheMaximumAllowedSampleSize() {
+        val text = (0 until WritingStyleSampleParser.MAX_SAMPLE_MESSAGES).joinToString("\n") { "Message $it" }
+        assertEquals(WritingStyleSampleParser.MAX_SAMPLE_MESSAGES, WritingStyleSampleParser.parseLines(text).size)
+    }
+
+    @Test
     fun emptyTextProducesNoSampleMessages() {
         assertTrue(WritingStyleSampleParser.parseLines(" \n\n ").isEmpty())
     }
