@@ -1,0 +1,40 @@
+package app.socialos.intelligence
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LocalReplyParserTest {
+    @Test fun parsesThreeLabelledOptionsInExpectedOrder() {
+        val parsed = LocalReplyParser.parse(
+            "NATURAL: Sounds good.\\nFRIENDLY: Sure! 😊\\nTHOUGHTFUL: Let me check and get back to you."
+        )
+        assertEquals(listOf(ReplyStyle.NATURAL, ReplyStyle.FRIENDLY, ReplyStyle.THOUGHTFUL), parsed.map { it.style })
+        assertEquals("Sounds good.", parsed[0].text)
+        assertEquals("Sure! 😊", parsed[1].text)
+    }
+
+    @Test fun acceptsMarkdownAndNumberedHeadingsAndMultilineBodies() {
+        val parsed = LocalReplyParser.parse(
+            "**NATURAL:**\\nThat works for me.\\n1. **FRIENDLY:** Happy to!\\n### THOUGHTFUL:\\nI would like to think it through."
+        )
+        assertEquals(3, parsed.size)
+        assertEquals("That works for me.", parsed[0].text)
+        assertEquals("Happy to!", parsed[1].text)
+        assertEquals("I would like to think it through.", parsed[2].text)
+    }
+
+    @Test fun rejectsMissingOrEmptyOptionsInsteadOfMislabelingThem() {
+        assertTrue(LocalReplyParser.parse("NATURAL: Hi\\nFRIENDLY: Hello").isEmpty())
+        assertTrue(LocalReplyParser.parse("NATURAL:\\nFRIENDLY: Hello\\nTHOUGHTFUL: Okay").isEmpty())
+        assertTrue(LocalReplyParser.parse("").isEmpty())
+    }
+
+    @Test fun ignoresUnlabelledPreamble() {
+        val parsed = LocalReplyParser.parse(
+            "Here are three options:\\nNATURAL: Okay.\\nFRIENDLY: Sounds great!\\nTHOUGHTFUL: Let me consider that."
+        )
+        assertEquals(3, parsed.size)
+        assertEquals("Okay.", parsed.first().text)
+    }
+}

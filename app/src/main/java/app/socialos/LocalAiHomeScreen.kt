@@ -21,6 +21,7 @@ import app.socialos.intelligence.ConversationMemoryIndexer
 import app.socialos.intelligence.MediaContextExcerpt
 import app.socialos.intelligence.OfflineReplyDraftEngine
 import app.socialos.intelligence.ReplyDraft
+import app.socialos.intelligence.LocalReplyParser
 import app.socialos.intelligence.LocalModelPromptBuilder
 import app.socialos.intelligence.ReplyLanguagePreference
 import app.socialos.intelligence.LocalModelProviderRegistry
@@ -473,7 +474,7 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                             }
                         }
                     }
-                    val latestIncoming = bundle.messages.lastOrNull()?.takeIf { !it.isOutgoing }
+                    val latestIncoming = bundle.messages.lastOrNull { !it.isOutgoing }
                     Button(
                         onClick = {
                             scope.launch {
@@ -488,11 +489,22 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                         enabled = latestIncoming != null && localModelState.ready && !localModelState.generating,
                         modifier = Modifier.fillMaxWidth()
                     ) { Text(if (localModelState.generating) "Generating on device…" else "Generate three replies with local AI") }
+                    val localAiDrafts = remember(localModelState.response) { LocalReplyParser.parse(localModelState.response) }
                     if (localModelState.response.isNotBlank()) {
                         Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("LOCAL AI DRAFTS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                                Text(localModelState.response, style = MaterialTheme.typography.bodyMedium)
+                                if (localAiDrafts.size == 3) {
+                                    localAiDrafts.forEach { draft ->
+                                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Text(draft.style.label.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                            Text(draft.text, style = MaterialTheme.typography.bodyMedium)
+                                        }
+                                    }
+                                } else {
+                                    Text("The model response did not contain all three labelled options. Raw output:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(localModelState.response, style = MaterialTheme.typography.bodyMedium)
+                                }
                                 Text("Generated on this device. Review and edit before using; nothing is sent.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
