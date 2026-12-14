@@ -294,4 +294,16 @@ class LocalModelPromptBuilderTest {
             // Expected.
         }
     }
+    @Test fun promptSelectionKeepsNewestPersistedDuplicate() {
+        val selected = LocalModelPromptBuilder.selectMessagesForPrompt(
+            listOf(
+                message(7, "older stale copy").copy(receivedAt = 10),
+                message(7, "newer authoritative copy").copy(receivedAt = 20)
+            )
+        )
+
+        assertEquals(1, selected.size)
+        assertEquals("newer authoritative copy", selected.single().body)
+    }
+
 }
