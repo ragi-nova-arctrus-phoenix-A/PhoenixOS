@@ -22,7 +22,10 @@ data class CommunicationStyleProfile(
 )
 
 object CommunicationStyleAnalyzer {
-    private val greetingPattern = Regex("^(hi|hey|hello|good morning|good night|gm|gn)\\b", RegexOption.IGNORE_CASE)
+    private val greetingPattern = Regex(
+        "^(hi|hey|hello|good morning|good night|gm|gn|namaste|namaskar|salaam|salam|kaise ho|kaisi ho|kya haal|नमस्ते|नमस्कार|सलाम|कैसे हो|कैसी हो)(?:\\b|\\s|$)",
+        RegexOption.IGNORE_CASE
+    )
 
     fun analyze(messages: List<SocialMessage>): CommunicationStyleProfile {
         val outgoing = messages.filter { it.isOutgoing && it.body.isNotBlank() }
