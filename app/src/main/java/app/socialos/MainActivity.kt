@@ -75,6 +75,7 @@ import app.socialos.media.LocalDocumentTextExtractor
 import app.socialos.media.LocalAudioTranscriptionAnalyzer
 import app.socialos.media.LocalSpeechModelManager
 import app.socialos.media.TemporaryMediaCacheCleanup
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -204,7 +205,7 @@ private fun PhoenixOSHome() {
             WhatsAppMediaZipImport.deleteAbandonedTemporaryArchives(context.cacheDir)
             TemporaryMediaCacheCleanup.deleteStaleTemporaryFiles(context.cacheDir)
         }
-        val startup = runCatching { analyzeTrustedCommunicationStyle(context) }
+        val startup = runCatchingCancellable { analyzeTrustedCommunicationStyle(context) }
         startup.onSuccess { styleProfile = it }
         startup.exceptionOrNull()?.let { error ->
             if (error is DatabaseKeyUnavailableException) {
@@ -289,14 +290,14 @@ private fun PhoenixOSHome() {
                 speechModelStatus = "Importing and validating the model locally…"
                 val wasEnabled = speechTranscriptionEnabled
                 if (wasEnabled) {
-                    runCatching { LocalSpeechModelManager.setTranscriptionEnabled(context, false) }
+                    runCatchingCancellable { LocalSpeechModelManager.setTranscriptionEnabled(context, false) }
                     speechTranscriptionEnabled = false
                 }
-                val imported = runCatching { LocalSpeechModelManager.importModel(context, uri) }
+                val imported = runCatchingCancellable { LocalSpeechModelManager.importModel(context, uri) }
                 if (imported.isSuccess) {
                     speechModelInstalled = true
                     if (wasEnabled) {
-                        val activated = runCatching {
+                        val activated = runCatchingCancellable {
                             LocalSpeechModelManager.setTranscriptionEnabled(context, true)
                         }
                         speechTranscriptionEnabled = activated.getOrDefault(false)
@@ -310,7 +311,7 @@ private fun PhoenixOSHome() {
                     }
                 } else {
                     if (wasEnabled) {
-                        speechTranscriptionEnabled = runCatching {
+                        speechTranscriptionEnabled = runCatchingCancellable {
                             LocalSpeechModelManager.setTranscriptionEnabled(context, true)
                         }.getOrDefault(false)
                     }
@@ -325,7 +326,7 @@ private fun PhoenixOSHome() {
     val screenshotLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
         if (uris.isNotEmpty()) {
             uris.forEach { uri ->
-                runCatching {
+                runCatchingCancellable {
                     context.contentResolver.takePersistableUriPermission(
                         uri,
                         Intent.FLAG_GRANT_READ_URI_PERMISSION
@@ -351,11 +352,11 @@ private fun PhoenixOSHome() {
                 mediaZipStatus = "Optional: select the companion ZIP to match exported media."
                 importStatus = "Reading and identifying participants on this device…"
                 val parsedExport = withContext(Dispatchers.IO) {
-                    runCatching { readWhatsAppExport(context, uri) }
+                    runCatchingCancellable { readWhatsAppExport(context, uri) }
                 }
                 val result = if (parsedExport.isSuccess) {
                     val parsed = parsedExport.getOrThrow()
-                    runCatching {
+                    runCatchingCancellable {
                         DatabaseAccess.scope.withAccess {
                         val archive = LocalDatabase.get(context).archiveDao()
                         val identity = archive.identity()
@@ -413,11 +414,11 @@ private fun PhoenixOSHome() {
                 importing = true
                 mediaZipStatus = "Inspecting the companion ZIP locally…"
                 val result = withContext(Dispatchers.IO) {
-                    runCatching {
+                    runCatchingCancellable {
                         val matches = WhatsAppMediaZipImport.inspect(
                             context, uri, preview!!.messages.flatMap { it.attachmentFileNames }.distinct()
                         )
-                        val persisted = runCatching {
+                        val persisted = runCatchingCancellable {
                             context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }.isSuccess
                         matches to persisted
@@ -605,7 +606,7 @@ private fun PhoenixOSHome() {
                                         screenshotSequenceWarnings = emptyList()
                                         screenshotOverlapRemoved = 0
                                         val orderedPages = screenshotPages.toList()
-                                        val result = runCatching {
+                                        val result = runCatchingCancellable {
                                             ScreenshotPageProcessor.extract(context, orderedPages)
                                         }
                                         result.onSuccess { extracted ->
@@ -791,7 +792,7 @@ private fun PhoenixOSHome() {
                                         scope.launch {
                                             screenshotChatImportBusy = true
                                             screenshotChatImportStatus = "Saving reviewed messages to the encrypted local archive…"
-                                            val result = runCatching {
+                                            val result = runCatchingCancellable {
                                                 withContext(Dispatchers.IO) {
                                                     saveScreenshotChatImport(
                                                         context,
@@ -850,7 +851,7 @@ private fun PhoenixOSHome() {
                                             mediaAnalysisBusyId = attachment.attachmentId
                                             mediaAnalysisStatus = "Analysing ${attachment.fileName ?: "attachment"} locally…"
                                             val result = withContext(Dispatchers.IO) {
-                                                runCatching {
+                                                runCatchingCancellable {
                                                     val source = attachment.sourceUri ?: error("The selected ZIP is no longer available. Re-import it and choose the companion ZIP.")
                                                     val fileName = attachment.fileName ?: error("This attachment has no filename to match.")
                                                     val analysis = WhatsAppMediaZipImport.process(
@@ -1016,7 +1017,7 @@ private fun PhoenixOSHome() {
                                         importing = true
                                         importStatus = "Adding this export to your encrypted archive…"
                                         val result = withContext(Dispatchers.IO) {
-                                            runCatching {
+                                            runCatchingCancellable {
                                                 saveWhatsAppImport(
                                                     context,
                                                     currentPreview,
@@ -1238,7 +1239,7 @@ private fun PhoenixOSHome() {
                                     styleScanning = true
                                     styleDeviation = null
                                     styleScanStatus = "Comparing message patterns locally…"
-                                    val result = runCatching {
+                                    val result = runCatchingCancellable {
                                         val inputs = DatabaseAccess.scope.withAccess {
                                             val dao = LocalDatabase.get(context).messageDao()
                                             dao.trustedOutgoingForStyleAnalysisExcluding(conversationKeyToCheck) to
@@ -1321,7 +1322,7 @@ private fun PhoenixOSHome() {
                                     val screenshotSampleText = screenshotOcrText
                                     scope.launch {
                                         styleScanning = true
-                                        val result = runCatching {
+                                        val result = runCatchingCancellable {
                                             val baseline = DatabaseAccess.scope.withAccess {
                                                 LocalDatabase.get(context).messageDao().trustedOutgoingForStyleAnalysis()
                                             }
@@ -1371,7 +1372,7 @@ private fun PhoenixOSHome() {
                                     styleScanning = true
                                     styleDeviation = null
                                     styleScanStatus = "Comparing pasted messages locally…"
-                                    val result = runCatching {
+                                    val result = runCatchingCancellable {
                                         val baseline = DatabaseAccess.scope.withAccess {
                                             LocalDatabase.get(context).messageDao().trustedOutgoingForStyleAnalysis()
                                         }
@@ -1490,7 +1491,7 @@ private fun PhoenixOSHome() {
                                 onCheckedChange = { enabled ->
                                     scope.launch {
                                         speechModelBusy = true
-                                        val result = runCatching {
+                                        val result = runCatchingCancellable {
                                             LocalSpeechModelManager.setTranscriptionEnabled(context, enabled)
                                         }
                                         if (result.isSuccess) {
@@ -1517,7 +1518,7 @@ private fun PhoenixOSHome() {
                                 onClick = {
                                     scope.launch {
                                         speechModelBusy = true
-                                        val result = runCatching { LocalSpeechModelManager.removeModel(context) }
+                                        val result = runCatchingCancellable { LocalSpeechModelManager.removeModel(context) }
                                         if (result.isSuccess) {
                                             speechModelInstalled = false
                                             speechTranscriptionEnabled = false
@@ -1885,4 +1886,14 @@ private fun normalizeParticipantLabel(value: String): String =
 private fun sha256(value: String): String {
     val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
     return digest.joinToString("") { byte -> "%02x".format(byte) }
+}
+
+
+/** Like runCatching, but never converts structured coroutine cancellation into an ordinary failure. */
+private suspend fun <T> runCatchingCancellable(block: suspend () -> T): Result<T> = try {
+    Result.success(block())
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (error: Throwable) {
+    Result.failure(error)
 }
