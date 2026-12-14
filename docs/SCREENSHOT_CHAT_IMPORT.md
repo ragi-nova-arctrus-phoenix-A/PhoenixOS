@@ -2,7 +2,7 @@
 
 ## Current workflow
 
-PhoenixOS uses bundled on-device ML Kit Latin and Devanagari OCR to extract text and bounding boxes from a user-selected screenshot. A conservative parser then proposes message rows and incoming/outgoing sides using their horizontal positions. Both recognizers run locally; no OCR service receives the image.
+PhoenixOS uses bundled on-device ML Kit Latin and Devanagari OCR to extract text and bounding boxes from a user-selected screenshot. A conservative parser then proposes message rows and incoming/outgoing sides using their horizontal positions. Both recognizers run locally; no OCR service receives the image. The Devanagari recognizer is optional: if its setup or processing fails, the successful Latin OCR result is retained, while coroutine cancellation still stops the import.
 
 The Conversations section now provides a review-and-import path:
 
