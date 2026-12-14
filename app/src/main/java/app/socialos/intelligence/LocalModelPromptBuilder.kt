@@ -12,7 +12,7 @@ object LocalModelPromptBuilder {
         messages.lastOrNull { !it.isOutgoing }
 
     private const val MAX_MESSAGES = 12
-    private const val MAX_BODY_CHARS = 300
+    private const val MAX_BODY_JSON_CHARS = 300
     private const val MAX_FOCUS_CHARS = 120
     private const val MAX_MEDIA_ITEMS = 4
     private const val MAX_MEDIA_DESCRIPTION_CHARS = 280
@@ -60,7 +60,7 @@ object LocalModelPromptBuilder {
             selected.forEach { message ->
                 val sender = (if (message.isOutgoing) "Me" else message.sender).takeCodePoints(48)
                 append("{\"speaker\":").append(jsonQuote(sender))
-                    .append(",\"text\":").append(jsonQuote(message.body, MAX_BODY_CHARS)).appendLine("}")
+                    .append(",\"text\":").append(jsonQuote(message.body, MAX_BODY_JSON_CHARS)).appendLine("}")
             }
             appendLine("END CONVERSATION DATA")
             if (mediaContext.isNotEmpty()) {
