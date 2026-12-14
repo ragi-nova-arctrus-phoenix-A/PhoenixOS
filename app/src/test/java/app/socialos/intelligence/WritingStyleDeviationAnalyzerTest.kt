@@ -138,6 +138,21 @@ class WritingStyleDeviationAnalyzerTest {
     }
 
     @Test
+    fun comparisonCountsOnlyNonBlankOutgoingMessagesOnBothSides() {
+        val baseline = messages(40) { "trusted baseline text" } + listOf(
+            messages(1) { "" }.single(),
+            messages(1) { "incoming baseline" }.single().copy(isOutgoing = false)
+        )
+        val sample = messages(8) { "sample text" }.toMutableList().apply {
+            this[0] = this[0].copy(body = "")
+            this[1] = this[1].copy(isOutgoing = false)
+        }
+        val result = WritingStyleDeviationAnalyzer.compare(baseline, sample)!!
+        assertEquals(40, result.baselineMessageCount)
+        assertEquals(6, result.sampleMessageCount)
+    }
+
+    @Test
     fun resultNeverLabelsDifferenceAsAuthorProbability() {
         val result = WritingStyleDeviationAnalyzer.compare(
             messages(40) { "hey there" },
