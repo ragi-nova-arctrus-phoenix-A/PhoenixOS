@@ -25,11 +25,11 @@ class LocalDatabaseMaintenanceLifecycleTest {
         try {
             val openedDatabase = scope.withAccess {
                 LocalDatabase.get(context, databaseName).also {
-                    // Force the lazy Room helper to open the isolated database file.
+                    // Record the instance before opening so cleanup still closes it if open fails.
+                    firstDatabase = it
                     it.openHelper.writableDatabase
                 }
             }
-            firstDatabase = openedDatabase
             assertTrue(openedDatabase.isOpen)
 
             scope.withMaintenance {
