@@ -1061,6 +1061,7 @@ private fun PhoenixOSHome() {
             if (selectedSection == "Local AI") item {
                 LocalAiHomeScreen(
                     localModelRuntime = localModelRuntime,
+                    styleProfile = styleProfile,
                     onImportHistory = { selectedSection = "Conversations" },
                     onNavigate = { destination -> selectedSection = destination }
                 )

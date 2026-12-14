@@ -29,6 +29,7 @@ import app.socialos.intelligence.LocalReplyParser
 import app.socialos.intelligence.LocalModelPromptBuilder
 import app.socialos.intelligence.ReplyLanguagePreference
 import app.socialos.intelligence.LocalModelRuntimeAdapter
+import app.socialos.intelligence.CommunicationStyleProfile
 import app.socialos.intelligence.LocalModelProviderRegistry
 import app.socialos.intelligence.LocalModelStore
 import androidx.compose.material3.OutlinedTextField
@@ -47,6 +48,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 internal fun LocalAiHomeScreen(
     localModelRuntime: LocalModelRuntimeAdapter,
+    styleProfile: CommunicationStyleProfile? = null,
     onImportHistory: () -> Unit,
     onNavigate: (String) -> Unit
 ) {
@@ -451,7 +453,13 @@ internal fun LocalAiHomeScreen(
                             scope.launch {
                                 try {
                                     localModelRuntime.resetConversation()
-                                    localModelRuntime.generate(LocalModelPromptBuilder.buildReplyPrompt(bundle.messages, focus, bundle.mediaContext, replyLanguage))
+                                    localModelRuntime.generate(LocalModelPromptBuilder.buildReplyPrompt(
+                                        bundle.messages,
+                                        focus,
+                                        bundle.mediaContext,
+                                        replyLanguage,
+                                        styleProfile
+                                    ))
                                 } catch (error: Exception) {
                                     replyStatus = error.message ?: "Local generation failed."
                                 }

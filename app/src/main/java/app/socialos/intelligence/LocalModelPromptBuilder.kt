@@ -21,7 +21,8 @@ object LocalModelPromptBuilder {
         messages: List<SocialMessage>,
         focus: String = "",
         mediaContext: List<MediaContextExcerpt> = emptyList(),
-        replyLanguage: ReplyLanguagePreference = ReplyLanguagePreference.FOLLOW_REQUEST
+        replyLanguage: ReplyLanguagePreference = ReplyLanguagePreference.FOLLOW_REQUEST,
+        styleProfile: CommunicationStyleProfile? = null
     ): String {
         val selected = selectMessagesForPrompt(messages)
         require(selected.isNotEmpty()) { "There are no conversation messages to analyse." }
@@ -37,6 +38,17 @@ object LocalModelPromptBuilder {
             appendLine("TASK: Suggest three possible replies to the latest incoming message.")
             appendLine("LANGUAGE POLICY: Understand English, Hindi and Hinglish, including mixed-language sentences. $languageInstruction")
             appendLine("The app interface and all assistant-authored explanations must remain in English.")
+            if (styleProfile != null && styleProfile.messageCount >= 5) {
+                appendLine("USER WRITING STYLE GUIDE (aggregate tendencies from ${styleProfile.messageCount} explicitly approved outgoing messages):")
+                appendLine("- Typical message length: about ${styleProfile.averageWords} words.")
+                appendLine("- Short messages: ${styleProfile.shortMessagePercent}% of the sample.")
+                appendLine("- Questions: ${styleProfile.questionPercent}% of the sample.")
+                appendLine("- Exclamations: ${styleProfile.exclamationPercent}% of the sample.")
+                appendLine("- Messages with emoji: ${styleProfile.emojiMessagePercent}% of the sample.")
+                appendLine("- Lowercase starts: ${styleProfile.lowercaseStartPercent}% of the sample.")
+                appendLine("- Greetings: ${styleProfile.greetingPercent}% of the sample.")
+                appendLine("Use these only as gentle style guidance. Match the user's natural level of brevity and expressiveness without forcing punctuation or emojis. Never copy private sample messages or invent facts.")
+            }
             appendLine("Return exactly these three labelled options: NATURAL, FRIENDLY, THOUGHTFUL.")
             appendLine("Keep each option concise, human-sounding, and grounded only in the supplied conversation and analysed media notes.")
             appendLine("Do not invent facts, commitments, feelings, or shared history. If context is insufficient, keep the reply open-ended.")

@@ -149,6 +149,36 @@ class LocalModelPromptBuilderTest {
         )
     }
 
+    @Test fun promptUsesOnlyAggregateStyleFromSufficientApprovedSample() {
+        val profile = CommunicationStyleProfile(
+            messageCount = 40,
+            averageWords = 9,
+            shortMessagePercent = 65,
+            questionPercent = 20,
+            exclamationPercent = 10,
+            emojiMessagePercent = 30,
+            lowercaseStartPercent = 45,
+            greetingPercent = 15
+        )
+        val prompt = LocalModelPromptBuilder.buildReplyPrompt(
+            listOf(message(1, "How are you?")),
+            styleProfile = profile
+        )
+        assertTrue(prompt.contains("40 explicitly approved outgoing messages"))
+        assertTrue(prompt.contains("Typical message length: about 9 words"))
+        assertTrue(prompt.contains("Messages with emoji: 30%"))
+        assertTrue(prompt.contains("gentle style guidance"))
+    }
+
+    @Test fun promptOmitsStyleGuideWhenApprovedSampleIsTooSmall() {
+        val profile = CommunicationStyleProfile(4, 8, 50, 25, 0, 0, 25, 25)
+        val prompt = LocalModelPromptBuilder.buildReplyPrompt(
+            listOf(message(1, "How are you?")),
+            styleProfile = profile
+        )
+        assertFalse(prompt.contains("USER WRITING STYLE GUIDE"))
+    }
+
     @Test fun explicitLanguageSelectionOverridesFocusDetection() {
         val prompt = LocalModelPromptBuilder.buildReplyPrompt(
             listOf(message(1, "Kal milte hain?")),
