@@ -37,6 +37,7 @@ object ConversationMemoryIndexer {
     private const val TERMS_PER_MESSAGE = 8
     private const val MAX_MESSAGE_CHARS_FOR_INDEXING = 20_000
     private const val MAX_QUERY_CHARS_FOR_EXPANSION = 4_000
+    private const val MAX_TOKEN_CHARS = 64
     private val tokenPattern = Regex("[\\p{L}\\p{M}\\p{N}]{3,}")
     private val querySynonymGroups = listOf(
         setOf("trip", "travel", "journey", "safar", "यात्रा"),
@@ -251,6 +252,7 @@ object ConversationMemoryIndexer {
         require(maxTerms > 0)
         val boundedQuery = query.take(MAX_QUERY_CHARS_FOR_EXPANSION)
         val base = tokenPattern.findAll(boundedQuery.lowercase(Locale.ROOT)).map { it.value }
+            .filter { it.length <= MAX_TOKEN_CHARS }
             .filterNot { it in stopWords }.distinct().toList()
         val expanded = LinkedHashSet<String>()
         base.forEach { term ->
@@ -263,6 +265,7 @@ object ConversationMemoryIndexer {
     internal fun extractTerms(body: String): List<String> =
         tokenPattern.findAll(body.take(MAX_MESSAGE_CHARS_FOR_INDEXING).lowercase(Locale.ROOT))
             .map { it.value }
+            .filter { it.length <= MAX_TOKEN_CHARS }
             .filterNot { it in stopWords || it.all(Char::isDigit) }
             .groupingBy { it }
             .eachCount()
