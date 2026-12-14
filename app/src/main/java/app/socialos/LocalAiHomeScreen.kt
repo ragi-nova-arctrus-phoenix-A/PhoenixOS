@@ -64,6 +64,7 @@ internal fun LocalAiHomeScreen(
     var contextBundle by remember { mutableStateOf<LocalContextBundle?>(null) }
     var contextStatus by remember { mutableStateOf("Choose an archived conversation to prepare local context.") }
     var preparing by remember { mutableStateOf(false) }
+    var indexingProgress by remember { mutableIntStateOf(0) }
     var replyDrafts by remember { mutableStateOf<List<ReplyDraft>>(emptyList()) }
     var replyStatus by remember { mutableStateOf("") }
 
@@ -290,6 +291,7 @@ internal fun LocalAiHomeScreen(
                             replyDrafts = emptyList()
                             replyStatus = ""
                             try {
+                                indexingProgress = 0
                                 if (localModelState.ready) localModelRuntime.resetConversation()
                                 contextStatus = "Preparing this person's linked history across chats…"
                                 val sourceData = DatabaseAccess.scope.withAccess {
@@ -304,7 +306,10 @@ internal fun LocalAiHomeScreen(
                                 val signalTypes = ConversationMemoryIndexer.signalTypesForQuery(retrievalFocus)
                                 var indexedTotal = 0
                                 links.map { it.conversationKey }.distinct().forEach { key ->
-                                    val memory = ConversationMemoryIndexer.indexConversation(context, key)
+                                    val progressBeforeConversation = indexingProgress
+                                    val memory = ConversationMemoryIndexer.indexConversation(context, key) { processed ->
+                                        indexingProgress = progressBeforeConversation + processed
+                                    }
                                     indexedTotal += memory.totalIndexed
                                 }
                                 val historical = DatabaseAccess.scope.withAccess {
@@ -358,9 +363,12 @@ internal fun LocalAiHomeScreen(
                             replyDrafts = emptyList()
                             replyStatus = ""
                             try {
+                                indexingProgress = 0
                                 if (localModelState.ready) localModelRuntime.resetConversation()
                                 contextStatus = "Preparing context locally…"
-                                val memory = ConversationMemoryIndexer.indexConversation(context, chosen.conversationKey)
+                                val memory = ConversationMemoryIndexer.indexConversation(context, chosen.conversationKey) { processed ->
+                                    indexingProgress = processed
+                                }
                                 val recent = DatabaseAccess.scope.withAccess {
                                     LocalDatabase.get(context).messageDao().contextMessages(chosen.conversationKey, 120)
                                 }
@@ -400,6 +408,9 @@ internal fun LocalAiHomeScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(if (preparing) "Preparing…" else "Prepare local context") }
                 Text(contextStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (preparing && indexingProgress > 0) {
+                    Text("Indexed $indexingProgress messages so far…", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                }
                 contextBundle?.let { bundle ->
                     if (bundle.topicHints.isNotEmpty()) {
                         Text("Recurring terms in this slice: ${bundle.topicHints.joinToString(", ")}", style = MaterialTheme.typography.labelMedium)
