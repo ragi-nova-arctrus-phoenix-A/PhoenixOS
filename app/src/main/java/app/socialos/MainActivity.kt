@@ -57,6 +57,8 @@ import app.socialos.intelligence.CommunicationStyleProfile
 import app.socialos.intelligence.WritingStyleDeviation
 import app.socialos.intelligence.WritingStyleDeviationAnalyzer
 import app.socialos.intelligence.WritingStyleSampleParser
+import app.socialos.intelligence.LocalModelProviderRegistry
+import app.socialos.intelligence.LocalModelRuntime
 import app.socialos.intelligence.ScreenshotChatParser
 import app.socialos.intelligence.ScreenshotOcrLine
 import app.socialos.intelligence.ScreenshotChatParseResult
@@ -117,6 +119,12 @@ private data class ImportSaveResult(val insertedMessages: Int, val alreadyImport
 private fun PhoenixOSHome() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val localModelRuntime = remember(context) {
+        LocalModelProviderRegistry.createRuntime(context.applicationContext, "google-litert-lm")
+    }
+    DisposableEffect(localModelRuntime) {
+        onDispose { localModelRuntime.close() }
+    }
     var importStatus by remember { mutableStateOf("Choose a WhatsApp .txt export to inspect it privately.") }
     var importing by remember { mutableStateOf(false) }
     var importedCount by remember { mutableIntStateOf(0) }
@@ -1051,7 +1059,11 @@ private fun PhoenixOSHome() {
                 item { Text("$importedCount new messages added to the archive.", style = MaterialTheme.typography.labelMedium) }
             }
             if (selectedSection == "Local AI") item {
-                LocalAiHomeScreen(onImportHistory = { selectedSection = "Conversations" }, onNavigate = { destination -> selectedSection = destination })
+                LocalAiHomeScreen(
+                    localModelRuntime = localModelRuntime,
+                    onImportHistory = { selectedSection = "Conversations" },
+                    onNavigate = { destination -> selectedSection = destination }
+                )
             }
             if (selectedSection == "Communication Profile") item {
                 ElevatedCard {
@@ -1422,6 +1434,9 @@ private fun PhoenixOSHome() {
             if (selectedSection == "Conversations") item { ConversationArchiveCard() }
             if (selectedSection == "People") item { ContactsManagerCard() }
             if (selectedSection == "Relationship Map") item { RelationshipMapCard() }
+            if (selectedSection == "Settings") item {
+                LocalModelSettingsCard(localModelRuntime)
+            }
             if (selectedSection == "Settings") item {
                 ElevatedCard {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

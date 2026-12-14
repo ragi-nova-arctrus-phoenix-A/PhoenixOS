@@ -26,8 +26,7 @@ import app.socialos.intelligence.ReplyDraft
 import app.socialos.intelligence.LocalReplyParser
 import app.socialos.intelligence.LocalModelPromptBuilder
 import app.socialos.intelligence.ReplyLanguagePreference
-import app.socialos.intelligence.LocalModelProviderRegistry
-import app.socialos.intelligence.LocalModelStore
+import app.socialos.intelligence.LocalModelRuntime
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -42,33 +41,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String) -> Unit) {
+internal fun LocalAiHomeScreen(
+    localModelRuntime: LocalModelRuntime,
+    onImportHistory: () -> Unit,
+    onNavigate: (String) -> Unit
+) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
-    val localModelRuntime = remember(context) { LocalModelProviderRegistry.createRuntime(context.applicationContext, "google-litert-lm") }
     val localModelState by localModelRuntime.state.collectAsState()
-    var importedModel by remember(context) { mutableStateOf(LocalModelStore.importedModel(context)) }
-    var modelImportStatus by remember { mutableStateOf(if (importedModel != null) "Previously imported local model found." else "No model imported yet.") }
-    var modelImporting by remember { mutableStateOf(false) }
-    val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch {
-            modelImporting = true
-            modelImportStatus = "Importing model into private app storage…"
-            try {
-                val file = LocalModelStore.importModel(context, uri)
-                importedModel = file
-                modelImportStatus = "Model imported. It has not been loaded into memory yet."
-            } catch (error: Exception) {
-                modelImportStatus = error.message ?: "Model import failed."
-            } finally {
-                modelImporting = false
-            }
-        }
-    }
-    DisposableEffect(localModelRuntime) {
-        onDispose { localModelRuntime.close() }
-    }
     var conversations by remember { mutableStateOf<List<ArchivedConversation>>(emptyList()) }
     var contacts by remember { mutableStateOf<List<ContactIdentity>>(emptyList()) }
     var selectedContact by remember { mutableStateOf<ContactIdentity?>(null) }
@@ -155,7 +136,7 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                         }
                         Text(
                             if (localModelState.ready) "Your local model is ready. Prepare a conversation to explore its context and draft replies."
-                            else "Import a compatible model to generate replies entirely on this device. Your archive stays private.",
+                            else "Choose or switch your on-device model in Settings to generate replies privately. Your archive stays on this device.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = Color(0xFFD1D8E8)
                         )
@@ -201,67 +182,13 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(22.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 1.dp
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
         ) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("ON-DEVICE MODEL", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                Text(
-                    "Choose a .litertlm model file from your device. PhoenixOS does not download models or send conversation data anywhere.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Button(
-                    onClick = { modelPicker.launch(arrayOf("*/*")) },
-                    enabled = !modelImporting && !localModelState.loading && !localModelState.ready,
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text(if (modelImporting) "Importing…" else "Import local model file") }
-                importedModel?.let { file ->
-                    val modelInfo = LocalModelProviderRegistry.inspect(file)
-                    Text("Stored model: ${file.name} · ${file.length() / (1024L * 1024L)} MB", style = MaterialTheme.typography.labelMedium)
-                    Text(modelInfo.explanation, style = MaterialTheme.typography.labelSmall, color = if (modelInfo.compatible) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
-                    OutlinedButton(
-                        onClick = {
-                            if (LocalModelStore.removeImportedModel(context)) {
-                                importedModel = null
-                                modelImportStatus = "Stored model removed from this device."
-                            } else {
-                                modelImportStatus = "Could not remove the stored model file."
-                            }
-                        },
-                        enabled = !localModelState.ready && !localModelState.loading && !modelImporting,
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Remove stored model") }
-                    Button(
-                        onClick = {
-                            scope.launch {
-                                modelImportStatus = "Loading model on the CPU… This may take several seconds."
-                                try {
-                                    localModelRuntime.load(file)
-                                    modelImportStatus = if (localModelRuntime.state.value.ready) "Model loaded and ready for local generation." else localModelRuntime.state.value.error ?: "Model could not be loaded."
-                                } catch (error: Exception) {
-                                    modelImportStatus = error.message ?: "Model could not be loaded."
-                                }
-                            }
-                        },
-                        enabled = modelInfo.compatible && !localModelState.loading && !localModelState.ready,
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text(if (localModelState.loading) "Loading…" else if (localModelState.ready) "Model ready" else "Load model into memory") }
-                }
-                Text(modelImportStatus, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                localModelState.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-                if (localModelState.ready) {
-                    Text("Loaded using CPU inference. Model memory is released when you leave this screen.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    OutlinedButton(
-                        onClick = {
-                            scope.launch {
-                                localModelRuntime.unload()
-                                modelImportStatus = "Model unloaded; its memory has been released."
-                            }
-                        },
-                        enabled = !localModelState.generating,
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Unload model and free memory") }
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("MODEL CONTROLS ARE IN SETTINGS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                Text("Import, switch, load, unload, or remove your local model from Settings. The selected model remains available while you move between app sections.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(onClick = { onNavigate("Settings") }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Open model settings")
                 }
             }
         }
@@ -596,6 +523,111 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+        }
+    }
+}
+
+
+@Composable
+internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntime) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val modelState by localModelRuntime.state.collectAsState()
+    var storedModel by remember(context) { mutableStateOf(LocalModelStore.importedModel(context)) }
+    var status by remember {
+        mutableStateOf(if (storedModel != null) "A local model is stored on this device." else "No local language model is installed.")
+    }
+    var importing by remember { mutableStateOf(false) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            importing = true
+            status = "Importing the selected model into private app storage…"
+            try {
+                storedModel = LocalModelStore.importModel(context, uri)
+                status = "Model imported. Load it when you are ready."
+            } catch (error: Exception) {
+                status = error.message ?: "Model import failed."
+            } finally {
+                importing = false
+            }
+        }
+    }
+
+    ElevatedCard {
+        Column(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text("On-device language model", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Choose a .litertlm file already on your device. PhoenixOS does not download models or send conversation data anywhere. To switch models, unload the current model, import its replacement, then load the replacement.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            storedModel?.let { file ->
+                val info = LocalModelProviderRegistry.inspect(file)
+                Text("Stored model · ${file.length() / (1024L * 1024L)} MB", style = MaterialTheme.typography.labelMedium)
+                Text(
+                    info.explanation,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (info.compatible) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
+                )
+            } ?: Text("No model file stored.", style = MaterialTheme.typography.bodyMedium)
+
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { picker.launch(arrayOf("*/*")) },
+                    enabled = !importing && !modelState.loading && !modelState.ready,
+                    modifier = Modifier.weight(1f)
+                ) { Text(if (storedModel == null) "Import model" else "Switch model") }
+                OutlinedButton(
+                    onClick = {
+                        if (LocalModelStore.removeImportedModel(context)) {
+                            storedModel = null
+                            status = "Stored model and temporary import files removed."
+                        } else {
+                            status = "Could not remove every stored model file."
+                        }
+                    },
+                    enabled = storedModel != null && !modelState.ready && !modelState.loading && !importing,
+                    modifier = Modifier.weight(1f)
+                ) { Text("Remove") }
+            }
+
+            if (storedModel != null) {
+                val info = LocalModelProviderRegistry.inspect(storedModel!!)
+                Button(
+                    onClick = {
+                        scope.launch {
+                            status = "Loading model with CPU inference…"
+                            try {
+                                localModelRuntime.load(storedModel!!)
+                                status = localModelRuntime.state.value.error
+                                    ?: if (localModelRuntime.state.value.ready) "Model is loaded and ready." else "Model could not be loaded."
+                            } catch (error: Exception) {
+                                status = error.message ?: "Model could not be loaded."
+                            }
+                        }
+                    },
+                    enabled = info.compatible && !modelState.loading && !modelState.ready && !importing,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (modelState.loading) "Loading…" else if (modelState.ready) "Model ready" else "Load model") }
+            }
+            if (modelState.ready) {
+                Text("Active model: ${modelState.modelName ?: "Local model"}", style = MaterialTheme.typography.bodyMedium)
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            localModelRuntime.unload()
+                            status = "Model unloaded and memory released. You can now switch or remove it."
+                        }
+                    },
+                    enabled = !modelState.generating && !modelState.loading,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Unload model to switch or remove") }
+            }
+            Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            modelState.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
         }
     }
 }
