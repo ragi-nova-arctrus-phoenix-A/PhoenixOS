@@ -1341,7 +1341,21 @@ private fun PhoenixOSHome() {
                         styleDeviation?.let { result ->
                             Text("Difference score: ${result.differenceScore}/100 · Review threshold: 30", style = MaterialTheme.typography.titleSmall)
                             Text("Compared ${result.sampleMessageCount} messages against ${result.baselineMessageCount} baseline messages.", style = MaterialTheme.typography.bodySmall)
-                            if (result.notableDifferences.isNotEmpty()) Text("Largest differences: ${result.notableDifferences.joinToString()}", style = MaterialTheme.typography.bodySmall)
+                            if (result.featureDifferences.isNotEmpty()) {
+                                Text("Style signals", style = MaterialTheme.typography.labelLarge)
+                                result.featureDifferences.take(8).forEach { difference ->
+                                    Text(
+                                        difference.feature + ": " + difference.baselineValue + " → " +
+                                            difference.sampleValue + " · " + difference.differencePoints + "% difference",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                            }
+                            Text(
+                                "Evidence volume: " + result.evidenceVolume +
+                                    ". This describes sample size, not the likelihood of a particular author.",
+                                style = MaterialTheme.typography.bodySmall
+                            )
                             if (result.exampleMessages.isNotEmpty()) {
                                 Text("Example messages in the checked sample", style = MaterialTheme.typography.labelLarge)
                                 result.exampleMessages.forEach { excerpt -> Text("“${excerpt}”", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }

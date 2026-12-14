@@ -3,21 +3,31 @@ package app.socialos.intelligence
 import app.socialos.data.SocialMessage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WritingStyleDeviationAnalyzerTest {
     private fun messages(count: Int, body: (Int) -> String) = (0 until count).map { i ->
-        SocialMessage(platform="test",sender="user",body=body(i),receivedAt=i.toLong(),conversationKey="c",isOutgoing=true)
+        SocialMessage(
+            platform = "test",
+            sender = "user",
+            body = body(i),
+            receivedAt = i.toLong(),
+            conversationKey = "c",
+            isOutgoing = true
+        )
     }
 
-    @Test fun requiresEnoughBaselineAndSampleMessages() {
-        assertNull(WritingStyleDeviationAnalyzer.compare(messages(29){"hello there"}, messages(8){"hello"}))
-        assertNull(WritingStyleDeviationAnalyzer.compare(messages(30){"hello there"}, messages(7){"hello"}))
+    @Test
+    fun requiresEnoughBaselineAndSampleMessages() {
+        assertNull(WritingStyleDeviationAnalyzer.compare(messages(29) { "hello there" }, messages(8) { "hello" }))
+        assertNull(WritingStyleDeviationAnalyzer.compare(messages(30) { "hello there" }, messages(7) { "hello" }))
     }
 
-    @Test fun similarWritingStyleDoesNotFlagForReview() {
+    @Test
+    fun similarWritingStyleDoesNotFlagForReview() {
         val baseline = messages(40) { "hey there how are you?" }
         val sample = messages(10) { "hey there how are you?" }
         val result = WritingStyleDeviationAnalyzer.compare(baseline, sample)!!
@@ -25,7 +35,8 @@ class WritingStyleDeviationAnalyzerTest {
         assertEquals(0, result.differenceScore)
     }
 
-    @Test fun trustedBaselineUsesOnlyExplicitlyApprovedOutgoingMessageIds() {
+    @Test
+    fun trustedBaselineUsesOnlyExplicitlyApprovedOutgoingMessageIds() {
         val trusted = messages(30) { "hey there how are you?" }.mapIndexed { index, message ->
             message.copy(id = index + 1L, receivedAt = index.toLong())
         }
@@ -38,11 +49,12 @@ class WritingStyleDeviationAnalyzerTest {
             trustedMessageIds = trusted.map { it.id }.toSet(),
             sampleMessages = sample
         )
-        assertTrue(result != null)
+        assertNotNull(result)
         assertEquals(0, result!!.differenceScore)
     }
 
-    @Test fun emptyTrustedSelectionDoesNotFallBackToAllOutgoingMessages() {
+    @Test
+    fun emptyTrustedSelectionDoesNotFallBackToAllOutgoingMessages() {
         val archive = messages(40) { "ordinary outgoing message" }.mapIndexed { index, message ->
             message.copy(id = index + 1L)
         }
@@ -55,7 +67,8 @@ class WritingStyleDeviationAnalyzerTest {
         )
     }
 
-    @Test fun trustedBaselineRejectsIncomingAndInvalidIds() {
+    @Test
+    fun trustedBaselineRejectsIncomingAndInvalidIds() {
         val candidates = messages(40) { "hello there" }.mapIndexed { index, message ->
             message.copy(id = if (index == 0) 0L else index.toLong(), isOutgoing = index != 1)
         }
@@ -65,15 +78,53 @@ class WritingStyleDeviationAnalyzerTest {
             trustedMessageIds = ids,
             sampleMessages = messages(8) { "hello" }
         )
-        assertTrue(result != null)
+        assertNotNull(result)
         assertEquals(38, result!!.baselineMessageCount)
     }
 
-    @Test fun stronglyDifferentBatchIsFlaggedAsReviewSignal() {
+    @Test
+    fun stronglyDifferentBatchIsFlaggedAsReviewSignal() {
         val baseline = messages(40) { "hey 😊" }
         val sample = messages(10) { "GOOD AFTERNOON! I WOULD LIKE TO DISCUSS THE PROJECT DETAILS IN DEPTH." }
         val result = WritingStyleDeviationAnalyzer.compare(baseline, sample)!!
         assertTrue(result.needsReview)
         assertTrue(result.notableDifferences.isNotEmpty())
+    }
+
+    @Test
+    fun exposesExplainableFeatureBreakdownAndSampleCoverage() {
+        val baseline = messages(40) { "hey 😊 how are you?" }
+        val sample = messages(10) { "GOOD AFTERNOON!!! IDK, I WOULD LIKE TO DISCUSS THIS IN DETAIL..." }
+        val result = WritingStyleDeviationAnalyzer.compare(baseline, sample)!!
+        assertTrue(result.featureDifferences.size >= 12)
+        assertEquals("Broader sample", WritingStyleDeviationAnalyzer.compare(
+            messages(300) { "hello there" },
+            messages(60) { "hello there" }
+        )!!.evidenceVolume)
+        assertTrue(result.featureDifferences.any { it.feature == "Abbreviation usage" })
+        assertTrue(result.featureDifferences.any { it.feature == "Punctuation variety" })
+        assertTrue(result.featureDifferences.any { it.feature == "Vocabulary variety" })
+        assertTrue(result.featureDifferences.all { it.differencePoints in 0..100 })
+    }
+
+    @Test
+    fun punctuationAndSentenceStructureDifferencesAreMeasured() {
+        val baseline = messages(40) { "hey, how are you? doing well." }
+        val sample = messages(10) { "HEY!!!" }
+        val result = WritingStyleDeviationAnalyzer.compare(baseline, sample)!!
+        val features = result.featureDifferences.associateBy { it.feature }
+        assertTrue(features.getValue("Punctuation variety").differencePoints > 0)
+        assertTrue(features.getValue("Average sentence length").differencePoints > 0)
+        assertTrue(features.getValue("Multi-sentence messages").differencePoints > 0)
+    }
+
+    @Test
+    fun resultNeverLabelsDifferenceAsAuthorProbability() {
+        val result = WritingStyleDeviationAnalyzer.compare(
+            messages(40) { "hey there" },
+            messages(10) { "different text" }
+        )!!
+        assertFalse(result.evidenceVolume.contains("%"))
+        assertFalse(result.evidenceVolume.contains("probability"))
     }
 }
