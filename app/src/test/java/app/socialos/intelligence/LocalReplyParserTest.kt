@@ -133,7 +133,7 @@ class LocalReplyParserTest {
 
     @Test fun rejectsRepeatedReplyBodiesDespitePunctuationAndCaseDifferences() {
         val parsed = LocalReplyParser.parse(
-            "NATURAL: Sounds good.\\nFRIENDLY: sounds, GOOD!\\nTHOUGHTFUL: SOUNDS GOOD?"
+            "NATURAL: Sounds good.\nFRIENDLY: sounds, GOOD!\nTHOUGHTFUL: SOUNDS GOOD?"
         )
 
         assertTrue(parsed.isEmpty())
@@ -141,7 +141,7 @@ class LocalReplyParserTest {
 
     @Test fun keepsDistinctEmojiOnlyReplyAlternatives() {
         val parsed = LocalReplyParser.parse(
-            "NATURAL: 😊\\nFRIENDLY: 😄\\nTHOUGHTFUL: ❤️"
+            "NATURAL: 😊\nFRIENDLY: 😄\nTHOUGHTFUL: ❤️"
         )
 
         assertEquals(3, parsed.size)
