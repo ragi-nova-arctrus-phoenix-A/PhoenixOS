@@ -1061,6 +1061,7 @@ internal fun ContactsManagerCard() {
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (!insightHistoryLoading && insightHistory.isNotEmpty()) {
+                        val matchingVersionCount = PersonInsightReviewPolicy.filterHistoryVersions(insightHistory, insightHistoryQuery).size
                         OutlinedTextField(
                             value = insightHistoryQuery,
                             onValueChange = { insightHistoryQuery = it },
@@ -1068,6 +1069,17 @@ internal fun ContactsManagerCard() {
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "$matchingVersionCount of ${insightHistory.size} versions",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (insightHistoryQuery.isNotEmpty()) {
+                                TextButton(onClick = { insightHistoryQuery = "" }) { Text("Clear search") }
+                            }
+                        }
                     }
                     when {
                         insightHistoryLoading -> Text("Loading local version history…", style = MaterialTheme.typography.bodySmall)
