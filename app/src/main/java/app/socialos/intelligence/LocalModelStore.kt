@@ -67,7 +67,11 @@ object LocalModelStore {
         val directory = modelDirectory(context)
         val statsPath = if (directory.exists()) directory.absolutePath
         else directory.parentFile?.absolutePath ?: context.filesDir.absolutePath
-        return runCatching { StatFs(statsPath).availableBytes }.getOrNull()
+        return try {
+            StatFs(statsPath).availableBytes
+        } catch (_: Exception) {
+            null
+        }
     }
 
     fun importedModel(context: Context): File? {
@@ -75,7 +79,7 @@ object LocalModelStore {
         val target = directory.resolve(MODEL_FILE_NAME)
         if (importMutex.tryLock()) {
             try {
-                runCatching { ModelFileReplacement.recover(target) }
+                ignoreOrdinaryCleanupFailure { ModelFileReplacement.recover(target) }
                 directory.resolve("$MODEL_FILE_NAME.importing").delete()
             } finally {
                 importMutex.unlock()
@@ -159,7 +163,7 @@ object LocalModelStore {
                 target
             } catch (failure: Throwable) {
                 // Also remove the staged file on native/JVM allocation failures, then rethrow.
-                runCatching { temporary.delete() }
+                ignoreOrdinaryCleanupFailure { temporary.delete() }
                 throw failure
             }
         }
