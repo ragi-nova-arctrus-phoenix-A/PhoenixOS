@@ -374,3 +374,7 @@ This is separate from ordinary reply generation.
 
 
 - PR #43's first test-only run `49560421328` failed during Kotlin compilation because the stacked branch's `LocalAiHomeScreen.kt` had lost the `ReplyLanguagePreferenceCodec` import from PR #38. The failure was traced to the branch's actual file contents, not to the model-file race guard. The import was restored on the PR #43 branch, and a fresh test-only run `49560858662` is in progress. PR #44 extends the same protection to discard streamed output if the model file changes during inference; its first test-only run `49560699332` was already in progress before the import repair and therefore needs a fresh head verification. Neither run builds or uploads an APK.
+
+
+- Follow-up verification: PR #43 test-only run `49560858662` passed both unit tests and instrumentation-test source compilation after restoring the missing reply-language codec import. PR #44 test-only run `49560896441` also passed both stages. Both runs produced zero artifacts and did not assemble APKs.
+- PR #45 (`work/stable-model-identity-snapshot`) adds a stability check around model-file fingerprinting: it samples the bounded fingerprint twice and rejects the identity snapshot if sampled bytes or file metadata change during the check. Added a repeated-snapshot regression test and documentation. Its test-only run `49561671621` is in progress; it has produced zero artifacts so far. PR #45 is open, draft, and stacked on PR #44; no PRs were merged.
