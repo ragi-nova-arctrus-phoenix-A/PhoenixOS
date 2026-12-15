@@ -14,8 +14,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
 import app.socialos.data.ArchivedConversation
@@ -717,6 +719,7 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
         mutableStateOf(if (storedModel != null) "A local model is stored on this device." else "No local language model is installed.")
     }
     var importing by remember { mutableStateOf(false) }
+    var importProgress by remember { mutableStateOf("") }
     var importJob by remember { mutableStateOf<Job?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -724,11 +727,23 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
             importJob = scope.launch {
                 importing = true
                 status = "Importing the selected model into private app storage…"
+                importProgress = "Starting model import…"
                 try {
-                    storedModel = LocalModelStore.importModel(context, uri)
+                    storedModel = LocalModelStore.importModel(context, uri) { copiedBytes, totalBytes ->
+                        withContext(Dispatchers.Main.immediate) {
+                            val copiedMb = copiedBytes / (1024L * 1024L)
+                            importProgress = if (totalBytes != null) {
+                                "Copied $copiedMb MB of " + (totalBytes / (1024L * 1024L)) + " MB"
+                            } else {
+                                "Copied $copiedMb MB"
+                            }
+                        }
+                    }
+                    importProgress = ""
                     status = "Model imported. Load it when you are ready."
                 } catch (cancelled: CancellationException) {
                     storedModel = runCatching { LocalModelStore.importedModel(context) }.getOrNull()
+                    importProgress = ""
                     status = if (storedModel != null) {
                         "Import cancelled. A complete stored model remains available."
                     } else {
@@ -737,8 +752,10 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                     throw cancelled
                 } catch (memoryError: OutOfMemoryError) {
                     storedModel = runCatching { LocalModelStore.importedModel(context) }.getOrNull()
+                    importProgress = ""
                     status = "The device ran out of memory during model import. The staged file was discarded; free memory and try again."
                 } catch (error: Exception) {
+                    importProgress = ""
                     status = error.message ?: "Model import failed."
                 } finally {
                     importing = false
@@ -790,6 +807,7 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
             }
 
             if (importing) {
+                Text(importProgress.ifBlank { "Importing model…" }, style = MaterialTheme.typography.labelSmall)
                 TextButton(
                     onClick = {
                         status = "Cancelling model import…"
