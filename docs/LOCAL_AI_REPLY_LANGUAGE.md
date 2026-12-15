@@ -37,3 +37,6 @@ Before reusing a loaded native model, PhoenixOS compares its canonical path, siz
 
 
 During native model initialization, PhoenixOS rechecks the imported file's lightweight identity before publishing the engine as reusable. If the file changed or disappeared while loading, the initialized candidate engine is closed and the load is rejected. The sampled fingerprint is a best-effort replacement detector, not a whole-file integrity proof; identity is checked again before each inference.
+
+
+After each streamed inference completes, the runtime rechecks the imported model identity. If the file changed during generation, PhoenixOS discards the partial response and unloads the engine rather than presenting output produced across a detected model replacement.
