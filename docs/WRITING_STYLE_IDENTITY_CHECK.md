@@ -47,3 +47,12 @@ Analysis is performed locally. Pasted sample text is not imported into the archi
 - Profile navigation targets are derived only from manually confirmed relationship links and known saved people; unknown or unrelated IDs are excluded.
 - Moving to a connected profile keeps a bounded in-dialog navigation trail (maximum 12 entries), so Back returns to the previous profile; closing the dialog clears that trail. Missing/deleted profile targets are skipped safely.
 - Duplicate relationship rows do not create duplicate profile destinations; self-links and missing people are excluded, while the original confirmed-link order is preserved.
+
+
+## Profile loading and conversation history reliability
+
+- Switching the selected person clears the previous profile's message, communication-pattern, insight, evidence, and pending-update presentation before loading the new profile.
+- Profile data loading rethrows coroutine cancellation instead of converting it into an ordinary failure result; this prevents a cancelled profile request from continuing to publish stale data.
+- Recent conversation history loads in bounded pages of 20 messages. Older pages use a stable `receivedAt` plus message-ID cursor, avoiding offset shifts when newer messages arrive.
+- Page merging uses message IDs to avoid duplicate previews while preserving the order already displayed.
+- Accepting one pending insight proposal reloads evidence previews for any other proposals that remain pending.
