@@ -40,6 +40,14 @@ data class LocalModelState(
 internal fun LocalModelState.withIncompleteGenerationFailure(errorMessage: String?): LocalModelState =
     copy(generating = false, response = "", error = errorMessage)
 
+/** A memory preflight block clears any old draft but keeps the loaded model available. */
+internal fun LocalModelState.withInferenceBlocked(message: String): LocalModelState =
+    copy(generating = false, response = "", error = message)
+
+/** Native allocation failure invalidates the engine; a smaller model must be loaded. */
+internal fun LocalModelState.withNativeMemoryFailure(message: String): LocalModelState =
+    copy(loading = false, ready = false, generating = false, response = "", error = message)
+
 /**
  * Owns one LiteRT-LM Engine and Conversation on a single background thread.
  * Models are imported by the user; no download or network code exists here.
@@ -170,16 +178,19 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
                 return@withLock
             }
             val activeModelFile = loadedModelFile
-            if (activeModelFile != null) {
-                val memoryDecision = evaluateCurrentMemory(activeModelFile)
-                if (!memoryDecision.accepted) {
-                    mutableState.value = mutableState.value.copy(
-                        generating = false,
-                        response = "",
-                        error = "Inference paused to protect device memory. " + memoryDecision.explanation
-                    )
-                    return@withLock
-                }
+            if (activeModelFile == null || !activeModelFile.isFile || activeModelFile.length() < 1024L * 1024L) {
+                releaseResources()
+                mutableState.value = mutableState.value.withNativeMemoryFailure(
+                    "The imported model file is no longer available. Re-import it in Settings before generating replies."
+                )
+                return@withLock
+            }
+            val memoryDecision = evaluateCurrentMemory(activeModelFile)
+            if (!memoryDecision.accepted) {
+                mutableState.value = mutableState.value.withInferenceBlocked(
+                    "Inference paused to protect device memory. " + memoryDecision.explanation
+                )
+                return@withLock
             }
             mutableState.value = mutableState.value.copy(generating = true, response = "", error = null)
             val responseBuffer = StringBuilder()
@@ -202,6 +213,15 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
                 runCatching { active.cancelProcess() }
                 mutableState.value = mutableState.value.withIncompleteGenerationFailure(null)
                 throw cancelled
+            } catch (memoryError: OutOfMemoryError) {
+                runCatching { active.cancelProcess() }
+                val failedModelName = activeModelFile.name
+                releaseResources()
+                mutableState.value = mutableState.value
+                    .withNativeMemoryFailure(
+                        "The device ran out of memory during local inference. The model was unloaded; free memory and load a smaller quantised model."
+                    )
+                    .copy(modelName = failedModelName)
             } catch (error: Exception) {
                 mutableState.value = mutableState.value.withIncompleteGenerationFailure(
                     error.message ?: "Local generation failed."
