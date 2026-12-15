@@ -21,6 +21,20 @@ class LocalModelFileIdentityTest {
     }
 
     @Test
+    fun repeatedIdentitySnapshotsRemainStableForUnchangedFile() {
+        val file = File.createTempFile("phoenix-model", ".litertlm")
+        try {
+            file.writeBytes(ByteArray(768 * 1024) { ((it * 31) % 251).toByte() })
+
+            val snapshots = List(4) { LocalModelFileIdentity.from(file) }
+
+            assertEquals(1, snapshots.distinct().size)
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
     fun identityChangesWhenModelIsReplacedAtTheSamePathWithDifferentSize() {
         val file = File.createTempFile("phoenix-model", ".litertlm")
         try {

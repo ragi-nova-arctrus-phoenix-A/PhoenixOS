@@ -40,3 +40,6 @@ During native model initialization, PhoenixOS rechecks the imported file's light
 
 
 After each streamed inference completes, the runtime rechecks the imported model identity. If the file changed during generation, PhoenixOS discards the partial response and unloads the engine rather than presenting output produced across a detected model replacement.
+
+
+Model identity snapshots are checked for stability: the five bounded sample windows are read twice, and canonical path, file size and modification time are compared before and after sampling. If the metadata or sampled bytes change during the check, the snapshot is rejected instead of publishing a potentially mixed identity. This is still a sampled replacement detector, not a full-file integrity guarantee.

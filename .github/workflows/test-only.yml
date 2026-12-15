@@ -3,7 +3,7 @@ name: Test-only verification # Verify bounded JSON prompts, cancellation safety 
 on:
   # One controlled test-only checkpoint for the current model-load race guard branch.
   push:
-    branches: [ "work/model-load-file-race-guard", "work/model-inference-file-race-guard" ]
+    branches: [ "work/model-load-file-race-guard", "work/model-inference-file-race-guard", "work/stable-model-identity-snapshot" ]
     paths:
       - "app/src/main/java/app/socialos/intelligence/LocalModelRuntime.kt"
       - "app/src/main/java/app/socialos/LocalAiHomeScreen.kt"
