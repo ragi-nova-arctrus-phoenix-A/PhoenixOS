@@ -23,6 +23,7 @@ import app.socialos.data.PendingPersonInsightUpdateEvidence
 import app.socialos.data.PersonInsightHistory
 import app.socialos.data.PersonInsightReviewPolicy
 import app.socialos.data.SocialMessage
+import app.socialos.data.InsightHistoryMessagePreview
 import app.socialos.intelligence.LocalPersonInsightAnalyzer
 import app.socialos.intelligence.PersonInsightUpdatePolicy
 import app.socialos.intelligence.CommunicationPatternAnalyzer
@@ -185,7 +186,7 @@ internal fun ContactsManagerCard() {
     var profileInsightsLoading by remember { mutableStateOf(false) }
     var historyForInsight by remember { mutableStateOf<PersonInsight?>(null) }
     var insightHistory by remember { mutableStateOf<List<PersonInsightHistory>>(emptyList()) }
-    var insightHistoryMessages by remember { mutableStateOf<Map<Long, SocialMessage>>(emptyMap()) }
+    var insightHistoryMessages by remember { mutableStateOf<Map<Long, InsightHistoryMessagePreview>>(emptyMap()) }
     var insightHistoryLoading by remember { mutableStateOf(false) }
     var insightHistoryLoadGeneration by remember { mutableStateOf(0) }
     var insightReviewBusyId by remember { mutableStateOf<String?>(null) }
@@ -736,7 +737,7 @@ internal fun ContactsManagerCard() {
                                                             version.evidenceMessageIds.split(",").mapNotNull { it.toLongOrNull() }.filter { it > 0L }
                                                         }.distinct()
                                                         val messages = chunkMessageIdsForLookup(ids).flatMap { batch ->
-                                                            db.messageDao().messagesByIds(batch)
+                                                            db.messageDao().historyMessagePreviewsByIds(batch)
                                                         }
                                                         history to messages.associateBy { it.id }
                                                     }

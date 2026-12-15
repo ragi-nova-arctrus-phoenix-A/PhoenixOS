@@ -15,3 +15,10 @@ data class SocialMessage(
     val conversationKey: String,
     @ColumnInfo(defaultValue = "0") val isOutgoing: Boolean = false
 )
+
+/** Small projection for history evidence previews; never loads the full message row. */
+data class InsightHistoryMessagePreview(
+    val id: Long,
+    val body: String,
+    val receivedAt: Long
+)
