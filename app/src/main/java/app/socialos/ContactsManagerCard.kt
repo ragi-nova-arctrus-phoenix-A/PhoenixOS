@@ -611,11 +611,11 @@ internal fun ContactsManagerCard() {
                                     if (sourceNames.isNotEmpty()) Text("Sources: ${sourceNames.joinToString()}", style = MaterialTheme.typography.bodySmall)
                                     evidence.forEach { item ->
                                         val source = candidates.firstOrNull { it.conversationKey == item.conversationKey }?.conversationLabel ?: "Imported conversation"
-                                        val excerpt = profileEvidenceMessages[item.messageId]?.body
+                                        val excerpt = profileEvidenceMessages[item.messageId]?.displayBody
                                         Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.small) {
                                             Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                                 Text(source + " · " + java.text.DateFormat.getDateInstance().format(java.util.Date(item.observedAt)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                Text(excerpt ?: "Supporting message is no longer available in the archive.", style = MaterialTheme.typography.bodySmall, maxLines = 4)
+                                                Text(excerpt ?: "Supporting message is no longer available in the archive.", style = MaterialTheme.typography.bodySmall, maxLines = 4, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                             }
                                         }
                                     }
@@ -645,7 +645,7 @@ internal fun ContactsManagerCard() {
                                                     Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.small) {
                                                         Column(Modifier.fillMaxWidth().padding(7.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                                             Text(candidates.firstOrNull { it.conversationKey == item.conversationKey }?.conversationLabel ?: "Imported conversation", style = MaterialTheme.typography.labelSmall)
-                                                            Text(pendingUpdateMessages[item.messageId]?.body ?: "Supporting message is no longer available.", style = MaterialTheme.typography.bodySmall, maxLines = 3)
+                                                            Text(pendingUpdateMessages[item.messageId]?.displayBody ?: "Supporting message is no longer available.", style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                                         }
                                                     }
                                                 }
@@ -1118,7 +1118,7 @@ internal fun ContactsManagerCard() {
                                                         style = MaterialTheme.typography.labelSmall,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                                     )
-                                                    Text(if (message.isTruncated) "${message.body}… (excerpt)" else message.body, style = MaterialTheme.typography.bodySmall, maxLines = 3)
+                                                    Text(message.displayBody, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                                 }
                                             }
                                         }

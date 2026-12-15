@@ -28,4 +28,7 @@ data class InsightHistoryMessagePreview(
 ) {
     val isTruncated: Boolean
         get() = bodyLength > body.codePointCount(0, body.length)
+
+    val displayBody: String
+        get() = if (isTruncated) "$body… (excerpt)" else body
 }
