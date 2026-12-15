@@ -419,3 +419,5 @@ This is separate from ordinary reply generation.
 - PR #55 (`work/person-insight-hinglish-topics`) extends local person-topic analysis with Hinglish transliterations and Devanagari vocabulary, and includes combining marks in tokenization so matras stay attached. Travel-topic regressions cover Hinglish and Devanagari. Its test-only checkpoint is queued.
 
 - PR #55 test-only run `49567643944` passed unit tests and instrumentation-test source compilation. Hinglish and Devanagari travel-topic regressions passed; artifact inventory was empty. No APK was assembled or uploaded. PR #55 remains open, draft, and unmerged.
+
+- Stacked-branch synchronization follow-up (2026-12-15): PR #49 rechecked on run `49568376119` and PR #50 on `49568652027`; both passed unit tests and instrumentation-source compilation with zero artifacts. PR #51's latest sync run `49568781146` completed both test steps successfully; final run status was still propagating at the time of this note. PR #52 latest sync run `49568880729` passed both test steps with zero artifacts. These sync commits only incorporate parent-branch workflow changes; no app code was changed by the merge commits.
