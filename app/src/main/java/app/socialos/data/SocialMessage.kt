@@ -24,5 +24,5 @@ data class InsightHistoryMessagePreview(
     val bodyLength: Int
 ) {
     val isTruncated: Boolean
-        get() = bodyLength > body.length
+        get() = bodyLength > body.codePointCount(0, body.length)
 }
