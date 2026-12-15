@@ -44,9 +44,23 @@ jobs:
       - name: Verify APK ABI and package contents
         shell: bash
         run: |
-          APK="app/build/outputs/apk/arm64/debug/app-arm64-v8a-debug.apk"
+          set -euo pipefail
+          mapfile -t APKS < <(find app/build/outputs/apk -type f -name '*.apk' -print)
+          printf 'APK outputs found: %s\\n' "${#APKS[@]}"
+          printf '%s\\n' "${APKS[@]}"
+          if [[ "${#APKS[@]}" -ne 1 ]]; then
+            echo "Expected exactly one ARM64 split APK."
+            exit 1
+          fi
+          APK="${APKS[0]}"
+          if [[ "${APK##*/}" != "app-arm64-v8a-debug.apk" ]]; then
+            echo "Unexpected APK output name: $APK"
+            exit 1
+          fi
           test -s "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='app.socialos'"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -n "$AAPT"
+          "$AAPT" dump badging "$APK" | grep -F "package: name='app.socialos'"
           unzip -l "$APK" | grep -q 'lib/arm64-v8a/'
           if unzip -l "$APK" | grep -Eq 'lib/(armeabi-v7a|x86|x86_64)/'; then
             echo "Unexpected non-ARM64 native library found."
@@ -57,6 +71,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: PhoenixOS-ARM64-device-debug-APK
-          path: app/build/outputs/apk/arm64/debug/app-arm64-v8a-debug.apk
+          path: app/build/outputs/apk/**/app-arm64-v8a-debug.apk
           if-no-files-found: error
           retention-days: 7
