@@ -1,6 +1,8 @@
 package app.socialos.data
 
 /** Fail-closed rules for user review of locally generated person insights. */
+internal const val MAX_PERSON_INSIGHT_HISTORY_PER_INSIGHT = 50
+
 internal object PersonInsightReviewPolicy {
     fun canDismiss(targetStatus: String, statement: String): Boolean =
         targetStatus == "dismissed" && statement.isNotBlank()

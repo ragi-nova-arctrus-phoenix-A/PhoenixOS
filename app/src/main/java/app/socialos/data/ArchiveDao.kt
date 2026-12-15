@@ -69,6 +69,7 @@ interface ArchiveDao {
     val updated = updateActivePersonInsightConfirmation(insightId,statement.trim(),updatedAt) == 1
     if (!updated) return false
     savePersonInsightHistory(history)
+    prunePersonInsightHistory(insightId,MAX_PERSON_INSIGHT_HISTORY_PER_INSIGHT)
     return true
  }
  @Query("DELETE FROM person_insights WHERE insightId=:insightId") suspend fun deletePersonInsight(insightId:String)
@@ -83,7 +84,8 @@ interface ArchiveDao {
  @Transaction suspend fun keepCurrentInsight(insightId:String):Boolean =
     markPendingInsightKept(insightId) == 1
  @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun savePersonInsightHistory(history:PersonInsightHistory)
- @Query("SELECT * FROM person_insight_history WHERE insightId=:insightId ORDER BY archivedAt DESC") suspend fun personInsightHistory(insightId:String):List<PersonInsightHistory>
+ @Query("DELETE FROM person_insight_history WHERE insightId=:insightId AND historyId NOT IN (SELECT historyId FROM person_insight_history WHERE insightId=:insightId ORDER BY archivedAt DESC, historyId DESC LIMIT :limit)") suspend fun prunePersonInsightHistory(insightId:String,limit:Int):Int
+ @Query("SELECT * FROM person_insight_history WHERE insightId=:insightId ORDER BY archivedAt DESC, historyId DESC") suspend fun personInsightHistory(insightId:String):List<PersonInsightHistory>
  @androidx.room.Transaction
  suspend fun acceptPendingPersonInsightUpdate(insightId:String,historyId:String,now:Long):Boolean {
     val current = personInsight(insightId) ?: return false
@@ -92,6 +94,7 @@ interface ArchiveDao {
     if (!PersonInsightReviewPolicy.canAcceptPendingUpdate(current.status,proposal.status,proposal.fingerprint,proposedEvidence.map { it.messageId })) return false
     val previousEvidence = evidenceForInsight(insightId)
     savePersonInsightHistory(PersonInsightHistory(historyId,current.insightId,current.statement,current.confidence,current.origin,current.status,current.createdAt,current.updatedAt,current.lastObservedAt,previousEvidence.joinToString(",") { it.messageId.toString() },now))
+    prunePersonInsightHistory(insightId,MAX_PERSON_INSIGHT_HISTORY_PER_INSIGHT)
     savePersonInsight(current.copy(statement=proposal.proposedStatement,confidence=proposal.confidence,origin="observed",status="active",updatedAt=now,lastObservedAt=proposal.observedAt))
     deleteEvidenceForInsight(insightId)
     pendingUpdateEvidence(insightId).forEach { item -> addPersonInsightEvidence(PersonInsightEvidence(insightId,item.messageId,item.conversationKey,item.observedAt)) }
