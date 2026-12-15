@@ -349,7 +349,7 @@ internal fun ContactsManagerCard() {
             },
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    AvatarBadge(person.avatarKey)
+                    AvatarBadge(person.avatarKey, "${person.displayName} avatar")
                     Column(Modifier.weight(1f)) {
                         Text(person.displayName, style = MaterialTheme.typography.titleLarge)
                         Text("Local people profile", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -448,7 +448,7 @@ internal fun ContactsManagerCard() {
                                     Text("${person.displayName} ↔ ${other.displayName}", style = MaterialTheme.typography.labelLarge)
                                     TextButton(
                                         onClick = {
-                                            profileNavigationStack = profileNavigationStack + person.contactId
+                                            profileNavigationStack = pushProfileNavigationTarget(profileNavigationStack, person.contactId)
                                             viewingProfile = other
                                         },
                                         modifier = Modifier.align(Alignment.Start)
