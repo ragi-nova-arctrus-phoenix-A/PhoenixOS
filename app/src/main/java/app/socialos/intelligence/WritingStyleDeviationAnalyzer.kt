@@ -87,8 +87,9 @@ object WritingStyleDeviationAnalyzer {
         baselineMessages: List<SocialMessage>,
         sampleMessages: List<SocialMessage>
     ): WritingStyleDeviation? {
+        val normalizedSample = normalizeSampleMessages(sampleMessages)
         val baseline = analyze(baselineMessages.filter { it.isOutgoing })
-        val sample = analyze(sampleMessages.filter { it.isOutgoing })
+        val sample = analyze(normalizedSample.filter { it.isOutgoing })
         if (baseline.messageCount < 30 || sample.messageCount < 8) return null
 
         val differences = listOf(
@@ -123,7 +124,7 @@ object WritingStyleDeviationAnalyzer {
             sampleMessageCount = sample.messageCount,
             differenceScore = score,
             notableDifferences = notable,
-            exampleMessages = sampleMessages.asSequence()
+            exampleMessages = normalizedSample.asSequence()
                 .filter { it.isOutgoing && it.body.isNotBlank() }
                 .take(5)
                 .map { it.body.take(240) }
@@ -132,6 +133,27 @@ object WritingStyleDeviationAnalyzer {
             featureDifferences = differences,
             evidenceVolume = evidenceVolume
         )
+    }
+
+    /**
+     * Persisted sample rows can be repeated by paged/archive callers. Keep the newest
+     * row for each positive database ID (later input wins timestamp ties), while
+     * retaining every unsaved row because ID 0 is not a stable identity.
+     */
+    private fun normalizeSampleMessages(messages: List<SocialMessage>): List<SocialMessage> {
+        val indexed = messages.withIndex()
+        val unsaved = indexed.filter { it.value.id <= 0L }
+        val persisted = indexed.asSequence()
+            .filter { it.value.id > 0L }
+            .groupBy { it.value.id }
+            .values
+            .map { duplicates ->
+                duplicates.maxWithOrNull(
+                    compareBy<IndexedValue<SocialMessage>> { it.value.receivedAt }
+                        .thenBy { it.index }
+                )!!
+            }
+        return (unsaved + persisted).sortedBy { it.index }.map { it.value }
     }
 
     private fun analyze(messages: List<SocialMessage>): StyleProfile {
