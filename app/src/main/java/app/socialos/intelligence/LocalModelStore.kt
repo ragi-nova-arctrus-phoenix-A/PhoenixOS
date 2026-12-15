@@ -79,78 +79,78 @@ object LocalModelStore {
         onProgress: (suspend (copiedBytes: Long, totalBytes: Long?) -> Unit)? = null
     ): File = withContext(Dispatchers.IO) {
         importMutex.withLock {
-        val resolver = context.contentResolver
-        var displayName: String? = null
-        var advertisedSize: Long? = null
-        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)
-            ?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
-                    if (nameIndex >= 0) displayName = cursor.getString(nameIndex)
-                    if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) cursor.getLong(sizeIndex).takeIf { it >= 0L }?.let { advertisedSize = it }
+            val resolver = context.contentResolver
+            var displayName: String? = null
+            var advertisedSize: Long? = null
+            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)
+                ?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+                        if (nameIndex >= 0) displayName = cursor.getString(nameIndex)
+                        if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) cursor.getLong(sizeIndex).takeIf { it >= 0L }?.let { advertisedSize = it }
+                    }
                 }
+
+            require(displayName.orEmpty().endsWith(".litertlm", ignoreCase = true)) {
+                "Choose a LiteRT-LM model file ending in .litertlm."
+            }
+            require(advertisedSize == null || advertisedSize!! in MIN_MODEL_BYTES..MAX_MODEL_BYTES) {
+                "The selected model must be between 1 MB and 2 GB."
             }
 
-        require(displayName.orEmpty().endsWith(".litertlm", ignoreCase = true)) {
-            "Choose a LiteRT-LM model file ending in .litertlm."
-        }
-        require(advertisedSize == null || advertisedSize!! in MIN_MODEL_BYTES..MAX_MODEL_BYTES) {
-            "The selected model must be between 1 MB and 2 GB."
-        }
+            val directory = modelDirectory(context)
+            if (!directory.exists() && !directory.mkdirs()) throw IOException("Could not create the private model folder.")
+            val availableBytes = StatFs(directory.absolutePath).availableBytes
+            if (!ModelImportStoragePolicy.canStart(availableBytes, advertisedSize)) {
+                throw IOException("There isn't enough free space to import this model while preserving the 64 MB safety reserve.")
+            }
 
-        val directory = modelDirectory(context)
-        if (!directory.exists() && !directory.mkdirs()) throw IOException("Could not create the private model folder.")
-        val availableBytes = StatFs(directory.absolutePath).availableBytes
-        if (!ModelImportStoragePolicy.canStart(availableBytes, advertisedSize)) {
-            throw IOException("There isn't enough free space to import this model while preserving the 64 MB safety reserve.")
-        }
-
-        val temporary = File(directory, "$MODEL_FILE_NAME.importing")
-        val target = File(directory, MODEL_FILE_NAME)
-        try {
-            val input = resolver.openInputStream(uri) ?: throw IOException("Couldn't open the selected model file.")
-            var copied = 0L
-            var lastReportedProgress = 0L
-            input.use { source ->
-                FileOutputStream(temporary).buffered().use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        val count = source.read(buffer)
-                        if (count < 0) break
-                        if (count == 0) continue
-                        copied += count
-                        if (copied > MAX_MODEL_BYTES) throw IOException("The model is larger than the 2 GB import limit.")
-                        output.write(buffer, 0, count)
-                        if (ModelImportProgressPolicy.shouldReport(copied, lastReportedProgress)) {
-                            if (!ModelImportStoragePolicy.hasReserve(StatFs(directory.absolutePath).availableBytes)) {
-                                throw IOException("Import stopped because free storage fell below the 64 MB safety reserve.")
+            val temporary = File(directory, "$MODEL_FILE_NAME.importing")
+            val target = File(directory, MODEL_FILE_NAME)
+            try {
+                val input = resolver.openInputStream(uri) ?: throw IOException("Couldn't open the selected model file.")
+                var copied = 0L
+                var lastReportedProgress = 0L
+                input.use { source ->
+                    FileOutputStream(temporary).buffered().use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val count = source.read(buffer)
+                            if (count < 0) break
+                            if (count == 0) continue
+                            copied += count
+                            if (copied > MAX_MODEL_BYTES) throw IOException("The model is larger than the 2 GB import limit.")
+                            output.write(buffer, 0, count)
+                            if (ModelImportProgressPolicy.shouldReport(copied, lastReportedProgress)) {
+                                if (!ModelImportStoragePolicy.hasReserve(StatFs(directory.absolutePath).availableBytes)) {
+                                    throw IOException("Import stopped because free storage fell below the 64 MB safety reserve.")
+                                }
+                                onProgress?.invoke(copied, advertisedSize)
+                                lastReportedProgress = copied
                             }
-                            onProgress?.invoke(copied, advertisedSize)
-                            lastReportedProgress = copied
                         }
                     }
                 }
+                ModelImportSizePolicy.validate(copied, advertisedSize)
+                if (!temporary.isFile || temporary.length() != copied) {
+                    throw IOException("The imported model could not be verified after copying.")
+                }
+                if (!ModelImportStoragePolicy.hasReserve(StatFs(directory.absolutePath).availableBytes)) {
+                    throw IOException("Import stopped because free storage fell below the 64 MB safety reserve.")
+                }
+                if (copied > lastReportedProgress) {
+                    onProgress?.invoke(copied, advertisedSize)
+                }
+                currentCoroutineContext().ensureActive()
+                ModelFileReplacement.replace(temporary, target)
+                target
+            } catch (failure: Throwable) {
+                // Also remove the staged file on native/JVM allocation failures, then rethrow.
+                runCatching { temporary.delete() }
+                throw failure
             }
-            ModelImportSizePolicy.validate(copied, advertisedSize)
-            if (!temporary.isFile || temporary.length() != copied) {
-                throw IOException("The imported model could not be verified after copying.")
-            }
-            if (!ModelImportStoragePolicy.hasReserve(StatFs(directory.absolutePath).availableBytes)) {
-                throw IOException("Import stopped because free storage fell below the 64 MB safety reserve.")
-            }
-            if (copied > lastReportedProgress) {
-                onProgress?.invoke(copied, advertisedSize)
-            }
-            currentCoroutineContext().ensureActive()
-            ModelFileReplacement.replace(temporary, target)
-            target
-        } catch (failure: Throwable) {
-            // Also remove the staged file on native/JVM allocation failures, then rethrow.
-            runCatching { temporary.delete() }
-            throw failure
-        }
         }
     }
 
