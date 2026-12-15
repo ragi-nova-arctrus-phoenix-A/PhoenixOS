@@ -183,6 +183,19 @@ class LocalContextEngineTest {
         val result = LocalContextEngine.build(listOf(message(1, "hello\u0000\u0007there")))
         assertEquals("hello there", result.messages.single().body)
     }
+    @Test fun topicHintsFilterCommonHinglishFillerButKeepUsefulTopics() {
+        val result = LocalContextEngine.build(
+            listOf(message(1, "Kal hum trip ke liye plan banate hain aur phir ghar jayenge")),
+            maxCharacters = 2_000
+        )
+
+        assertTrue(result.topicHints.contains("trip"))
+        assertTrue(result.topicHints.contains("plan"))
+        assertFalse(result.topicHints.any {
+            it in setOf("kal", "hum", "liye", "hain", "aur", "phir")
+        })
+    }
+
     @Test fun topicHintsIgnoreOversizedSingleTokens() {
         val oversizedToken = "x".repeat(5_000)
         val result = LocalContextEngine.build(
