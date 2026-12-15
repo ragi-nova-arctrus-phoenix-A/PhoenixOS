@@ -646,6 +646,12 @@ internal fun LocalAiHomeScreen(
                                             }
                                         }
                                     }
+                                } else if (LocalReplyParser.containsDevanagari(localModelState.response)) {
+                                    Text(
+                                        "The model replied using Devanagari script. PhoenixOS expects English by default or Latin-script Hinglish. Generate the replies again.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 } else {
                                     Text("The model response did not match the required three-option format. Raw output:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text(localModelState.response, style = MaterialTheme.typography.bodyMedium)
