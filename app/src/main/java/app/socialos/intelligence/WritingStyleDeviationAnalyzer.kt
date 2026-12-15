@@ -131,7 +131,7 @@ object WritingStyleDeviationAnalyzer {
                 .map { it.body.trim() }
                 .distinctBy { it.lowercase(Locale.ROOT) }
                 .take(5)
-                .map { it.take(240) }
+                .map { truncateCodePoints(it, 240) }
                 .toList(),
             needsReview = score >= REVIEW_THRESHOLD,
             featureDifferences = differences,
@@ -235,6 +235,15 @@ object WritingStyleDeviationAnalyzer {
     private fun relativeDifference(a: Double, b: Double): Int {
         val denominator = maxOf(1.0, a, b)
         return (abs(a - b) * 100.0 / denominator).roundToInt()
+    }
+
+    /** Truncates by Unicode code point so a preview never ends inside a surrogate pair. */
+    private fun truncateCodePoints(value: String, maxCodePoints: Int): String {
+        if (maxCodePoints <= 0) return ""
+        val count = value.codePointCount(0, value.length)
+        if (count <= maxCodePoints) return value
+        val end = value.offsetByCodePoints(0, maxCodePoints)
+        return value.substring(0, end)
     }
 
     private fun List<Int>.averageOrZero(): Double = if (isEmpty()) 0.0 else average()
