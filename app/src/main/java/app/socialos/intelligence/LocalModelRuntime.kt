@@ -36,6 +36,26 @@ internal inline fun ignoreOrdinaryCleanupFailure(cleanup: () -> Unit) {
     }
 }
 
+/** Closes both native handles and rethrows the first fatal failure after both attempts. */
+internal fun closeNativeResources(closeConversation: () -> Unit, closeEngine: () -> Unit) {
+    var fatalFailure: Error? = null
+    try {
+        closeConversation()
+    } catch (_: Exception) {
+        // Continue releasing the engine.
+    } catch (error: Error) {
+        fatalFailure = error
+    }
+    try {
+        closeEngine()
+    } catch (_: Exception) {
+        // Both native handles have now had a close attempt.
+    } catch (error: Error) {
+        if (fatalFailure == null) fatalFailure = error
+    }
+    fatalFailure?.let { throw it }
+}
+
 data class LocalModelState(
     val loading: Boolean = false,
     val ready: Boolean = false,
@@ -438,24 +458,11 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
         loadedFileIdentity = null
         loadedModelFile = null
 
-        // Try both closes even if the first one raises an Error, then rethrow the
-        // first fatal failure. Ordinary exceptions remain best-effort cleanup.
-        var fatalFailure: Error? = null
-        try {
-            previousConversation?.close()
-        } catch (_: Exception) {
-            // Continue releasing the engine.
-        } catch (error: Error) {
-            fatalFailure = error
-        }
-        try {
-            previousEngine?.close()
-        } catch (_: Exception) {
-            // Both native handles have now had a close attempt.
-        } catch (error: Error) {
-            if (fatalFailure == null) fatalFailure = error
-        }
-        fatalFailure?.let { throw it }
+        // Both native handles get a close attempt, even if one fails.
+        closeNativeResources(
+            closeConversation = { previousConversation?.close() },
+            closeEngine = { previousEngine?.close() }
+        )
     }
 
     override fun close() {
