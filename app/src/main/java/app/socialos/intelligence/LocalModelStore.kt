@@ -148,13 +148,13 @@ object LocalModelStore {
                 if (!temporary.isFile || temporary.length() != copied) {
                     throw IOException("The imported model could not be verified after copying.")
                 }
-                if (!ModelImportStoragePolicy.hasReserve(StatFs(directory.absolutePath).availableBytes)) {
-                    throw IOException("Import stopped because free storage fell below the 64 MB safety reserve.")
-                }
                 if (copied > lastReportedProgress) {
                     onProgress?.invoke(copied, advertisedSize)
                 }
                 currentCoroutineContext().ensureActive()
+                if (!ModelImportStoragePolicy.hasReserve(StatFs(directory.absolutePath).availableBytes)) {
+                    throw IOException("Import stopped because free storage fell below the 64 MB safety reserve.")
+                }
                 ModelFileReplacement.replace(temporary, target)
                 target
             } catch (failure: Throwable) {
