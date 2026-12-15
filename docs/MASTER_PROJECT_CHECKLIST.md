@@ -51,6 +51,7 @@
 - [x] Persistent identity database foundation
 - [x] Create people manually
 - [x] Link sender labels from imported conversations
+- [~] Suggest contact-to-chat matches from imported phone numbers with explicit user confirmation (PR #109; CI/device verification pending)
 - [x] Rename people
 - [x] Unlink sender labels
 - [x] Prevent automatic identity merging
@@ -590,3 +591,5 @@ This is separate from ordinary reply generation.
 - PR #107 initial CI run `49613897306` failed at Kotlin compilation because the Android SDK does not expose `XMLConstants.ACCESS_EXTERNAL_DTD/SCHEMA`. The parser now uses the secure-processing feature with DOCTYPE and external-entity features disabled. The failed run produced no artifacts; corrected-head test-only CI is pending and must pass before this feature is counted as verified.
 
 - PR #108 (`work/vcard-contact-import-and-address-book`) adds user-selected vCard import in People, stores phone numbers, email addresses, organisation and notes in encrypted local contact identities, and introduces Room migration 14→15. Parser supports vCard 3.0/4.0 line folding, escaped delimiters, multiple contacts and bounded input. No Android Contacts permission or cloud upload. Test-only CI pending; phone/email/org/notes now appear in the People profile UI.
+
+- PR #109 (`work/vcard-chat-identity-link-suggestions`) adds conservative exact-phone matching between imported vCard numbers and unlinked conversation sender labels. Suggestions require at least seven digits and are never auto-linked; each link requires an explicit user tap. Test-only CI pending.
