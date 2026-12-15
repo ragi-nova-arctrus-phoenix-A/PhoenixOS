@@ -7,6 +7,9 @@ internal object PersonInsightReviewPolicy {
 
     fun canConfirm(statement: String): Boolean = statement.isNotBlank()
 
+    fun shouldDismissPendingProposal(reviewSucceeded: Boolean, targetStatus: String): Boolean =
+        reviewSucceeded && targetStatus == "dismissed"
+
     fun canAcceptPendingUpdate(
         insightStatus: String,
         proposalStatus: String,

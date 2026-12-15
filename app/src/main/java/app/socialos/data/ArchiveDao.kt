@@ -52,8 +52,13 @@ interface ArchiveDao {
  @Query("UPDATE person_insights SET status=:status,statement=:statement,updatedAt=:updatedAt WHERE insightId=:insightId AND status='active'") suspend fun updateActivePersonInsightReview(insightId:String,status:String,statement:String,updatedAt:Long):Int
  @Transaction suspend fun reviewPersonInsight(insightId:String,status:String,statement:String,updatedAt:Long):Boolean {
     if (!PersonInsightReviewPolicy.canDismiss(status, statement)) return false
-    return updateActivePersonInsightReview(insightId,status,statement.trim(),updatedAt) == 1
+    val updated = updateActivePersonInsightReview(insightId,status,statement.trim(),updatedAt) == 1
+    if (PersonInsightReviewPolicy.shouldDismissPendingProposal(updated,status)) {
+        dismissPendingInsightProposal(insightId)
+    }
+    return updated
  }
+ @Query("UPDATE pending_person_insight_updates SET status='dismissed' WHERE insightId=:insightId AND status='pending'") suspend fun dismissPendingInsightProposal(insightId:String):Int
  @Query("UPDATE person_insights SET status='active',origin='user_confirmed',statement=:statement,updatedAt=:updatedAt WHERE insightId=:insightId AND status='active'") suspend fun updateActivePersonInsightConfirmation(insightId:String,statement:String,updatedAt:Long):Int
  @Transaction suspend fun confirmPersonInsight(insightId:String,statement:String,updatedAt:Long):Boolean {
     if (!PersonInsightReviewPolicy.canConfirm(statement)) return false
