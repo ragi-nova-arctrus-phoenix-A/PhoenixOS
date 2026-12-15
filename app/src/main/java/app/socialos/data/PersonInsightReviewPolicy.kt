@@ -10,11 +10,13 @@ internal object PersonInsightReviewPolicy {
     fun canAcceptPendingUpdate(
         insightStatus: String,
         proposalStatus: String,
+        proposalFingerprint: String,
         evidenceMessageIds: Collection<Long>
     ): Boolean =
         insightStatus == "active" &&
             proposalStatus == "pending" &&
             evidenceMessageIds.isNotEmpty() &&
             evidenceMessageIds.all { it > 0L } &&
-            evidenceMessageIds.distinct().size == evidenceMessageIds.size
+            evidenceMessageIds.distinct().size == evidenceMessageIds.size &&
+            proposalFingerprint == evidenceMessageIds.sorted().joinToString(",")
 }

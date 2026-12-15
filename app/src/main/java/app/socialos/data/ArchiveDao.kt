@@ -77,7 +77,7 @@ interface ArchiveDao {
     val current = personInsight(insightId) ?: return false
     val proposal = pendingUpdate(insightId) ?: return false
     val proposedEvidence = pendingUpdateEvidence(insightId)
-    if (!PersonInsightReviewPolicy.canAcceptPendingUpdate(current.status,proposal.status,proposedEvidence.map { it.messageId })) return false
+    if (!PersonInsightReviewPolicy.canAcceptPendingUpdate(current.status,proposal.status,proposal.fingerprint,proposedEvidence.map { it.messageId })) return false
     val previousEvidence = evidenceForInsight(insightId)
     savePersonInsightHistory(PersonInsightHistory(historyId,current.insightId,current.statement,current.confidence,current.origin,current.status,current.createdAt,current.updatedAt,current.lastObservedAt,previousEvidence.joinToString(",") { it.messageId.toString() },now))
     savePersonInsight(current.copy(statement=proposal.proposedStatement,confidence=proposal.confidence,origin="observed",status="active",updatedAt=now,lastObservedAt=proposal.observedAt))
