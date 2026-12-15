@@ -62,7 +62,10 @@ object ConversationMemoryIndexer {
         setOf("brother", "bhai", "bhaiya", "भाई", "भैया"),
         setOf("sister", "behen", "didi", "बहन", "दीदी"),
         setOf("mother", "mom", "mum", "maa", "माँ", "माता"),
-        setOf("father", "dad", "papa", "पापा", "पिता")
+        setOf("father", "dad", "papa", "पापा", "पिता"),
+        setOf("shop", "store", "market", "bazaar", "dukan", "दुकान", "बाजार", "मार्केट"),
+        setOf("train", "rail", "railway", "ticket", "station", "ट्रेन", "रेल", "रेलवे", "टिकट", "स्टेशन"),
+        setOf("bus", "metro", "flight", "airport", "बस", "मेट्रो", "विमान", "हवाईजहाज")
     )
     private val stopWords = setOf(
         "the", "and", "for", "that", "this", "with", "you", "your", "are", "was",
