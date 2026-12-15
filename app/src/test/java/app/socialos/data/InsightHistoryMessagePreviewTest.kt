@@ -15,6 +15,16 @@ class InsightHistoryMessagePreviewTest {
         assertTrue(preview.isTruncated)
     }
 
+    @Test fun emojiSurrogatePairsUseCodePointLength() {
+        val preview = InsightHistoryMessagePreview(1L, "\uD83D\uDE00".repeat(500), 10L, 600)
+        assertTrue(preview.isTruncated)
+    }
+
+    @Test fun completeEmojiBodyIsNotMarkedAsTruncated() {
+        val preview = InsightHistoryMessagePreview(1L, "\uD83D\uDE00".repeat(500), 10L, 500)
+        assertFalse(preview.isTruncated)
+    }
+
     @Test fun emptySourceDoesNotClaimTruncation() {
         val preview = InsightHistoryMessagePreview(1L, "", 10L, 0)
         assertFalse(preview.isTruncated)
