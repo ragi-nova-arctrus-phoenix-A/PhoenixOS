@@ -382,3 +382,6 @@ This is separate from ordinary reply generation.
 
 - PR #46 (`work/model-identity-fatal-error-handling`) avoids swallowing `OutOfMemoryError` in model identity checks. Ordinary file/I/O exceptions still invalidate the snapshot; fatal VM memory errors are handled explicitly in the model-load and pre-inference paths, with native resources closed or unloaded where safe and failure state cleared. The PR is open and draft, stacked on PR #45. Test-only run `49562001302` is in progress; no artifacts have been produced.
 - PR #45 test-only run `49561671621`: unit tests passed; instrumentation-test source compilation was still running at the latest check. No artifacts produced.
+
+
+- Final verification update: PR #45 test-only run `49561671621` completed successfully. Unit tests and instrumentation-test source compilation both passed; zero artifacts were produced. PR #46 test-only run `49562001302` remains in progress at the latest check, currently running unit tests; zero artifacts have been produced.
