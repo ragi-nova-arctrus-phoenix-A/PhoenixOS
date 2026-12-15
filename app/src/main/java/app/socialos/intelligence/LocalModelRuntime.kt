@@ -172,63 +172,77 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
         try {
             withContext(dispatcher) {
                 mutex.withLock {
-            check(!closed.get()) { "The local model runtime is closed." }
-            val active = conversation ?: run {
-                mutableState.value = mutableState.value.copy(error = "Load a local model before generating replies.")
-                return@withLock
-            }
-            val activeModelFile = loadedModelFile
-            if (activeModelFile == null || !activeModelFile.isFile || activeModelFile.length() < 1024L * 1024L) {
-                releaseResources()
-                mutableState.value = mutableState.value.withNativeMemoryFailure(
-                    "The imported model file is no longer available. Re-import it in Settings before generating replies."
-                )
-                return@withLock
-            }
-            val memoryDecision = evaluateCurrentMemory(activeModelFile)
-            if (!memoryDecision.accepted) {
-                mutableState.value = mutableState.value.withInferenceBlocked(
-                    "Inference paused to protect device memory. " + memoryDecision.explanation
-                )
-                return@withLock
-            }
-            mutableState.value = mutableState.value.copy(generating = true, response = "", error = null)
-            val responseBuffer = StringBuilder()
-            try {
-                active.sendMessageAsync(prompt).collect { chunk ->
-                    val text = chunk.toString()
-                    if (responseBuffer.length + text.length > maxResponseChars) {
-                        responseBuffer.setLength(0)
-                        runCatching { active.cancelProcess() }
+                    check(!closed.get()) { "The local model runtime is closed." }
+                    val active = conversation ?: run {
                         mutableState.value = mutableState.value.copy(
-                            response = "",
-                            error = "The local model response exceeded the display safety limit."
+                            error = "Load a local model before generating replies."
                         )
-                        throw IllegalStateException("The local model response exceeded the display safety limit.")
+                        return@withLock
                     }
-                    responseBuffer.append(text)
-                    mutableState.value = mutableState.value.copy(response = responseBuffer.toString())
-                }
-            } catch (cancelled: CancellationException) {
-                runCatching { active.cancelProcess() }
-                mutableState.value = mutableState.value.withIncompleteGenerationFailure(null)
-                throw cancelled
-            } catch (memoryError: OutOfMemoryError) {
-                runCatching { active.cancelProcess() }
-                val failedModelName = activeModelFile.name
-                releaseResources()
-                mutableState.value = mutableState.value
-                    .withNativeMemoryFailure(
-                        "The device ran out of memory during local inference. The model was unloaded; free memory and load a smaller quantised model."
+                    val activeModelFile = loadedModelFile
+                    if (activeModelFile == null || !activeModelFile.isFile ||
+                        activeModelFile.length() < 1024L * 1024L
+                    ) {
+                        val failedModelName = mutableState.value.modelName
+                        releaseResources()
+                        mutableState.value = mutableState.value.withNativeMemoryFailure(
+                            "The imported model file is no longer available. Re-import it in Settings before generating replies."
+                        ).copy(modelName = failedModelName)
+                        return@withLock
+                    }
+
+                    val memoryDecision = evaluateCurrentMemory(activeModelFile)
+                    if (!memoryDecision.accepted) {
+                        mutableState.value = mutableState.value.withInferenceBlocked(
+                            "Inference paused to protect device memory. " + memoryDecision.explanation
+                        )
+                        return@withLock
+                    }
+
+                    currentCoroutineContext().ensureActive()
+                    mutableState.value = mutableState.value.copy(
+                        generating = true,
+                        response = "",
+                        error = null
                     )
-                    .copy(modelName = failedModelName)
-            } catch (error: Exception) {
-                mutableState.value = mutableState.value.withIncompleteGenerationFailure(
-                    error.message ?: "Local generation failed."
-                )
-            } finally {
-                mutableState.value = mutableState.value.copy(generating = false)
-            }
+                    val responseBuffer = StringBuilder()
+                    try {
+                        active.sendMessageAsync(prompt).collect { chunk ->
+                            val text = chunk.toString()
+                            if (responseBuffer.length + text.length > maxResponseChars) {
+                                responseBuffer.setLength(0)
+                                runCatching { active.cancelProcess() }
+                                mutableState.value = mutableState.value.copy(
+                                    response = "",
+                                    error = "The local model response exceeded the display safety limit."
+                                )
+                                throw IllegalStateException(
+                                    "The local model response exceeded the display safety limit."
+                                )
+                            }
+                            responseBuffer.append(text)
+                            mutableState.value = mutableState.value.copy(
+                                response = responseBuffer.toString()
+                            )
+                        }
+                    } catch (cancelled: CancellationException) {
+                        runCatching { active.cancelProcess() }
+                        mutableState.value = mutableState.value.withIncompleteGenerationFailure(null)
+                        throw cancelled
+                    } catch (memoryError: OutOfMemoryError) {
+                        runCatching { active.cancelProcess() }
+                        val failedModelName = activeModelFile.name
+                        releaseResources()
+                        mutableState.value = mutableState.value.withNativeMemoryFailure(
+                            "The device ran out of memory during local inference. The model was unloaded; free memory and load a smaller quantised model."
+                        ).copy(modelName = failedModelName)
+                    } catch (error: Exception) {
+                        mutableState.value = mutableState.value.withIncompleteGenerationFailure(
+                            error.message ?: "Local generation failed."
+                        )
+                    } finally {
+                        mutableState.value = mutableState.value.copy(generating = false)
+                    }
                 }
             }
         } finally {
