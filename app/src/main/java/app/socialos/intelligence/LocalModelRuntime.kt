@@ -180,6 +180,18 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
                 return@withLock
             }
 
+            // Native initialization can take long enough for an imported file to be
+            // replaced in place. Re-check the sampled identity before publishing this
+            // Engine as reusable; generate() checks again before every inference.
+            if (!modelFileMatchesIdentity(modelFile, requestedIdentity)) {
+                runCatching { candidate.close() }
+                mutableState.value = LocalModelState(
+                    error = "The imported model file changed while it was loading. Re-import it in Settings and try again.",
+                    modelName = modelFile.name
+                )
+                return@withLock
+            }
+
             engine = candidate
             loadedFileIdentity = requestedIdentity
             loadedModelFile = modelFile

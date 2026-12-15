@@ -34,3 +34,6 @@ The selected reply language is retained in app-private preferences across app re
 The parser also rejects three-option output when two reply bodies are duplicates after Unicode compatibility normalization and removal of punctuation, separators, whitespace and invisible format characters. Distinct symbol/emoji-only replies remain distinguishable. This prevents repeated model text from being presented as separate alternatives.
 
 Before reusing a loaded native model, PhoenixOS compares its canonical path, size, modification time and a SHA-256 fingerprint over five evenly distributed file windows. This is a lightweight in-place replacement detector, not a full-file integrity hash; the app does not reread multi-gigabyte model files in full on every inference.
+
+
+During native model initialization, PhoenixOS rechecks the imported file's lightweight identity before publishing the engine as reusable. If the file changed or disappeared while loading, the initialized candidate engine is closed and the load is rejected. The sampled fingerprint is a best-effort replacement detector, not a whole-file integrity proof; identity is checked again before each inference.

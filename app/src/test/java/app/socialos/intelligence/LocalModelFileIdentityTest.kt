@@ -149,6 +149,52 @@ class LocalModelFileIdentityTest {
     }
 
     @Test
+    fun modelFileIdentityRevalidationAcceptsUnchangedFile() {
+        val file = File.createTempFile("phoenix-model", ".litertlm")
+        try {
+            file.writeBytes(ByteArray(256 * 1024) { (it % 251).toByte() })
+            val expected = LocalModelFileIdentity.from(file)
+
+            assertEquals(true, modelFileMatchesIdentity(file, expected))
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun modelFileIdentityRevalidationRejectsReplacementDuringLoad() {
+        val file = File.createTempFile("phoenix-model", ".litertlm")
+        try {
+            file.writeBytes(ByteArray(512 * 1024) { 3 })
+            val expected = LocalModelFileIdentity.from(file)
+            val originalTimestamp = file.lastModified()
+
+            java.io.RandomAccessFile(file, "rw").use { output ->
+                output.seek(100L * 1024L)
+                output.write(ByteArray(64 * 1024) { 9 })
+            }
+            assertEquals(true, file.setLastModified(originalTimestamp))
+
+            assertEquals(false, modelFileMatchesIdentity(file, expected))
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun modelFileIdentityRevalidationRejectsMissingFile() {
+        val file = File.createTempFile("phoenix-model", ".litertlm")
+        try {
+            val expected = LocalModelFileIdentity.from(file)
+            assertEquals(true, file.delete())
+
+            assertEquals(false, modelFileMatchesIdentity(file, expected))
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
     fun rejectsMissingModelFiles() {
         val missing = File.createTempFile("phoenix-model", ".litertlm")
         missing.delete()

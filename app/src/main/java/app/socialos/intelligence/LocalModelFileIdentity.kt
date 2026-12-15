@@ -57,3 +57,12 @@ internal data class LocalModelFileIdentity(
         }
     }
 }
+
+
+/**
+ * Revalidates the lightweight model snapshot after native loading. This is a
+ * best-effort replacement detector; sampled fingerprints are not whole-file
+ * integrity proofs.
+ */
+internal fun modelFileMatchesIdentity(file: File, expected: LocalModelFileIdentity): Boolean =
+    runCatching { file.isFile && LocalModelFileIdentity.from(file) == expected }.getOrDefault(false)
