@@ -1035,6 +1035,8 @@ internal fun ContactsManagerCard() {
                                 evidenceIds.size == rawEvidenceIds.size &&
                                 evidenceIds.all { it > 0L } &&
                                 evidenceIds.distinct().size == evidenceIds.size
+                            val historyContentValid = version.status == "active" && version.statement.isNotBlank() &&
+                                version.confidence.isFinite() && version.confidence in 0f..1f
                             val availableEvidenceCount = evidenceIds.count { insightHistoryMessages.containsKey(it) }
                             val missingEvidenceCount = if (evidenceValid) evidenceIds.size - availableEvidenceCount else rawEvidenceIds.size
                             Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
@@ -1062,7 +1064,7 @@ internal fun ContactsManagerCard() {
                                         }
                                     }
                                     TextButton(
-                                        enabled = insightReviewBusyId == null && !insightHistoryLoading && evidenceValid && missingEvidenceCount == 0,
+                                        enabled = insightReviewBusyId == null && !insightHistoryLoading && historyContentValid && evidenceValid && missingEvidenceCount == 0,
                                         onClick = {
                                             if (insightReviewBusyId != null) return@TextButton
                                             scope.launch {

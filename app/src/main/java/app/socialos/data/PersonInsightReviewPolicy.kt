@@ -32,12 +32,19 @@ internal object PersonInsightReviewPolicy {
         currentInsightId: String,
         currentStatus: String,
         historyInsightId: String,
+        historyStatus: String,
+        historyStatement: String,
+        historyConfidence: Float,
         historyEvidenceIds: Collection<Long>,
         liveEvidenceIds: Collection<Long>
     ): Boolean =
         currentInsightId.isNotBlank() &&
             currentInsightId == historyInsightId &&
             currentStatus == "active" &&
+            historyStatus == "active" &&
+            historyStatement.isNotBlank() &&
+            historyConfidence.isFinite() &&
+            historyConfidence in 0f..1f &&
             historyEvidenceIds.isNotEmpty() &&
             historyEvidenceIds.all { it > 0L } &&
             historyEvidenceIds.distinct().size == historyEvidenceIds.size &&
