@@ -480,3 +480,7 @@ This is separate from ordinary reply generation.
 - PR #72 verification passed: test-only run `49579046452` completed unit tests and instrumentation-test source compilation successfully; zero artifacts. User-confirmed insight wording is now labelled separately from machine-observed message frequency.
 - PR #73 (`work/skip-noop-insight-corrections`) rejects unchanged/whitespace-only corrections and disables the no-op Save action. Test-only run `49579224917` is in progress; zero artifacts so far.
 - PR #74 (`work/history-source-excerpts`) shows up to two bounded source excerpts and dates per historical insight version, using the local cache and preserving the live-evidence restore gate. Test-only run `49579530725` is in progress; zero artifacts so far.
+
+- PR #73 verification passed: test-only run `49579224917` completed unit tests and instrumentation-test source compilation successfully; zero artifacts. No-op corrections are blocked in both the UI and transactional DAO.
+- PR #74 (`work/history-source-excerpts`) adds up to two bounded historical source excerpts per version, with dates; its test-only run `49579530725` remains in progress, with zero artifacts so far.
+- PR #75 (`work/separate-correction-from-old-evidence`) archives old supporting evidence with the previous version and clears it from the newly corrected wording, avoiding a false implication that old evidence supports a user rewrite. Its test-only run `49579890745` remains in progress, with zero artifacts so far.
