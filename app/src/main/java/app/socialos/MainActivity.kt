@@ -168,6 +168,8 @@ private fun PhoenixOSHome() {
     var styleReviewHasMore by remember { mutableStateOf(false) }
     var styleReviewLoadingMore by remember { mutableStateOf(false) }
     var styleReviewLoadStatus by remember { mutableStateOf("") }
+    var styleReviewSavingIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var styleReviewActionStatus by remember { mutableStateOf("") }
     var screenshotOcrText by remember { mutableStateOf("") }
     var screenshotOcrStatus by remember { mutableStateOf("") }
     var screenshotOcrBusy by remember { mutableStateOf(false) }
@@ -211,6 +213,40 @@ private fun PhoenixOSHome() {
         startup.exceptionOrNull()?.let { error ->
             if (error is DatabaseKeyUnavailableException) {
                 databaseRecoveryError = error.message ?: "The encrypted local archive could not be unlocked."
+            }
+        }
+    }
+
+    fun changeStyleReviewDecision(message: SocialMessage, decision: String?) {
+        if (message.id in styleReviewSavingIds) return
+        styleReviewSavingIds = styleReviewSavingIds + message.id
+        styleReviewActionStatus = ""
+        scope.launch {
+            try {
+                val refreshed = persistStyleReviewDecision(context, message.id, decision)
+                if (decision == null) {
+                    styleReviewDecisions = styleReviewDecisions - message.id
+                    val page = refreshed.unreviewedPage.orEmpty()
+                    styleReviewCandidates = page.take(20)
+                    page.take(20).lastOrNull()?.let {
+                        styleReviewCursorAt = it.receivedAt
+                        styleReviewCursorId = it.id
+                    }
+                    styleReviewHasMore = page.size > 20
+                } else {
+                    styleReviewDecisions = styleReviewDecisions + (message.id to decision)
+                    styleReviewCandidates = styleReviewCandidates.filterNot { it.id == message.id }
+                }
+                styleReviewRecent = refreshed.recent
+                styleProfile = withContext(Dispatchers.Default) {
+                    CommunicationStyleAnalyzer.analyze(refreshed.trustedMessages)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                styleReviewActionStatus = "Could not save that review decision. Please try again."
+            } finally {
+                styleReviewSavingIds = styleReviewSavingIds - message.id
             }
         }
     }
@@ -1086,6 +1122,9 @@ private fun PhoenixOSHome() {
                         Text("Review outgoing messages for your trusted baseline", style = MaterialTheme.typography.titleSmall)
                         Text("Only messages you approve become writing samples. Rejected and uncertain messages stay out of the baseline. Your decisions are saved in the encrypted local archive.", style = MaterialTheme.typography.bodySmall)
                         Text("${styleReviewDecisions.values.count { it == "approved" }} approved · ${styleReviewDecisions.values.count { it == "rejected" }} rejected · ${styleReviewDecisions.values.count { it == "uncertain" }} marked uncertain", style = MaterialTheme.typography.labelMedium)
+                        if (styleReviewActionStatus.isNotBlank()) {
+                            Text(styleReviewActionStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        }
                         if (styleReviewCandidates.isEmpty()) {
                             Text("No unreviewed outgoing messages in the current review batch. Import more conversation history to review additional samples.", style = MaterialTheme.typography.bodySmall)
                         } else {
@@ -1094,49 +1133,18 @@ private fun PhoenixOSHome() {
                                     Text(message.body.take(220), style = MaterialTheme.typography.bodyMedium)
                                     Text("From ${styleScanConversations.firstOrNull { it.conversationKey == message.conversationKey }?.displayLabel ?: "an archived conversation"} · ${java.text.DateFormat.getDateInstance().format(java.util.Date(message.receivedAt))}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        TextButton(onClick = {
-                                            scope.launch {
-                                                val decision = "approved"
-                                                val refreshed = DatabaseAccess.scope.withAccess {
-                                                    val dao = LocalDatabase.get(context).messageDao()
-                                                    dao.saveWritingStyleReview(WritingStyleReview(message.id, decision, System.currentTimeMillis()))
-                                                    dao.recentlyReviewedOutgoingForStyleReview() to
-                                                        dao.trustedOutgoingForStyleAnalysis()
-                                                }
-                                                styleReviewDecisions = styleReviewDecisions + (message.id to decision)
-                                                styleReviewCandidates = styleReviewCandidates.filterNot { it.id == message.id }
-                                                styleReviewRecent = refreshed.first
-                                                styleProfile = withContext(Dispatchers.Default) {
-                                                    CommunicationStyleAnalyzer.analyze(refreshed.second)
-                                                }
-                                            }
-                                        }) { Text("Approve") }
-                                        TextButton(onClick = {
-                                            scope.launch {
-                                                val decision = "rejected"
-                                                val recent = DatabaseAccess.scope.withAccess {
-                                                    val dao = LocalDatabase.get(context).messageDao()
-                                                    dao.saveWritingStyleReview(WritingStyleReview(message.id, decision, System.currentTimeMillis()))
-                                                    dao.recentlyReviewedOutgoingForStyleReview()
-                                                }
-                                                styleReviewDecisions = styleReviewDecisions + (message.id to decision)
-                                                styleReviewCandidates = styleReviewCandidates.filterNot { it.id == message.id }
-                                                styleReviewRecent = recent
-                                            }
-                                        }) { Text("Reject") }
-                                        TextButton(onClick = {
-                                            scope.launch {
-                                                val decision = "uncertain"
-                                                val recent = DatabaseAccess.scope.withAccess {
-                                                    val dao = LocalDatabase.get(context).messageDao()
-                                                    dao.saveWritingStyleReview(WritingStyleReview(message.id, decision, System.currentTimeMillis()))
-                                                    dao.recentlyReviewedOutgoingForStyleReview()
-                                                }
-                                                styleReviewDecisions = styleReviewDecisions + (message.id to decision)
-                                                styleReviewCandidates = styleReviewCandidates.filterNot { it.id == message.id }
-                                                styleReviewRecent = recent
-                                            }
-                                        }) { Text("Uncertain") }
+                                        TextButton(
+                                            enabled = message.id !in styleReviewSavingIds,
+                                            onClick = { changeStyleReviewDecision(message, "approved") }
+                                        ) { Text("Approve") }
+                                        TextButton(
+                                            enabled = message.id !in styleReviewSavingIds,
+                                            onClick = { changeStyleReviewDecision(message, "rejected") }
+                                        ) { Text("Reject") }
+                                        TextButton(
+                                            enabled = message.id !in styleReviewSavingIds,
+                                            onClick = { changeStyleReviewDecision(message, "uncertain") }
+                                        ) { Text("Uncertain") }
                                     }
                                 }
                                 HorizontalDivider()
@@ -1184,45 +1192,15 @@ private fun PhoenixOSHome() {
                                     Text("Current decision: $decision", style = MaterialTheme.typography.labelSmall)
                                     Row(Modifier.fillMaxWidth()) {
                                         listOf("approved" to "Approve", "rejected" to "Reject", "uncertain" to "Uncertain").forEach { (value, label) ->
-                                            TextButton(onClick = {
-                                                scope.launch {
-                                                    val refreshed = DatabaseAccess.scope.withAccess {
-                                                        val dao = LocalDatabase.get(context).messageDao()
-                                                        dao.saveWritingStyleReview(WritingStyleReview(message.id, value, System.currentTimeMillis()))
-                                                        dao.recentlyReviewedOutgoingForStyleReview() to
-                                                            dao.trustedOutgoingForStyleAnalysis()
-                                                    }
-                                                    styleReviewDecisions = styleReviewDecisions + (message.id to value)
-                                                    styleReviewRecent = refreshed.first
-                                                    styleProfile = withContext(Dispatchers.Default) {
-                                                        CommunicationStyleAnalyzer.analyze(refreshed.second)
-                                                    }
-                                                }
-                                            }) { Text(label) }
+                                            TextButton(
+                                                enabled = message.id !in styleReviewSavingIds,
+                                                onClick = { changeStyleReviewDecision(message, value) }
+                                            ) { Text(label) }
                                         }
-                                        TextButton(onClick = {
-                                            scope.launch {
-                                                val refreshed = DatabaseAccess.scope.withAccess {
-                                                    val dao = LocalDatabase.get(context).messageDao()
-                                                    dao.clearWritingStyleReview(message.id)
-                                                    val page = dao.firstUnreviewedOutgoingStyleReviewPage()
-                                                    Triple(
-                                                        page,
-                                                        dao.recentlyReviewedOutgoingForStyleReview(),
-                                                        dao.trustedOutgoingForStyleAnalysis()
-                                                    )
-                                                }
-                                                styleReviewDecisions = styleReviewDecisions - message.id
-                                                val page = refreshed.first
-                                                styleReviewCandidates = page.take(20)
-                                                page.take(20).lastOrNull()?.let { styleReviewCursorAt = it.receivedAt; styleReviewCursorId = it.id }
-                                                styleReviewHasMore = page.size > 20
-                                                styleReviewRecent = refreshed.second
-                                                styleProfile = withContext(Dispatchers.Default) {
-                                                    CommunicationStyleAnalyzer.analyze(refreshed.third)
-                                                }
-                                            }
-                                        }) { Text("Undo") }
+                                        TextButton(
+                                            enabled = message.id !in styleReviewSavingIds,
+                                            onClick = { changeStyleReviewDecision(message, null) }
+                                        ) { Text("Undo") }
                                     }
                                 }
                             }
