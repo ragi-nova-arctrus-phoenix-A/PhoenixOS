@@ -63,6 +63,17 @@ class ConversationMemoryIndexerTest {
         assertTrue(ConversationMemoryIndexer.expandQueryTerms("पैसा").contains("money"))
     }
 
+    @Test fun expandsAdditionalHindiAndHinglishSchoolHealthAndEventQueries() {
+        val health = ConversationMemoryIndexer.expandQueryTerms("doctor")
+        assertTrue(health.containsAll(listOf("doctor", "health", "hospital", "sehat", "डॉक्टर", "अस्पताल")))
+
+        val education = ConversationMemoryIndexer.expandQueryTerms("padhai")
+        assertTrue(education.containsAll(listOf("padhai", "school", "study", "पढ़ाई", "विद्यालय")))
+
+        val wedding = ConversationMemoryIndexer.expandQueryTerms("shaadi")
+        assertTrue(wedding.containsAll(listOf("shaadi", "wedding", "marriage", "विवाह")))
+    }
+
     @Test fun extractsDevanagariWordsIncludingCombiningMarks() {
         val terms = ConversationMemoryIndexer.extractTerms("यात्रा के लिए पैसा जमा करें")
         assertTrue(terms.contains("यात्रा"))
