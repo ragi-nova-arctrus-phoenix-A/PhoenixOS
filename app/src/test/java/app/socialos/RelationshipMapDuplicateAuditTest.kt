@@ -41,6 +41,20 @@ class RelationshipMapDuplicateAuditTest {
     }
 
     @Test
+    fun mapOmitsBlankAndSelfRelationshipEdgesButAuditCanCountThem() {
+        val valid = link("a", "b")
+        val malformed = listOf(link("", "b"), link("self", "self"), link(" ", "c"))
+        assertEquals(listOf(valid), relationshipMapDisplayLinks(listOf(valid) + malformed))
+        assertEquals(3, invalidRelationshipRecordCount(malformed))
+    }
+
+    @Test
+    fun invalidRelationshipCountDoesNotIncludeValidDuplicatePairs() {
+        val links = listOf(link("a", "b"), link("b", "a"), link("x", "x"))
+        assertEquals(1, invalidRelationshipRecordCount(links))
+    }
+
+    @Test
     fun exactDuplicateRowsAreCollapsedForMapButRetainedForReviewCount() {
         val duplicate = link("a", "b")
         assertEquals(listOf(duplicate), relationshipMapDisplayLinks(listOf(duplicate, duplicate)))
