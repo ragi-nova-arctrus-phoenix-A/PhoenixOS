@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -16,6 +17,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -26,10 +28,13 @@ import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
 import java.text.DateFormat
 import java.util.Date
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 @Composable
 fun ConversationArchiveCard() {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var conversations by remember { mutableStateOf<List<ArchivedConversation>>(emptyList()) }
     var search by remember { mutableStateOf("") }
     var messageSearch by remember { mutableStateOf("") }
@@ -39,6 +44,9 @@ fun ConversationArchiveCard() {
     var selected by remember { mutableStateOf<ArchivedConversation?>(null) }
     var messages by remember { mutableStateOf<List<SocialMessage>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
+    var deletingConversation by remember { mutableStateOf<ArchivedConversation?>(null) }
+    var deletionInProgress by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
         loading = true
@@ -91,6 +99,7 @@ fun ConversationArchiveCard() {
                 "Browse imported chats stored on this device.",
                 style = MaterialTheme.typography.bodySmall
             )
+            if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(
                 value = search,
                 onValueChange = { search = it },
@@ -153,6 +162,10 @@ fun ConversationArchiveCard() {
             selected?.let { conversation ->
                 androidx.compose.material3.HorizontalDivider()
                 Text(conversation.displayLabel, style = MaterialTheme.typography.titleSmall)
+                TextButton(
+                    onClick = { deletingConversation = conversation },
+                    enabled = !deletionInProgress
+                ) { Text("Delete this conversation") }
                 OutlinedTextField(
                     value = messageSearch,
                     onValueChange = { messageSearch = it },
@@ -191,5 +204,56 @@ fun ConversationArchiveCard() {
                 }
             }
         }
+    }
+
+    deletingConversation?.let { target ->
+        AlertDialog(
+            onDismissRequest = { if (!deletionInProgress) deletingConversation = null },
+            title = { Text("Delete imported conversation?") },
+            text = {
+                Text(
+                    "This permanently removes ${target.displayLabel} and its messages from this device, including source-import records, sender links, media references, and derived evidence. Saved person profiles and manually confirmed relationships remain. Older insight versions may show their source messages as unavailable. This cannot be undone."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !deletionInProgress,
+                    onClick = {
+                        if (deletionInProgress) return@TextButton
+                        scope.launch {
+                            deletionInProgress = true
+                            try {
+                                val deletedCount = DatabaseAccess.scope.withAccess {
+                                    LocalDatabase.get(context).archiveDao().deleteConversationData(target.conversationKey)
+                                }
+                                if (deletedCount == null) {
+                                    status = "This conversation was already removed."
+                                } else {
+                                    conversations = conversations.filterNot { it.conversationKey == target.conversationKey }
+                                    if (selected?.conversationKey == target.conversationKey) {
+                                        selected = null
+                                        messages = emptyList()
+                                        messageSearch = ""
+                                    }
+                                    status = "Conversation deleted. Removed $deletedCount message(s) from this device."
+                                }
+                                deletingConversation = null
+                            } catch (error: Exception) {
+                                if (error is CancellationException) throw error
+                                status = error.message ?: "Could not delete this conversation."
+                            } finally {
+                                deletionInProgress = false
+                            }
+                        }
+                    }
+                ) { Text(if (deletionInProgress) "Deleting…" else "Delete permanently") }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !deletionInProgress,
+                    onClick = { deletingConversation = null }
+                ) { Text("Cancel") }
+            }
+        )
     }
 }
