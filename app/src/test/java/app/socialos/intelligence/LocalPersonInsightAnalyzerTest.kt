@@ -21,7 +21,7 @@ class LocalPersonInsightAnalyzerTest {
     listOf(msg(1,"TRIP"),msg(2,"TRAIN"),msg(3,"HOLIDAY")),
     10000
    )
-   assertEquals("travel", result.single().insight.insightId.let { "travel" })
+   assertTrue(result.single().insight.statement.contains("travel and places"))
    assertEquals(3, result.single().evidence.size)
   } finally {
    Locale.setDefault(previousLocale)
