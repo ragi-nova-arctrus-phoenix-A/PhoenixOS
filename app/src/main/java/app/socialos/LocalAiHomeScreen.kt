@@ -1,5 +1,7 @@
 package app.socialos
 
+import android.content.Context
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.animation.animateContentSize
 import androidx.activity.result.contract.ActivityResultContracts
@@ -32,6 +34,7 @@ import app.socialos.intelligence.ReplyDraft
 import app.socialos.intelligence.LocalReplyParser
 import app.socialos.intelligence.LocalModelPromptBuilder
 import app.socialos.intelligence.ReplyLanguagePreference
+import app.socialos.intelligence.ReplyLanguagePreferenceCodec
 import app.socialos.intelligence.LocalModelRuntimeAdapter
 import app.socialos.intelligence.CommunicationStyleProfile
 import app.socialos.intelligence.LocalModelProviderRegistry
@@ -68,7 +71,16 @@ internal fun LocalAiHomeScreen(
     var selectedConversation by remember { mutableStateOf<ArchivedConversation?>(null) }
     var conversationMenuOpen by remember { mutableStateOf(false) }
     var focus by remember { mutableStateOf("") }
-    var replyLanguage by rememberSaveable { mutableStateOf(ReplyLanguagePreference.ENGLISH) }
+    val languagePreferences = remember(context) {
+        context.getSharedPreferences("phoenixos_ai", Context.MODE_PRIVATE)
+    }
+    var replyLanguage by rememberSaveable {
+        mutableStateOf(
+            ReplyLanguagePreferenceCodec.decode(
+                languagePreferences.getString(ReplyLanguagePreferenceCodec.STORAGE_KEY, null)
+            )
+        )
+    }
     var replyLanguageMenuOpen by remember { mutableStateOf(false) }
     var contextBundle by remember { mutableStateOf<LocalContextBundle?>(null) }
     var contextStatus by remember { mutableStateOf("Choose an archived conversation to prepare local context.") }
@@ -90,6 +102,18 @@ internal fun LocalAiHomeScreen(
         replyRequestInProgress = false
         replyDrafts = emptyList()
         replyStatus = ""
+    }
+
+    fun selectReplyLanguage(preference: ReplyLanguagePreference) {
+        if (replyLanguage != preference) {
+            replyLanguage = preference
+            languagePreferences.edit()
+                .putString(ReplyLanguagePreferenceCodec.STORAGE_KEY, ReplyLanguagePreferenceCodec.encode(preference))
+                .apply()
+            invalidateReplyContext()
+            replyStatus = "Reply language changed. Generate new drafts to apply it."
+        }
+        replyLanguageMenuOpen = false
     }
 
     LaunchedEffect(Unit) {
@@ -321,17 +345,11 @@ internal fun LocalAiHomeScreen(
                     ) {
                         DropdownMenuItem(
                             text = { Text("English (default)") },
-                            onClick = {
-                                replyLanguage = ReplyLanguagePreference.ENGLISH
-                                replyLanguageMenuOpen = false
-                            }
+                            onClick = { selectReplyLanguage(ReplyLanguagePreference.ENGLISH) }
                         )
                         DropdownMenuItem(
                             text = { Text("Hinglish") },
-                            onClick = {
-                                replyLanguage = ReplyLanguagePreference.HINGLISH
-                                replyLanguageMenuOpen = false
-                            }
+                            onClick = { selectReplyLanguage(ReplyLanguagePreference.HINGLISH) }
                         )
                     }
                 }
