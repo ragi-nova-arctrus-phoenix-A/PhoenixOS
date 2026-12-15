@@ -3,7 +3,7 @@ name: Test-only verification # Verify bounded JSON prompts, cancellation safety 
 on:
   # Keep one PR verification run; avoid duplicate work for the matching branch push.
   pull_request:
-    branches: [ "work/database-lease-child-coroutine-audit", "work/writing-style-identity-check", "work/relationship-map-search", "work/person-profile-navigation", "work/profile-history-pagination", "work/relationship-edit-integrity", "work/relationship-map-duplicate-audit", "work/relationship-map-accessibility" ]
+    branches: [ "work/database-lease-child-coroutine-audit", "work/writing-style-identity-check", "work/relationship-map-search", "work/person-profile-navigation", "work/profile-history-pagination", "work/relationship-edit-integrity", "work/relationship-map-duplicate-audit", "work/relationship-map-accessibility", "work/context-budget-overflow-safety" ]
     types: [ opened, reopened ]
   workflow_dispatch:
 
