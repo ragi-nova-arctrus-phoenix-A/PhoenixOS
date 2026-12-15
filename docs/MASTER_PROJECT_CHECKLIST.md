@@ -248,10 +248,10 @@ This is separate from ordinary reply generation.
 
 ### Google Messages / Android Messages
 - [ ] Preserve default SMS-role requirements
-- [~] Investigate supported history access (SMS/MMS access is constrained by default-handler and Play policy requirements; ordinary third-party apps cannot claim complete RCS access)
+- [~] Investigate supported history access (user-selected SMS Backup & Restore XML snapshot import added; no direct Google Messages access, default SMS role, MMS or RCS)
 - [ ] Handle live updates only where permitted
 - [ ] Respect Android restrictions
-- [ ] Do not claim unsupported RCS access or sending
+- [x] Do not claim unsupported RCS access or sending (SMS export UI explicitly excludes MMS/RCS, live updates and sending)
 
 ### Other platforms
 - [ ] Instagram messaging capability investigation
@@ -583,3 +583,7 @@ This is separate from ordinary reply generation.
 - PR #105 (`work/map-to-person-profile-navigation`) adds an explicit Open profile action to selected people on the Relationship Map and carries the selected contact ID into the People screen so the matching profile opens automatically. Test-only CI pending; visual/device verification remains outstanding.
 
 - PR #106 (`work/connector-capability-truth-and-status-ui`) corrects the connector registry and Settings UI to show only currently usable capabilities: WhatsApp user-selected TXT snapshots and optional ZIP attachment matching; Telegram and Google Messages are not connected, with no unsupported history/live-update/send claims. Test-only CI pending; no APK or artifact.
+
+- PR #107 (`work/android-sms-backup-xml-import`) adds a user-selected SMS Backup & Restore XML snapshot importer. It securely rejects DOCTYPE/external entities, caps input at 20 MB and 50,000 records, imports only incoming/sent SMS, groups stable threads by normalised address, preserves source provenance and deduplicates repeated messages. The Conversations screen exposes the importer; MMS/RCS/live sync/sending are explicitly excluded. Test-only CI pending; no APK or artifact.
+
+- PR #107 initial CI run `49613897306` failed at Kotlin compilation because the Android SDK does not expose `XMLConstants.ACCESS_EXTERNAL_DTD/SCHEMA`. The parser now uses the secure-processing feature with DOCTYPE and external-entity features disabled. The failed run produced no artifacts; corrected-head test-only CI is pending and must pass before this feature is counted as verified.

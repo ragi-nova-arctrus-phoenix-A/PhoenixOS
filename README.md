@@ -15,7 +15,7 @@ PhoenixOS is an Android app foundation for analysing conversations locally and r
 ## Platform plan
 - **Telegram:** not connected. TDLib remains blocked pending written clarification/permission for PhoenixOS AI use under Telegram API Terms section 1.5; no history, live updates, attachments or sending are currently available.
 - **WhatsApp:** user-selected plain-text chat exports can now be imported locally. This is a snapshot, not live personal-inbox synchronisation. No business-account conversion is required.
-- **Google Messages:** keep Google Messages as default. Do not claim RCS history access. SMS/RCS reading and sending are not enabled; any future integration requires a separate Android/API and distribution-policy review.
+- **Android SMS backup:** user-selected SMS Backup & Restore XML can be imported as a local SMS snapshot without becoming the default SMS app or requesting SMS permissions. MMS, RCS, live updates and sending are not supported; this is not direct Google Messages access.
 - **Instagram (deferred):** investigate user-requested Instagram account-data exports as a possible one-time, user-selected DM-history import. Treat export contents and formats as subject to verification; this does not imply live inbox sync, attachment completeness or a supported sending API. Revisit after the active Telegram, archive and reliability work. No session scraping, credential collection or private-app-database access.
 
 Each connector declares its own history, live-update, attachment and sending capabilities. Planned capabilities are not presented as implemented features.
