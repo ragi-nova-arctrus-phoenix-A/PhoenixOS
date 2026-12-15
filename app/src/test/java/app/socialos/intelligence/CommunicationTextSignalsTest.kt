@@ -43,4 +43,15 @@ class CommunicationTextSignalsTest {
         assertTrue(CommunicationTextSignals.containsEmoji("🇮🇳"))
     }
 
+    @Test fun detectsQuestionPunctuationAcrossScripts() {
+        assertTrue(CommunicationTextSignals.containsQuestionMark("Coming?"))
+        assertTrue(CommunicationTextSignals.containsQuestionMark("هل أنت هنا؟"))
+        assertTrue(CommunicationTextSignals.containsQuestionMark("Really？"))
+        assertTrue(CommunicationTextSignals.containsQuestionMark("¿Vienes mañana"))
+    }
+
+    @Test fun ordinaryTextWithoutQuestionPunctuationIsNotAQuestion() {
+        assertFalse(CommunicationTextSignals.containsQuestionMark("See you tomorrow"))
+    }
+
 }
