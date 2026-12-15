@@ -796,10 +796,16 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
             availableStorageBytes?.let { bytes ->
                 val freeMb = bytes / (1024L * 1024L)
                 val freeText = if (freeMb >= 1024L) "${freeMb / 1024L} GB" else "${freeMb} MB"
+                val canImportMinimumModel = LocalModelStore.canImportAtAvailableStorage(bytes)
                 Text(
-                    "Free storage: $freeText · PhoenixOS keeps at least 64 MB available during import.",
+                    if (canImportMinimumModel) {
+                        "Free storage: $freeText · PhoenixOS keeps at least 64 MB available during import."
+                    } else {
+                        "Low storage: $freeText free. Free more space before importing a model."
+                    },
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (canImportMinimumModel) MaterialTheme.colorScheme.onSurfaceVariant
+                    else MaterialTheme.colorScheme.error
                 )
             }
 
