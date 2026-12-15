@@ -57,6 +57,7 @@ internal fun confirmedRelationshipProfiles(
     people: List<ContactIdentity>,
     links: List<RelationshipLink>
 ): List<Pair<ContactIdentity, RelationshipLink>> {
+    if (personId.isBlank()) return emptyList()
     return links.asSequence()
         .filter { it.personAId == personId || it.personBId == personId }
         .mapNotNull { link ->
