@@ -40,6 +40,16 @@ internal fun chunkMessageIdsForLookup(messageIds: List<Long>, chunkSize: Int = 4
     return messageIds.distinct().chunked(chunkSize)
 }
 
+internal fun isCurrentInsightHistoryRequest(
+    currentGeneration: Int,
+    requestGeneration: Int,
+    currentInsightId: String?,
+    requestedInsightId: String
+): Boolean =
+    currentGeneration == requestGeneration &&
+        currentInsightId != null &&
+        currentInsightId == requestedInsightId
+
 internal enum class ProfileMessageDirection {
     ALL,
     INCOMING,
@@ -730,17 +740,17 @@ internal fun ContactsManagerCard() {
                                                         }
                                                         history to messages.associateBy { it.id }
                                                     }
-                                                    if (insightHistoryLoadGeneration == requestGeneration && historyForInsight?.insightId == insight.insightId) {
+                                                    if (isCurrentInsightHistoryRequest(insightHistoryLoadGeneration, requestGeneration, historyForInsight?.insightId, insight.insightId)) {
                                                         insightHistory = loaded.first
                                                         insightHistoryMessages = loaded.second
                                                     }
                                                 } catch (error: Exception) {
                                                     if (error is CancellationException) throw error
-                                                    if (insightHistoryLoadGeneration == requestGeneration) {
+                                                    if (isCurrentInsightHistoryRequest(insightHistoryLoadGeneration, requestGeneration, historyForInsight?.insightId, insight.insightId)) {
                                                         insightReviewStatus = error.message ?: "Could not load this insight's version history."
                                                     }
                                                 } finally {
-                                                    if (insightHistoryLoadGeneration == requestGeneration) insightHistoryLoading = false
+                                                    if (isCurrentInsightHistoryRequest(insightHistoryLoadGeneration, requestGeneration, historyForInsight?.insightId, insight.insightId)) insightHistoryLoading = false
                                                 }
                                             }
                                         },
