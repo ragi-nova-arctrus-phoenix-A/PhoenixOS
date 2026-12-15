@@ -295,7 +295,10 @@ internal fun ContactsManagerCard() {
         val conversationCount = linked.map { it.conversationKey }.distinct().size
         val connectedPeople = confirmedRelationshipProfiles(person.contactId, contacts, relationshipLinks)
         AlertDialog(
-            onDismissRequest = { viewingProfile = null },
+            onDismissRequest = {
+                viewingProfile = null
+                profileNavigationStack = emptyList()
+            },
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     AvatarBadge(person.avatarKey)
