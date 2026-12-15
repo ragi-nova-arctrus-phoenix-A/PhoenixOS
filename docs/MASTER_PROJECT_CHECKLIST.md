@@ -563,3 +563,5 @@ This is separate from ordinary reply generation.
 - PR #94 verification passed: test-only run `49607175799` completed unit tests and instrumentation-test source compilation successfully; zero artifacts. History search can match the same confidence label users see in the archived-version list.
 - PR #95's first test run `49607377595` exposed a regression: multi-term normalization had removed underscore-form origin matching (`USER_CONFIRMED`). The search helper now retains both the stored enum and its human-readable form; corrected test-only run `49607964807` is in progress.
 - PR #97's first run was cancelled after a source update; corrected test-only run `49608217296` is in progress. The bounded evidence-preview change remains unverified until this run completes.
+
+- PR #95 corrected verification passed: test-only run `49607964807` completed unit tests and instrumentation-test source compilation successfully; zero artifacts. Multi-term search now preserves both stored enum-form origins and human-readable origin labels, while requiring all query terms to match.
