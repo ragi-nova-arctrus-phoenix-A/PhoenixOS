@@ -39,6 +39,30 @@ class ConfirmedRelationshipProfilesTest {
     }
 
     @Test
+    fun backNavigationReturnsPreviousKnownProfileAndPopsOneEntry() {
+        val people = listOf(person("a", "Aarav"), person("b", "Mira"))
+        val (previous, remaining) = popProfileNavigationTarget(listOf("a", "b"), people)
+        assertEquals("Mira", previous?.displayName)
+        assertEquals(listOf("a"), remaining)
+    }
+
+    @Test
+    fun backNavigationSafelySkipsDeletedProfileAndClearsItsEntry() {
+        val people = listOf(person("a", "Aarav"))
+        val (previous, remaining) = popProfileNavigationTarget(listOf("missing"), people)
+        assertEquals(null, previous)
+        assertEquals(emptyList<String>(), remaining)
+    }
+
+    @Test
+    fun emptyBackStackDoesNotChangeNavigationState() {
+        val stack = emptyList<String>()
+        val (previous, remaining) = popProfileNavigationTarget(stack, listOf(person("a", "Aarav")))
+        assertEquals(null, previous)
+        assertEquals(stack, remaining)
+    }
+
+    @Test
     fun unrelatedProfilesReturnNoNavigationTargets() {
         val people = listOf(person("self", "Self"), person("a", "Aarav"))
         assertEquals(emptyList<String>(), confirmedRelationshipProfiles("self", people, listOf(link("a", "unknown"))).map { it.first.displayName })
