@@ -36,4 +36,5 @@ Analysis is performed locally. Pasted sample text is not imported into the archi
 
 - Saved people can be filtered locally by display name without changing or merging identities.
 - Imported sender labels can be filtered by sender label, conversation label, or their explicitly linked person.
-- Search is presentation-only: it does not alter identity links, profile evidence, or stored messages.
+- A one-tap filter narrows sender labels to unlinked participants, and the list reports the visible and total unlinked counts.
+- Search and filtering are presentation-only: they do not alter identity links, profile evidence, or stored messages.
