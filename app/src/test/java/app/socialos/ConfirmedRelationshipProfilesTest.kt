@@ -55,6 +55,14 @@ class ConfirmedRelationshipProfilesTest {
     }
 
     @Test
+    fun backNavigationSkipsDeletedEntriesToNearestKnownProfile() {
+        val people = listOf(person("a", "Aarav"))
+        val (previous, remaining) = popProfileNavigationTarget(listOf("a", "deleted"), people)
+        assertEquals("Aarav", previous?.displayName)
+        assertEquals(emptyList<String>(), remaining)
+    }
+
+    @Test
     fun emptyBackStackDoesNotChangeNavigationState() {
         val stack = emptyList<String>()
         val (previous, remaining) = popProfileNavigationTarget(stack, listOf(person("a", "Aarav")))
