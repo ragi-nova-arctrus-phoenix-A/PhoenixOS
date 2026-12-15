@@ -247,7 +247,7 @@ internal fun ContactsManagerCard() {
         communicationPatternExamples = communicationData?.second.orEmpty()
         communicationPatternsLoading = false
         profileInsightsLoading = contactId != null
-        val insightData = if (contactId == null) Triple(emptyList<PersonInsight>(), emptyMap<String, List<PersonInsightEvidence>>(), emptyList<PendingPersonInsightUpdate>() to (emptyMap<String, List<PendingPersonInsightUpdateEvidence>>() to emptyMap<Long, SocialMessage>())) else runCatchingCancellable {
+        val insightData = if (contactId == null) Triple(emptyList<PersonInsight>(), emptyMap<String, List<PersonInsightEvidence>>(), emptyList<PendingPersonInsightUpdate>() to (emptyMap<String, List<PendingPersonInsightUpdateEvidence>>() to emptyMap<Long, InsightHistoryMessagePreview>())) else runCatchingCancellable {
             DatabaseAccess.scope.withAccess {
                 val dao = LocalDatabase.get(context).archiveDao()
                 val insights = dao.activePersonInsights(contactId)
@@ -257,7 +257,7 @@ internal fun ContactsManagerCard() {
                 val updateMessages = if (updateIds.isEmpty()) emptyList() else LocalDatabase.get(context).messageDao().historyMessagePreviewsByIds(updateIds)
                 Triple(insights, insights.associate { insight -> insight.insightId to dao.evidenceForInsight(insight.insightId) }, updates to (updateEvidence to updateMessages.associateBy { it.id }))
             }
-        }.getOrDefault(Triple(emptyList<PersonInsight>(), emptyMap<String, List<PersonInsightEvidence>>(), emptyList<PendingPersonInsightUpdate>() to (emptyMap<String, List<PendingPersonInsightUpdateEvidence>>() to emptyMap<Long, SocialMessage>())))
+        }.getOrDefault(Triple(emptyList<PersonInsight>(), emptyMap<String, List<PersonInsightEvidence>>(), emptyList<PendingPersonInsightUpdate>() to (emptyMap<String, List<PendingPersonInsightUpdateEvidence>>() to emptyMap<Long, InsightHistoryMessagePreview>())))
         profileInsights = insightData.first
         profileEvidence = insightData.second
         pendingProfileUpdates = insightData.third.first
