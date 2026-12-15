@@ -64,3 +64,12 @@ Analysis is performed locally. Pasted sample text is not imported into the archi
 - The result count explicitly distinguishes matching messages from total loaded messages.
 - Search is local and presentation-only; it does not change sender links or stored message content.
 - The UI clarifies that older pages must be loaded before they can be included in the search.
+
+
+## Confirmed relationship edit integrity
+
+- Relationship endpoints are normalized into a stable key regardless of selection order.
+- Editing a legacy reverse-ordered relationship removes its old key before saving the normalized key, avoiding a duplicate row.
+- A proposed pair is checked against all existing relationships in either direction.
+- Editing cannot silently overwrite a second existing relationship for the same two people; the UI explains that the duplicate must be resolved first.
+- Blank IDs and self-links are rejected by the pair-normalization helper.
