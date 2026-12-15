@@ -74,6 +74,24 @@ class ConversationMemoryIndexerTest {
         assertTrue(wedding.containsAll(listOf("shaadi", "wedding", "marriage", "विवाह")))
     }
 
+    @Test fun expandsRelationshipAndFamilyTermsAcrossScripts() {
+        assertTrue(
+            ConversationMemoryIndexer.expandQueryTerms("dost").containsAll(
+                listOf("dost", "friend", "friends", "दोस्त", "मित्र")
+            )
+        )
+        assertTrue(
+            ConversationMemoryIndexer.expandQueryTerms("parivaar").containsAll(
+                listOf("parivaar", "family", "परिवार", "घरवाले")
+            )
+        )
+        assertTrue(
+            ConversationMemoryIndexer.expandQueryTerms("bhai").containsAll(
+                listOf("bhai", "brother", "भाई", "भैया")
+            )
+        )
+    }
+
     @Test fun extractsDevanagariWordsIncludingCombiningMarks() {
         val terms = ConversationMemoryIndexer.extractTerms("यात्रा के लिए पैसा जमा करें")
         assertTrue(terms.contains("यात्रा"))
