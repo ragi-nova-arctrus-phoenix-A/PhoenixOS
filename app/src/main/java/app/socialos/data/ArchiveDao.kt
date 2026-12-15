@@ -48,8 +48,16 @@ interface ArchiveDao {
  @Query("SELECT * FROM person_insights WHERE insightId=:insightId LIMIT 1") suspend fun personInsight(insightId:String):PersonInsight?
  @Query("SELECT * FROM person_insight_evidence WHERE insightId=:insightId ORDER BY observedAt DESC") suspend fun evidenceForInsight(insightId:String):List<PersonInsightEvidence>
  @Query("DELETE FROM person_insight_evidence WHERE insightId=:insightId") suspend fun deleteEvidenceForInsight(insightId:String)
- @Query("UPDATE person_insights SET status=:status,statement=:statement,updatedAt=:updatedAt WHERE insightId=:insightId") suspend fun reviewPersonInsight(insightId:String,status:String,statement:String,updatedAt:Long)
- @Query("UPDATE person_insights SET status='active',origin='user_confirmed',statement=:statement,updatedAt=:updatedAt WHERE insightId=:insightId") suspend fun confirmPersonInsight(insightId:String,statement:String,updatedAt:Long)
+ @Query("UPDATE person_insights SET status=:status,statement=:statement,updatedAt=:updatedAt WHERE insightId=:insightId AND status='active'") suspend fun updateActivePersonInsightReview(insightId:String,status:String,statement:String,updatedAt:Long):Int
+ @Transaction suspend fun reviewPersonInsight(insightId:String,status:String,statement:String,updatedAt:Long):Boolean {
+    if (!PersonInsightReviewPolicy.canDismiss(status, statement)) return false
+    return updateActivePersonInsightReview(insightId,status,statement.trim(),updatedAt) == 1
+ }
+ @Query("UPDATE person_insights SET status='active',origin='user_confirmed',statement=:statement,updatedAt=:updatedAt WHERE insightId=:insightId AND status='active'") suspend fun updateActivePersonInsightConfirmation(insightId:String,statement:String,updatedAt:Long):Int
+ @Transaction suspend fun confirmPersonInsight(insightId:String,statement:String,updatedAt:Long):Boolean {
+    if (!PersonInsightReviewPolicy.canConfirm(statement)) return false
+    return updateActivePersonInsightConfirmation(insightId,statement.trim(),updatedAt) == 1
+ }
  @Query("DELETE FROM person_insights WHERE insightId=:insightId") suspend fun deletePersonInsight(insightId:String)
  @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun savePendingPersonInsightUpdate(update:PendingPersonInsightUpdate)
  @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun savePendingPersonInsightUpdateEvidence(evidence:List<PendingPersonInsightUpdateEvidence>)
@@ -58,13 +66,17 @@ interface ArchiveDao {
  @Query("SELECT u.* FROM pending_person_insight_updates u INNER JOIN person_insights i ON i.insightId=u.insightId WHERE i.contactId=:contactId AND u.status='pending' ORDER BY u.observedAt DESC") suspend fun pendingUpdatesForContact(contactId:String):List<PendingPersonInsightUpdate>
  @Query("SELECT * FROM pending_person_insight_update_evidence WHERE insightId=:insightId ORDER BY observedAt DESC") suspend fun pendingUpdateEvidence(insightId:String):List<PendingPersonInsightUpdateEvidence>
  @Query("DELETE FROM pending_person_insight_update_evidence WHERE insightId=:insightId") suspend fun deletePendingUpdateEvidence(insightId:String)
- @Query("UPDATE pending_person_insight_updates SET status='kept' WHERE insightId=:insightId AND status='pending'") suspend fun keepCurrentInsight(insightId:String)
+ @Query("UPDATE pending_person_insight_updates SET status='kept' WHERE insightId=:insightId AND status='pending' AND EXISTS (SELECT 1 FROM person_insights WHERE person_insights.insightId=:insightId AND person_insights.status='active')") suspend fun markPendingInsightKept(insightId:String):Int
+ @Transaction suspend fun keepCurrentInsight(insightId:String):Boolean =
+    markPendingInsightKept(insightId) == 1
  @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun savePersonInsightHistory(history:PersonInsightHistory)
  @Query("SELECT * FROM person_insight_history WHERE insightId=:insightId ORDER BY archivedAt DESC") suspend fun personInsightHistory(insightId:String):List<PersonInsightHistory>
  @androidx.room.Transaction
- suspend fun acceptPendingPersonInsightUpdate(insightId:String,historyId:String,now:Long) {
-    val current = personInsight(insightId) ?: return
-    val proposal = pendingUpdate(insightId) ?: return
+ suspend fun acceptPendingPersonInsightUpdate(insightId:String,historyId:String,now:Long):Boolean {
+    val current = personInsight(insightId) ?: return false
+    val proposal = pendingUpdate(insightId) ?: return false
+    val proposedEvidence = pendingUpdateEvidence(insightId)
+    if (!PersonInsightReviewPolicy.canAcceptPendingUpdate(current.status,proposal.status,proposedEvidence.map { it.messageId })) return false
     val previousEvidence = evidenceForInsight(insightId)
     savePersonInsightHistory(PersonInsightHistory(historyId,current.insightId,current.statement,current.confidence,current.origin,current.status,current.createdAt,current.updatedAt,current.lastObservedAt,previousEvidence.joinToString(",") { it.messageId.toString() },now))
     savePersonInsight(current.copy(statement=proposal.proposedStatement,confidence=proposal.confidence,origin="observed",status="active",updatedAt=now,lastObservedAt=proposal.observedAt))
@@ -72,6 +84,7 @@ interface ArchiveDao {
     pendingUpdateEvidence(insightId).forEach { item -> addPersonInsightEvidence(PersonInsightEvidence(insightId,item.messageId,item.conversationKey,item.observedAt)) }
     deletePendingUpdateEvidence(insightId)
     deletePendingUpdate(insightId)
+    return true
  }
  @Query("DELETE FROM pending_person_insight_updates WHERE insightId=:insightId") suspend fun deletePendingUpdate(insightId:String)
 
