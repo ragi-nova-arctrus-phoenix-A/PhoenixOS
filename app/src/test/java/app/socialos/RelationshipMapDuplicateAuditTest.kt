@@ -1,0 +1,49 @@
+package app.socialos
+
+import app.socialos.data.RelationshipLink
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class RelationshipMapDuplicateAuditTest {
+    private fun link(a: String, b: String, label: String = "Friend") = RelationshipLink(
+        personAId = a,
+        personBId = b,
+        relationshipLabel = label,
+        note = "",
+        createdAt = 1L
+    )
+
+    @Test
+    fun mapDisplaysOneEdgeForReverseOrderedDuplicateRecords() {
+        val original = link("z", "a", "Friend")
+        val duplicate = link("a", "z", "Colleague")
+        val unrelated = link("b", "c")
+        assertEquals(
+            listOf(original, unrelated),
+            relationshipMapDisplayLinks(listOf(original, duplicate, unrelated))
+        )
+    }
+
+    @Test
+    fun duplicateCountsGroupBothEndpointOrders() {
+        val counts = relationshipPairDuplicateCounts(
+            listOf(link("z", "a"), link("a", "z"), link("b", "c"), link("b", "c"))
+        )
+        assertEquals(2, counts.size)
+        assertEquals(2, counts["a" to "z"])
+        assertEquals(2, counts["b" to "c"])
+    }
+
+    @Test
+    fun singleAndMalformedPairsAreNotReportedAsDuplicates() {
+        val links = listOf(link("a", "b"), link("", "b"), link("self", "self"))
+        assertEquals(emptyMap<Pair<String, String>, Int>(), relationshipPairDuplicateCounts(links))
+    }
+
+    @Test
+    fun exactDuplicateRowsAreCollapsedForMapButRetainedForReviewCount() {
+        val duplicate = link("a", "b")
+        assertEquals(listOf(duplicate), relationshipMapDisplayLinks(listOf(duplicate, duplicate)))
+        assertEquals(2, relationshipPairDuplicateCounts(listOf(duplicate, duplicate))["a" to "b"])
+    }
+}
