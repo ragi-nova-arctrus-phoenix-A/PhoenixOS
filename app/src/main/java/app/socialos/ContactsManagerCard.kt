@@ -186,6 +186,7 @@ internal fun ContactsManagerCard() {
     var profileInsightsLoading by remember { mutableStateOf(false) }
     var historyForInsight by remember { mutableStateOf<PersonInsight?>(null) }
     var insightHistory by remember { mutableStateOf<List<PersonInsightHistory>>(emptyList()) }
+    var expandedHistoryEvidenceIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var insightHistoryMessages by remember { mutableStateOf<Map<Long, InsightHistoryMessagePreview>>(emptyMap()) }
     var insightHistoryLoading by remember { mutableStateOf(false) }
     var insightHistoryLoadGeneration by remember { mutableStateOf(0) }
@@ -1051,7 +1052,7 @@ internal fun ContactsManagerCard() {
 
     historyForInsight?.let { insight ->
         AlertDialog(
-            onDismissRequest = { insightHistoryLoadGeneration += 1; insightHistoryLoading = false; historyForInsight = null; insightHistory = emptyList(); insightHistoryMessages = emptyMap() },
+            onDismissRequest = { insightHistoryLoadGeneration += 1; insightHistoryLoading = false; historyForInsight = null; insightHistory = emptyList(); insightHistoryMessages = emptyMap(); expandedHistoryEvidenceIds = emptySet() },
             title = { Text("Previous versions · ${insight.category}") },
             text = {
                 Column(
@@ -1072,6 +1073,8 @@ internal fun ContactsManagerCard() {
                                 version.confidence.isFinite() && version.confidence in 0f..1f
                             val availableEvidenceIds = PersonInsightReviewPolicy.availableHistoryEvidenceIds(evidenceIds, insightHistoryMessages.keys)
                             val availableEvidenceCount = availableEvidenceIds.size
+                            val historyEvidenceExpanded = version.historyId in expandedHistoryEvidenceIds
+                            val visibleEvidenceIds = if (historyEvidenceExpanded) availableEvidenceIds else availableEvidenceIds.take(2)
                             val missingEvidenceCount = if (evidenceValid) evidenceIds.size - availableEvidenceCount else rawEvidenceIds.size
                             Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
                                 Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1086,9 +1089,18 @@ internal fun ContactsManagerCard() {
                                     )
                                     if (evidenceValid) {
                                         if (availableEvidenceCount > 2) {
-                                            Text("Showing 2 of $availableEvidenceCount available source previews", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text("Showing ${visibleEvidenceIds.size} of $availableEvidenceCount available source previews", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            TextButton(
+                                                onClick = {
+                                                    expandedHistoryEvidenceIds = if (historyEvidenceExpanded) {
+                                                        expandedHistoryEvidenceIds - version.historyId
+                                                    } else {
+                                                        expandedHistoryEvidenceIds + version.historyId
+                                                    }
+                                                }
+                                            ) { Text(if (historyEvidenceExpanded) "Show first 2 sources" else "Show all $availableEvidenceCount sources") }
                                         }
-                                        availableEvidenceIds.take(2).forEach { messageId ->
+                                        visibleEvidenceIds.forEach { messageId ->
                                             insightHistoryMessages[messageId]?.let { message ->
                                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                                     Text(
