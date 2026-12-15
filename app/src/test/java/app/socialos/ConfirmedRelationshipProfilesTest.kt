@@ -78,6 +78,12 @@ class ConfirmedRelationshipProfilesTest {
     }
 
     @Test
+    fun profileNavigationDoesNotAddDuplicateAdjacentEntries() {
+        val stack = listOf("a", "b")
+        assertEquals(stack, pushProfileNavigationTarget(stack, "b"))
+    }
+
+    @Test
     fun unrelatedProfilesReturnNoNavigationTargets() {
         val people = listOf(person("self", "Self"), person("a", "Aarav"))
         assertEquals(emptyList<String>(), confirmedRelationshipProfiles("self", people, listOf(link("a", "unknown"))).map { it.first.displayName })
