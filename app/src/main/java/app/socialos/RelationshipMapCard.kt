@@ -252,6 +252,9 @@ internal fun RelationshipMapCard(onOpenPerson: (String) -> Unit = {}) {
                 if (searchQuery.isNotBlank() && matchingPeople.isEmpty()) {
                     Text("No saved person matches \"$searchQuery\".", style = MaterialTheme.typography.bodySmall)
                 }
+                if (selectedRelationshipFilter != "All" && visiblePeople.isEmpty()) {
+                    Text("No people have a confirmed ${selectedRelationshipFilter.lowercase()} connection yet.", style = MaterialTheme.typography.bodySmall)
+                }
                 RelationshipNetwork(visiblePeople, mapDisplayLinks, selectedId, selectedLink, { selectedId = it; selectedLink = null }, { selectedLink = it; selectedId = null })
                 Text("Select a person", style = MaterialTheme.typography.labelLarge)
                 LazyRow(
