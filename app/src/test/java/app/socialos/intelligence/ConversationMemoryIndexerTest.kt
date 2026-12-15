@@ -74,6 +74,14 @@ class ConversationMemoryIndexerTest {
         assertTrue(wedding.containsAll(listOf("shaadi", "wedding", "marriage", "विवाह")))
     }
 
+    @Test fun ignoresCommonHinglishPronounsDuringQueryExpansion() {
+        val expanded = ConversationMemoryIndexer.expandQueryTerms("main tumhe trip ke baare mein bataunga")
+        assertTrue(expanded.contains("trip"))
+        assertFalse(expanded.contains("main"))
+        assertFalse(expanded.contains("tumhe"))
+        assertFalse(expanded.contains("mein"))
+    }
+
     @Test fun expandsRelationshipAndFamilyTermsAcrossScripts() {
         assertTrue(
             ConversationMemoryIndexer.expandQueryTerms("dost").containsAll(
