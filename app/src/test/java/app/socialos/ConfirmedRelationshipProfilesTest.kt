@@ -84,6 +84,12 @@ class ConfirmedRelationshipProfilesTest {
     }
 
     @Test
+    fun selfLinksDoNotCreateSelfNavigationTargets() {
+        val people = listOf(person("self", "Self"))
+        assertEquals(emptyList<String>(), confirmedRelationshipProfiles("self", people, listOf(link("self", "self"))).map { it.first.contactId })
+    }
+
+    @Test
     fun unrelatedProfilesReturnNoNavigationTargets() {
         val people = listOf(person("self", "Self"), person("a", "Aarav"))
         assertEquals(emptyList<String>(), confirmedRelationshipProfiles("self", people, listOf(link("a", "unknown"))).map { it.first.displayName })
