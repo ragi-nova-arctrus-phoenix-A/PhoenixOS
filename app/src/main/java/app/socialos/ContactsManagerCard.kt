@@ -959,36 +959,71 @@ internal fun ContactsManagerCard() {
 
 
     avatarEditing?.let { person ->
-        val choices = listOf("phoenix" to "🪽", "sun" to "☀️", "moon" to "🌙", "star" to "⭐", "leaf" to "🌿", "wave" to "🌊", "fox" to "🦊", "cat" to "🐈", "owl" to "🦉", "bear" to "🐻", "flower" to "🌸", "comet" to "☄️")
+        val choices = listOf(
+            "phoenix" to "🪽", "sun" to "☀️", "moon" to "🌙",
+            "star" to "⭐", "leaf" to "🌿", "wave" to "🌊",
+            "fox" to "🦊", "cat" to "🐈", "owl" to "🦉",
+            "bear" to "🐻", "flower" to "🌸", "comet" to "☄️"
+        )
         AlertDialog(
             onDismissRequest = { avatarEditing = null },
             title = { Text("Choose an avatar") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Built-in placeholders work offline. Photo upload can be added later.")
-                    choices.chunked(4).forEach { row ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Choose an offline placeholder. Your selection is stored only in the encrypted local profile.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    choices.chunked(3).forEach { row ->
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
                             row.forEach { (key, glyph) ->
-                                TextButton(onClick = {
-                                    scope.launch {
-                                        DatabaseAccess.scope.withAccess {
-                                            LocalDatabase.get(context).archiveDao().updateContactAvatar(person.contactId, key, System.currentTimeMillis())
+                                FilterChip(
+                                    selected = person.avatarKey == key,
+                                    onClick = {
+                                        scope.launch {
+                                            DatabaseAccess.scope.withAccess {
+                                                LocalDatabase.get(context).archiveDao()
+                                                    .updateContactAvatar(person.contactId, key, System.currentTimeMillis())
+                                            }
+                                            avatarEditing = null
+                                            status = "Avatar updated."
+                                            refresh()
                                         }
-                                        avatarEditing = null
-                                        refresh()
-                                    }
-                                }) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text(glyph, style = MaterialTheme.typography.headlineMedium)
-                                        if (person.avatarKey == key) Text("Selected", style = MaterialTheme.typography.labelSmall)
-                                    }
-                                }
+                                    },
+                                    label = {
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Text(glyph, style = MaterialTheme.typography.titleLarge)
+                                            Text(key.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelSmall)
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
                             }
                         }
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { avatarEditing = null }) { Text("Close") } }
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (person.avatarKey != "phoenix") {
+                        TextButton(onClick = {
+                            scope.launch {
+                                DatabaseAccess.scope.withAccess {
+                                    LocalDatabase.get(context).archiveDao()
+                                        .updateContactAvatar(person.contactId, "phoenix", System.currentTimeMillis())
+                                }
+                                avatarEditing = null
+                                status = "Avatar reset to the default phoenix."
+                                refresh()
+                            }
+                        }) { Text("Reset to default") }
+                    }
+                    TextButton(onClick = { avatarEditing = null }) { Text("Close") }
+                }
+            }
         )
     }
 
