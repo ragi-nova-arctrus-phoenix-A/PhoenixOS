@@ -170,6 +170,8 @@ internal fun ContactsManagerCard() {
     var historyForInsight by remember { mutableStateOf<PersonInsight?>(null) }
     var insightHistory by remember { mutableStateOf<List<PersonInsightHistory>>(emptyList()) }
     var insightHistoryLoading by remember { mutableStateOf(false) }
+    var insightReviewBusyId by remember { mutableStateOf<String?>(null) }
+    var insightReviewStatus by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("People are linked only when you confirm the match.") }
 
     suspend fun refresh() {
@@ -565,6 +567,7 @@ internal fun ContactsManagerCard() {
                         modifier = Modifier.fillMaxWidth()
                     ) { Text(if (analysingProfile) "Analysing…" else "Analyse linked messages on this device") }
                     if (analysisStatus.isNotBlank()) Text(analysisStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (insightReviewStatus.isNotBlank()) Text(insightReviewStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     when {
                         profileInsightsLoading -> Text("Loading saved local insights…", style = MaterialTheme.typography.bodySmall)
                         profileInsights.isEmpty() -> Text(
@@ -612,35 +615,72 @@ internal fun ContactsManagerCard() {
                                                 }
                                                 Text("This is a machine-generated proposal, not a verified fact. Your correction stays in place unless you accept it.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                                    TextButton(onClick = {
-                                                        scope.launch {
-                                                            DatabaseAccess.scope.withAccess { LocalDatabase.get(context).archiveDao().keepCurrentInsight(update.insightId) }
-                                                            pendingProfileUpdates = pendingProfileUpdates.filterNot { it.insightId == update.insightId }
-                                                        }
-                                                    }) { Text("Keep current") }
-                                                    TextButton(onClick = {
-                                                        scope.launch {
-                                                            val refreshed = DatabaseAccess.scope.withAccess {
-                                                                val dao = LocalDatabase.get(context).archiveDao()
-                                                                dao.acceptPendingPersonInsightUpdate(update.insightId, UUID.randomUUID().toString(), System.currentTimeMillis())
-                                                                val saved = dao.activePersonInsights(person.contactId)
-                                                                val evidence = saved.associate { it.insightId to dao.evidenceForInsight(it.insightId) }
-                                                                val ids = evidence.values.flatten().map { it.messageId }.distinct()
-                                                                val messages = if (ids.isEmpty()) emptyList() else LocalDatabase.get(context).messageDao().messagesByIds(ids)
-                                                                val updates = dao.pendingUpdatesForContact(person.contactId)
-                                                                val updateEvidence = updates.associate { it.insightId to dao.pendingUpdateEvidence(it.insightId) }
-                                                                val updateIds = updateEvidence.values.flatten().map { it.messageId }.distinct()
-                                                                val updateMessages = if (updateIds.isEmpty()) emptyList() else LocalDatabase.get(context).messageDao().messagesByIds(updateIds)
-                                                                Triple(saved, evidence, Triple(messages, updates, updateEvidence to updateMessages))
+                                                    TextButton(
+                                                        enabled = insightReviewBusyId == null,
+                                                        onClick = {
+                                                            if (insightReviewBusyId != null) return@TextButton
+                                                            scope.launch {
+                                                                insightReviewBusyId = update.insightId
+                                                                insightReviewStatus = ""
+                                                                try {
+                                                                    val kept = DatabaseAccess.scope.withAccess {
+                                                                        LocalDatabase.get(context).archiveDao().keepCurrentInsight(update.insightId)
+                                                                    }
+                                                                    if (kept) {
+                                                                        pendingProfileUpdates = pendingProfileUpdates.filterNot { it.insightId == update.insightId }
+                                                                    } else {
+                                                                        insightReviewStatus = "This proposal is no longer pending. Refresh the profile to load its current state."
+                                                                    }
+                                                                } catch (error: Exception) {
+                                                                    if (error is CancellationException) throw error
+                                                                    insightReviewStatus = error.message ?: "Could not save your review decision."
+                                                                } finally {
+                                                                    insightReviewBusyId = null
+                                                                }
                                                             }
-                                                            profileInsights = refreshed.first
-                                                            profileEvidence = refreshed.second
-                                                            profileEvidenceMessages = refreshed.third.first.associateBy { it.id }
-                                                            pendingProfileUpdates = refreshed.third.second
-                                                            pendingUpdateEvidence = refreshed.third.third.first
-                                                            pendingUpdateMessages = refreshed.third.third.second.associateBy { it.id }
                                                         }
-                                                    }) { Text("Accept update") }
+                                                    ) { Text(if (insightReviewBusyId == update.insightId) "Saving…" else "Keep current") }
+                                                    TextButton(
+                                                        enabled = insightReviewBusyId == null,
+                                                        onClick = {
+                                                            if (insightReviewBusyId != null) return@TextButton
+                                                            scope.launch {
+                                                                insightReviewBusyId = update.insightId
+                                                                insightReviewStatus = ""
+                                                                try {
+                                                                    val result = DatabaseAccess.scope.withAccess {
+                                                                        val dao = LocalDatabase.get(context).archiveDao()
+                                                                        val accepted = dao.acceptPendingPersonInsightUpdate(update.insightId, UUID.randomUUID().toString(), System.currentTimeMillis())
+                                                                        if (!accepted) return@withAccess null
+                                                                        val saved = dao.activePersonInsights(person.contactId)
+                                                                        val evidence = saved.associate { it.insightId to dao.evidenceForInsight(it.insightId) }
+                                                                        val ids = evidence.values.flatten().map { it.messageId }.distinct()
+                                                                        val messages = if (ids.isEmpty()) emptyList() else LocalDatabase.get(context).messageDao().messagesByIds(ids)
+                                                                        val updates = dao.pendingUpdatesForContact(person.contactId)
+                                                                        val updateEvidence = updates.associate { it.insightId to dao.pendingUpdateEvidence(it.insightId) }
+                                                                        val updateIds = updateEvidence.values.flatten().map { it.messageId }.distinct()
+                                                                        val updateMessages = if (updateIds.isEmpty()) emptyList() else LocalDatabase.get(context).messageDao().messagesByIds(updateIds)
+                                                                        Triple(saved, evidence, Triple(messages, updates, updateEvidence to updateMessages))
+                                                                    }
+                                                                    if (result == null) {
+                                                                        insightReviewStatus = "This proposal is no longer valid. Refresh the profile before reviewing it again."
+                                                                    } else {
+                                                                        profileInsights = result.first
+                                                                        profileEvidence = result.second
+                                                                        profileEvidenceMessages = result.third.first.associateBy { it.id }
+                                                                        pendingProfileUpdates = result.third.second
+                                                                        pendingUpdateEvidence = result.third.third.first
+                                                                        pendingUpdateMessages = result.third.third.second.associateBy { it.id }
+                                                                    }
+                                                                } catch (error: Exception) {
+                                                                    if (error is CancellationException) throw error
+                                                                    insightReviewStatus = error.message ?: "Could not accept this update."
+                                                                } finally {
+                                                                    insightReviewBusyId = null
+                                                                }
+                                                            }
+                                                        }
+                                                    ) { Text(if (insightReviewBusyId == update.insightId) "Saving…" else "Accept update") }
                                                 }
                                             }
                                         }
@@ -661,12 +701,28 @@ internal fun ContactsManagerCard() {
                                     Text("Last observed · " + java.text.DateFormat.getDateInstance().format(java.util.Date(insight.lastObservedAt)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                     TextButton(enabled = insightReviewBusyId == null, onClick = { editingInsight = insight; editedInsightStatement = insight.statement }) { Text("Correct") }
-                                    TextButton(onClick = {
-                                        scope.launch {
-                                            DatabaseAccess.scope.withAccess { LocalDatabase.get(context).archiveDao().reviewPersonInsight(insight.insightId, "dismissed", insight.statement, System.currentTimeMillis()) }
-                                            profileInsights = profileInsights.filterNot { it.insightId == insight.insightId }
+                                    TextButton(
+                                        enabled = insightReviewBusyId == null,
+                                        onClick = {
+                                            if (insightReviewBusyId != null) return@TextButton
+                                            scope.launch {
+                                                insightReviewBusyId = insight.insightId
+                                                insightReviewStatus = ""
+                                                try {
+                                                    val dismissed = DatabaseAccess.scope.withAccess {
+                                                        LocalDatabase.get(context).archiveDao().reviewPersonInsight(insight.insightId, "dismissed", insight.statement, System.currentTimeMillis())
+                                                    }
+                                                    if (dismissed) profileInsights = profileInsights.filterNot { it.insightId == insight.insightId }
+                                                    else insightReviewStatus = "This observation has already changed. Refresh the profile to load its current state."
+                                                } catch (error: Exception) {
+                                                    if (error is CancellationException) throw error
+                                                    insightReviewStatus = error.message ?: "Could not dismiss this observation."
+                                                } finally {
+                                                    insightReviewBusyId = null
+                                                }
+                                            }
                                         }
-                                    }) { Text("Dismiss") }
+                                    ) { Text(if (insightReviewBusyId == insight.insightId) "Saving…" else "Dismiss") }
                                     TextButton(onClick = {
                                         scope.launch {
                                             DatabaseAccess.scope.withAccess { LocalDatabase.get(context).archiveDao().deletePersonInsight(insight.insightId) }
@@ -893,17 +949,31 @@ internal fun ContactsManagerCard() {
             },
             confirmButton = {
                 TextButton(
-                    enabled = editedInsightStatement.isNotBlank(),
+                    enabled = editedInsightStatement.isNotBlank() && insightReviewBusyId == null,
                     onClick = {
                         val corrected = editedInsightStatement.trim()
                         scope.launch {
-                            DatabaseAccess.scope.withAccess {
-                                LocalDatabase.get(context).archiveDao().confirmPersonInsight(insight.insightId, corrected, System.currentTimeMillis())
+                            if (insightReviewBusyId != null) return@launch
+                            insightReviewBusyId = insight.insightId
+                            insightReviewStatus = ""
+                            try {
+                                val confirmed = DatabaseAccess.scope.withAccess {
+                                    LocalDatabase.get(context).archiveDao().confirmPersonInsight(insight.insightId, corrected, System.currentTimeMillis())
+                                }
+                                if (confirmed) {
+                                    profileInsights = profileInsights.map {
+                                        if (it.insightId == insight.insightId) it.copy(statement = corrected, origin = "user_confirmed", updatedAt = System.currentTimeMillis()) else it
+                                    }
+                                    editingInsight = null
+                                } else {
+                                    insightReviewStatus = "This observation is no longer active. Refresh the profile before correcting it."
+                                }
+                            } catch (error: Exception) {
+                                if (error is CancellationException) throw error
+                                insightReviewStatus = error.message ?: "Could not save this correction."
+                            } finally {
+                                insightReviewBusyId = null
                             }
-                            profileInsights = profileInsights.map {
-                                if (it.insightId == insight.insightId) it.copy(statement = corrected, origin = "user_confirmed", updatedAt = System.currentTimeMillis()) else it
-                            }
-                            editingInsight = null
                         }
                     }
                 ) { Text("Save correction") }
