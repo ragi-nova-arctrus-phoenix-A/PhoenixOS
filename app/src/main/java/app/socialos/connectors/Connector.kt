@@ -4,7 +4,7 @@ package app.socialos.connectors
  * Describes capabilities PhoenixOS can use today, not capabilities a platform
  * might technically expose or that are merely planned.
  */
-enum class PlatformId { TELEGRAM, WHATSAPP, GOOGLE_MESSAGES }
+enum class PlatformId { TELEGRAM, WHATSAPP, GOOGLE_MESSAGES, INSTAGRAM, FACEBOOK_MESSENGER }
 
 data class ConnectorCapabilities(
     val readHistory: Boolean,
@@ -58,6 +58,33 @@ object ConnectorRegistry {
                 supportsAttachments = true,
                 accessMode = "User-selected TXT export with optional companion ZIP",
                 limitations = "Imports are snapshots, not live inbox sync. ZIP attachments are matched for local processing only; unsupported or unmatched files remain unavailable."
+            ),
+            ImplementationStatus.PARTIAL
+        ),
+
+        ConnectorDescriptor(
+            PlatformId.INSTAGRAM,
+            "Instagram",
+            ConnectorCapabilities(
+                readHistory = true,
+                receiveLiveUpdates = false,
+                sendMessages = false,
+                supportsAttachments = false,
+                accessMode = "User-selected Meta messages JSON export",
+                limitations = "Imports text-message snapshots from one selected thread JSON file. No account connection, live sync, attachment import or sending."
+            ),
+            ImplementationStatus.PARTIAL
+        ),
+        ConnectorDescriptor(
+            PlatformId.FACEBOOK_MESSENGER,
+            "Facebook Messenger",
+            ConnectorCapabilities(
+                readHistory = true,
+                receiveLiveUpdates = false,
+                sendMessages = false,
+                supportsAttachments = false,
+                accessMode = "User-selected Meta messages JSON export",
+                limitations = "Imports text-message snapshots from one selected thread JSON file. No account connection, live sync, attachment import or sending."
             ),
             ImplementationStatus.PARTIAL
         ),
