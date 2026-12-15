@@ -330,6 +330,7 @@ internal fun LocalAiHomeScreen(
                                     db.archiveDao().linkedParticipants().filter { it.contactId == person.contactId } to
                                         db.messageDao().contextMessagesForContact(person.contactId, 160)
                                 }
+                                if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
                                 val links = sourceData.first
                                 val recent = sourceData.second
                                 val retrievalFocus = focus.ifBlank { recent.firstOrNull { !it.isOutgoing }?.body.orEmpty() }
@@ -338,7 +339,9 @@ internal fun LocalAiHomeScreen(
                                 var indexedTotal = 0
                                 val conversationKeys = links.map { it.conversationKey }.distinct()
                                 conversationKeys.forEachIndexed { conversationIndex, key ->
-                                    indexingProgress = "Conversation ${conversationIndex + 1}/${conversationKeys.size}: starting…"
+                                    if (contextPreparationGuard.isCurrent(operationToken)) {
+                                        indexingProgress = "Conversation ${conversationIndex + 1}/${conversationKeys.size}: starting…"
+                                    }
                                     val memory = ConversationMemoryIndexer.indexConversation(context, key) { progress ->
                                         val stage = when (progress.stage) {
                                             ConversationMemoryIndexStage.KEYWORDS -> "Extracting keywords"
@@ -350,6 +353,7 @@ internal fun LocalAiHomeScreen(
                                     }
                                     indexedTotal += memory.totalIndexed
                                 }
+                                if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
                                 val historical = DatabaseAccess.scope.withAccess {
                                     val db = LocalDatabase.get(context)
                                     val archive = db.archiveDao()
@@ -368,10 +372,12 @@ internal fun LocalAiHomeScreen(
                                             it.isOutgoing || (it.conversationKey to it.sender) in allowedSenders
                                         }
                                 }
+                                if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
                                 val selected = LocalContextEngine.build(recent + historical, retrievalFocus, maxMessages = 32, maxCharacters = 8_000)
                                 val media = if (selected.messages.isEmpty()) emptyList() else DatabaseAccess.scope.withAccess {
                                     LocalDatabase.get(context).archiveDao().mediaContextForMessages(selected.messages.map { it.id })
                                 }
+                                if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
                                 val withMedia = selected.copy(mediaContext = media.distinctBy { it.attachmentId }.take(6).map {
                                     MediaContextExcerpt(it.senderLabel, it.mimeType, it.category, it.description, it.transcript)
                                 })
@@ -423,6 +429,7 @@ internal fun LocalAiHomeScreen(
                                 val recent = DatabaseAccess.scope.withAccess {
                                     LocalDatabase.get(context).messageDao().contextMessages(chosen.conversationKey, 120)
                                 }
+                                if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
                                 val retrievalFocus = focus.ifBlank { recent.firstOrNull { !it.isOutgoing }?.body.orEmpty() }
                                 val focusTerms = ConversationMemoryIndexer.expandQueryTerms(retrievalFocus).take(24)
                                 val signalTypes = ConversationMemoryIndexer.signalTypesForQuery(retrievalFocus)
@@ -433,10 +440,12 @@ internal fun LocalAiHomeScreen(
                                     val historicalIds = (evidence.map { it.messageId } + signalEvidence.map { it.messageId }).distinct()
                                     if (historicalIds.isEmpty()) emptyList() else db.messageDao().messagesByIds(historicalIds)
                                 }
+                                if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
                                 val selected = LocalContextEngine.build(recent + historical, retrievalFocus, maxMessages = 32, maxCharacters = 8_000)
                                 val media = if (selected.messages.isEmpty()) emptyList() else DatabaseAccess.scope.withAccess {
                                     LocalDatabase.get(context).archiveDao().mediaContextForMessages(selected.messages.map { it.id })
                                 }
+                                if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
                                 val withMedia = selected.copy(
                                     topicHints = (selected.topicHints + memory.topicSignals.map { it.term } + signalTypes.map { "candidate:$it" }).distinct().take(8),
                                     mediaContext = media.distinctBy { it.attachmentId }.take(6).map {
