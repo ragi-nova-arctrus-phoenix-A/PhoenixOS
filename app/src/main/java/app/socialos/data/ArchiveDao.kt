@@ -79,6 +79,8 @@ interface ArchiveDao {
  @Query("SELECT * FROM pending_person_insight_updates WHERE insightId=:insightId AND status='pending' LIMIT 1") suspend fun pendingUpdate(insightId:String):PendingPersonInsightUpdate?
  @Query("SELECT u.* FROM pending_person_insight_updates u INNER JOIN person_insights i ON i.insightId=u.insightId WHERE i.contactId=:contactId AND u.status='pending' ORDER BY u.observedAt DESC") suspend fun pendingUpdatesForContact(contactId:String):List<PendingPersonInsightUpdate>
  @Query("SELECT * FROM pending_person_insight_update_evidence WHERE insightId=:insightId ORDER BY observedAt DESC") suspend fun pendingUpdateEvidence(insightId:String):List<PendingPersonInsightUpdateEvidence>
+ @Query("SELECT COUNT(*) FROM pending_person_insight_update_evidence e INNER JOIN social_messages m ON m.id=e.messageId AND m.conversationKey=e.conversationKey WHERE e.insightId=:insightId AND e.messageId>0")
+ suspend fun countLivePendingUpdateEvidence(insightId:String):Int
  @Query("DELETE FROM pending_person_insight_update_evidence WHERE insightId=:insightId") suspend fun deletePendingUpdateEvidence(insightId:String)
  @Query("UPDATE pending_person_insight_updates SET status='kept' WHERE insightId=:insightId AND status='pending' AND EXISTS (SELECT 1 FROM person_insights WHERE person_insights.insightId=:insightId AND person_insights.status='active')") suspend fun markPendingInsightKept(insightId:String):Int
  @Transaction suspend fun keepCurrentInsight(insightId:String):Boolean =
@@ -91,7 +93,8 @@ interface ArchiveDao {
     val current = personInsight(insightId) ?: return false
     val proposal = pendingUpdate(insightId) ?: return false
     val proposedEvidence = pendingUpdateEvidence(insightId)
-    if (!PersonInsightReviewPolicy.canAcceptPendingUpdate(current.status,proposal.status,proposal.fingerprint,proposedEvidence.map { it.messageId })) return false
+    if (!PersonInsightReviewPolicy.canAcceptPendingUpdate(current.status,proposal.status,proposal.fingerprint,proposedEvidence.map { it.messageId },countLivePendingUpdateEvidence(insightId))) return false
+    if (historyId.isBlank()) return false
     val previousEvidence = evidenceForInsight(insightId)
     savePersonInsightHistory(PersonInsightHistory(historyId,current.insightId,current.statement,current.confidence,current.origin,current.status,current.createdAt,current.updatedAt,current.lastObservedAt,previousEvidence.joinToString(",") { it.messageId.toString() },now))
     prunePersonInsightHistory(insightId,MAX_PERSON_INSIGHT_HISTORY_PER_INSIGHT)

@@ -30,21 +30,27 @@ class PersonInsightReviewPolicyTest {
     }
 
     @Test fun pendingUpdateRequiresActiveInsightAndPendingProposal() {
-        assertTrue(PersonInsightReviewPolicy.canAcceptPendingUpdate("active", "pending", "4,5", listOf(4L, 5L)))
-        assertFalse(PersonInsightReviewPolicy.canAcceptPendingUpdate("dismissed", "pending", "4", listOf(4L)))
-        assertFalse(PersonInsightReviewPolicy.canAcceptPendingUpdate("active", "kept", "4", listOf(4L)))
-        assertFalse(PersonInsightReviewPolicy.canAcceptPendingUpdate("active", "pending", "", emptyList()))
+        assertTrue(PersonInsightReviewPolicy.canAcceptPendingUpdate("active", "pending", "4,5", listOf(4L, 5L), 2))
+        assertFalse(PersonInsightReviewPolicy.canAcceptPendingUpdate("dismissed", "pending", "4", listOf(4L), 1))
+        assertFalse(PersonInsightReviewPolicy.canAcceptPendingUpdate("active", "kept", "4", listOf(4L), 1))
+        assertFalse(PersonInsightReviewPolicy.canAcceptPendingUpdate("active", "pending", "", emptyList(), 0))
     }
 
     @Test fun pendingUpdateRejectsInvalidOrDuplicateEvidenceIds() {
-        assertFalse(PersonInsightReviewPolicy.canAcceptPendingUpdate("active", "pending", "0,4", listOf(0L, 4L)))
-        assertFalse(PersonInsightReviewPolicy.canAcceptPendingUpdate("active", "pending", "-2", listOf(-2L)))
-        assertFalse(PersonInsightReviewPolicy.canAcceptPendingUpdate("active", "pending", "4,4", listOf(4L, 4L)))
+        assertFalse(PersonInsightReviewPolicy.canAcceptPendingUpdate("active", "pending", "0,4", listOf(0L, 4L), 2))
+        assertFalse(PersonInsightReviewPolicy.canAcceptPendingUpdate("active", "pending", "-2", listOf(-2L), 1))
+        assertFalse(PersonInsightReviewPolicy.canAcceptPendingUpdate("active", "pending", "4,4", listOf(4L, 4L), 2))
     }
 
     @Test fun pendingUpdateFingerprintMustMatchItsEvidenceIds() {
-        assertTrue(PersonInsightReviewPolicy.canAcceptPendingUpdate("active", "pending", "3,8,12", listOf(12L, 3L, 8L)))
-        assertFalse(PersonInsightReviewPolicy.canAcceptPendingUpdate("active", "pending", "3,8", listOf(3L, 12L)))
-        assertFalse(PersonInsightReviewPolicy.canAcceptPendingUpdate("active", "pending", "", listOf(3L)))
+        assertTrue(PersonInsightReviewPolicy.canAcceptPendingUpdate("active", "pending", "3,8,12", listOf(12L, 3L, 8L), 3))
+        assertFalse(PersonInsightReviewPolicy.canAcceptPendingUpdate("active", "pending", "3,8", listOf(3L, 12L), 2))
+        assertFalse(PersonInsightReviewPolicy.canAcceptPendingUpdate("active", "pending", "", listOf(3L), 1))
+    }
+
+    @Test fun pendingUpdateRejectsMissingOrDeletedSourceMessages() {
+        assertFalse(PersonInsightReviewPolicy.canAcceptPendingUpdate("active", "pending", "3,8", listOf(3L, 8L), 1))
+        assertFalse(PersonInsightReviewPolicy.canAcceptPendingUpdate("active", "pending", "3,8", listOf(3L, 8L), 0))
+        assertTrue(PersonInsightReviewPolicy.canAcceptPendingUpdate("active", "pending", "3,8", listOf(3L, 8L), 2))
     }
 }
