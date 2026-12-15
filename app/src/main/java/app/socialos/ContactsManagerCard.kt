@@ -1041,6 +1041,20 @@ internal fun ContactsManagerCard() {
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (evidenceValid && missingEvidenceCount == 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
                                     )
+                                    if (evidenceValid) {
+                                        evidenceIds.take(2).forEach { messageId ->
+                                            insightHistoryMessages[messageId]?.let { message ->
+                                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text(
+                                                        "Source · " + java.text.DateFormat.getDateInstance().format(java.util.Date(message.receivedAt)),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                    Text(message.body, style = MaterialTheme.typography.bodySmall, maxLines = 3)
+                                                }
+                                            }
+                                        }
+                                    }
                                     TextButton(
                                         enabled = insightReviewBusyId == null && !insightHistoryLoading && evidenceValid && missingEvidenceCount == 0,
                                         onClick = {
