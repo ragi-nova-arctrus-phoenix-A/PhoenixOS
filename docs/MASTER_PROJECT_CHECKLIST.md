@@ -469,3 +469,8 @@ This is separate from ordinary reply generation.
 - PR #70 (`work/correction-closes-pending-proposal`) closes any pending machine proposal in the same transaction as a successful user correction and removes stale proposal UI state. Test-only run `49578522208` is in progress; no artifacts so far.
 - PR #71 (`work/validate-insight-proposal-content`) rejects blank proposed statements and non-finite/out-of-range confidence values in both UI and DAO acceptance paths. Test-only run `49578712109` is in progress; no artifacts so far.
 - PRs #65–#71 remain open, draft, and unmerged. No APK was assembled, signed, published, or uploaded; no changes were pushed directly to `main`.
+
+- PR #70 verification passed: test-only run `49578522208` completed unit tests and instrumentation-test source compilation successfully; zero artifacts. A successful user correction now dismisses the associated pending machine proposal in the same transaction and clears its stale UI state.
+- PR #71 (`work/validate-insight-proposal-content`) validates proposed statement content and normalized confidence (finite, 0–1) in both UI and DAO paths. Test-only run `49578712109` is in progress; zero artifacts so far.
+- PR #72 (`work/accurate-insight-confidence-labels`) changes the insight label so user-confirmed wording is not presented with the machine-observed frequency percentage; non-finite values are handled safely. Test-only run `49579046452` is in progress; zero artifacts so far.
+- PR #73 (`work/skip-noop-insight-corrections`) disables and rejects unchanged corrections to avoid redundant history snapshots and unnecessary pending-proposal dismissal. Test-only run `49579224917` is in progress; zero artifacts so far.
