@@ -17,6 +17,17 @@ class PersonInsightReviewPolicyTest {
         assertEquals("Observed in 100% of linked messages", PersonInsightReviewPolicy.evidenceFrequencyLabel("observed", 1.5f))
     }
 
+    @Test fun historySearchMatchesStatementOriginAndStatusWithoutChangingSourceOrder() {
+        val first = PersonInsightHistory("h1", "i1", "Travelled to Delhi", 0.8f, "observed", "active", 1L, 2L, 2L, "1", 3L)
+        val second = PersonInsightHistory("h2", "i1", "Prefers concise replies", 0.7f, "user_confirmed", "active", 1L, 2L, 2L, "2", 4L)
+        val third = PersonInsightHistory("h3", "i1", "Old note", 0.5f, "observed", "dismissed", 1L, 2L, 2L, "3", 5L)
+        assertEquals(listOf(first), PersonInsightReviewPolicy.filterHistoryVersions(listOf(first, second, third), "delhi"))
+        assertEquals(listOf(second), PersonInsightReviewPolicy.filterHistoryVersions(listOf(first, second, third), "USER_CONFIRMED"))
+        assertEquals(listOf(third), PersonInsightReviewPolicy.filterHistoryVersions(listOf(first, second, third), "dismissed"))
+        assertEquals(listOf(first, second, third), PersonInsightReviewPolicy.filterHistoryVersions(listOf(first, second, third), "  "))
+        assertEquals(emptyList<PersonInsightHistory>(), PersonInsightReviewPolicy.filterHistoryVersions(listOf(first, second, third), "not found"))
+    }
+
     @Test fun dismissRequiresSupportedTargetStateAndNonBlankStatement() {
         assertTrue(PersonInsightReviewPolicy.canDismiss("dismissed", "Observed topic"))
         assertFalse(PersonInsightReviewPolicy.canDismiss("active", "Observed topic"))
