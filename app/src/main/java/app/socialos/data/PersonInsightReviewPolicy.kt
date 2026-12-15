@@ -35,6 +35,9 @@ internal object PersonInsightReviewPolicy {
             liveEvidenceIds.distinct().size == liveEvidenceIds.size &&
             historyEvidenceIds.sorted() == liveEvidenceIds.sorted()
 
+    fun isValidPendingProposal(statement: String, confidence: Float): Boolean =
+        statement.isNotBlank() && confidence.isFinite() && confidence in 0f..1f
+
     fun canAcceptPendingUpdate(
         insightStatus: String,
         proposalStatus: String,

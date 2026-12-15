@@ -120,6 +120,7 @@ interface ArchiveDao {
     val current = personInsight(insightId) ?: return false
     val proposal = pendingUpdate(insightId) ?: return false
     val proposedEvidence = pendingUpdateEvidence(insightId)
+    if (!PersonInsightReviewPolicy.isValidPendingProposal(proposal.proposedStatement,proposal.confidence)) return false
     if (!PersonInsightReviewPolicy.canAcceptPendingUpdate(current.status,proposal.status,proposal.fingerprint,proposedEvidence.map { it.messageId },countLivePendingUpdateEvidence(insightId))) return false
     if (historyId.isBlank()) return false
     val previousEvidence = evidenceForInsight(insightId)
