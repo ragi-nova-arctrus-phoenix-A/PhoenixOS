@@ -58,6 +58,14 @@ class LocalModelPromptBuilderTest {
         assertFalse(prompt.contains("😀tail"))
     }
 
+    @Test fun escapesUnpairedSurrogatesInsteadOfEmittingMalformedUnicode() {
+        val prompt = LocalModelPromptBuilder.buildReplyPrompt(
+            listOf(message(1, "before\uD800after"))
+        )
+        assertTrue(prompt.contains("before\\\\ud800after"))
+        assertFalse(prompt.contains("\uD800"))
+    }
+
     @Test fun boundsSerializedLengthWhenMessageContainsManyJsonEscapeCharacters() {
         val body = buildString {
             repeat(200) {
