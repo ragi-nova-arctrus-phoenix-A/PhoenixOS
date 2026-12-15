@@ -32,20 +32,26 @@ internal data class LocalModelFileIdentity(
 
         private fun fingerprint(file: File, length: Long): String {
             val sampleSize = minOf(SAMPLE_BYTES.toLong(), length).toInt()
-            val prefix = ByteArray(sampleSize)
-            val middle = ByteArray(sampleSize)
-            val suffix = ByteArray(sampleSize)
-            RandomAccessFile(file, "r").use { input ->
-                input.readFully(prefix)
-                input.seek(((length - sampleSize) / 2L).coerceAtLeast(0L))
-                input.readFully(middle)
-                input.seek((length - sampleSize).coerceAtLeast(0L))
-                input.readFully(suffix)
-            }
+            val lastOffset = (length - sampleSize).coerceAtLeast(0L)
+            val threeQuarterOffset = (lastOffset / 4L) * 3L + (lastOffset % 4L) * 3L / 4L
+            // Five evenly distributed windows catch more in-place replacements
+            // without hashing an entire multi-gigabyte model on each inference.
+            val offsets = listOf(
+                0L,
+                lastOffset / 4L,
+                lastOffset / 2L,
+                threeQuarterOffset,
+                lastOffset
+            ).distinct()
+            val sample = ByteArray(sampleSize)
             val digest = MessageDigest.getInstance("SHA-256")
-            digest.update(prefix)
-            digest.update(middle)
-            digest.update(suffix)
+            RandomAccessFile(file, "r").use { input ->
+                offsets.forEach { offset ->
+                    input.seek(offset)
+                    input.readFully(sample)
+                    digest.update(sample)
+                }
+            }
             return digest.digest().joinToString("") { byte -> "%02x".format(byte) }
         }
     }
