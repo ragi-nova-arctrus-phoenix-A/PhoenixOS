@@ -63,16 +63,16 @@ object ConnectorRegistry {
         ),
         ConnectorDescriptor(
             PlatformId.GOOGLE_MESSAGES,
-            "Google Messages",
+            "Android SMS backup",
             ConnectorCapabilities(
-                readHistory = false,
+                readHistory = true,
                 receiveLiveUpdates = false,
                 sendMessages = false,
                 supportsAttachments = false,
-                accessMode = "No direct connector enabled",
-                limitations = "PhoenixOS does not read private RCS data. SMS/MMS access needs a separate default-handler or policy-exception review; RCS requires authorised OEM/carrier access."
+                accessMode = "User-selected SMS Backup & Restore XML",
+                limitations = "SMS snapshot import only. MMS, RCS, live updates and sending are not supported. This import does not request the default SMS role."
             ),
-            ImplementationStatus.PLANNED
+            ImplementationStatus.PARTIAL
         )
     )
 }
