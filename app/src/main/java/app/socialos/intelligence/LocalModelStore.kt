@@ -19,7 +19,8 @@ internal object ModelImportProgressPolicy {
     const val REPORT_INTERVAL_BYTES = 4L * 1024L * 1024L
 
     fun shouldReport(copiedBytes: Long, lastReportedBytes: Long): Boolean =
-        copiedBytes - lastReportedBytes >= REPORT_INTERVAL_BYTES
+        copiedBytes >= lastReportedBytes &&
+            copiedBytes - lastReportedBytes >= REPORT_INTERVAL_BYTES
 }
 
 /** Keeps a minimum amount of free storage available throughout a model import. */
