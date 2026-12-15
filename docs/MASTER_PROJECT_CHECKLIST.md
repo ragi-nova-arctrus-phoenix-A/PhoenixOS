@@ -378,3 +378,7 @@ This is separate from ordinary reply generation.
 
 - Follow-up verification: PR #43 test-only run `49560858662` passed both unit tests and instrumentation-test source compilation after restoring the missing reply-language codec import. PR #44 test-only run `49560896441` also passed both stages. Both runs produced zero artifacts and did not assemble APKs.
 - PR #45 (`work/stable-model-identity-snapshot`) adds a stability check around model-file fingerprinting: it samples the bounded fingerprint twice and rejects the identity snapshot if sampled bytes or file metadata change during the check. Added a repeated-snapshot regression test and documentation. Its test-only run `49561671621` is in progress; it has produced zero artifacts so far. PR #45 is open, draft, and stacked on PR #44; no PRs were merged.
+
+
+- PR #46 (`work/model-identity-fatal-error-handling`) avoids swallowing `OutOfMemoryError` in model identity checks. Ordinary file/I/O exceptions still invalidate the snapshot; fatal VM memory errors are handled explicitly in the model-load and pre-inference paths, with native resources closed or unloaded where safe and failure state cleared. The PR is open and draft, stacked on PR #45. Test-only run `49562001302` is in progress; no artifacts have been produced.
+- PR #45 test-only run `49561671621`: unit tests passed; instrumentation-test source compilation was still running at the latest check. No artifacts produced.
