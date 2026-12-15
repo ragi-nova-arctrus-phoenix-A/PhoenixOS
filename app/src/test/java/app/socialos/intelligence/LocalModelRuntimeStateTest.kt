@@ -81,6 +81,26 @@ class LocalModelRuntimeStateTest {
         assertEquals("", afterResetFailure.response)
     }
 
+    @Test fun modelLoadOutOfMemoryClearsLoadingAndReportsTheModelName() {
+        val state = LocalModelState(
+            loading = true,
+            ready = false,
+            response = "stale",
+            modelName = "old-model"
+        )
+
+        val failed = state.withModelLoadMemoryFailure(
+            "Not enough memory.",
+            "new-model"
+        )
+
+        assertEquals(false, failed.loading)
+        assertEquals(false, failed.ready)
+        assertEquals("", failed.response)
+        assertEquals("Not enough memory.", failed.error)
+        assertEquals("new-model", failed.modelName)
+    }
+
     @Test fun changedModelFileInvalidatesRuntimeAndClearsPartialDraft() {
         val state = LocalModelState(
             loading = true,
