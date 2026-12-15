@@ -565,3 +565,6 @@ This is separate from ordinary reply generation.
 - PR #97's first run was cancelled after a source update; corrected test-only run `49608217296` is in progress. The bounded evidence-preview change remains unverified until this run completes.
 
 - PR #95 corrected verification passed: test-only run `49607964807` completed unit tests and instrumentation-test source compilation successfully; zero artifacts. Multi-term search now preserves both stored enum-form origins and human-readable origin labels, while requiring all query terms to match.
+
+- PR #97's initial compile failed because two empty-map fallback expressions still inferred `SocialMessage` after the evidence preview maps moved to `InsightHistoryMessagePreview`. Both fallback types are corrected in commit `d211376`; test-only run `49608781312` is in progress.
+- PR #98 received the same fallback-type correction in commit `3e3d827`; its original run `49608588313` predates that fix and must not be counted as final verification. Awaiting the post-fix test-only run.
