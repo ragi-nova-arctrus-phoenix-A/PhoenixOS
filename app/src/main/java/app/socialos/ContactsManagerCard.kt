@@ -597,6 +597,11 @@ internal fun ContactsManagerCard() {
                                         }
                                     }
                                     pendingProfileUpdates.firstOrNull { it.insightId == insight.insightId }?.let { update ->
+                                        val proposalEvidence = pendingUpdateEvidence[update.insightId].orEmpty()
+                                        val proposalEvidenceIds = proposalEvidence.map { it.messageId }.sorted()
+                                        val proposalEvidenceComplete = proposalEvidenceIds.isNotEmpty() &&
+                                            proposalEvidenceIds.all { pendingUpdateMessages.containsKey(it) } &&
+                                            proposalEvidenceIds.joinToString(",") == update.fingerprint
                                         Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.medium) {
                                             Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                                 Text("NEW UPDATE AVAILABLE", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -604,8 +609,15 @@ internal fun ContactsManagerCard() {
                                                 Text(insight.statement, style = MaterialTheme.typography.bodyMedium)
                                                 Text("New machine observation", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                 Text(update.proposedStatement, style = MaterialTheme.typography.bodyMedium)
-                                                Text("New supporting messages · ${pendingUpdateEvidence[update.insightId].orEmpty().size}", style = MaterialTheme.typography.labelSmall)
-                                                pendingUpdateEvidence[update.insightId].orEmpty().take(4).forEach { item ->
+                                                Text("New supporting messages · ${proposalEvidence.size}", style = MaterialTheme.typography.labelSmall)
+                                                if (!proposalEvidenceComplete) {
+                                                    Text(
+                                                        "Some supporting messages are no longer available. This proposal cannot be accepted; keep your current version or re-import the missing source messages.",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.error
+                                                    )
+                                                }
+                                                proposalEvidence.take(4).forEach { item ->
                                                     Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.small) {
                                                         Column(Modifier.fillMaxWidth().padding(7.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                                             Text(candidates.firstOrNull { it.conversationKey == item.conversationKey }?.conversationLabel ?: "Imported conversation", style = MaterialTheme.typography.labelSmall)
@@ -641,9 +653,9 @@ internal fun ContactsManagerCard() {
                                                         }
                                                     ) { Text(if (insightReviewBusyId == update.insightId) "Saving…" else "Keep current") }
                                                     TextButton(
-                                                        enabled = insightReviewBusyId == null,
+                                                        enabled = insightReviewBusyId == null && proposalEvidenceComplete,
                                                         onClick = {
-                                                            if (insightReviewBusyId != null) return@TextButton
+                                                            if (insightReviewBusyId != null || !proposalEvidenceComplete) return@TextButton
                                                             scope.launch {
                                                                 insightReviewBusyId = update.insightId
                                                                 insightReviewStatus = ""
