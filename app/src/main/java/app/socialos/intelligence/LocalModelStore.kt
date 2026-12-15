@@ -12,6 +12,14 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
+/** Throttles progress callbacks so large imports do not flood the UI thread. */
+internal object ModelImportProgressPolicy {
+    const val REPORT_INTERVAL_BYTES = 4L * 1024L * 1024L
+
+    fun shouldReport(copiedBytes: Long, lastReportedBytes: Long): Boolean =
+        copiedBytes - lastReportedBytes >= REPORT_INTERVAL_BYTES
+}
+
 /** Validates the actual streamed size, not only provider-supplied metadata. */
 internal object ModelImportSizePolicy {
     const val MAX_MODEL_BYTES = 2L * 1024L * 1024L * 1024L
@@ -94,7 +102,7 @@ object LocalModelStore {
                             throw IOException("Import stopped to preserve free device storage.")
                         }
                         output.write(buffer, 0, count)
-                        if (copied - lastReportedProgress >= 4L * 1024L * 1024L) {
+                        if (ModelImportProgressPolicy.shouldReport(copied, lastReportedProgress)) {
                             onProgress?.invoke(copied, advertisedSize)
                             lastReportedProgress = copied
                         }
