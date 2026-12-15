@@ -429,3 +429,7 @@ This is separate from ordinary reply generation.
 - PR #57 (`work/person-insight-evidence-cap`) bounds retained evidence to the newest 50 message references while preserving the full count in the insight statement. Test-only run `49570156672` passed; zero artifacts.
 - PR #58 (`work/unicode-emoji-signal-coverage`) centralizes emoji detection across writing-style and communication-pattern metrics, covering pictographs, flags, keycaps, and emoji-presentation symbols. Test-only run `49570648428` is in progress; artifact inventory is currently empty.
 - PRs #56–#58 remain open, draft, and unmerged. No APK was assembled, signed, published, or uploaded.
+
+- PR #58 (`work/unicode-emoji-signal-coverage`) centralizes emoji detection across communication-style and communication-pattern analysis, including keycap sequences, regional-indicator flags, pictographs, and variation-selector symbols. Test-only run `49570648428` is still running.
+- PR #59 (`work/unicode-question-punctuation-signals`) extends question detection to Arabic, inverted Spanish, and fullwidth question marks and uses the shared detector in both communication metrics. Test-only run `49571018214` is still running.
+- Both runs currently show zero artifacts. Do not mark either as passed until the workflow finishes.
