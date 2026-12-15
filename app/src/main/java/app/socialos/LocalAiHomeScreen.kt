@@ -351,6 +351,8 @@ internal fun LocalAiHomeScreen(
                 Button(
                     onClick = {
                         val person = selectedContact ?: return@Button
+                        invalidateReplyContext()
+                        contextBundle = null
                         contextPreparationJob?.cancel()
                         val operationToken = contextPreparationGuard.begin()
                         contextPreparationJob = scope.launch {
@@ -446,6 +448,8 @@ internal fun LocalAiHomeScreen(
                 Button(
                     onClick = {
                         val chosen = selectedConversation ?: return@Button
+                        invalidateReplyContext()
+                        contextBundle = null
                         contextPreparationJob?.cancel()
                         val operationToken = contextPreparationGuard.begin()
                         contextPreparationJob = scope.launch {
