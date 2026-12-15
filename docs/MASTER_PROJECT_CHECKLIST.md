@@ -84,8 +84,8 @@
 - [ ] Evidence and confidence indicators
 - [ ] Explain why a relationship was suggested
 - [ ] Zoom and drag
-- [ ] Search people on map
-- [ ] Filter relationships
+- [~] Search people on map (name search and direct-neighbour expansion already present; verification pending)
+- [~] Filter relationships by confirmed relationship label (PR #110 adds filter chips and filtered graph projection; CI pending)
 - [~] Tap a person to open their profile (direct map-to-People profile navigation added in PR #105; CI pending)
 - [ ] Tap a connection to inspect details
 - [ ] Manual corrections and hiding
@@ -593,3 +593,5 @@ This is separate from ordinary reply generation.
 - PR #108 (`work/vcard-contact-import-and-address-book`) adds user-selected vCard import in People, stores phone numbers, email addresses, organisation and notes in encrypted local contact identities, and introduces Room migration 14→15. Parser supports vCard 3.0/4.0 line folding, escaped delimiters, multiple contacts and bounded input. No Android Contacts permission or cloud upload. Test-only CI pending; phone/email/org/notes now appear in the People profile UI.
 
 - PR #109 (`work/vcard-chat-identity-link-suggestions`) adds conservative exact-phone matching between imported vCard numbers and unlinked conversation sender labels. Suggestions require at least seven digits and are never auto-linked; each link requires an explicit user tap. Test-only CI pending.
+
+- PR #110 (`work/relationship-map-search-and-filters`) adds relationship-type FilterChips to the map and a deterministic projection that filters graph nodes and edges while retaining matching search results and their neighbours for the selected relationship type. Added unit tests for filtering, search interaction and bounded empty states. Test-only CI pending.
