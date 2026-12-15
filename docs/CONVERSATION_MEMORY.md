@@ -31,3 +31,7 @@ Indexing runs on-device on bounded batches and does not require loading the enti
 ## Analysis bounds
 
 Keyword extraction, signal detection, and query expansion operate on bounded text windows: at most 20,000 characters per message and 4,000 characters per query. This prevents unusually large imported messages or pasted questions from causing unbounded lexical-analysis work. The index remains extractive: terms and candidate signal types point back to original message IDs and do not replace source messages or create factual summaries. Text beyond the analysis window is not used for these lexical hints.
+
+## Prompt-budget fairness
+
+When a focused topic retrieves older evidence, recent conversation turns receive first access to the final character budget. The remaining budget is shared across the other selected evidence rather than allowing one unusually long historical message to consume the entire prompt. Short messages leave their unused share available to later candidates. This preserves immediate continuity while keeping older topic evidence when space permits.
