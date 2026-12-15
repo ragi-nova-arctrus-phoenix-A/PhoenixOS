@@ -83,6 +83,7 @@ internal fun ContactsManagerCard() {
     var deleting by remember { mutableStateOf<ContactIdentity?>(null) }
     var avatarEditing by remember { mutableStateOf<ContactIdentity?>(null) }
     var viewingProfile by remember { mutableStateOf<ContactIdentity?>(null) }
+    var profileNavigationStack by remember { mutableStateOf<List<String>>(emptyList()) }
     var profileMessages by remember { mutableStateOf<List<app.socialos.data.ContactMessagePreview>>(emptyList()) }
     var profileMessagesLoading by remember { mutableStateOf(false) }
     var communicationPatterns by remember { mutableStateOf<CommunicationPatternSummary?>(null) }
@@ -298,9 +299,16 @@ internal fun ContactsManagerCard() {
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     AvatarBadge(person.avatarKey)
-                    Column {
+                    Column(Modifier.weight(1f)) {
                         Text(person.displayName, style = MaterialTheme.typography.titleLarge)
                         Text("Local people profile", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (profileNavigationStack.isNotEmpty()) {
+                        TextButton(onClick = {
+                            val previousId = profileNavigationStack.last()
+                            profileNavigationStack = profileNavigationStack.dropLast(1)
+                            viewingProfile = contacts.firstOrNull { it.contactId == previousId }
+                        }) { Text("Back") }
                     }
                 }
             },
@@ -327,7 +335,10 @@ internal fun ContactsManagerCard() {
                                     Text(link.relationshipLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                                     if (link.note.isNotBlank()) Text(link.note, style = MaterialTheme.typography.bodySmall)
                                 }
-                                TextButton(onClick = { viewingProfile = other }) { Text("View profile") }
+                                TextButton(onClick = {
+                                    profileNavigationStack = profileNavigationStack + person.contactId
+                                    viewingProfile = other
+                                }) { Text("View profile") }
                             }
                         }
                     }
@@ -384,7 +395,10 @@ internal fun ContactsManagerCard() {
                                 Column(Modifier.fillMaxWidth().padding(9.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Text("${person.displayName} ↔ ${other.displayName}", style = MaterialTheme.typography.labelLarge)
                                     TextButton(
-                                        onClick = { viewingProfile = other },
+                                        onClick = {
+                                            profileNavigationStack = profileNavigationStack + person.contactId
+                                            viewingProfile = other
+                                        },
                                         modifier = Modifier.align(Alignment.Start)
                                     ) { Text("Open ${other.displayName}'s profile") }
                                     Text("User-confirmed: ${link.relationshipLabel}", style = MaterialTheme.typography.bodySmall)
@@ -603,9 +617,15 @@ internal fun ContactsManagerCard() {
                     Text("Identity is based only on sender labels you explicitly linked. Message totals are from imported archives; they do not indicate relationship strength.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },
-            confirmButton = { TextButton(onClick = { viewingProfile = null }) { Text("Done") } },
+            confirmButton = {
+                TextButton(onClick = { viewingProfile = null; profileNavigationStack = emptyList() }) { Text("Done") }
+            },
             dismissButton = {
-                TextButton(onClick = { viewingProfile = null; avatarEditing = person }) { Text("Change avatar") }
+                TextButton(onClick = {
+                    viewingProfile = null
+                    profileNavigationStack = emptyList()
+                    avatarEditing = person
+                }) { Text("Change avatar") }
             }
         )
     }
