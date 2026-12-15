@@ -294,6 +294,6 @@ class WritingStyleDeviationAnalyzerTest {
         val preview = result.exampleMessages.first()
         assertEquals(240, preview.codePointCount(0, preview.length))
         assertTrue(preview.endsWith("😊"))
-        assertFalse(preview.last().isSurrogate())
+        assertTrue(Character.isSurrogatePair(preview[preview.length - 2], preview.last()))
     }
 }
