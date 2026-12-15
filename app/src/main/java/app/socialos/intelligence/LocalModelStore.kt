@@ -11,6 +11,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** Throttles progress callbacks so large imports do not flood the UI thread. */
 internal object ModelImportProgressPolicy {
@@ -37,6 +39,7 @@ internal object ModelImportSizePolicy {
 
 /** Imports a user-selected model into app-private storage. No network access. */
 object LocalModelStore {
+    private val importMutex = Mutex()
     private const val MAX_MODEL_BYTES = ModelImportSizePolicy.MAX_MODEL_BYTES
     private const val MIN_MODEL_BYTES = ModelImportSizePolicy.MIN_MODEL_BYTES
     private const val STORAGE_RESERVE_BYTES = 64L * 1024L * 1024L
@@ -46,7 +49,6 @@ object LocalModelStore {
         val directory = modelDirectory(context)
         val target = directory.resolve(MODEL_FILE_NAME)
         runCatching { ModelFileReplacement.recover(target) }
-        directory.resolve("$MODEL_FILE_NAME.importing").delete()
         return target.takeIf { it.isFile && it.length() >= MIN_MODEL_BYTES }
     }
 
@@ -55,6 +57,7 @@ object LocalModelStore {
         uri: Uri,
         onProgress: (suspend (copiedBytes: Long, totalBytes: Long?) -> Unit)? = null
     ): File = withContext(Dispatchers.IO) {
+        importMutex.withLock {
         val resolver = context.contentResolver
         var displayName: String? = null
         var advertisedSize: Long? = null
@@ -123,6 +126,7 @@ object LocalModelStore {
             // Also remove the staged file on native/JVM allocation failures, then rethrow.
             runCatching { temporary.delete() }
             throw failure
+        }
         }
     }
 
