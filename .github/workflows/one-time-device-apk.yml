@@ -17,8 +17,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # One newly approved attempt; this job is disabled again after it completes.
+  # Disabled after the approved one-time build; do not run again without fresh user approval.
   build-arm64-debug:
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
