@@ -57,6 +57,7 @@ internal fun RelationshipMapCard() {
     var secondId by remember { mutableStateOf("") }
     var relation by remember { mutableStateOf("Friend") }
     var note by remember { mutableStateOf("") }
+    var searchQuery by remember { mutableStateOf("") }
     var selectedId by remember { mutableStateOf<String?>(null) }
     var selectedLink by remember { mutableStateOf<RelationshipLink?>(null) }
     var status by remember { mutableStateOf("Connections are only added when you confirm them.") }
@@ -74,6 +75,22 @@ internal fun RelationshipMapCard() {
         runCatching { refresh() }.onFailure { status = it.message ?: "Could not load relationship map." }
     }
 
+    val matchingPeople = if (searchQuery.isBlank()) people else people.filter {
+        it.displayName.contains(searchQuery.trim(), ignoreCase = true)
+    }
+    val matchingIds = matchingPeople.map { it.contactId }.toSet()
+    val relatedIds = links.asSequence()
+        .filter { it.personAId in matchingIds || it.personBId in matchingIds }
+        .flatMap { sequenceOf(it.personAId, it.personBId) }
+        .toSet()
+    val visiblePeople = if (searchQuery.isBlank()) people.take(18) else {
+        (matchingPeople + people.filter { it.contactId in relatedIds && it.contactId !in matchingIds })
+            .distinctBy { it.contactId }
+            .take(18)
+    }
+    val visibleIds = visiblePeople.map { it.contactId }.toSet()
+    val visibleLinks = links.filter { it.personAId in visibleIds && it.personBId in visibleIds }
+
     ElevatedCard {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -83,10 +100,26 @@ internal fun RelationshipMapCard() {
                 }
                 TextButton(onClick = { editingLink = null; firstId = ""; secondId = ""; relation = "Friend"; note = ""; showAdd = true }, enabled = people.size >= 2) { Text("Add link") }
             }
+            if (people.isNotEmpty()) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it; selectedId = null; selectedLink = null },
+                    label = { Text("Search people") },
+                    placeholder = { Text("Find a person by name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
             if (people.isEmpty()) {
                 Text("Add people in People & cross-chat identity first. Your own identity is excluded from this map.")
             } else {
-                RelationshipNetwork(people, links, selectedId, selectedLink, { selectedId = it; selectedLink = null }, { selectedLink = it; selectedId = null })
+                if (searchQuery.isNotBlank() && matchingPeople.isEmpty()) {
+                    Text("No saved person matches \"$searchQuery\".", style = MaterialTheme.typography.bodySmall)
+                }
+                RelationshipNetwork(visiblePeople, visibleLinks, selectedId, selectedLink, { selectedId = it; selectedLink = null }, { selectedLink = it; selectedId = null })
+                if (searchQuery.isNotBlank() && matchingPeople.isNotEmpty()) {
+                    Text("Showing matching people and their confirmed connections.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 selectedLink?.let { link ->
                     val a = people.firstOrNull { it.contactId == link.personAId }
                     val b = people.firstOrNull { it.contactId == link.personBId }
