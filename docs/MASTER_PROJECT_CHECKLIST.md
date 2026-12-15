@@ -399,3 +399,5 @@ This is separate from ordinary reply generation.
 - PR #47 test-only run `49563391231` passed both unit tests and instrumentation-test source compilation on the latest PR #47 head. Artifact inventory was empty; no APK was assembled, installed, signed, published, or uploaded. PR #47 remains open, draft, and unmerged.
 
 - PR #48 test-only run `49564295269` passed unit tests and instrumentation-test source compilation on its latest head. Artifact inventory was empty; no APK was assembled, installed, signed, published, or uploaded. PR #48 remains open, draft, and unmerged.
+
+- PR #50 (`work/locale-safe-model-format-detection`) fixes model-extension detection under locale-sensitive casing rules by using `Locale.ROOT`, with a regression test for uppercase `.LITERTLM` on Turkish-locale devices. It is open, draft, stacked on PR #49, and its test-only checkpoint is pending at the latest update. No APK/artifact tasks are enabled.
