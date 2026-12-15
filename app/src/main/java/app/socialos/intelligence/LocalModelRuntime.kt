@@ -52,6 +52,17 @@ internal fun LocalModelState.withNativeMemoryFailure(message: String): LocalMode
 internal fun LocalModelState.withModelFileInvalidated(message: String): LocalModelState =
     copy(loading = false, ready = false, generating = false, response = "", error = message)
 
+/** A failed reset keeps the prior conversation usable when it was not replaced. */
+internal fun LocalModelState.withConversationResetFailure(
+    message: String,
+    previousConversationAvailable: Boolean
+): LocalModelState = copy(
+    ready = previousConversationAvailable,
+    generating = false,
+    response = "",
+    error = message
+)
+
 /**
  * Owns one LiteRT-LM Engine and Conversation on a single background thread.
  * Models are imported by the user; no download or network code exists here.
@@ -277,10 +288,12 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
         mutex.withLock {
             check(!closed.get()) { "The local model runtime is closed." }
             val activeEngine = engine ?: return@withLock
-            runCatching { conversation?.close() }
-            conversation = null
+            val previousConversation = conversation
+            var replacementConversation: Conversation? = null
             try {
-                conversation = activeEngine.createConversation(
+                // Keep the current conversation alive until its replacement is ready.
+                // If cancellation or native creation failure occurs, the old one remains usable.
+                replacementConversation = activeEngine.createConversation(
                     ConversationConfig(
                         systemInstruction = Contents.of(
                             "You are PhoenixOS, a private on-device conversation assistant. " +
@@ -290,22 +303,23 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
                     )
                 )
                 currentCoroutineContext().ensureActive()
+                conversation = replacementConversation
+                replacementConversation = null
+                runCatching { previousConversation?.close() }
                 mutableState.value = mutableState.value.copy(ready = true, response = "", error = null)
             } catch (cancelled: CancellationException) {
-                runCatching { conversation?.close() }
-                conversation = null
-                mutableState.value = mutableState.value.copy(
-                    ready = false,
-                    generating = false,
-                    response = "",
-                    error = "The local conversation reset was cancelled."
+                runCatching { replacementConversation?.close() }
+                mutableState.value = mutableState.value.withConversationResetFailure(
+                    "The local conversation reset was cancelled.",
+                    previousConversationAvailable = conversation != null
                 )
                 throw cancelled
             } catch (error: Exception) {
                 currentCoroutineContext().ensureActive()
-                mutableState.value = mutableState.value.copy(
-                    ready = false,
-                    error = error.message ?: "The local conversation could not be reset."
+                runCatching { replacementConversation?.close() }
+                mutableState.value = mutableState.value.withConversationResetFailure(
+                    error.message ?: "The local conversation could not be reset.",
+                    previousConversationAvailable = conversation != null
                 )
             }
         }
