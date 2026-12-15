@@ -59,7 +59,7 @@ class PersonInsightReviewPolicyTest {
 
     @Test fun historySearchSplitsUnicodeWhitespaceConsistently() {
         val version = PersonInsightHistory("h-unicode", "i1", "Travelled to Delhi", 0.8f, "observed", "active", 1L, 2L, 2L, "1", 3L)
-        listOf("\\u00A0", "\\u2003", "\\u3000").forEach { separator ->
+        listOf("\u00A0", "\u2003", "\u3000").forEach { separator ->
             assertEquals(
                 listOf(version),
                 PersonInsightReviewPolicy.filterHistoryVersions(listOf(version), "travel${separator}delhi")
