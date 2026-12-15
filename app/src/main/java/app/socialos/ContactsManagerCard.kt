@@ -146,7 +146,7 @@ internal fun popProfileNavigationTarget(
 }
 
 @Composable
-internal fun ContactsManagerCard() {
+internal fun ContactsManagerCard(initialContactId: String? = null, onProfileOpened: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var contacts by remember { mutableStateOf<List<ContactIdentity>>(emptyList()) }
@@ -205,6 +205,14 @@ internal fun ContactsManagerCard() {
     }
 
     LaunchedEffect(Unit) { runCatching { refresh() }.onFailure { status = it.message ?: "Could not load local contacts." } }
+
+    LaunchedEffect(initialContactId, contacts) {
+        val target = initialContactId?.let { id -> contacts.firstOrNull { it.contactId == id } }
+        if (target != null) {
+            viewingProfile = target
+            onProfileOpened()
+        }
+    }
 
     LaunchedEffect(viewingProfile?.contactId) {
         val contactId = viewingProfile?.contactId
