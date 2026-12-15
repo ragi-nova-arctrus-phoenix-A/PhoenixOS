@@ -223,7 +223,7 @@ class LocalContextEngineTest {
 
     @Test fun malformedSurrogatesAreReplacedInContextCopies() {
         val result = LocalContextEngine.build(
-            listOf(message(1, "before\\uD800middle\\uDC00after"))
+            listOf(message(1, "before\uD800middle\uDC00after"))
         )
 
         assertEquals("before�middle�after", result.messages.single().body)
