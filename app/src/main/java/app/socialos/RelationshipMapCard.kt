@@ -94,6 +94,7 @@ internal fun RelationshipMapCard() {
     var people by remember { mutableStateOf<List<ContactIdentity>>(emptyList()) }
     var links by remember { mutableStateOf<List<RelationshipLink>>(emptyList()) }
     var showAdd by remember { mutableStateOf(false) }
+    var savingLink by remember { mutableStateOf(false) }
     var editingLink by remember { mutableStateOf<RelationshipLink?>(null) }
     var firstId by remember { mutableStateOf("") }
     var secondId by remember { mutableStateOf("") }
@@ -252,7 +253,7 @@ internal fun RelationshipMapCard() {
     if (showAdd) {
         val pairConflict = hasRelationshipPairConflict(links, editingLink, firstId, secondId)
         AlertDialog(
-            onDismissRequest = { showAdd = false; editingLink = null },
+            onDismissRequest = { if (!savingLink) { showAdd = false; editingLink = null } },
             title = { Text(if (editingLink == null) "Confirm a connection" else "Edit confirmed connection") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -272,8 +273,8 @@ internal fun RelationshipMapCard() {
                             Text(person.displayName)
                         }
                     }
-                    OutlinedTextField(relation, { relation = it }, label = { Text("Connection") }, singleLine = true)
-                    OutlinedTextField(note, { note = it }, label = { Text("Optional note") }, minLines = 2)
+                    OutlinedTextField(relation, { relation = it }, label = { Text("Connection") }, singleLine = true, enabled = !savingLink)
+                    OutlinedTextField(note, { note = it }, label = { Text("Optional note") }, minLines = 2, enabled = !savingLink)
                     if (pairConflict) {
                         Text(
                             "A confirmed connection already exists between these two people. Remove the duplicate entry before saving this edit.",
@@ -284,27 +285,49 @@ internal fun RelationshipMapCard() {
                 }
             },
             confirmButton = {
-                TextButton(enabled = firstId.isNotBlank() && secondId.isNotBlank() && firstId != secondId && relation.isNotBlank() && !pairConflict, onClick = {
-                    scope.launch {
-                        val ordered = normalizedRelationshipPair(firstId, secondId) ?: return@launch
-                        val original = editingLink
-                        val wasEditing = original != null
-                        val savedAt = original?.createdAt ?: System.currentTimeMillis()
-                        DatabaseAccess.scope.withAccess {
-                            val dao = LocalDatabase.get(context).archiveDao()
-                            if (original != null && (original.personAId != ordered.first || original.personBId != ordered.second)) {
-                                dao.deleteRelationshipLink(original.personAId, original.personBId)
+                TextButton(
+                    enabled = firstId.isNotBlank() && secondId.isNotBlank() && firstId != secondId && relation.isNotBlank() && !pairConflict && !savingLink,
+                    onClick = {
+                        if (!savingLink) scope.launch {
+                            val ordered = normalizedRelationshipPair(firstId, secondId) ?: return@launch
+                            val original = editingLink
+                            val wasEditing = original != null
+                            val savedAt = original?.createdAt ?: System.currentTimeMillis()
+                            val updatedLink = RelationshipLink(ordered.first, ordered.second, relation.trim(), note.trim(), savedAt)
+                            savingLink = true
+                            try {
+                                val saveResult = runCatchingCancellable {
+                                    DatabaseAccess.scope.withAccess {
+                                        val dao = LocalDatabase.get(context).archiveDao()
+                                        if (original != null && (original.personAId != ordered.first || original.personBId != ordered.second)) {
+                                            dao.deleteRelationshipLink(original.personAId, original.personBId)
+                                        }
+                                        dao.saveRelationshipLink(updatedLink)
+                                    }
+                                }
+                                if (saveResult.isSuccess) {
+                                    selectedLink = null
+                                    showAdd = false
+                                    editingLink = null
+                                    firstId = ""
+                                    secondId = ""
+                                    relation = "Friend"
+                                    note = ""
+                                    status = if (wasEditing) "Confirmed connection updated." else "Connection saved as manually confirmed."
+                                    runCatchingCancellable { refresh() }.onFailure { error ->
+                                        status = error.message ?: "Connection saved, but the map could not refresh."
+                                    }
+                                } else {
+                                    status = saveResult.exceptionOrNull()?.message ?: "Could not save this confirmed connection."
+                                }
+                            } finally {
+                                savingLink = false
                             }
-                            dao.saveRelationshipLink(RelationshipLink(ordered.first, ordered.second, relation.trim(), note.trim(), savedAt))
                         }
-                        selectedLink = null
-                        showAdd = false; editingLink = null; firstId = ""; secondId = ""; relation = "Friend"; note = ""
-                        status = if (wasEditing) "Confirmed connection updated." else "Connection saved as manually confirmed."
-                        refresh()
                     }
-                }) { Text(if (editingLink == null) "Confirm link" else "Save changes") }
+                ) { Text(if (savingLink) "Saving…" else if (editingLink == null) "Confirm link" else "Save changes") }
             },
-            dismissButton = { TextButton(onClick = { showAdd = false; editingLink = null }) { Text("Cancel") } }
+            dismissButton = { TextButton(enabled = !savingLink, onClick = { showAdd = false; editingLink = null }) { Text("Cancel") } }
         )
     }
 }
