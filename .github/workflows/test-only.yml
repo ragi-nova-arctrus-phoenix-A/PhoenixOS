@@ -6,6 +6,7 @@ on:
     branches: [ "work/model-load-file-race-guard", "work/model-inference-file-race-guard" ]
     paths:
       - "app/src/main/java/app/socialos/intelligence/LocalModelRuntime.kt"
+      - "app/src/main/java/app/socialos/LocalAiHomeScreen.kt"
       - "app/src/main/java/app/socialos/intelligence/LocalModelFileIdentity.kt"
       - "app/src/test/java/app/socialos/intelligence/LocalModelFileIdentityTest.kt"
       - "docs/LOCAL_AI_REPLY_LANGUAGE.md"
