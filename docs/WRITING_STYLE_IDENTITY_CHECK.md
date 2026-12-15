@@ -73,3 +73,12 @@ Analysis is performed locally. Pasted sample text is not imported into the archi
 - A proposed pair is checked against all existing relationships in either direction.
 - Editing cannot silently overwrite a second existing relationship for the same two people; the UI explains that the duplicate must be resolved first.
 - Blank IDs and self-links are rejected by the pair-normalization helper.
+
+
+## Relationship editor save safety
+
+- The relationship editor checks for an existing pair in either endpoint order before allowing a save.
+- Legacy reverse-ordered keys are normalized on edit; the old key is deleted before the replacement is stored.
+- A second relationship for the same pair is not silently overwritten; the user must resolve the duplicate explicitly.
+- Saving is single-flight: the confirm action and editable controls are disabled while the database write is in progress.
+- Save failures remain visible in the map status instead of silently closing the editor; coroutine cancellation is propagated.
