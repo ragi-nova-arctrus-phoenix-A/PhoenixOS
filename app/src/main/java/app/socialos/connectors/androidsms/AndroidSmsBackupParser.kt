@@ -2,7 +2,6 @@ package app.socialos.connectors.androidsms
 
 import org.w3c.dom.Element
 import java.io.StringReader
-import javax.xml.XMLConstants
 import javax.xml.parsers.DocumentBuilderFactory
 import org.xml.sax.InputSource
 
@@ -36,8 +35,7 @@ object AndroidSmsBackupParser {
             setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
             setFeature("http://xml.org/sax/features/external-general-entities", false)
             setFeature("http://xml.org/sax/features/external-parameter-entities", false)
-            setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "")
-            setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "")
+            setFeature("http://javax.xml.XMLConstants/feature/secure-processing", true)
         }
         val document = factory.newDocumentBuilder().parse(InputSource(StringReader(xml)))
         val root = document.documentElement
