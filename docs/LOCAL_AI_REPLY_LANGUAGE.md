@@ -26,3 +26,5 @@ Focused retrieval now fills unused message slots with the newest distinct turns 
 
 
 Prompt input budgets also apply after JSON escaping. Focus hints, sender labels, media MIME/category metadata, descriptions, and transcripts have explicit encoded-character caps, and only four media excerpts are serialized. This prevents quote- and backslash-heavy source text from expanding the prompt beyond its intended size while preserving valid JSON framing.
+
+The parser ignores standalone Markdown code-fence markers around a complete three-option response, so formatting delimiters are not copied into reply drafts. The required option labels and duplicate/extra-option rejection rules remain strict.
