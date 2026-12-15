@@ -33,6 +33,7 @@ import app.socialos.intelligence.LocalModelRuntimeAdapter
 import app.socialos.intelligence.CommunicationStyleProfile
 import app.socialos.intelligence.LocalModelProviderRegistry
 import app.socialos.intelligence.LocalModelStore
+import app.socialos.intelligence.LatestOperationGuard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -69,6 +70,7 @@ internal fun LocalAiHomeScreen(
     var contextBundle by remember { mutableStateOf<LocalContextBundle?>(null) }
     var contextStatus by remember { mutableStateOf("Choose an archived conversation to prepare local context.") }
     var preparing by remember { mutableStateOf(false) }
+    val contextPreparationGuard = remember { LatestOperationGuard() }
     var indexingProgress by remember { mutableStateOf("") }
     var replyDrafts by remember { mutableStateOf<List<ReplyDraft>>(emptyList()) }
     var replyStatus by remember { mutableStateOf("") }
@@ -221,6 +223,10 @@ internal fun LocalAiHomeScreen(
                                 onClick = {
                                     selectedConversation = conversation
                                     selectedContact = null
+                                    contextPreparationGuard.invalidate()
+                                    preparing = false
+                                    indexingProgress = ""
+                                    contextStatus = "Choose an archived conversation to prepare local context."
                                     contextBundle = null
                                     replyDrafts = emptyList()
                                     replyStatus = ""
@@ -242,6 +248,10 @@ internal fun LocalAiHomeScreen(
                                 onClick = {
                                     selectedContact = person
                                     selectedConversation = null
+                                    contextPreparationGuard.invalidate()
+                                    preparing = false
+                                    indexingProgress = ""
+                                    contextStatus = "Choose an archived conversation to prepare local context."
                                     contextBundle = null
                                     replyDrafts = emptyList()
                                     replyStatus = ""
@@ -306,6 +316,7 @@ internal fun LocalAiHomeScreen(
                 Button(
                     onClick = {
                         val person = selectedContact ?: return@Button
+                        val operationToken = contextPreparationGuard.begin()
                         scope.launch {
                             preparing = true
                             replyDrafts = emptyList()
@@ -333,7 +344,9 @@ internal fun LocalAiHomeScreen(
                                             ConversationMemoryIndexStage.KEYWORDS -> "Extracting keywords"
                                             ConversationMemoryIndexStage.SIGNALS -> "Checking plans, dates and commitments"
                                         }
-                                        indexingProgress = "Conversation ${conversationIndex + 1}/${conversationKeys.size}: $stage · ${progress.processedMessages} messages"
+                                        if (contextPreparationGuard.isCurrent(operationToken)) {
+                                            indexingProgress = "Conversation ${conversationIndex + 1}/${conversationKeys.size}: $stage · ${progress.processedMessages} messages"
+                                        }
                                     }
                                     indexedTotal += memory.totalIndexed
                                 }
@@ -363,19 +376,23 @@ internal fun LocalAiHomeScreen(
                                     MediaContextExcerpt(it.senderLabel, it.mimeType, it.category, it.description, it.transcript)
                                 })
                                 val bundle = withMedia
-                                contextBundle = bundle
-                                contextStatus = if (bundle.messages.isEmpty()) {
+                                if (contextPreparationGuard.isCurrent(operationToken)) {
+                                    contextBundle = bundle
+                                    contextStatus = if (bundle.messages.isEmpty()) {
                                     "No messages found for this person. Check that their sender labels are linked in People."
                                 } else {
                                     "Indexed " + indexedTotal + " messages across linked full histories. Prepared " + bundle.messages.size + " relevant/recent messages across " + bundle.messages.map { it.conversationKey }.distinct().size + " linked conversations."
+                                    }
                                 }
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (error: Exception) {
-                                contextBundle = null
-                                contextStatus = error.message ?: "Couldn't prepare this person's conversation context."
+                                if (contextPreparationGuard.isCurrent(operationToken)) {
+                                    contextBundle = null
+                                    contextStatus = error.message ?: "Couldn't prepare this person's conversation context."
+                                }
                             } finally {
-                                preparing = false
+                                if (contextPreparationGuard.isCurrent(operationToken)) preparing = false
                             }
                         }
                     },
@@ -385,6 +402,7 @@ internal fun LocalAiHomeScreen(
                 Button(
                     onClick = {
                         val chosen = selectedConversation ?: return@Button
+                        val operationToken = contextPreparationGuard.begin()
                         scope.launch {
                             preparing = true
                             replyDrafts = emptyList()
@@ -398,7 +416,9 @@ internal fun LocalAiHomeScreen(
                                         ConversationMemoryIndexStage.KEYWORDS -> "Extracting keywords"
                                         ConversationMemoryIndexStage.SIGNALS -> "Checking plans, dates and commitments"
                                     }
-                                    indexingProgress = "$stage · ${progress.processedMessages} messages"
+                                    if (contextPreparationGuard.isCurrent(operationToken)) {
+                                        indexingProgress = "$stage · ${progress.processedMessages} messages"
+                                    }
                                 }
                                 val recent = DatabaseAccess.scope.withAccess {
                                     LocalDatabase.get(context).messageDao().contextMessages(chosen.conversationKey, 120)
@@ -424,16 +444,20 @@ internal fun LocalAiHomeScreen(
                                     }
                                 )
                                 val bundle = withMedia
-                                contextBundle = bundle
-                                contextStatus = if (bundle.messages.isEmpty()) "No usable messages found in this conversation." else
-                                    "Indexed ${memory.totalIndexed} messages across the full imported history; added ${memory.processedThisRun} new messages this pass. Prepared ${bundle.messages.size} relevant/recent messages from ${bundle.totalAvailable} candidates."
+                                if (contextPreparationGuard.isCurrent(operationToken)) {
+                                    contextBundle = bundle
+                                    contextStatus = if (bundle.messages.isEmpty()) "No usable messages found in this conversation." else
+                                        "Indexed ${memory.totalIndexed} messages across the full imported history; added ${memory.processedThisRun} new messages this pass. Prepared ${bundle.messages.size} relevant/recent messages from ${bundle.totalAvailable} candidates."
+                                }
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (error: Exception) {
-                                contextBundle = null
-                                contextStatus = error.message ?: "Couldn't prepare this conversation's context."
+                                if (contextPreparationGuard.isCurrent(operationToken)) {
+                                    contextBundle = null
+                                    contextStatus = error.message ?: "Couldn't prepare this conversation's context."
+                                }
                             } finally {
-                                preparing = false
+                                if (contextPreparationGuard.isCurrent(operationToken)) preparing = false
                             }
                         }
                     },
