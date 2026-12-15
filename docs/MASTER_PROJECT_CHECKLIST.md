@@ -454,3 +454,6 @@ This is separate from ordinary reply generation.
 - PR #62 verification passed: test-only run `49574870736` completed unit tests and instrumentation-test source compilation successfully with zero artifacts. The corrected JUnit-import head passed; PR #62 remains open, draft, and unmerged.
 
 - PR #61 verification passed: test-only run `49574859482` completed unit tests and instrumentation-test source compilation successfully with zero artifacts. The integrated UI/database review path is now verified; PR #61 remains open, draft, and unmerged.
+
+- PR #64 verification passed: test-only run `49575170556` completed unit tests and instrumentation-test source compilation successfully with zero artifacts. Manual corrections now preserve the previous version and its evidence in the local history table. PR #64 remains open, draft, and unmerged.
+- PR #65 (`work/bounded-person-insight-history`) caps history at the newest 50 snapshots per insight and prunes inside the same transaction as acceptance/correction. Its corrected test-only run `49575771769` is in progress; the earlier run was cancelled by the subsequent test-import fix and is not counted as a pass. No artifacts so far.
