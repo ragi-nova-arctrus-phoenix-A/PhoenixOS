@@ -297,6 +297,23 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
                                 response = responseBuffer.toString()
                             )
                         }
+
+                        // The imported file can also be replaced while inference is
+                        // streaming. Never expose a response produced across a detected
+                        // model-file change; discard it and unload the native runtime.
+                        if (!modelFileMatchesIdentity(activeModelFile, loadedFileIdentity ?: run {
+                                releaseResources()
+                                mutableState.value = mutableState.value.withModelFileInvalidated(
+                                    "The imported model identity was lost during inference. Reload it in Settings before generating replies."
+                                )
+                                return@withLock
+                            })) {
+                            val failedModelName = mutableState.value.modelName
+                            releaseResources()
+                            mutableState.value = mutableState.value.withModelFileInvalidated(
+                                "The imported model file changed during inference. The partial response was discarded; reload the model in Settings."
+                            ).copy(modelName = failedModelName)
+                        }
                     } catch (cancelled: CancellationException) {
                         runCatching { active.cancelProcess() }
                         mutableState.value = mutableState.value.withIncompleteGenerationFailure(null)
