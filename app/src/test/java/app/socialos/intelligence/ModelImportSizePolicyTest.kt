@@ -40,6 +40,25 @@ class ModelImportSizePolicyTest {
     }
 
     @Test
+    fun storagePreflightReservesSpaceForModelAndSafetyCushion() {
+        val reserve = ModelImportStoragePolicy.REQUIRED_RESERVE_BYTES
+        val model = 512L * 1024L * 1024L
+
+        org.junit.Assert.assertTrue(ModelImportStoragePolicy.canStart(model + reserve, model))
+        org.junit.Assert.assertFalse(ModelImportStoragePolicy.canStart(model + reserve - 1L, model))
+        org.junit.Assert.assertTrue(ModelImportStoragePolicy.canStart(reserve, null))
+        org.junit.Assert.assertFalse(ModelImportStoragePolicy.canStart(reserve - 1L, null))
+    }
+
+    @Test
+    fun storageReserveIsRecheckedAtExactBoundary() {
+        val reserve = ModelImportStoragePolicy.REQUIRED_RESERVE_BYTES
+
+        org.junit.Assert.assertTrue(ModelImportStoragePolicy.hasReserve(reserve))
+        org.junit.Assert.assertFalse(ModelImportStoragePolicy.hasReserve(reserve - 1L))
+    }
+
+    @Test
     fun rejectsActualStreamAboveMaximum() {
         org.junit.Assert.assertThrows(IOException::class.java) {
             ModelImportSizePolicy.validate(ModelImportSizePolicy.MAX_MODEL_BYTES + 1L, null)
