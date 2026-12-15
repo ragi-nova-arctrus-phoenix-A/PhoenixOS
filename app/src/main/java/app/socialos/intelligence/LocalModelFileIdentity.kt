@@ -7,8 +7,9 @@ import java.security.MessageDigest
 /**
  * Lightweight identity for a model file already loaded by the native runtime.
  * A path, size, and timestamp alone can collide when a model is replaced in place.
- * SHA-256 samples from the beginning, middle, and end detect same-size/same-time
- * replacements without hashing a potentially multi-gigabyte model in full.
+ * SHA-256 samples five evenly distributed windows to catch many same-size/same-time
+ * replacements without hashing a potentially multi-gigabyte model in full. Sampling
+ * is a lightweight change detector, not a cryptographic proof of whole-file identity.
  */
 internal data class LocalModelFileIdentity(
     val canonicalPath: String,
