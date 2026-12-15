@@ -195,6 +195,22 @@ class LocalModelFileIdentityTest {
     }
 
     @Test
+    fun invalidatingModelAfterInferenceDiscardsPartialResponse() {
+        val invalidated = LocalModelState(
+            ready = true,
+            generating = true,
+            response = "partial response",
+            modelName = "local-model.litertlm"
+        ).withModelFileInvalidated("The model changed during inference.")
+
+        assertEquals(false, invalidated.ready)
+        assertEquals(false, invalidated.generating)
+        assertEquals("", invalidated.response)
+        assertEquals("The model changed during inference.", invalidated.error)
+        assertEquals("local-model.litertlm", invalidated.modelName)
+    }
+
+    @Test
     fun rejectsMissingModelFiles() {
         val missing = File.createTempFile("phoenix-model", ".litertlm")
         missing.delete()
