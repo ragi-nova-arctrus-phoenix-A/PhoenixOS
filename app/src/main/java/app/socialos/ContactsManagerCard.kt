@@ -1077,6 +1077,7 @@ internal fun ContactsManagerCard() {
                                     Text("Archived · " + java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(version.archivedAt)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text(version.statement, style = MaterialTheme.typography.bodyMedium)
                                     Text("Previous status: ${version.status}", style = MaterialTheme.typography.labelSmall)
+                                    Text(PersonInsightReviewPolicy.evidenceFrequencyLabel(version.origin, version.confidence), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text(
                                         if (evidenceValid) "Evidence · $availableEvidenceCount available · $missingEvidenceCount unavailable" else "Evidence references are missing or malformed",
                                         style = MaterialTheme.typography.labelSmall,
