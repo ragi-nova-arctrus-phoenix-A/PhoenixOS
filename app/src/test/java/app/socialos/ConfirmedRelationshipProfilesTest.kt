@@ -63,6 +63,21 @@ class ConfirmedRelationshipProfilesTest {
     }
 
     @Test
+    fun profileNavigationHistoryIsBoundedToMostRecentEntries() {
+        val pushed = pushProfileNavigationTarget((1..12).map { "id-$it" }, "current")
+        assertEquals(12, pushed.size)
+        assertEquals("id-2", pushed.first())
+        assertEquals("current", pushed.last())
+    }
+
+    @Test
+    fun profileNavigationDoesNotStoreBlankIdsOrAllowInvalidDepth() {
+        val stack = listOf("existing")
+        assertEquals(emptyList<String>(), pushProfileNavigationTarget(stack, " ", maxDepth = 12))
+        assertEquals(emptyList<String>(), pushProfileNavigationTarget(stack, "next", maxDepth = 0))
+    }
+
+    @Test
     fun unrelatedProfilesReturnNoNavigationTargets() {
         val people = listOf(person("self", "Self"), person("a", "Aarav"))
         assertEquals(emptyList<String>(), confirmedRelationshipProfiles("self", people, listOf(link("a", "unknown"))).map { it.first.displayName })
