@@ -65,6 +65,15 @@ internal fun confirmedRelationshipProfiles(
         .toList()
 }
 
+internal fun pushProfileNavigationTarget(
+    stack: List<String>,
+    currentProfileId: String,
+    maxDepth: Int = 12
+): List<String> {
+    if (maxDepth <= 0 || currentProfileId.isBlank()) return emptyList()
+    return (stack + currentProfileId).takeLast(maxDepth)
+}
+
 internal fun popProfileNavigationTarget(
     stack: List<String>,
     people: List<ContactIdentity>
@@ -348,7 +357,7 @@ internal fun ContactsManagerCard() {
                                     if (link.note.isNotBlank()) Text(link.note, style = MaterialTheme.typography.bodySmall)
                                 }
                                 TextButton(onClick = {
-                                    profileNavigationStack = profileNavigationStack + person.contactId
+                                    profileNavigationStack = pushProfileNavigationTarget(profileNavigationStack, person.contactId)
                                     viewingProfile = other
                                 }) { Text("View profile") }
                             }
