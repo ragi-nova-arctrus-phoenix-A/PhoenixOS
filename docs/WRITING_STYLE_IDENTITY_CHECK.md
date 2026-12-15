@@ -92,3 +92,4 @@ Analysis is performed locally. Pasted sample text is not imported into the archi
 - The confirmed-connection list retains every stored row so users can inspect and explicitly remove duplicates rather than silently losing data.
 - Duplicate pairs are counted and visibly marked for review.
 - Blank and self-link records are not counted as valid duplicate person-pairs.
+- Malformed relationship rows with blank endpoints or self-links are excluded from the graph but remain visible in the list with a repair/remove warning.
