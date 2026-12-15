@@ -122,6 +122,21 @@ internal fun RelationshipMapCard() {
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+                if (searchQuery.isNotBlank()) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "${matchingPeople.size} name matches · ${visiblePeople.size} people shown",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = {
+                            searchQuery = ""
+                            selectedId = null
+                            selectedLink = null
+                        }) { Text("Clear search") }
+                    }
+                }
             }
             if (people.isEmpty()) {
                 Text("Add people in People & cross-chat identity first. Your own identity is excluded from this map.")
