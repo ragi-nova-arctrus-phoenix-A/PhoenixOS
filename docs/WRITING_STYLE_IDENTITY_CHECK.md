@@ -22,6 +22,13 @@ A different topic, mood, language, audience, device, or situation can naturally 
 3. **Screenshot OCR:** select screenshots, review the detected chat structure, and edit the extracted text so that only your own messages remain.
 4. **Pasted text:** for other formats, paste only your outgoing messages, one message per line. Blank lines are ignored. Up to 2,000 lines are accepted. Pasted text is analysed in memory and is not added to the archive.
 
+## Review action reliability
+
+- A message's review controls are disabled while its decision is being saved, preventing rapid repeated taps from racing each other.
+- Approve, reject, uncertain, and undo operations use one persistence path and refresh the recent-review list and trusted profile from the saved archive state.
+- A failed save leaves the current decision and queue item unchanged, displays a retryable error, and re-enables the controls.
+- Pasted samples are limited to 2,000 non-empty messages and 10,000 characters per message. Invalid source labels and timestamp overflow are rejected before sample objects are created.
+
 ## Signals
 
 The analyzer compares average message length, average word length, vocabulary variety, short-message frequency, question frequency, exclamation frequency, emoji frequency, lowercase starts, greeting frequency, average sentence length, multi-sentence messages, punctuation variety, ellipsis usage, abbreviation usage, comma usage, and multi-line messages.
