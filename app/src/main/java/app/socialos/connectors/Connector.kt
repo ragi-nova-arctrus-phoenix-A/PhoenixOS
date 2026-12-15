@@ -1,8 +1,8 @@
 package app.socialos.connectors
 
 /**
- * A connector describes only access that is actually implemented and authorised.
- * Capabilities must never be inferred from a platform name.
+ * Describes capabilities PhoenixOS can use today, not capabilities a platform
+ * might technically expose or that are merely planned.
  */
 enum class PlatformId { TELEGRAM, WHATSAPP, GOOGLE_MESSAGES }
 
@@ -32,19 +32,19 @@ interface MessageSourceConnector {
     val descriptor: ConnectorDescriptor
 }
 
-/** Central capability registry used by the UI; sending is optional per connector. */
+/** Central registry of currently usable, user-visible integration capabilities. */
 object ConnectorRegistry {
     val connectors = listOf(
         ConnectorDescriptor(
             PlatformId.TELEGRAM,
             "Telegram",
             ConnectorCapabilities(
-                readHistory = true,
-                receiveLiveUpdates = true,
-                sendMessages = true,
-                supportsAttachments = true,
-                accessMode = "Planned on-device TDLib client session",
-                limitations = "Requires explicit Telegram authorisation and a separately reviewed TDLib integration."
+                readHistory = false,
+                receiveLiveUpdates = false,
+                sendMessages = false,
+                supportsAttachments = false,
+                accessMode = "Not connected",
+                limitations = "TDLib is not integrated. Telegram's AI/ML terms restriction blocks routing Telegram content into PhoenixOS intelligence until written clarification or permission is obtained."
             ),
             ImplementationStatus.PLANNED
         ),
@@ -55,9 +55,9 @@ object ConnectorRegistry {
                 readHistory = true,
                 receiveLiveUpdates = false,
                 sendMessages = false,
-                supportsAttachments = false,
-                accessMode = "User-selected chat export",
-                limitations = "Export is a snapshot. Automatic personal-inbox synchronisation is not available through a general public API."
+                supportsAttachments = true,
+                accessMode = "User-selected TXT export with optional companion ZIP",
+                limitations = "Imports are snapshots, not live inbox sync. ZIP attachments are matched for local processing only; unsupported or unmatched files remain unavailable."
             ),
             ImplementationStatus.PARTIAL
         ),
@@ -69,8 +69,8 @@ object ConnectorRegistry {
                 receiveLiveUpdates = false,
                 sendMessages = false,
                 supportsAttachments = false,
-                accessMode = "No connector enabled",
-                limitations = "Google Messages remains the default app. PhoenixOS does not read its private RCS store; SMS access needs a separately reviewed Android role/permission design."
+                accessMode = "No direct connector enabled",
+                limitations = "PhoenixOS does not read private RCS data. SMS/MMS access needs a separate default-handler or policy-exception review; RCS requires authorised OEM/carrier access."
             ),
             ImplementationStatus.PLANNED
         )
