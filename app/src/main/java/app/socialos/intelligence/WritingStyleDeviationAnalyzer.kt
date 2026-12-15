@@ -63,11 +63,23 @@ object WritingStyleDeviationAnalyzer {
         sampleMessages: List<SocialMessage>
     ): WritingStyleDeviation? {
         if (trustedMessageIds.isEmpty()) return null
-        val trusted = availableMessages.asSequence()
-            .filter { it.id > 0L && it.id in trustedMessageIds && it.isOutgoing && it.body.isNotBlank() }
-            .distinctBy { it.id }
+        // A defensive caller can supply the same persisted row more than once. Resolve
+        // duplicate IDs to the newest timestamp; for equal timestamps, later input wins.
+        // This mirrors archive retrieval's deterministic newest-row policy.
+        val trusted = availableMessages.withIndex().asSequence()
+            .filter { (_, message) ->
+                message.id > 0L && message.id in trustedMessageIds &&
+                    message.isOutgoing && message.body.isNotBlank()
+            }
+            .groupBy { it.value.id }
+            .values
+            .map { duplicates ->
+                duplicates.maxWithOrNull(
+                    compareBy<IndexedValue<SocialMessage>> { it.value.receivedAt }
+                        .thenBy { it.index }
+                )!!.value
+            }
             .sortedBy { it.receivedAt }
-            .toList()
         return compare(trusted, sampleMessages)
     }
 
@@ -147,8 +159,6 @@ object WritingStyleDeviationAnalyzer {
             messageCount = bodies.size,
             averageWords = wordsByMessage.map { it.size }.average(),
             averageWordLength = allWords.map { it.length }.averageOrZero(),
-            // Average each message's own type-token ratio so the result does
-            // not change merely because one batch contains more repeated messages.
             uniqueWordPercent = wordsByMessage.map { words ->
                 if (words.isEmpty()) 0.0 else words.distinct().size * 100.0 / words.size
             }.average().roundToInt(),
@@ -170,7 +180,7 @@ object WritingStyleDeviationAnalyzer {
             ellipsisPercent = percent { it.contains("...") || it.contains('…') },
             abbreviationPercent = percent { abbreviationPattern.containsMatchIn(it) },
             commaPercent = percent { it.contains(',') },
-            multilinePercent = percent { it.contains('\n') }
+            multilinePercent = percent { it.contains('\\n') }
         )
     }
 
@@ -209,6 +219,4 @@ object WritingStyleDeviationAnalyzer {
                 codePoint in 0x2600..0x27BF ||
                 codePoint in 0x1F1E6..0x1F1FF
         }
-
-
 }
