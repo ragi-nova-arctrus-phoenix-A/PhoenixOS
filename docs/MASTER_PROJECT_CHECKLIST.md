@@ -408,3 +408,6 @@ This is separate from ordinary reply generation.
 
 - PR #51 test-only run `49565434521` passed unit tests and instrumentation-test source compilation on the latest head. The parser rejects Devanagari reply bodies, and the Local AI screen now suppresses invalid raw output with a clear retry message. Artifact inventory was empty; no APK was assembled or uploaded. PR #51 remains open, draft, and unmerged.
 - PR #52 (`work/person-insight-locale-and-dedup-safety`) makes recurring-topic analysis locale-independent, selects the newest row for duplicate persisted message IDs before evidence counting, and tokenizes each authored message once per analysis pass. Added Turkish-locale and stale-duplicate regressions. Its test-only checkpoint is queued; PR #52 is open, draft, and unmerged.
+
+- PR #52 test-only run `49565975674` passed unit tests and instrumentation-test source compilation. Turkish-locale matching and newest-duplicate-row regressions passed; artifact inventory was empty. PR #52 remains open, draft, and unmerged.
+- PR #53 (`work/style-profile-deduplicate-persisted-messages`) prevents duplicate persisted outgoing rows from distorting writing-style profiles, preserves unsaved rows, and avoids repeated word-count splitting. A regression checks that the newest duplicate row wins. Its test-only checkpoint is pending.
