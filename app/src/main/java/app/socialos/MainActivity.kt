@@ -1851,6 +1851,39 @@ private suspend fun saveWhatsAppImport(
         }
     }
 
+private data class StyleReviewMutationResult(
+    val recent: List<SocialMessage>,
+    val trustedMessages: List<SocialMessage>,
+    val unreviewedPage: List<SocialMessage>? = null
+)
+
+private suspend fun persistStyleReviewDecision(
+    context: Context,
+    messageId: Long,
+    decision: String?
+): StyleReviewMutationResult = DatabaseAccess.scope.withAccess {
+    val dao = LocalDatabase.get(context).messageDao()
+    if (decision == null) {
+        dao.clearWritingStyleReview(messageId)
+        StyleReviewMutationResult(
+            recent = dao.recentlyReviewedOutgoingForStyleReview(),
+            trustedMessages = dao.trustedOutgoingForStyleAnalysis(),
+            unreviewedPage = dao.firstUnreviewedOutgoingStyleReviewPage()
+        )
+    } else {
+        require(decision in setOf("approved", "rejected", "uncertain")) {
+            "Unsupported writing-style review decision."
+        }
+        dao.saveWritingStyleReview(
+            WritingStyleReview(messageId, decision, System.currentTimeMillis())
+        )
+        StyleReviewMutationResult(
+            recent = dao.recentlyReviewedOutgoingForStyleReview(),
+            trustedMessages = dao.trustedOutgoingForStyleAnalysis()
+        )
+    }
+}
+
 private data class CommunicationProfileLoadData(
     val conversations: List<ArchivedConversation>,
     val styleMessages: List<SocialMessage>,
