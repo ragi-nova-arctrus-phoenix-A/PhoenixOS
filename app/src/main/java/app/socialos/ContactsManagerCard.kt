@@ -34,6 +34,20 @@ import java.util.UUID
 
 internal const val PROFILE_MESSAGE_PAGE_SIZE = 20
 
+internal fun filterContactMessagePreviews(
+    messages: List<app.socialos.data.ContactMessagePreview>,
+    query: String
+): List<app.socialos.data.ContactMessagePreview> {
+    val normalized = query.trim()
+    if (normalized.isEmpty()) return messages
+    return messages.filter { message ->
+        message.conversationLabel.contains(normalized, ignoreCase = true) ||
+            message.sender.contains(normalized, ignoreCase = true) ||
+            (message.isOutgoing && "You".contains(normalized, ignoreCase = true)) ||
+            message.body.contains(normalized, ignoreCase = true)
+    }
+}
+
 internal fun appendContactMessagePage(
     existing: List<app.socialos.data.ContactMessagePreview>,
     nextPage: List<app.socialos.data.ContactMessagePreview>
@@ -135,6 +149,7 @@ internal fun ContactsManagerCard() {
     var profileMessagesLoading by remember { mutableStateOf(false) }
     var profileMessagesLoadingMore by remember { mutableStateOf(false) }
     var profileMessagesHasMore by remember { mutableStateOf(false) }
+    var profileMessageQuery by remember { mutableStateOf("") }
     var communicationPatterns by remember { mutableStateOf<CommunicationPatternSummary?>(null) }
     var communicationPatternExamples by remember { mutableStateOf<List<SocialMessage>>(emptyList()) }
     var communicationPatternsLoading by remember { mutableStateOf(false) }
@@ -169,6 +184,7 @@ internal fun ContactsManagerCard() {
     LaunchedEffect(viewingProfile?.contactId) {
         val contactId = viewingProfile?.contactId
         profileMessages = emptyList()
+        profileMessageQuery = ""
         profileMessagesLoadingMore = false
         profileMessagesHasMore = false
         communicationPatterns = null
@@ -356,6 +372,7 @@ internal fun ContactsManagerCard() {
         val totalMessages = linked.sumOf { it.messageCount }
         val conversationCount = linked.map { it.conversationKey }.distinct().size
         val connectedPeople = confirmedRelationshipProfiles(person.contactId, contacts, relationshipLinks)
+        val visibleProfileMessages = filterContactMessagePreviews(profileMessages, profileMessageQuery)
         AlertDialog(
             onDismissRequest = {
                 viewingProfile = null
@@ -660,10 +677,32 @@ internal fun ContactsManagerCard() {
                     }
                     HorizontalDivider()
                     Text("Recent conversation history", style = MaterialTheme.typography.titleSmall)
+                    OutlinedTextField(
+                        value = profileMessageQuery,
+                        onValueChange = { profileMessageQuery = it },
+                        label = { Text("Search loaded messages") },
+                        placeholder = { Text("Conversation, sender, or message text") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (profileMessages.isNotEmpty()) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "${visibleProfileMessages.size} matches · ${profileMessages.size} loaded",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (profileMessageQuery.isNotBlank()) {
+                                TextButton(onClick = { profileMessageQuery = "" }) { Text("Clear") }
+                            }
+                        }
+                    }
                     when {
                         profileMessagesLoading -> Text("Loading recent messages…", style = MaterialTheme.typography.bodySmall)
                         profileMessages.isEmpty() -> Text("No linked message history is available yet. Link sender labels from imported chats to populate this section.", style = MaterialTheme.typography.bodySmall)
-                        else -> profileMessages.forEach { item ->
+                        visibleProfileMessages.isEmpty() -> Text("No loaded messages match this search. Load older messages to search further back.", style = MaterialTheme.typography.bodySmall)
+                        else -> visibleProfileMessages.forEach { item ->
                             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(item.conversationLabel, style = MaterialTheme.typography.labelLarge)
                                 Text(
