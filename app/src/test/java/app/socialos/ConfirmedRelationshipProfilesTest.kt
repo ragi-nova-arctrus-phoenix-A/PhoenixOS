@@ -30,6 +30,14 @@ class ConfirmedRelationshipProfilesTest {
     }
 
     @Test
+    fun profileTargetsHandleRelationshipStoredInReverseDirection() {
+        val people = listOf(person("self", "Self"), person("a", "Aarav"))
+        val targets = confirmedRelationshipProfiles("self", people, listOf(link("a", "self", "Colleague")))
+        assertEquals("Aarav", targets.single().first.displayName)
+        assertEquals("Colleague", targets.single().second.relationshipLabel)
+    }
+
+    @Test
     fun unrelatedProfilesReturnNoNavigationTargets() {
         val people = listOf(person("self", "Self"), person("a", "Aarav"))
         assertEquals(emptyList<String>(), confirmedRelationshipProfiles("self", people, listOf(link("a", "unknown"))).map { it.first.displayName })
