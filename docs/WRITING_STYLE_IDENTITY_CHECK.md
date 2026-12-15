@@ -82,3 +82,5 @@ Analysis is performed locally. Pasted sample text is not imported into the archi
 - A second relationship for the same pair is not silently overwritten; the user must resolve the duplicate explicitly.
 - Saving is single-flight: the confirm action and editable controls are disabled while the database write is in progress.
 - Save failures remain visible in the map status instead of silently closing the editor; coroutine cancellation is propagated.
+
+- The relationship editor cannot be dismissed or have its selected endpoints changed while a save is in flight.
