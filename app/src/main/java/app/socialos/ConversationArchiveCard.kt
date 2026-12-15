@@ -1,6 +1,8 @@
 package app.socialos
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -108,8 +110,8 @@ fun ConversationArchiveCard() {
                 label = { Text("Search conversations") },
                 singleLine = true
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("All", "WhatsApp").forEach { platform ->
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(listOf("All", "WhatsApp", "Instagram", "Facebook Messenger", "Android SMS export"), key = { it }) { platform ->
                     FilterChip(
                         selected = platformFilter == platform,
                         onClick = { platformFilter = platform },
