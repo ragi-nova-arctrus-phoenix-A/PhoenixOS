@@ -248,7 +248,7 @@ This is separate from ordinary reply generation.
 
 ### Google Messages / Android Messages
 - [ ] Preserve default SMS-role requirements
-- [ ] Investigate supported history access
+- [~] Investigate supported history access (SMS/MMS access is constrained by default-handler and Play policy requirements; ordinary third-party apps cannot claim complete RCS access)
 - [ ] Handle live updates only where permitted
 - [ ] Respect Android restrictions
 - [ ] Do not claim unsupported RCS access or sending
@@ -334,6 +334,8 @@ This is separate from ordinary reply generation.
 - [ ] Final release validation
 
 ## Current implementation / verification notes
+
+- Google Messages / Android Messages feasibility: Android exposes SMS/MMS through the Telephony provider, but Google Play generally requires an app to be the default SMS handler for sensitive SMS access unless a documented exception applies. RCS access is restricted to privileged/system or authorized OEM/carrier integrations; ordinary third-party apps must not claim RCS history or sending. PhoenixOS remains an archive/intelligence companion and has not requested the SMS role or added SMS/RCS permissions. See `docs/GOOGLE_MESSAGES_INTEGRATION_FEASIBILITY.md` and the official Android default-handler, Telephony and AOSP IMS single-registration documentation.
 
 - Telegram/TDLib feasibility review: TDLib supports Android and Java/JNI, asynchronous updates, encrypted local storage, and paginated chat history. However, Telegram API Terms of Service section 1.5 prohibits using, accessing, or aggregating Telegram platform data for AI/ML model development, enhancement, or deployment. Because PhoenixOS uses local AI on conversation content, do not add a connector that sends Telegram data into prompts, summaries, indexes, writing-style analysis, or other intelligence features until written clarification/permission or a reviewed compliant architecture is obtained. No TDLib dependency or connector code has been added. See `docs/TELEGRAM_INTEGRATION_FEASIBILITY.md` and the official terms at https://core.telegram.org/api/terms.
 
