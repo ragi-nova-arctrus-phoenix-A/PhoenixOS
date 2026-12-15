@@ -21,7 +21,10 @@ data class InsightHistoryMessagePreview(
     val id: Long,
     val body: String,
     val receivedAt: Long,
-    val bodyLength: Int
+    val bodyLength: Int,
+    val sender: String,
+    val conversationKey: String,
+    val conversationLabel: String?
 ) {
     val isTruncated: Boolean
         get() = bodyLength > body.codePointCount(0, body.length)

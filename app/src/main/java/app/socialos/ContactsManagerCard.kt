@@ -1087,7 +1087,7 @@ internal fun ContactsManagerCard() {
                                             insightHistoryMessages[messageId]?.let { message ->
                                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                                     Text(
-                                                        "Source · " + java.text.DateFormat.getDateInstance().format(java.util.Date(message.receivedAt)),
+                                                        "Source · " + java.text.DateFormat.getDateInstance().format(java.util.Date(message.receivedAt)) + " · " + message.sender + " · " + (message.conversationLabel?.takeIf { it.isNotBlank() } ?: message.conversationKey),
                                                         style = MaterialTheme.typography.labelSmall,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                                     )
