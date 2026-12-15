@@ -48,6 +48,19 @@ internal fun LocalModelState.withInferenceBlocked(message: String): LocalModelSt
 internal fun LocalModelState.withNativeMemoryFailure(message: String): LocalModelState =
     copy(loading = false, ready = false, generating = false, response = "", error = message)
 
+/** Model allocation failed before inference could start. */
+internal fun LocalModelState.withModelLoadMemoryFailure(
+    message: String,
+    failedModelName: String
+): LocalModelState = copy(
+    loading = false,
+    ready = false,
+    generating = false,
+    response = "",
+    error = message,
+    modelName = failedModelName
+)
+
 /** A model file changed after loading, so the native engine must not be reused. */
 internal fun LocalModelState.withModelFileInvalidated(message: String): LocalModelState =
     copy(loading = false, ready = false, generating = false, response = "", error = message)
@@ -131,6 +144,13 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
             } catch (cancelled: CancellationException) {
                 mutableState.value = LocalModelState()
                 throw cancelled
+            } catch (memoryError: OutOfMemoryError) {
+                currentCoroutineContext().ensureActive()
+                mutableState.value = mutableState.value.withModelLoadMemoryFailure(
+                    "The device ran out of memory while creating the model engine. Free memory and try a smaller quantised model.",
+                    modelFile.name
+                )
+                return@withLock
             } catch (error: Exception) {
                 currentCoroutineContext().ensureActive()
                 mutableState.value = LocalModelState(
@@ -145,6 +165,14 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
                 // LiteRT-LM requires that an Engine whose initialize() failed is not closed.
                 mutableState.value = LocalModelState()
                 throw cancelled
+            } catch (memoryError: OutOfMemoryError) {
+                currentCoroutineContext().ensureActive()
+                // Do not close an Engine whose native initialize() failed.
+                mutableState.value = mutableState.value.withModelLoadMemoryFailure(
+                    "The device ran out of memory while loading the model. Free memory and try a smaller quantised model.",
+                    modelFile.name
+                )
+                return@withLock
             } catch (error: Exception) {
                 currentCoroutineContext().ensureActive()
                 // LiteRT-LM requires that an Engine whose initialize() failed is not closed.
@@ -174,6 +202,13 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
                 releaseResources()
                 mutableState.value = LocalModelState()
                 throw cancelled
+            } catch (memoryError: OutOfMemoryError) {
+                currentCoroutineContext().ensureActive()
+                releaseResources()
+                mutableState.value = LocalModelState().withModelLoadMemoryFailure(
+                    "The device ran out of memory while creating the model conversation. Free memory and try a smaller quantised model.",
+                    modelFile.name
+                )
             } catch (error: Exception) {
                 currentCoroutineContext().ensureActive()
                 releaseResources()
@@ -314,6 +349,13 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
                     previousConversationAvailable = conversation != null
                 )
                 throw cancelled
+            } catch (memoryError: OutOfMemoryError) {
+                currentCoroutineContext().ensureActive()
+                runCatching { replacementConversation?.close() }
+                mutableState.value = mutableState.value.withConversationResetFailure(
+                    "The device ran out of memory while resetting the local conversation. Free memory and try again.",
+                    previousConversationAvailable = conversation != null
+                )
             } catch (error: Exception) {
                 currentCoroutineContext().ensureActive()
                 runCatching { replacementConversation?.close() }
