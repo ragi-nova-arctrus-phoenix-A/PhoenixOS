@@ -13,13 +13,12 @@ permissions:
 
 concurrency:
   group: phoenixos-one-time-device-apk
-  # If this one-time workflow is revised before completion, keep only the newest build.
-  cancel-in-progress: true
+  # Do not cancel the explicitly approved one-time build once it starts.
+  cancel-in-progress: false
 
 jobs:
-  # Disabled after the single user-approved attempt. Re-enable only after fresh approval.
+  # One newly approved attempt; this job is disabled again after it completes.
   build-arm64-debug:
-    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -41,7 +40,7 @@ jobs:
       - name: Compile instrumentation test sources
         run: gradle --no-daemon :app:compileDebugAndroidTestKotlin
       - name: Assemble ARM64-only debug APK for Lava Blaze 5G and POCO C75 5G (same arm64-v8a package)
-        run: gradle --no-daemon :app:assembleArm64Debug
+        run: gradle --no-daemon :app:assembleDebug
       - name: Verify APK ABI and package contents
         shell: bash
         run: |
