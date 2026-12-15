@@ -141,7 +141,7 @@ class LocalReplyParserTest {
 
     @Test fun rejectsWhenOnlyTwoOfTheThreeReplyBodiesAreDuplicates() {
         val parsed = LocalReplyParser.parse(
-            "NATURAL: I can do that.\\nFRIENDLY: I can do that!\\nTHOUGHTFUL: Let me check first."
+            "NATURAL: I can do that.\nFRIENDLY: I can do that!\nTHOUGHTFUL: Let me check first."
         )
 
         assertTrue(parsed.isEmpty())
