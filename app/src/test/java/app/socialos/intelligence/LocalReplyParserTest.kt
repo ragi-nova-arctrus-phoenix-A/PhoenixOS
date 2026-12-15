@@ -147,6 +147,14 @@ class LocalReplyParserTest {
         assertTrue(parsed.isEmpty())
     }
 
+    @Test fun rejectsDuplicatesHiddenByUnicodeCompatibilityAndFormatCharacters() {
+        val parsed = LocalReplyParser.parse(
+            "NATURAL: Okay.\nFRIENDLY: O\\u200BＫＡＹ!\nTHOUGHTFUL: Let's think first."
+        )
+
+        assertTrue(parsed.isEmpty())
+    }
+
     @Test fun keepsDistinctEmojiOnlyReplyAlternatives() {
         val parsed = LocalReplyParser.parse(
             "NATURAL: 😊\nFRIENDLY: 😄\nTHOUGHTFUL: ❤️"
