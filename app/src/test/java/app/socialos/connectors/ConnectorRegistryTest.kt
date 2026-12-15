@@ -41,6 +41,18 @@ class ConnectorRegistryTest {
         assertTrue(sms.capabilities.limitations.contains("MMS, RCS"))
     }
 
+    @Test fun instagramAndMessengerAdvertiseOnlyUserSelectedJsonSnapshots() {
+        listOf(PlatformId.INSTAGRAM, PlatformId.FACEBOOK_MESSENGER).forEach { platform ->
+            val descriptor = ConnectorRegistry.connectors.single { it.platform == platform }
+            assertEquals(ImplementationStatus.PARTIAL, descriptor.implementationStatus)
+            assertTrue(descriptor.capabilities.readHistory)
+            assertFalse(descriptor.capabilities.receiveLiveUpdates)
+            assertFalse(descriptor.capabilities.sendMessages)
+            assertFalse(descriptor.capabilities.supportsAttachments)
+            assertTrue(descriptor.capabilities.accessMode.contains("JSON"))
+        }
+    }
+
     @Test fun registryContainsOneDescriptorPerPlatform() {
         assertEquals(PlatformId.values().toSet(), ConnectorRegistry.connectors.map { it.platform }.toSet())
         assertEquals(PlatformId.values().size, ConnectorRegistry.connectors.size)
