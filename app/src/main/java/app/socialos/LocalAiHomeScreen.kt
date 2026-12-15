@@ -343,7 +343,6 @@ internal fun LocalAiHomeScreen(
                             replyStatus = ""
                             try {
                                 indexingProgress = "Starting local indexing…"
-                                if (localModelState.ready) localModelRuntime.resetConversation()
                                 contextStatus = "Preparing this person's linked history across chats…"
                                 val sourceData = DatabaseAccess.scope.withAccess {
                                     val db = LocalDatabase.get(context)
@@ -439,7 +438,6 @@ internal fun LocalAiHomeScreen(
                             replyStatus = ""
                             try {
                                 indexingProgress = "Starting local indexing…"
-                                if (localModelState.ready) localModelRuntime.resetConversation()
                                 contextStatus = "Preparing context locally…"
                                 val memory = ConversationMemoryIndexer.indexConversation(context, chosen.conversationKey) { progress ->
                                     val stage = when (progress.stage) {
