@@ -61,7 +61,8 @@ internal fun confirmedRelationshipProfiles(
         .filter { it.personAId == personId || it.personBId == personId }
         .mapNotNull { link ->
             val otherId = if (link.personAId == personId) link.personBId else link.personAId
-            people.firstOrNull { it.contactId == otherId }?.let { it to link }
+            if (otherId == personId) null
+            else people.firstOrNull { it.contactId == otherId }?.let { it to link }
         }
         .distinctBy { it.first.contactId }
         .toList()
