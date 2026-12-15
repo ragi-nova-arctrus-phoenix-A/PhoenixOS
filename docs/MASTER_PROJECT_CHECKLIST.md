@@ -256,7 +256,8 @@ This is separate from ordinary reply generation.
 - [x] Do not claim unsupported RCS access or sending (SMS export UI explicitly excludes MMS/RCS, live updates and sending)
 
 ### Other platforms
-- [ ] Instagram messaging capability investigation
+- [~] Import Instagram DM text from user-selected Meta messages JSON exports (PR #112 adds local thread import; device verification pending)
+- [ ] Instagram live API/account connection investigation
 - [ ] Discord capability investigation
 - [ ] Connector architecture for future supported platforms
 - [ ] Clear distinction between history, live updates, attachments and sending
@@ -597,3 +598,5 @@ This is separate from ordinary reply generation.
 - PR #110 (`work/relationship-map-search-and-filters`) adds relationship-type FilterChips to the map and a deterministic projection that filters graph nodes and edges while retaining matching search results and their neighbours for the selected relationship type. Added unit tests for filtering, search interaction and bounded empty states. Test-only CI pending.
 
 - PR #111 (`work/relationship-map-pan-and-zoom`) adds pinch-to-zoom and drag-to-pan to the Relationship Map, plus visible zoom percentage, +/- controls and Reset. Tap hit-testing follows the transformed node and edge positions. Unit tests cover centered scaling, pan offsets and zoom bounds. Test-only CI pending.
+
+- PR #112 (`work/meta-instagram-export-import`) adds user-selected Instagram and Facebook Messenger thread JSON imports to Conversations. It parses text messages only, preserves sender/timestamp provenance, supports optional self-sender marking, deduplicates messages, and explicitly skips unsent, attachment-only and malformed rows. Connector registry advertises snapshot import only; no account login, live sync, attachments or sending. Test-only CI pending.
