@@ -600,7 +600,8 @@ internal fun ContactsManagerCard() {
                                     pendingProfileUpdates.firstOrNull { it.insightId == insight.insightId }?.let { update ->
                                         val proposalEvidence = pendingUpdateEvidence[update.insightId].orEmpty()
                                         val proposalEvidenceIds = proposalEvidence.map { it.messageId }.sorted()
-                                        val proposalEvidenceComplete = proposalEvidenceIds.isNotEmpty() &&
+                                        val proposalContentValid = update.proposedStatement.isNotBlank() && update.confidence.isFinite() && update.confidence in 0f..1f
+                                        val proposalEvidenceComplete = proposalContentValid && proposalEvidenceIds.isNotEmpty() &&
                                             proposalEvidenceIds.all { pendingUpdateMessages.containsKey(it) } &&
                                             proposalEvidenceIds.joinToString(",") == update.fingerprint
                                         Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.medium) {
@@ -613,7 +614,7 @@ internal fun ContactsManagerCard() {
                                                 Text("New supporting messages · ${proposalEvidence.size}", style = MaterialTheme.typography.labelSmall)
                                                 if (!proposalEvidenceComplete) {
                                                     Text(
-                                                        "Some supporting messages are no longer available. This proposal cannot be accepted; keep your current version or re-import the missing source messages.",
+                                                        "The proposal data or supporting messages are invalid or unavailable. It cannot be accepted; keep your current version or re-import the missing source messages.",
                                                         style = MaterialTheme.typography.bodySmall,
                                                         color = MaterialTheme.colorScheme.error
                                                     )

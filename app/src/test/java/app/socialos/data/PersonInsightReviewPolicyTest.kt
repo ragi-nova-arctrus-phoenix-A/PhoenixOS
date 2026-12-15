@@ -31,6 +31,17 @@ class PersonInsightReviewPolicyTest {
         assertFalse(PersonInsightReviewPolicy.shouldDismissPendingProposal(false, "corrected"))
     }
 
+    @Test fun pendingProposalRejectsBlankStatementsAndInvalidConfidence() {
+        assertTrue(PersonInsightReviewPolicy.isValidPendingProposal("A valid observation", 0.75f))
+        assertTrue(PersonInsightReviewPolicy.isValidPendingProposal("Boundary confidence", 0f))
+        assertTrue(PersonInsightReviewPolicy.isValidPendingProposal("Boundary confidence", 1f))
+        assertFalse(PersonInsightReviewPolicy.isValidPendingProposal("  ", 0.5f))
+        assertFalse(PersonInsightReviewPolicy.isValidPendingProposal("Observation", Float.NaN))
+        assertFalse(PersonInsightReviewPolicy.isValidPendingProposal("Observation", Float.POSITIVE_INFINITY))
+        assertFalse(PersonInsightReviewPolicy.isValidPendingProposal("Observation", -0.01f))
+        assertFalse(PersonInsightReviewPolicy.isValidPendingProposal("Observation", 1.01f))
+    }
+
     @Test fun pendingUpdateRequiresActiveInsightAndPendingProposal() {
         assertTrue(PersonInsightReviewPolicy.canAcceptPendingUpdate("active", "pending", "4,5", listOf(4L, 5L), 2))
         assertFalse(PersonInsightReviewPolicy.canAcceptPendingUpdate("dismissed", "pending", "4", listOf(4L), 1))
