@@ -180,7 +180,7 @@ object WritingStyleDeviationAnalyzer {
             ellipsisPercent = percent { it.contains("...") || it.contains('…') },
             abbreviationPercent = percent { abbreviationPattern.containsMatchIn(it) },
             commaPercent = percent { it.contains(',') },
-            multilinePercent = percent { it.contains('\\n') }
+            multilinePercent = percent { it.contains('\n') }
         )
     }
 
