@@ -49,6 +49,23 @@ class RelationshipMapDuplicateAuditTest {
     }
 
     @Test
+    fun accessiblePersonPickerSummaryCountsDirectLinksInEitherDirection() {
+        val links = listOf(link("self", "a"), link("b", "self"), link("self", "self"), link("other", "x"))
+        assertEquals(2, confirmedRelationshipCountForPerson("self", links))
+    }
+
+    @Test
+    fun accessibleConnectionCountExcludesBlankEndpointRecords() {
+        val links = listOf(link("person", "a"), link("person", ""), link("", "person"))
+        assertEquals(1, confirmedRelationshipCountForPerson("person", links))
+    }
+
+    @Test
+    fun blankPersonIdHasNoConfirmedRelationshipCount() {
+        assertEquals(0, confirmedRelationshipCountForPerson("", listOf(link("", "a"))))
+    }
+
+    @Test
     fun invalidRelationshipCountDoesNotIncludeValidDuplicatePairs() {
         val links = listOf(link("a", "b"), link("b", "a"), link("x", "x"))
         assertEquals(1, invalidRelationshipRecordCount(links))

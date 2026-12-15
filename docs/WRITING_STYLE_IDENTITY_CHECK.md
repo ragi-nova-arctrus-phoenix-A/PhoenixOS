@@ -93,3 +93,11 @@ Analysis is performed locally. Pasted sample text is not imported into the archi
 - Duplicate pairs are counted and visibly marked for review.
 - Blank and self-link records are not counted as valid duplicate person-pairs.
 - Malformed relationship rows with blank endpoints or self-links are excluded from the graph but remain visible in the list with a repair/remove warning.
+
+
+## Relationship map accessibility
+
+- A horizontal, screen-reader-labelled people picker provides a non-canvas way to select any person in the current bounded map view.
+- Selecting a person through the picker updates the same selected-person details as tapping a canvas node.
+- The selected-person summary counts direct confirmed links in either endpoint direction and excludes self-links.
+- Search remains the way to bring people outside the current bounded map page into view.
