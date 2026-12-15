@@ -169,6 +169,7 @@ internal fun ContactsManagerCard() {
     var profileInsightsLoading by remember { mutableStateOf(false) }
     var historyForInsight by remember { mutableStateOf<PersonInsight?>(null) }
     var insightHistory by remember { mutableStateOf<List<PersonInsightHistory>>(emptyList()) }
+    var insightHistoryMessages by remember { mutableStateOf<Map<Long, SocialMessage>>(emptyMap()) }
     var insightHistoryLoading by remember { mutableStateOf(false) }
     var insightReviewBusyId by remember { mutableStateOf<String?>(null) }
     var insightReviewStatus by remember { mutableStateOf("") }
@@ -702,9 +703,17 @@ internal fun ContactsManagerCard() {
                                             historyForInsight = insight
                                             insightHistoryLoading = true
                                             scope.launch {
-                                                insightHistory = DatabaseAccess.scope.withAccess {
-                                                    LocalDatabase.get(context).archiveDao().personInsightHistory(insight.insightId)
+                                                val loaded = DatabaseAccess.scope.withAccess {
+                                                    val db = LocalDatabase.get(context)
+                                                    val history = db.archiveDao().personInsightHistory(insight.insightId)
+                                                    val ids = history.flatMap { version ->
+                                                        version.evidenceMessageIds.split(",").mapNotNull { it.toLongOrNull() }.filter { it > 0L }
+                                                    }.distinct()
+                                                    val messages = if (ids.isEmpty()) emptyList() else db.messageDao().messagesByIds(ids)
+                                                    history to messages.associateBy { it.id }
                                                 }
+                                                insightHistory = loaded.first
+                                                insightHistoryMessages = loaded.second
                                                 insightHistoryLoading = false
                                             }
                                         },
@@ -996,7 +1005,7 @@ internal fun ContactsManagerCard() {
 
     historyForInsight?.let { insight ->
         AlertDialog(
-            onDismissRequest = { historyForInsight = null; insightHistory = emptyList() },
+            onDismissRequest = { historyForInsight = null; insightHistory = emptyList(); insightHistoryMessages = emptyMap() },
             title = { Text("Previous versions · ${insight.category}") },
             text = {
                 Column(
@@ -1007,13 +1016,26 @@ internal fun ContactsManagerCard() {
                         insightHistoryLoading -> Text("Loading local version history…", style = MaterialTheme.typography.bodySmall)
                         insightHistory.isEmpty() -> Text("No earlier accepted versions have been archived yet. A version is saved here when you accept a machine-generated update or save a correction.", style = MaterialTheme.typography.bodySmall)
                         else -> insightHistory.forEach { version ->
+                            val rawEvidenceIds = version.evidenceMessageIds.split(",").filter { it.isNotBlank() }
+                            val evidenceIds = rawEvidenceIds.mapNotNull { it.toLongOrNull() }
+                            val evidenceValid = rawEvidenceIds.isNotEmpty() &&
+                                evidenceIds.size == rawEvidenceIds.size &&
+                                evidenceIds.all { it > 0L } &&
+                                evidenceIds.distinct().size == evidenceIds.size
+                            val availableEvidenceCount = evidenceIds.count { insightHistoryMessages.containsKey(it) }
+                            val missingEvidenceCount = if (evidenceValid) evidenceIds.size - availableEvidenceCount else rawEvidenceIds.size
                             Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
                                 Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text("Archived · " + java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(version.archivedAt)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text(version.statement, style = MaterialTheme.typography.bodyMedium)
-                                    Text("Previous status: ${version.status} · ${version.evidenceMessageIds.split(",").filter { it.isNotBlank() }.size} evidence message(s)", style = MaterialTheme.typography.labelSmall)
+                                    Text("Previous status: ${version.status}", style = MaterialTheme.typography.labelSmall)
+                                    Text(
+                                        if (evidenceValid) "Evidence · $availableEvidenceCount available · $missingEvidenceCount unavailable" else "Evidence references are missing or malformed",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (evidenceValid && missingEvidenceCount == 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
+                                    )
                                     TextButton(
-                                        enabled = insightReviewBusyId == null && !insightHistoryLoading,
+                                        enabled = insightReviewBusyId == null && !insightHistoryLoading && evidenceValid && missingEvidenceCount == 0,
                                         onClick = {
                                             if (insightReviewBusyId != null) return@TextButton
                                             scope.launch {
@@ -1062,7 +1084,7 @@ internal fun ContactsManagerCard() {
                 }
             },
             confirmButton = {
-                TextButton(onClick = { historyForInsight = null; insightHistory = emptyList() }) { Text("Done") }
+                TextButton(onClick = { historyForInsight = null; insightHistory = emptyList(); insightHistoryMessages = emptyMap() }) { Text("Done") }
             }
         )
     }
