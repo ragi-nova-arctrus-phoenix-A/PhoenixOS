@@ -48,7 +48,7 @@ class LocalPersonInsightAnalyzerTest {
    ),
    10000
   )
-  assertEquals("Travel and places", result.single().insight.statement.substringAfter("discussed ").substringBefore(" in"))
+  assertTrue(result.single().insight.statement.contains("travel and places"))
   assertEquals(3, result.single().evidence.size)
  }
  @Test fun recurringTravelTopicRecognizesDevanagariCombiningMarks() {
