@@ -10,7 +10,8 @@ internal object PersonInsightReviewPolicy {
         return history.filter { version ->
             version.statement.contains(normalized, ignoreCase = true) ||
                 version.origin.contains(normalized, ignoreCase = true) ||
-                version.status.contains(normalized, ignoreCase = true)
+                version.status.contains(normalized, ignoreCase = true) ||
+                version.evidenceMessageIds.split(",").any { it.trim() == normalized }
         }
     }
 

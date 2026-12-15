@@ -26,6 +26,9 @@ class PersonInsightReviewPolicyTest {
         assertEquals(listOf(third), PersonInsightReviewPolicy.filterHistoryVersions(listOf(first, second, third), "dismissed"))
         assertEquals(listOf(first, second, third), PersonInsightReviewPolicy.filterHistoryVersions(listOf(first, second, third), "  "))
         assertEquals(emptyList<PersonInsightHistory>(), PersonInsightReviewPolicy.filterHistoryVersions(listOf(first, second, third), "not found"))
+        val ids = listOf(first.copy(evidenceMessageIds = "112,12"), second.copy(evidenceMessageIds = "212"))
+        assertEquals(listOf(first.copy(evidenceMessageIds = "112,12")), PersonInsightReviewPolicy.filterHistoryVersions(ids, "12"))
+        assertEquals(emptyList<PersonInsightHistory>(), PersonInsightReviewPolicy.filterHistoryVersions(ids, "2"))
     }
 
     @Test fun dismissRequiresSupportedTargetStateAndNonBlankStatement() {
