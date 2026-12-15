@@ -71,6 +71,7 @@ internal fun pushProfileNavigationTarget(
     maxDepth: Int = 12
 ): List<String> {
     if (maxDepth <= 0 || currentProfileId.isBlank()) return emptyList()
+    if (stack.lastOrNull() == currentProfileId) return stack.takeLast(maxDepth)
     return (stack + currentProfileId).takeLast(maxDepth)
 }
 
