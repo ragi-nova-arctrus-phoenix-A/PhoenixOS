@@ -2,6 +2,8 @@ package app.socialos.intelligence
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LocalModelRuntimeStateTest {
@@ -135,4 +137,43 @@ class LocalModelRuntimeStateTest {
         assertEquals("", failed.response)
         assertEquals("Out of memory.", failed.error)
     }
+    @Test fun nativeCleanupAttemptsBothHandlesAfterAnOrdinaryCloseFailure() {
+        var engineCloseAttempted = false
+
+        closeNativeResources(
+            closeConversation = { throw IllegalStateException("conversation close failed") },
+            closeEngine = { engineCloseAttempted = true }
+        )
+
+        assertTrue(engineCloseAttempted)
+    }
+
+    @Test fun nativeCleanupRethrowsFatalMemoryErrorOnlyAfterAttemptingBothHandles() {
+        val fatal = OutOfMemoryError("native close exhausted memory")
+        var engineCloseAttempted = false
+
+        try {
+            closeNativeResources(
+                closeConversation = { throw fatal },
+                closeEngine = { engineCloseAttempted = true }
+            )
+            throw AssertionError("Expected the fatal memory error to propagate")
+        } catch (actual: OutOfMemoryError) {
+            assertSame(fatal, actual)
+        }
+
+        assertTrue(engineCloseAttempted)
+    }
+
+    @Test fun ordinaryCleanupHelperDoesNotSwallowFatalMemoryErrors() {
+        val fatal = OutOfMemoryError("cleanup exhausted memory")
+
+        try {
+            ignoreOrdinaryCleanupFailure { throw fatal }
+            throw AssertionError("Expected the fatal memory error to propagate")
+        } catch (actual: OutOfMemoryError) {
+            assertSame(fatal, actual)
+        }
+    }
+
 }
