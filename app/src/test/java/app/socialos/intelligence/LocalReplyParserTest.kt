@@ -24,6 +24,24 @@ class LocalReplyParserTest {
         assertEquals("I would like to think it through.", parsed[2].text)
     }
 
+    @Test fun ignoresMarkdownCodeFenceMarkersAroundThreeValidOptions() {
+        val parsed = LocalReplyParser.parse(
+            "```text\nNATURAL: Sounds good.\nFRIENDLY: Absolutely!\nTHOUGHTFUL: Let me consider it.\n```"
+        )
+
+        assertEquals(3, parsed.size)
+        assertEquals("Sounds good.", parsed[0].text)
+        assertTrue(parsed.none { it.text.contains("```") })
+    }
+
+    @Test fun stillRejectsExtraOptionsInsideMarkdownCodeFences() {
+        val parsed = LocalReplyParser.parse(
+            "```text\nNATURAL: First.\nFRIENDLY: Second.\nTHOUGHTFUL: Third.\nFOURTH: Extra.\n```"
+        )
+
+        assertTrue(parsed.isEmpty())
+    }
+
     @Test fun rejectsMissingOrEmptyOptionsInsteadOfMislabelingThem() {
         assertTrue(LocalReplyParser.parse("NATURAL: Hi\nFRIENDLY: Hello").isEmpty())
         assertTrue(LocalReplyParser.parse("NATURAL:\nFRIENDLY: Hello\nTHOUGHTFUL: Okay").isEmpty())
