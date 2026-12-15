@@ -33,6 +33,7 @@ import app.socialos.data.SocialMessage
 import app.socialos.data.SourceImport
 import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -49,7 +50,7 @@ internal fun AndroidSmsBackupImportCard() {
         if (uri != null) scope.launch {
             busy = true
             status = "Reading and validating the SMS export locally…"
-            runCatching {
+            try {
                 val parsedData = withContext(Dispatchers.IO) {
                     val name = displayName(context, uri)
                     val xml = context.contentResolver.openInputStream(uri)?.use { input ->
@@ -67,14 +68,17 @@ internal fun AndroidSmsBackupImportCard() {
                         }
                         output.toString(Charsets.UTF_8.name())
                     } ?: error("PhoenixOS could not open the selected XML file.")
-                    Triple(name, xml, AndroidSmsBackupParser.parse(xml))
+                    name to AndroidSmsBackupParser.parse(xml)
                 }
-                val saved = saveAndroidSmsBackup(context, parsedData.first, parsedData.third)
-                status = "Imported ${saved.first} new SMS message(s) across ${saved.second} contact thread(s). ${parsedData.third.ignoredRecordCount} unsupported or incomplete record(s) were skipped. Messages remain local."
-            }.onFailure { error ->
+                val saved = saveAndroidSmsBackup(context, parsedData.first, parsedData.second)
+                status = "Imported ${saved.first} new SMS message(s) across ${saved.second} contact thread(s). ${parsedData.second.ignoredRecordCount} unsupported or incomplete record(s) were skipped. Messages remain local."
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
                 status = error.message ?: "Could not import this SMS backup. No unsupported records were added."
+            } finally {
+                busy = false
             }
-            busy = false
         }
     }
 
