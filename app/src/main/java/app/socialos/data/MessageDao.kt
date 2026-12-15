@@ -57,6 +57,7 @@ interface MessageDao {
         SELECT m.* FROM social_messages m
         LEFT JOIN writing_style_reviews r ON r.messageId = m.id
         WHERE m.isOutgoing = 1 AND r.messageId IS NULL
+          AND TRIM(m.body) != ''
         ORDER BY m.receivedAt DESC, m.id DESC
         LIMIT 21
     """)
@@ -67,6 +68,7 @@ interface MessageDao {
         SELECT m.* FROM social_messages m
         LEFT JOIN writing_style_reviews r ON r.messageId = m.id
         WHERE m.isOutgoing = 1 AND r.messageId IS NULL
+          AND TRIM(m.body) != ''
           AND (m.receivedAt < :beforeReceivedAt
                OR (m.receivedAt = :beforeReceivedAt AND m.id < :beforeMessageId))
         ORDER BY m.receivedAt DESC, m.id DESC
