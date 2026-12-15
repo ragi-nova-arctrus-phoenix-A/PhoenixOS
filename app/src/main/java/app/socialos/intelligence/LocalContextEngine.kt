@@ -81,7 +81,11 @@ object LocalContextEngine {
         val focusTerms = ConversationMemoryIndexer.expandQueryTerms(userFocus).toSet()
         val rankedRelevant = if (focusTerms.isEmpty()) emptyList() else {
             cleanMessages.mapIndexed { index, message ->
-                Triple(message, focusTerms.count { it in terms(message.body) }, index)
+                Triple(
+                    message,
+                    ConversationMemoryIndexer.countDistinctQueryConceptMatches(focusTerms, terms(message.body)),
+                    index
+                )
             }.filter { it.second > 0 }
                 .sortedWith(
                     compareByDescending<Triple<SocialMessage, Int, Int>> { it.second }
