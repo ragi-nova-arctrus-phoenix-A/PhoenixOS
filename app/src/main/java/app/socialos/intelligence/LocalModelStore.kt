@@ -59,6 +59,13 @@ object LocalModelStore {
     private const val MIN_MODEL_BYTES = ModelImportSizePolicy.MIN_MODEL_BYTES
     private const val MODEL_FILE_NAME = "phoenix-local-model.litertlm"
 
+    fun availableStorageBytes(context: Context): Long? {
+        val directory = modelDirectory(context)
+        val statsPath = if (directory.exists()) directory.absolutePath
+        else directory.parentFile?.absolutePath ?: context.filesDir.absolutePath
+        return runCatching { StatFs(statsPath).availableBytes }.getOrNull()
+    }
+
     fun importedModel(context: Context): File? {
         val directory = modelDirectory(context)
         val target = directory.resolve(MODEL_FILE_NAME)
