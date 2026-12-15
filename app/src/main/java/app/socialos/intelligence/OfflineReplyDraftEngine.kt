@@ -56,9 +56,9 @@ object OfflineReplyDraftEngine {
                     "I appreciate ki tumne acknowledge kiya. Hum araam se baat kar sakte hain."
                 )
                 message.endsWith("?") -> listOf(
-                    "Ek minute do, main soch kar batata hoon.",
+                    "Ek minute do, thoda sochne do.",
                     "Good question 😄 Thoda sochne do.",
-                    "Main properly soch kar tumhe jawab deta hoon."
+                    "Iska proper answer dene ke liye mujhe thoda sochna hoga."
                 )
                 else -> listOf(
                     "Got it, batane ke liye thanks.", "Achha, samajh aaya! 😊",
