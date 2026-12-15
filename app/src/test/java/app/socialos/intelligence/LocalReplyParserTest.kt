@@ -34,6 +34,15 @@ class LocalReplyParserTest {
         assertTrue(parsed.none { it.text.contains("```") })
     }
 
+    @Test fun ignoresTildeMarkdownCodeFenceMarkersToo() {
+        val parsed = LocalReplyParser.parse(
+            "~~~text\nNATURAL: Sounds good.\nFRIENDLY: Absolutely!\nTHOUGHTFUL: Let me consider it.\n~~~"
+        )
+
+        assertEquals(3, parsed.size)
+        assertEquals("Sounds good.", parsed[0].text)
+    }
+
     @Test fun stillRejectsExtraOptionsInsideMarkdownCodeFences() {
         val parsed = LocalReplyParser.parse(
             "```text\nNATURAL: First.\nFRIENDLY: Second.\nTHOUGHTFUL: Third.\nFOURTH: Extra.\n```"
