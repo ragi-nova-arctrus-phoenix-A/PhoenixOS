@@ -958,7 +958,7 @@ internal fun ContactsManagerCard() {
                             insightReviewStatus = ""
                             try {
                                 val confirmed = DatabaseAccess.scope.withAccess {
-                                    LocalDatabase.get(context).archiveDao().confirmPersonInsight(insight.insightId, corrected, System.currentTimeMillis())
+                                    LocalDatabase.get(context).archiveDao().confirmPersonInsight(insight.insightId, corrected, UUID.randomUUID().toString(), System.currentTimeMillis())
                                 }
                                 if (confirmed) {
                                     profileInsights = profileInsights.map {
@@ -993,7 +993,7 @@ internal fun ContactsManagerCard() {
                 ) {
                     when {
                         insightHistoryLoading -> Text("Loading local version history…", style = MaterialTheme.typography.bodySmall)
-                        insightHistory.isEmpty() -> Text("No earlier accepted versions have been archived yet. A version is saved here when you accept a machine-generated update.", style = MaterialTheme.typography.bodySmall)
+                        insightHistory.isEmpty() -> Text("No earlier accepted versions have been archived yet. A version is saved here when you accept a machine-generated update or save a correction.", style = MaterialTheme.typography.bodySmall)
                         else -> insightHistory.forEach { version ->
                             Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
                                 Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
