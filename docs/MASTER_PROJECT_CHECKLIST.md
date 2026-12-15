@@ -414,3 +414,6 @@ This is separate from ordinary reply generation.
 
 - PR #53 test-only run `49566626059` passed unit tests and instrumentation-test source compilation. The newest-duplicate writing-style regression passed; artifact inventory was empty. PR #53 remains open, draft, and unmerged.
 - PR #54 (`work/communication-pattern-newest-duplicate`) applies newest-row deduplication to communication metrics and uses a `Long` word-count accumulator; its test-only checkpoint is running.
+
+- PR #54 test-only run `49566997201` passed unit tests and instrumentation-test source compilation. The newest-duplicate communication-metrics regression passed; artifact inventory was empty. PR #54 remains open, draft, and unmerged.
+- PR #55 (`work/person-insight-hinglish-topics`) extends local person-topic analysis with Hinglish transliterations and Devanagari vocabulary, and includes combining marks in tokenization so matras stay attached. Travel-topic regressions cover Hinglish and Devanagari. Its test-only checkpoint is queued.
