@@ -35,3 +35,5 @@ Keyword extraction, signal detection, and query expansion operate on bounded tex
 ## Prompt-budget fairness
 
 When a focused topic retrieves older evidence, recent conversation turns receive first access to the final character budget. The remaining budget is shared across the other selected evidence rather than allowing one unusually long historical message to consume the entire prompt. Short messages leave their unused share available to later candidates. This preserves immediate continuity while keeping older topic evidence when space permits.
+
+Focus relevance scoring counts each configured English/Hinglish/Hindi synonym family once per message, rather than awarding extra weight when a message repeats several equivalent terms. Separate concepts in the user's focus still contribute independently. This keeps lexical ranking from mistaking synonym repetition for stronger evidence.
