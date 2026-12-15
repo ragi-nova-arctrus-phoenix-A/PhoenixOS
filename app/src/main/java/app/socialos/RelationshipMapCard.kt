@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -28,6 +29,17 @@ import kotlin.math.sin
 internal fun normalizedRelationshipPair(firstId: String, secondId: String): Pair<String, String>? {
     if (firstId.isBlank() || secondId.isBlank() || firstId == secondId) return null
     return if (firstId <= secondId) firstId to secondId else secondId to firstId
+}
+
+internal fun confirmedRelationshipCountForPerson(
+    personId: String,
+    links: List<RelationshipLink>
+): Int {
+    if (personId.isBlank()) return 0
+    return links.count { link ->
+        (link.personAId == personId && link.personBId != personId) ||
+            (link.personBId == personId && link.personAId != personId)
+    }
 }
 
 internal fun relationshipPairDuplicateCounts(
@@ -188,6 +200,22 @@ internal fun RelationshipMapCard() {
                     Text("No saved person matches \"$searchQuery\".", style = MaterialTheme.typography.bodySmall)
                 }
                 RelationshipNetwork(visiblePeople, mapDisplayLinks, selectedId, selectedLink, { selectedId = it; selectedLink = null }, { selectedLink = it; selectedId = null })
+                Text("Select a person", style = MaterialTheme.typography.labelLarge)
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(visiblePeople, key = { it.contactId }) { person ->
+                        FilterChip(
+                            selected = selectedId == person.contactId,
+                            onClick = {
+                                selectedId = person.contactId
+                                selectedLink = null
+                            },
+                            label = { Text(person.displayName, maxLines = 1) }
+                        )
+                    }
+                }
                 if (visiblePeople.size < people.size) {
                     Text(
                         if (searchQuery.isBlank()) "Showing the first 18 of ${people.size} people. Search by name to find someone else and see their confirmed connections."
@@ -215,7 +243,7 @@ internal fun RelationshipMapCard() {
                         Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
                             Column(Modifier.fillMaxWidth().padding(12.dp)) {
                                 Text(person.displayName, style = MaterialTheme.typography.titleSmall)
-                                Text("Confirmed connections: ${links.count { it.personAId == id || it.personBId == id }}", style = MaterialTheme.typography.bodySmall)
+                                Text("Confirmed connections: ${confirmedRelationshipCountForPerson(id, links)}", style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
