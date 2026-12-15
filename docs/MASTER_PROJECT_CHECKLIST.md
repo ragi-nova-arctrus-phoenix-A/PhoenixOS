@@ -83,7 +83,7 @@
 - [ ] Distinguish confirmed relationships from inferred possibilities
 - [ ] Evidence and confidence indicators
 - [ ] Explain why a relationship was suggested
-- [ ] Zoom and drag
+- [~] Zoom and drag (PR #111 adds pinch/drag pan, zoom controls, reset and transformed hit-testing; CI/device verification pending)
 - [~] Search people on map (name search and direct-neighbour expansion already present; verification pending)
 - [~] Filter relationships by confirmed relationship label (PR #110 adds filter chips and filtered graph projection; CI pending)
 - [~] Tap a person to open their profile (direct map-to-People profile navigation added in PR #105; CI pending)
@@ -595,3 +595,5 @@ This is separate from ordinary reply generation.
 - PR #109 (`work/vcard-chat-identity-link-suggestions`) adds conservative exact-phone matching between imported vCard numbers and unlinked conversation sender labels. Suggestions require at least seven digits and are never auto-linked; each link requires an explicit user tap. Test-only CI passed on head `c443b2dddd1c9828d185d3f2808710b880159fa4` (run `49615498872`): unit tests passed and instrumentation test sources compiled. No APK or artifacts. Device-level verification remains outstanding.
 
 - PR #110 (`work/relationship-map-search-and-filters`) adds relationship-type FilterChips to the map and a deterministic projection that filters graph nodes and edges while retaining matching search results and their neighbours for the selected relationship type. Added unit tests for filtering, search interaction and bounded empty states. Test-only CI pending.
+
+- PR #111 (`work/relationship-map-pan-and-zoom`) adds pinch-to-zoom and drag-to-pan to the Relationship Map, plus visible zoom percentage, +/- controls and Reset. Tap hit-testing follows the transformed node and edge positions. Unit tests cover centered scaling, pan offsets and zoom bounds. Test-only CI pending.
