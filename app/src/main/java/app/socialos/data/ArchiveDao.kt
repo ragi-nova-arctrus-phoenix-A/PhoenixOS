@@ -63,7 +63,7 @@ interface ArchiveDao {
  @Transaction suspend fun confirmPersonInsight(insightId:String,statement:String,historyId:String,updatedAt:Long):Boolean {
     if (!PersonInsightReviewPolicy.canConfirm(statement) || historyId.isBlank()) return false
     val current = personInsight(insightId) ?: return false
-    if (current.status != "active") return false
+    if (current.status != "active" || !PersonInsightReviewPolicy.isMeaningfulCorrection(current.statement,statement)) return false
     val evidenceIds = evidenceForInsight(insightId).map { it.messageId }
     val history = PersonInsightHistorySnapshot.create(historyId,current,evidenceIds,updatedAt) ?: return false
     val updated = updateActivePersonInsightConfirmation(insightId,statement.trim(),updatedAt) == 1

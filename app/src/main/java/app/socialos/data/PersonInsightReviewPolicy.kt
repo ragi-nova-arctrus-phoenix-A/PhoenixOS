@@ -9,6 +9,9 @@ internal object PersonInsightReviewPolicy {
 
     fun canConfirm(statement: String): Boolean = statement.isNotBlank()
 
+    fun isMeaningfulCorrection(currentStatement: String, proposedStatement: String): Boolean =
+        proposedStatement.isNotBlank() && currentStatement.trim() != proposedStatement.trim()
+
     fun evidenceFrequencyLabel(origin: String, confidence: Float): String = when {
         origin == "user_confirmed" -> "User-confirmed wording"
         !confidence.isFinite() -> "Evidence frequency unavailable"

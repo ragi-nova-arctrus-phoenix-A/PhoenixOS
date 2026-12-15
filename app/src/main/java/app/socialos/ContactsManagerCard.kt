@@ -972,7 +972,7 @@ internal fun ContactsManagerCard() {
             },
             confirmButton = {
                 TextButton(
-                    enabled = editedInsightStatement.isNotBlank() && insightReviewBusyId == null,
+                    enabled = editedInsightStatement.isNotBlank() && editedInsightStatement.trim() != insight.statement.trim() && insightReviewBusyId == null,
                     onClick = {
                         val corrected = editedInsightStatement.trim()
                         scope.launch {
