@@ -39,8 +39,8 @@ internal fun confirmedRelationshipCountForPerson(
 ): Int {
     if (personId.isBlank()) return 0
     return links.count { link ->
-        (link.personAId == personId && link.personBId != personId) ||
-            (link.personBId == personId && link.personAId != personId)
+        normalizedRelationshipPair(link.personAId, link.personBId) != null &&
+            (link.personAId == personId || link.personBId == personId)
     }
 }
 
