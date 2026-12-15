@@ -80,6 +80,22 @@ object LocalReplyParser {
                 .lowercase(Locale.ROOT)
                 .replace(Regex("[\\p{P}\\p{Z}\\s\\p{Cf}]+"), "")
         }.distinct()
-        return drafts.takeIf { distinctBodies.size == drafts.size }.orEmpty()
+        if (distinctBodies.size != drafts.size) return emptyList()
+        // Both supported reply modes use Latin script: English by default and
+        // Hinglish when selected. Do not display a model response that violates
+        // that output contract by switching into Devanagari.
+        return drafts.takeIf { drafts.none { draft -> containsDevanagari(draft.text) } }.orEmpty()
     }
+    internal fun containsDevanagari(value: String): Boolean {
+        var index = 0
+        while (index < value.length) {
+            val codePoint = value.codePointAt(index)
+            if (Character.UnicodeScript.of(codePoint) == Character.UnicodeScript.DEVANAGARI) {
+                return true
+            }
+            index += Character.charCount(codePoint)
+        }
+        return false
+    }
+
 }
