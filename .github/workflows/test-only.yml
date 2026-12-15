@@ -1,6 +1,15 @@
 name: Test-only verification # Verify bounded JSON prompts, cancellation safety and normalized text signals; test-only, no APK or artifact upload; parser rejects malformed extra reply headings; validates parser ordinals, language negation and word-boundary retrieval; English-default and explicit Latin-script Hinglish replies; Hindi/Devanagari comprehension; cancellation-safe dual-script screenshot OCR; prompt JSON escaping regression; streamed response buffering; bounded conversation memory text windows; unsaved context identity, identity-aware recent-turn reservation, Unicode-safe truncation, focused-context slot filling, oversized-token rejection, incomplete-generation cleanup, screenshot bubble-column separation, punctuation-preserving overlap matching, and optional Devanagari OCR failure/cancellation handling, bounded context topic tokens, newest-duplicate resolution, and newest-first persisted prompt de-duplication, media staging cleanup on analyzer failure and timeout, and memory preflight boundary/overflow checks, equal-timestamp duplicate prompt ordering, saturated memory estimate rejection, model import progress throttling, live storage reserve boundary checks, visible free-storage guidance, and encoded prompt field budgets for media/focus text, and Markdown-fenced reply parsing with extra-option rejection, and final storage recheck before model installation, and cancellable local model loading
 
 on:
+  # One controlled test-only checkpoint for the current model-load race guard branch.
+  push:
+    branches: [ "work/model-load-file-race-guard" ]
+    paths:
+      - "app/src/main/java/app/socialos/intelligence/LocalModelRuntime.kt"
+      - "app/src/main/java/app/socialos/intelligence/LocalModelFileIdentity.kt"
+      - "app/src/test/java/app/socialos/intelligence/LocalModelFileIdentityTest.kt"
+      - "docs/LOCAL_AI_REPLY_LANGUAGE.md"
+      - ".github/workflows/test-only.yml"
   # Keep one PR verification run; avoid duplicate work for the matching branch push.
   pull_request:
     branches: [ "work/database-lease-child-coroutine-audit", "work/writing-style-identity-check", "work/relationship-map-search", "work/person-profile-navigation", "work/profile-history-pagination", "work/relationship-edit-integrity", "work/relationship-map-duplicate-audit", "work/relationship-map-accessibility" ]
