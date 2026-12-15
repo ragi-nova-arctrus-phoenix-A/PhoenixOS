@@ -16,6 +16,14 @@ class ProfileMessagePaginationTest {
     )
 
     @Test
+    fun staleProfilePaginationResultsAreRejectedAfterSwitchingProfiles() {
+        assertEquals(true, isCurrentProfileMessagePageRequest(4, 4, "contact-a", "contact-a"))
+        assertEquals(false, isCurrentProfileMessagePageRequest(5, 4, "contact-a", "contact-a"))
+        assertEquals(false, isCurrentProfileMessagePageRequest(5, 4, "contact-b", "contact-a"))
+        assertEquals(false, isCurrentProfileMessagePageRequest(5, 5, null, "contact-a"))
+    }
+
+    @Test
     fun appendsOlderPageAfterExistingMessages() {
         val firstPage = listOf(preview(30, "newest"), preview(29, "older"))
         val nextPage = listOf(preview(28, "older still"), preview(27, "oldest"))

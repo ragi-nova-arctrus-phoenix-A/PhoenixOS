@@ -77,6 +77,16 @@ internal fun filterContactMessagePreviews(
     }
 }
 
+internal fun isCurrentProfileMessagePageRequest(
+    currentGeneration: Int,
+    requestGeneration: Int,
+    currentContactId: String?,
+    requestedContactId: String
+): Boolean =
+    currentGeneration == requestGeneration &&
+        currentContactId != null &&
+        currentContactId == requestedContactId
+
 internal fun appendContactMessagePage(
     existing: List<app.socialos.data.ContactMessagePreview>,
     nextPage: List<app.socialos.data.ContactMessagePreview>
@@ -165,6 +175,7 @@ internal fun ContactsManagerCard() {
     var viewingProfile by remember { mutableStateOf<ContactIdentity?>(null) }
     var profileNavigationStack by remember { mutableStateOf<List<String>>(emptyList()) }
     var profileMessages by remember { mutableStateOf<List<app.socialos.data.ContactMessagePreview>>(emptyList()) }
+    var profileMessagesLoadGeneration by remember { mutableStateOf(0) }
     var profileMessagesLoading by remember { mutableStateOf(false) }
     var profileMessagesLoadingMore by remember { mutableStateOf(false) }
     var profileMessagesHasMore by remember { mutableStateOf(false) }
@@ -207,6 +218,7 @@ internal fun ContactsManagerCard() {
     LaunchedEffect(Unit) { runCatching { refresh() }.onFailure { status = it.message ?: "Could not load local contacts." } }
 
     LaunchedEffect(viewingProfile?.contactId) {
+        profileMessagesLoadGeneration += 1
         val contactId = viewingProfile?.contactId
         profileMessages = emptyList()
         profileMessageQuery = ""
@@ -872,6 +884,7 @@ internal fun ContactsManagerCard() {
                             onClick = {
                                 if (!profileMessagesLoadingMore) scope.launch {
                                     val requestedContactId = person.contactId
+                                    val requestedGeneration = profileMessagesLoadGeneration
                                     profileMessagesLoadingMore = true
                                     val result = runCatchingCancellable {
                                         val last = profileMessages.lastOrNull()
@@ -884,12 +897,12 @@ internal fun ContactsManagerCard() {
                                             )
                                         }
                                     }
-                                    if (viewingProfile?.contactId == requestedContactId) {
+                                    if (isCurrentProfileMessagePageRequest(profileMessagesLoadGeneration, requestedGeneration, viewingProfile?.contactId, requestedContactId)) {
                                         result.onSuccess { nextPage ->
                                             profileMessages = appendContactMessagePage(profileMessages, nextPage)
                                             profileMessagesHasMore = nextPage.size == PROFILE_MESSAGE_PAGE_SIZE
                                         }.onFailure { error ->
-                                            status = error.message ?: "Could not load older messages."
+                                            status = "Could not load older messages. Please try again."
                                         }
                                         profileMessagesLoadingMore = false
                                     }
