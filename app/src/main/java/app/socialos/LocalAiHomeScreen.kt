@@ -724,6 +724,7 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
         mutableStateOf(LocalModelStore.availableStorageBytes(context))
     }
     var importJob by remember { mutableStateOf<Job?>(null) }
+    var modelLoadJob by remember { mutableStateOf<Job?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null && importJob?.isActive != true) {
             importJob = scope.launch {
@@ -845,22 +846,36 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                 val info = LocalModelProviderRegistry.inspect(storedModel!!)
                 Button(
                     onClick = {
-                        scope.launch {
-                            status = "Loading model with CPU inference…"
-                            try {
-                                localModelRuntime.load(storedModel!!)
-                                status = localModelRuntime.state.value.error
-                                    ?: if (localModelRuntime.state.value.ready) "Model is loaded and ready." else "Model could not be loaded."
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (error: Exception) {
-                                status = error.message ?: "Model could not be loaded."
+                        if (modelLoadJob?.isActive != true) {
+                            modelLoadJob = scope.launch {
+                                status = "Loading model with CPU inference…"
+                                try {
+                                    localModelRuntime.load(storedModel!!)
+                                    status = localModelRuntime.state.value.error
+                                        ?: if (localModelRuntime.state.value.ready) "Model is loaded and ready." else "Model could not be loaded."
+                                } catch (cancelled: CancellationException) {
+                                    status = "Model loading cancelled. You can try again when ready."
+                                    throw cancelled
+                                } catch (error: Exception) {
+                                    status = error.message ?: "Model could not be loaded."
+                                } finally {
+                                    modelLoadJob = null
+                                }
                             }
                         }
                     },
-                    enabled = info.compatible && !modelState.loading && !modelState.ready && !importing,
+                    enabled = info.compatible && !modelState.loading && !modelState.ready && !importing && modelLoadJob?.isActive != true,
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(if (modelState.loading) "Loading…" else if (modelState.ready) "Model ready" else "Load model") }
+            }
+            if (modelState.loading || modelLoadJob?.isActive == true) {
+                TextButton(
+                    onClick = {
+                        status = "Cancelling model load…"
+                        modelLoadJob?.cancel()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Cancel model load") }
             }
             if (modelState.ready) {
                 Text("Active model: ${modelState.modelName ?: "Local model"}", style = MaterialTheme.typography.bodyMedium)
