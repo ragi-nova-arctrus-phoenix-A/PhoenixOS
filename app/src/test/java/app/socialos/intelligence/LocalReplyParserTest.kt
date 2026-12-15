@@ -34,6 +34,14 @@ class LocalReplyParserTest {
         assertTrue(parsed.none { it.text.contains("```") })
     }
 
+    @Test fun stillRejectsExtraOptionsInsideMarkdownCodeFences() {
+        val parsed = LocalReplyParser.parse(
+            "```text\nNATURAL: First.\nFRIENDLY: Second.\nTHOUGHTFUL: Third.\nFOURTH: Extra.\n```"
+        )
+
+        assertTrue(parsed.isEmpty())
+    }
+
     @Test fun rejectsMissingOrEmptyOptionsInsteadOfMislabelingThem() {
         assertTrue(LocalReplyParser.parse("NATURAL: Hi\nFRIENDLY: Hello").isEmpty())
         assertTrue(LocalReplyParser.parse("NATURAL:\nFRIENDLY: Hello\nTHOUGHTFUL: Okay").isEmpty())
