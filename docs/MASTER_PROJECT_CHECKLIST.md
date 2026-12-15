@@ -476,3 +476,7 @@ This is separate from ordinary reply generation.
 - PR #73 (`work/skip-noop-insight-corrections`) disables and rejects unchanged corrections to avoid redundant history snapshots and unnecessary pending-proposal dismissal. Test-only run `49579224917` is in progress; zero artifacts so far.
 
 - PR #71 verification passed: test-only run `49578712109` completed unit tests and instrumentation-test source compilation successfully; zero artifacts. Proposal acceptance now rejects blank statements and confidence values that are non-finite or outside 0–1.
+
+- PR #72 verification passed: test-only run `49579046452` completed unit tests and instrumentation-test source compilation successfully; zero artifacts. User-confirmed insight wording is now labelled separately from machine-observed message frequency.
+- PR #73 (`work/skip-noop-insight-corrections`) rejects unchanged/whitespace-only corrections and disables the no-op Save action. Test-only run `49579224917` is in progress; zero artifacts so far.
+- PR #74 (`work/history-source-excerpts`) shows up to two bounded source excerpts and dates per historical insight version, using the local cache and preserving the live-evidence restore gate. Test-only run `49579530725` is in progress; zero artifacts so far.
