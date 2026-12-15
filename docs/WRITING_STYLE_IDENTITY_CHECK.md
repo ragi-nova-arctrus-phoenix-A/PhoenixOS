@@ -12,6 +12,7 @@ A different topic, mood, language, audience, device, or situation can naturally 
 - Rejected, uncertain, incoming, blank, and unreviewed messages are excluded.
 - The conversation being checked is excluded from the baseline to reduce self-contamination.
 - At least 30 approved baseline messages and 8 non-empty sample messages are required.
+- Repeated persisted sample rows are collapsed by database ID, keeping the newest timestamp (later input wins ties); unsaved rows are retained individually.
 - Review decisions are stored in the encrypted local archive and can be changed or undone from the review screen.
 
 ## Supported sample paths
