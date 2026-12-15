@@ -11,7 +11,7 @@ internal object PersonInsightReviewPolicy {
             if (character.isWhitespace() || Character.isSpaceChar(character)) {
                 if (current.isNotEmpty()) {
                     terms += current.toString()
-                    current.clear()
+                    current.setLength(0)
                 }
             } else {
                 current.append(character)
