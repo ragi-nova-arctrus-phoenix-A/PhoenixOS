@@ -99,9 +99,10 @@ object LocalModelStore {
             currentCoroutineContext().ensureActive()
             ModelFileReplacement.replace(temporary, target)
             target
-        } catch (e: Exception) {
+        } catch (failure: Throwable) {
+            // Also remove the staged file on native/JVM allocation failures, then rethrow.
             temporary.delete()
-            throw e
+            throw failure
         }
     }
 
