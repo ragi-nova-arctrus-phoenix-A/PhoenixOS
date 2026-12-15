@@ -73,7 +73,7 @@ class ConfirmedRelationshipProfilesTest {
     @Test
     fun profileNavigationDoesNotStoreBlankIdsOrAllowInvalidDepth() {
         val stack = listOf("existing")
-        assertEquals(emptyList<String>(), pushProfileNavigationTarget(stack, " ", maxDepth = 12))
+        assertEquals(stack, pushProfileNavigationTarget(stack, " ", maxDepth = 12))
         assertEquals(emptyList<String>(), pushProfileNavigationTarget(stack, "next", maxDepth = 0))
     }
 
