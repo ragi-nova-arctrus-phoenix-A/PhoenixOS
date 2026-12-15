@@ -38,3 +38,8 @@ The displayed index is the average of normalized feature differences. A score of
 ## Privacy
 
 Analysis is performed locally. Pasted sample text is not imported into the archive. The analyzer does not send message contents to a remote authorship service.
+
+## Review queue hygiene
+
+- Blank and whitespace-only outgoing messages are excluded from both the first review page and cursor-based follow-up pages. This keeps the queue focused on content that can actually contribute to a writing-style baseline.
+- Cursor ordering uses the received timestamp and message ID together, so messages sharing a timestamp remain consistently ordered across pages.
