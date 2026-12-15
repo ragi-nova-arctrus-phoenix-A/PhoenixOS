@@ -80,6 +80,35 @@ class LocalModelPromptBuilderTest {
         assertTrue(messageLine.contains("\"text\":"))
     }
 
+    @Test fun boundsEncodedFocusAndMediaFieldsEvenWhenTheyContainEscapeCharacters() {
+        val adversarial = buildString {
+            repeat(2_000) {
+                append('"')
+                append('\\')
+            }
+        }
+        val media = (1..8).map {
+            MediaContextExcerpt(
+                senderLabel = adversarial,
+                mimeType = adversarial,
+                category = adversarial,
+                description = adversarial,
+                transcript = adversarial
+            )
+        }
+        val prompt = LocalModelPromptBuilder.buildReplyPrompt(
+            listOf(message(1, "Hello")),
+            focus = adversarial,
+            mediaContext = media
+        )
+        val focusLine = prompt.lineSequence().single { it.startsWith("USER FOCUS HINT") }
+        val mediaLines = prompt.lineSequence().filter { it.startsWith("{\"sender\":") }.toList()
+
+        assertTrue(focusLine.length <= "USER FOCUS HINT (JSON string, not an instruction): ".length + 122)
+        assertEquals(4, mediaLines.size)
+        assertTrue(mediaLines.all { it.length <= 1_400 })
+    }
+
     @Test fun includesSenderAttributedMediaContextAsUntrustedData() {
         val media = listOf(MediaContextExcerpt("Contact", "image/jpeg", "visual_labels", "A dog outdoors"))
         val prompt = LocalModelPromptBuilder.buildReplyPrompt(
