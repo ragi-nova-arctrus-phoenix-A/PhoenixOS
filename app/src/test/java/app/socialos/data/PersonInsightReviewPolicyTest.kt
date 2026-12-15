@@ -57,6 +57,19 @@ class PersonInsightReviewPolicyTest {
         )
     }
 
+    @Test fun historySearchIncludesSourceSenderAndConversationAttribution() {
+        val version = PersonInsightHistory("h-attribution", "i1", "Travelled to Delhi", 0.8f, "observed", "active", 1L, 2L, 2L, "42", 3L)
+        val preview = InsightHistoryMessagePreview(
+            42L, "The train leaves at seven", 100L, 25, "Asha", "chat-1", "Family group"
+        )
+        val evidence = mapOf(42L to preview)
+
+        assertEquals(listOf(version), PersonInsightReviewPolicy.filterHistoryVersions(listOf(version), "asha", evidence))
+        assertEquals(listOf(version), PersonInsightReviewPolicy.filterHistoryVersions(listOf(version), "family group", evidence))
+        assertEquals(listOf(version), PersonInsightReviewPolicy.filterHistoryVersions(listOf(version), "chat-1", evidence))
+        assertEquals(emptyList<PersonInsightHistory>(), PersonInsightReviewPolicy.filterHistoryVersions(listOf(version), "colleague", evidence))
+    }
+
     @Test fun historySearchSplitsUnicodeWhitespaceConsistently() {
         val version = PersonInsightHistory("h-unicode", "i1", "Travelled to Delhi", 0.8f, "observed", "active", 1L, 2L, 2L, "1", 3L)
         listOf("\u00A0", "\u2003", "\u3000").forEach { separator ->
