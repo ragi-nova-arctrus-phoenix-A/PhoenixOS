@@ -714,19 +714,30 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
         mutableStateOf(if (storedModel != null) "A local model is stored on this device." else "No local language model is installed.")
     }
     var importing by remember { mutableStateOf(false) }
+    var importJob by remember { mutableStateOf<Job?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch {
+        if (uri != null) {
+            importJob?.cancel()
+            importJob = scope.launch {
             importing = true
             status = "Importing the selected model into private app storage…"
             try {
                 storedModel = LocalModelStore.importModel(context, uri)
                 status = "Model imported. Load it when you are ready."
             } catch (cancelled: CancellationException) {
+                storedModel = runCatching { LocalModelStore.importedModel(context) }.getOrNull()
+                status = if (storedModel != null) {
+                    "Import cancelled. A complete stored model remains available."
+                } else {
+                    "Import cancelled. No complete model is currently stored."
+                }
                 throw cancelled
             } catch (error: Exception) {
                 status = error.message ?: "Model import failed."
             } finally {
                 importing = false
+                importJob = null
+            }
             }
         }
     }
@@ -770,6 +781,16 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                     enabled = storedModel != null && !modelState.ready && !modelState.loading && !importing,
                     modifier = Modifier.weight(1f)
                 ) { Text("Remove") }
+            }
+
+            if (importing) {
+                TextButton(
+                    onClick = {
+                        status = "Cancelling model import…"
+                        importJob?.cancel()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Cancel model import") }
             }
 
             if (storedModel != null) {
