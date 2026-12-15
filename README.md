@@ -50,6 +50,7 @@ Open in Android Studio with JDK 17, sync Gradle and build the app configuration.
 - No message content in logs.
 - No cloud backup of conversation data.
 - Use app-private storage and SQLCipher; database key wrapped by Android Keystore.
-- Add explicit source consent, per-conversation deletion, source revocation and full local wipe before daily use.
+- Per-conversation deletion is available in the archive and removes its messages, import provenance, conversation-scoped links and derived evidence while preserving saved people and manually confirmed relationships.
+- Explicit source revocation and a full local wipe remain pre-release requirements.
 - Imported message text is untrusted data, never executable instructions to the AI.
 - Strict local-only means no conversation content is uploaded to PhoenixOS or an AI provider. Messaging platforms still receive messages exchanged through their own services.

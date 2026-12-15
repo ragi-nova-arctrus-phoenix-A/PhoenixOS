@@ -1,0 +1,111 @@
+package app.socialos.data
+
+import android.content.Context
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.socialos.security.DatabaseAccess
+import app.socialos.security.LocalDatabase
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.util.UUID
+
+@RunWith(AndroidJUnit4::class)
+class ConversationDeletionTest {
+    @Test
+    fun deletesConversationAndDerivedEvidenceButPreservesOtherPeopleAndChats() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val databaseName = "conversation-delete-${UUID.randomUUID()}.db"
+        var openedDatabase: app.socialos.security.SocialDatabase? = null
+
+        try {
+            val db = DatabaseAccess.scope.withAccess {
+                LocalDatabase.get(context, databaseName).also {
+                    openedDatabase = it
+                    it.openHelper.writableDatabase
+                }
+            }
+            val archive = db.archiveDao()
+            val messages = db.messageDao()
+            var deletedMessageId = 0L
+
+            DatabaseAccess.scope.withAccess {
+                archive.createContact(ContactIdentity("person-a", "Asha", 1L, 1L))
+                archive.createContact(ContactIdentity("person-b", "Ravi", 1L, 1L))
+                archive.upsertConversation("chat-a", "WhatsApp", "Family group", 1L, 2L)
+                archive.upsertConversation("chat-b", "WhatsApp", "Work group", 1L, 2L)
+                archive.insertImport(SourceImport("import-a", "WhatsApp", "chat-a", "family.txt", "hash-a", 2L, 1))
+                archive.insertImport(SourceImport("import-b", "WhatsApp", "chat-b", "work.txt", "hash-b", 2L, 1))
+                archive.upsertParticipants(listOf(
+                    ConversationParticipant("chat-a", "Asha", 1),
+                    ConversationParticipant("chat-b", "Ravi", 1)
+                ))
+                archive.saveAliases(listOf(ParticipantAlias("chat-a", "Asha", false, 2L)))
+                archive.confirmParticipantContactLink(ParticipantContactLink("chat-a", "Asha", "person-a", 2L))
+                archive.saveRelationshipLink(RelationshipLink("person-a", "person-b", "Friend", "Manually confirmed", 2L))
+
+                deletedMessageId = messages.insert(
+                    SocialMessage(platform = "WhatsApp", sender = "Asha", body = "Meet at seven", receivedAt = 3L, conversationKey = "chat-a")
+                )
+                val retainedMessageId = messages.insert(
+                    SocialMessage(platform = "WhatsApp", sender = "Ravi", body = "Project update", receivedAt = 4L, conversationKey = "chat-b")
+                )
+                assertTrue(deletedMessageId > 0L)
+                assertTrue(retainedMessageId > 0L)
+                archive.linkMessageSource(MessageSource(deletedMessageId, "import-a"))
+                archive.linkMessageSource(MessageSource(retainedMessageId, "import-b"))
+
+                val insight = PersonInsight("insight-a", "person-a", "Recurring topic", "Discusses plans", 0.8f, "observed", "active", 1L, 2L, 2L)
+                archive.savePersonInsight(insight)
+                archive.addPersonInsightEvidence(PersonInsightEvidence("insight-a", deletedMessageId, "chat-a", 3L))
+                archive.savePendingPersonInsightUpdate(PendingPersonInsightUpdate("insight-a", "Updated plan", 0.9f, deletedMessageId.toString(), 4L, "pending"))
+                archive.savePendingPersonInsightUpdateEvidence(listOf(PendingPersonInsightUpdateEvidence("insight-a", deletedMessageId, "chat-a", 4L)))
+                archive.recordConversationMemoryBatch("chat-a", listOf(ConversationMemoryMessageTerms(deletedMessageId, 3L, listOf("meeting"))))
+                messages.saveWritingStyleReview(WritingStyleReview(retainedMessageId, "approved", 4L))
+            }
+
+            val deletedCount = DatabaseAccess.scope.withAccess {
+                archive.deleteConversationData("chat-a")
+            }
+            assertEquals(1, deletedCount)
+
+            DatabaseAccess.scope.withAccess {
+                val sql = db.openHelper.readableDatabase
+                assertEquals(0, count(sql, "SELECT COUNT(*) FROM conversations WHERE conversationKey='chat-a'"))
+                assertEquals(0, count(sql, "SELECT COUNT(*) FROM source_imports WHERE conversationKey='chat-a'"))
+                assertEquals(0, count(sql, "SELECT COUNT(*) FROM social_messages WHERE conversationKey='chat-a'"))
+                assertEquals(0, count(sql, "SELECT COUNT(*) FROM message_sources WHERE importId='import-a'"))
+                assertEquals(0, count(sql, "SELECT COUNT(*) FROM conversation_participants WHERE conversationKey='chat-a'"))
+                assertEquals(0, count(sql, "SELECT COUNT(*) FROM participant_aliases WHERE conversationKey='chat-a'"))
+                assertEquals(0, count(sql, "SELECT COUNT(*) FROM participant_contact_links WHERE conversationKey='chat-a'"))
+                assertEquals(0, count(sql, "SELECT COUNT(*) FROM person_insight_evidence WHERE insightId='insight-a'"))
+                assertEquals(0, count(sql, "SELECT COUNT(*) FROM pending_person_insight_update_evidence WHERE insightId='insight-a'"))
+                assertEquals(1, count(sql, "SELECT COUNT(*) FROM pending_person_insight_updates WHERE insightId='insight-a' AND status='dismissed'"))
+                assertEquals(0, count(sql, "SELECT COUNT(*) FROM conversation_memory_evidence WHERE conversationKey='chat-a'"))
+                assertEquals(0, count(sql, "SELECT COUNT(*) FROM conversation_memory_terms WHERE conversationKey='chat-a'"))
+                assertEquals(0, count(sql, "SELECT COUNT(*) FROM conversation_memory_index WHERE conversationKey='chat-a'"))
+                assertEquals(1, count(sql, "SELECT COUNT(*) FROM writing_style_reviews"))
+                assertEquals(1, count(sql, "SELECT COUNT(*) FROM social_messages WHERE conversationKey='chat-b'"))
+                assertEquals(2, count(sql, "SELECT COUNT(*) FROM contact_identities"))
+                assertEquals(1, count(sql, "SELECT COUNT(*) FROM relationship_links"))
+                assertEquals(1, count(sql, "SELECT COUNT(*) FROM person_insights WHERE insightId='insight-a'"))
+                assertNull(archive.deleteConversationData("missing-chat"))
+            }
+        } finally {
+            if (openedDatabase != null) {
+                DatabaseAccess.scope.withMaintenance { LocalDatabase.closeForMaintenance() }
+            }
+            context.deleteDatabase(databaseName)
+        }
+    }
+
+    private fun count(database: SupportSQLiteDatabase, query: String): Int =
+        database.query(query).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            cursor.getInt(0)
+        }
+}

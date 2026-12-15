@@ -137,6 +137,59 @@ interface ArchiveDao {
  }
  @Query("DELETE FROM pending_person_insight_updates WHERE insightId=:insightId") suspend fun deletePendingUpdate(insightId:String)
 
+ @Query("SELECT COUNT(*) FROM conversations WHERE conversationKey=:conversationKey")
+ suspend fun conversationExists(conversationKey:String):Int
+ @Query("DELETE FROM message_sources WHERE messageId IN (SELECT id FROM social_messages WHERE conversationKey=:conversationKey)")
+ suspend fun deleteMessageSourcesForConversation(conversationKey:String):Int
+ @Query("UPDATE pending_person_insight_updates SET status='dismissed' WHERE status='pending' AND insightId IN (SELECT DISTINCT insightId FROM pending_person_insight_update_evidence WHERE conversationKey=:conversationKey)")
+ suspend fun dismissPendingProposalsForConversation(conversationKey:String):Int
+ @Query("DELETE FROM pending_person_insight_update_evidence WHERE conversationKey=:conversationKey")
+ suspend fun deletePendingUpdateEvidenceForConversation(conversationKey:String):Int
+ @Query("DELETE FROM person_insight_evidence WHERE conversationKey=:conversationKey")
+ suspend fun deletePersonInsightEvidenceForConversation(conversationKey:String):Int
+ @Query("DELETE FROM social_messages WHERE conversationKey=:conversationKey")
+ suspend fun deleteMessagesForConversation(conversationKey:String):Int
+ @Query("DELETE FROM conversation_memory_terms WHERE conversationKey=:conversationKey")
+ suspend fun deleteConversationMemoryTerms(conversationKey:String):Int
+ @Query("DELETE FROM conversation_memory_index WHERE conversationKey=:conversationKey")
+ suspend fun deleteConversationMemoryIndex(conversationKey:String):Int
+ @Query("DELETE FROM conversation_participants WHERE conversationKey=:conversationKey")
+ suspend fun deleteConversationParticipants(conversationKey:String):Int
+ @Query("DELETE FROM participant_aliases WHERE conversationKey=:conversationKey")
+ suspend fun deleteConversationAliases(conversationKey:String):Int
+ @Query("DELETE FROM participant_contact_links WHERE conversationKey=:conversationKey")
+ suspend fun deleteConversationContactLinks(conversationKey:String):Int
+ @Query("DELETE FROM source_imports WHERE conversationKey=:conversationKey")
+ suspend fun deleteConversationImports(conversationKey:String):Int
+ @Query("DELETE FROM conversations WHERE conversationKey=:conversationKey")
+ suspend fun deleteConversationRecord(conversationKey:String):Int
+
+ /**
+  * Removes one imported conversation and its derived, conversation-scoped data atomically.
+  * Person records and manually confirmed person-to-person relationships are intentionally retained.
+  * Archived insight versions remain as an audit trail, but their deleted source evidence will show as unavailable.
+  */
+ @Transaction
+ suspend fun deleteConversationData(conversationKey:String):Int? {
+    if (conversationKey.isBlank() || conversationExists(conversationKey) == 0) return null
+    // A proposal that loses any of its source evidence must no longer be accept-able.
+    dismissPendingProposalsForConversation(conversationKey)
+    deletePendingUpdateEvidenceForConversation(conversationKey)
+    deletePersonInsightEvidenceForConversation(conversationKey)
+    deleteMessageSourcesForConversation(conversationKey)
+    val deletedMessages = deleteMessagesForConversation(conversationKey)
+    // Message deletion cascades memory evidence/signals and media/style rows. These aggregates
+    // have no message foreign key, so remove the remaining per-conversation index state explicitly.
+    deleteConversationMemoryTerms(conversationKey)
+    deleteConversationMemoryIndex(conversationKey)
+    deleteConversationParticipants(conversationKey)
+    deleteConversationAliases(conversationKey)
+    deleteConversationContactLinks(conversationKey)
+    deleteConversationImports(conversationKey)
+    deleteConversationRecord(conversationKey)
+    return deletedMessages
+ }
+
  @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun saveArchivedAttachment(attachment:ArchivedAttachment)
  @Query("SELECT * FROM archived_attachments WHERE messageId=:messageId ORDER BY createdAt ASC") suspend fun attachmentsForMessage(messageId:Long):List<ArchivedAttachment>
  @Query("SELECT * FROM archived_attachments WHERE conversationKey=:conversationKey ORDER BY createdAt DESC LIMIT :limit") suspend fun attachmentsForConversation(conversationKey:String,limit:Int):List<ArchivedAttachment>
