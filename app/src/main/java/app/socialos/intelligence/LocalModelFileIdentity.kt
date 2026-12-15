@@ -7,9 +7,10 @@ import java.security.MessageDigest
 /**
  * Lightweight identity for a model file already loaded by the native runtime.
  * A path, size, and timestamp alone can collide when a model is replaced in place.
- * SHA-256 samples five evenly distributed windows to catch many same-size/same-time
- * replacements without hashing a potentially multi-gigabyte model in full. Sampling
- * is a lightweight change detector, not a cryptographic proof of whole-file identity.
+ * SHA-256 samples five evenly distributed windows twice and verifies file
+ * metadata before and after sampling. This rejects snapshots that appear to have
+ * changed during fingerprinting without hashing a potentially multi-gigabyte model
+ * in full. Sampling remains a lightweight change detector, not a whole-file proof.
  */
 internal data class LocalModelFileIdentity(
     val canonicalPath: String,
@@ -22,12 +23,29 @@ internal data class LocalModelFileIdentity(
 
         fun from(file: File): LocalModelFileIdentity {
             require(file.isFile) { "The local model file is unavailable." }
+            val canonicalPath = file.canonicalPath
             val length = file.length()
+            val lastModifiedMillis = file.lastModified()
+
+            // Read the bounded sample twice. If the file is being replaced or
+            // modified during fingerprinting, do not publish a mixed snapshot.
+            val firstFingerprint = fingerprint(file, length)
+            val secondFingerprint = fingerprint(file, length)
+            require(
+                file.isFile &&
+                    file.canonicalPath == canonicalPath &&
+                    file.length() == length &&
+                    file.lastModified() == lastModifiedMillis &&
+                    firstFingerprint == secondFingerprint
+            ) {
+                "The local model file changed while its identity was being checked."
+            }
+
             return LocalModelFileIdentity(
-                canonicalPath = file.canonicalPath,
+                canonicalPath = canonicalPath,
                 byteLength = length,
-                lastModifiedMillis = file.lastModified(),
-                sampledFingerprint = fingerprint(file, length)
+                lastModifiedMillis = lastModifiedMillis,
+                sampledFingerprint = firstFingerprint
             )
         }
 
