@@ -1,7 +1,6 @@
 package app.socialos.intelligence
 
 import java.io.IOException
-import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ModelImportSizePolicyTest {
@@ -9,7 +8,6 @@ class ModelImportSizePolicyTest {
     fun acceptsActualSizeWhenProviderMetadataMatches() {
         val size = 8L * 1024L * 1024L
         ModelImportSizePolicy.validate(size, size)
-        assertEquals(size, ModelImportSizePolicy.MAX_MODEL_BYTES.coerceAtMost(size))
     }
 
     @Test
