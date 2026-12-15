@@ -24,6 +24,14 @@ class PersonInsightReviewPolicyTest {
         assertFalse(PersonInsightReviewPolicy.canDismiss("dismissed", "   "))
     }
 
+    @Test fun correctionMustChangeTheCurrentStatement() {
+        assertTrue(PersonInsightReviewPolicy.isMeaningfulCorrection("Original", "Revised"))
+        assertTrue(PersonInsightReviewPolicy.isMeaningfulCorrection("Original", " Original with context "))
+        assertFalse(PersonInsightReviewPolicy.isMeaningfulCorrection("Original", "Original"))
+        assertFalse(PersonInsightReviewPolicy.isMeaningfulCorrection(" Original ", "Original"))
+        assertFalse(PersonInsightReviewPolicy.isMeaningfulCorrection("Original", "   "))
+    }
+
     @Test fun confirmationRejectsBlankCorrections() {
         assertTrue(PersonInsightReviewPolicy.canConfirm("Corrected wording"))
         assertFalse(PersonInsightReviewPolicy.canConfirm(""))
