@@ -23,3 +23,6 @@ Context retrieval preserves distinct unsaved message inputs that share the defau
 
 
 Focused retrieval now fills unused message slots with the newest distinct turns when a topic query has too few matches. The lexical index and context topic-hint extraction both ignore single tokens longer than 64 characters, preventing malformed giant strings from becoming topic terms. Failed or cancelled local generation clears partial streamed text so incomplete drafts are not left selectable in the UI.
+
+
+Prompt input budgets also apply after JSON escaping. Focus hints, sender labels, media MIME/category metadata, descriptions, and transcripts have explicit encoded-character caps, and only four media excerpts are serialized. This prevents quote- and backslash-heavy source text from expanding the prompt beyond its intended size while preserving valid JSON framing.
