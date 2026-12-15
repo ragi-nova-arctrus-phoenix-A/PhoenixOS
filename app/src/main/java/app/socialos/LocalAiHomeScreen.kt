@@ -76,6 +76,19 @@ internal fun LocalAiHomeScreen(
     var indexingProgress by remember { mutableStateOf("") }
     var replyDrafts by remember { mutableStateOf<List<ReplyDraft>>(emptyList()) }
     var replyStatus by remember { mutableStateOf("") }
+    var replyGenerationJob by remember { mutableStateOf<Job?>(null) }
+    var replyRequestInProgress by remember { mutableStateOf(false) }
+    var replyContextRevision by remember { mutableStateOf(0) }
+    var generatedForRevision by remember { mutableStateOf(-1) }
+
+    fun invalidateReplyContext() {
+        replyContextRevision += 1
+        replyGenerationJob?.cancel()
+        replyGenerationJob = null
+        replyRequestInProgress = false
+        replyDrafts = emptyList()
+        replyStatus = ""
+    }
 
     LaunchedEffect(Unit) {
         val loaded = DatabaseAccess.scope.withAccess {
@@ -225,6 +238,7 @@ internal fun LocalAiHomeScreen(
                                 onClick = {
                                     selectedConversation = conversation
                                     selectedContact = null
+                                    invalidateReplyContext()
                                     contextPreparationJob?.cancel()
                                     contextPreparationJob = null
                                     contextPreparationGuard.invalidate()
@@ -252,6 +266,7 @@ internal fun LocalAiHomeScreen(
                                 onClick = {
                                     selectedContact = person
                                     selectedConversation = null
+                                    invalidateReplyContext()
                                     contextPreparationJob?.cancel()
                                     contextPreparationJob = null
                                     contextPreparationGuard.invalidate()
@@ -276,6 +291,7 @@ internal fun LocalAiHomeScreen(
                     value = focus,
                     onValueChange = {
                         if (it != focus) {
+                            invalidateReplyContext()
                             contextPreparationJob?.cancel()
                             contextPreparationJob = null
                             contextPreparationGuard.invalidate()
@@ -525,7 +541,10 @@ internal fun LocalAiHomeScreen(
                     val latestIncoming = LocalModelPromptBuilder.latestIncomingMessage(bundle.messages)
                     Button(
                         onClick = {
-                            scope.launch {
+                            replyGenerationJob?.cancel()
+                            generatedForRevision = replyContextRevision
+                            replyRequestInProgress = true
+                            replyGenerationJob = scope.launch {
                                 replyStatus = ""
                                 try {
                                     localModelRuntime.resetConversation()
@@ -540,14 +559,20 @@ internal fun LocalAiHomeScreen(
                                     throw cancelled
                                 } catch (error: Exception) {
                                     replyStatus = error.message ?: "Local generation failed."
+                                } finally {
+                                    if (generatedForRevision == replyContextRevision) {
+                                        replyRequestInProgress = false
+                                        replyGenerationJob = null
+                                    }
                                 }
                             }
                         },
-                        enabled = latestIncoming != null && localModelState.ready && !localModelState.generating,
+                        enabled = latestIncoming != null && localModelState.ready &&
+                            !localModelState.generating && !replyRequestInProgress,
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text(if (localModelState.generating) "Generating on device…" else "Generate three replies with local AI") }
+                    ) { Text(if (replyRequestInProgress || localModelState.generating) "Generating on device…" else "Generate three replies with local AI") }
                     val localAiDrafts = remember(localModelState.response) { LocalReplyParser.parse(localModelState.response) }
-                    if (localModelState.response.isNotBlank()) {
+                    if (generatedForRevision == replyContextRevision && localModelState.response.isNotBlank()) {
                         Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("LOCAL AI DRAFTS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
