@@ -9,6 +9,12 @@ internal object PersonInsightReviewPolicy {
 
     fun canConfirm(statement: String): Boolean = statement.isNotBlank()
 
+    fun evidenceFrequencyLabel(origin: String, confidence: Float): String = when {
+        origin == "user_confirmed" -> "User-confirmed wording"
+        !confidence.isFinite() -> "Evidence frequency unavailable"
+        else -> "Observed in ${(confidence.coerceIn(0f, 1f) * 100).toInt()}% of linked messages"
+    }
+
     fun shouldDismissPendingProposal(reviewSucceeded: Boolean, targetStatus: String): Boolean =
         reviewSucceeded && targetStatus in setOf("dismissed", "corrected")
 
