@@ -567,12 +567,15 @@ internal fun LocalAiHomeScreen(
                     Button(
                         onClick = {
                             replyGenerationJob?.cancel()
-                            generatedForRevision = replyContextRevision
+                            val requestRevision = replyContextRevision
+                            generatedForRevision = -1
                             replyRequestInProgress = true
                             replyGenerationJob = scope.launch {
                                 replyStatus = ""
                                 try {
                                     localModelRuntime.resetConversation()
+                                    if (requestRevision != replyContextRevision) return@launch
+                                    generatedForRevision = requestRevision
                                     localModelRuntime.generate(LocalModelPromptBuilder.buildReplyPrompt(
                                         messages = bundle.messages,
                                         focus = focus,
@@ -585,7 +588,7 @@ internal fun LocalAiHomeScreen(
                                 } catch (error: Exception) {
                                     replyStatus = error.message ?: "Local generation failed."
                                 } finally {
-                                    if (generatedForRevision == replyContextRevision) {
+                                    if (requestRevision == replyContextRevision) {
                                         replyRequestInProgress = false
                                         replyGenerationJob = null
                                     }
