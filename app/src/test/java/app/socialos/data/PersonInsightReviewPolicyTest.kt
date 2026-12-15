@@ -1,10 +1,15 @@
 package app.socialos.data
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PersonInsightReviewPolicyTest {
+    @Test fun historyRetentionLimitIsPositiveAndBounded() {
+        assertEquals(50, MAX_PERSON_INSIGHT_HISTORY_PER_INSIGHT)
+    }
+
     @Test fun dismissRequiresSupportedTargetStateAndNonBlankStatement() {
         assertTrue(PersonInsightReviewPolicy.canDismiss("dismissed", "Observed topic"))
         assertFalse(PersonInsightReviewPolicy.canDismiss("active", "Observed topic"))
