@@ -1585,9 +1585,10 @@ private fun PhoenixOSHome() {
                         Text(connector.capabilities.accessMode, style = MaterialTheme.typography.bodyMedium)
                         Text(connector.capabilities.limitations, style = MaterialTheme.typography.bodySmall)
                         Text(
-                            "History: ${if (connector.capabilities.readHistory) "planned/supported" else "not available"} · " +
-                                "Live updates: ${if (connector.capabilities.receiveLiveUpdates) "planned/supported" else "not available"} · " +
-                                "Send: ${if (connector.capabilities.sendMessages) "optional" else "not enabled"}",
+                            "History: ${if (connector.capabilities.readHistory) "available" else "not available"} · " +
+                                "Live updates: ${if (connector.capabilities.receiveLiveUpdates) "available" else "not available"} · " +
+                                "Attachments: ${if (connector.capabilities.supportsAttachments) "supported import path" else "not available"} · " +
+                                "Send: ${if (connector.capabilities.sendMessages) "enabled" else "not enabled"}",
                             style = MaterialTheme.typography.labelSmall
                         )
                     }
