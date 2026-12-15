@@ -183,6 +183,17 @@ internal fun ContactsManagerCard() {
                     modifier = Modifier.fillMaxWidth()
                 )
                 val visibleContacts = filterPeopleByName(contacts, peopleSearchQuery)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "${visibleContacts.size} of ${contacts.size} people",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (peopleSearchQuery.isNotEmpty()) {
+                        TextButton(onClick = { peopleSearchQuery = "" }) { Text("Clear search") }
+                    }
+                }
                 if (visibleContacts.isEmpty()) {
                     Text("No saved person matches this search.", style = MaterialTheme.typography.bodySmall)
                 }
