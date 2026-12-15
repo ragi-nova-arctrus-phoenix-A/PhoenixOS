@@ -30,8 +30,10 @@ internal object PersonInsightReviewPolicy {
         if (terms.isEmpty()) return history
         return history.filter { version ->
             val evidenceIds = version.evidenceMessageIds.split(",")
-            val evidenceText = evidenceIds.mapNotNull { rawId ->
-                rawId.trim().toLongOrNull()?.takeIf { it > 0L }?.let(evidenceMessagesById::get)?.displayBody
+            val evidenceSearchableText = evidenceIds.mapNotNull { rawId ->
+                rawId.trim().toLongOrNull()?.takeIf { it > 0L }?.let(evidenceMessagesById::get)
+            }.flatMap { preview ->
+                listOf(preview.displayBody, preview.sender, preview.conversationKey, preview.conversationLabel.orEmpty())
             }
             val searchableText = listOf(
                 version.statement,
@@ -39,7 +41,7 @@ internal object PersonInsightReviewPolicy {
                 version.origin.replace('_', ' '),
                 version.status,
                 evidenceFrequencyLabel(version.origin, version.confidence)
-            ).plus(evidenceText).joinToString(" ")
+            ).plus(evidenceSearchableText).joinToString(" ")
             terms.all { term ->
                 searchableText.contains(term, ignoreCase = true) ||
                     evidenceIds.any { it.trim() == term }
