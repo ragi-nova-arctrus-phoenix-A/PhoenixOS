@@ -575,6 +575,9 @@ private fun PhoenixOSHome() {
                     }
                 }
             }
+            if (selectedSection == "Conversations" && databaseRecoveryError.isBlank()) item {
+                AndroidSmsBackupImportCard()
+            }
             if (selectedSection == "Conversations") item {
                 ElevatedCard {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
