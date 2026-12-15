@@ -185,14 +185,14 @@ class LocalContextEngineTest {
     }
     @Test fun topicHintsFilterCommonHinglishFillerButKeepUsefulTopics() {
         val result = LocalContextEngine.build(
-            listOf(message(1, "Kal hum trip ke liye plan banate hain aur phir ghar jayenge")),
+            listOf(message(1, "Main tumhe kal trip ke liye plan batata hoon aur phir ghar jayenge")),
             maxCharacters = 2_000
         )
 
         assertTrue(result.topicHints.contains("trip"))
         assertTrue(result.topicHints.contains("plan"))
         assertFalse(result.topicHints.any {
-            it in setOf("kal", "hum", "liye", "hain", "aur", "phir")
+            it in setOf("kal", "hum", "main", "tumhe", "liye", "hain", "aur", "phir")
         })
     }
 
