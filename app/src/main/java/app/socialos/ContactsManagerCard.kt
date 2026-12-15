@@ -726,6 +726,8 @@ internal fun ContactsManagerCard() {
                                             historyForInsight = insight
                                             insightHistory = emptyList()
                                             insightHistoryMessages = emptyMap()
+                                            expandedHistoryEvidenceIds = emptySet()
+                                            insightReviewStatus = ""
                                             insightHistoryLoading = true
                                             insightHistoryLoadGeneration += 1
                                             val requestGeneration = insightHistoryLoadGeneration
@@ -749,7 +751,7 @@ internal fun ContactsManagerCard() {
                                                 } catch (error: Exception) {
                                                     if (error is CancellationException) throw error
                                                     if (isCurrentInsightHistoryRequest(insightHistoryLoadGeneration, requestGeneration, historyForInsight?.insightId, insight.insightId)) {
-                                                        insightReviewStatus = error.message ?: "Could not load this insight's version history."
+                                                        insightReviewStatus = "Could not load this insight's version history. Please try again."
                                                     }
                                                 } finally {
                                                     if (isCurrentInsightHistoryRequest(insightHistoryLoadGeneration, requestGeneration, historyForInsight?.insightId, insight.insightId)) insightHistoryLoading = false
