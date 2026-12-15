@@ -37,7 +37,7 @@ class ProfileMessageSearchTest {
     fun outgoingMessagesCanBeFoundByYouLabel() {
         val messages = listOf(
             message(1, "Family group", "Self", "On my way", outgoing = true),
-            message(2, "Family group", "Mira", "See you soon")
+            message(2, "Family group", "Mira", "Hello soon")
         )
         assertEquals(listOf(1L), filterContactMessagePreviews(messages, "you").map { it.messageId })
     }
