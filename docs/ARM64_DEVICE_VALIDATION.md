@@ -51,3 +51,12 @@ A debug APK is for testing and is not a release-signed distribution package.
 ## Model replacement safety
 
 The runtime does not treat a model's destination path, size, and timestamp as sufficient proof that the same model is still loaded. It records the canonical path, byte length, last-modified timestamp, and a SHA-256 samples of up to 64 KiB from the beginning, middle, and end of the file. This bounded sampling detects same-size replacements even when timestamps are preserved, without hashing the entire model. This samples up to 192 KiB regardless of model size. A changed identity causes the runtime to unload/recreate the engine on the next load request instead of silently reusing stale model weights. The fingerprint is computed locally; model contents are never uploaded.
+
+## Runtime memory recovery
+
+- The runtime repeats the Android available-memory and low-memory preflight immediately before every local inference request; memory can fall after the model has been loaded.
+- If Android reports low-memory conditions or the estimated model footprint plus the RAM-scaled system reserve no longer fits, inference is paused and the existing model remains loaded. Free memory and retry.
+- If the imported model file disappears or becomes invalid while loaded, the runtime clears the engine and requires the model to be imported again.
+- If native inference raises an out-of-memory error, the runtime cancels the active process, releases the engine/conversation, clears partial output, and asks the user to load a smaller quantised model.
+- These checks reduce avoidable memory pressure but cannot guarantee that a native model will fit. Record actual behavior separately on each physical handset; hosted CI does not validate device thermals, battery use, or real-world inference memory.
+
