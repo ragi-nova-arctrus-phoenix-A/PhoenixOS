@@ -24,4 +24,23 @@ class CommunicationTextSignalsTest {
         assertFalse(CommunicationTextSignals.isGreeting("history is interesting"))
         assertFalse(CommunicationTextSignals.isGreeting("high hopes for tomorrow"))
     }
+    @Test fun detectsKeycapEmojiSequences() {
+        assertTrue(CommunicationTextSignals.containsEmoji("Press 1️⃣ to continue"))
+    }
+
+    @Test fun detectsEmojiVariationSelectorSymbols() {
+        assertTrue(CommunicationTextSignals.containsEmoji("Copyright ©️"))
+        assertTrue(CommunicationTextSignals.containsEmoji("Registered ®️"))
+    }
+
+    @Test fun plainTextSymbolsDoNotCountAsEmojiWithoutEmojiPresentation() {
+        assertFalse(CommunicationTextSignals.containsEmoji("Copyright ©"))
+        assertFalse(CommunicationTextSignals.containsEmoji("Registered ®"))
+    }
+
+    @Test fun detectsPictographsAndRegionalIndicatorFlags() {
+        assertTrue(CommunicationTextSignals.containsEmoji("🙂"))
+        assertTrue(CommunicationTextSignals.containsEmoji("🇮🇳"))
+    }
+
 }

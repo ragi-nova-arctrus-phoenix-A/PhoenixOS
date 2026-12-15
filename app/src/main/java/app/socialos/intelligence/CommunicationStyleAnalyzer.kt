@@ -55,7 +55,7 @@ object CommunicationStyleAnalyzer {
             shortMessagePercent = ((wordCounts.count { it <= 5 } * 100.0) / total).roundToInt(),
             questionPercent = percent { it.contains('?') },
             exclamationPercent = percent { it.contains('!') },
-            emojiMessagePercent = percent(::containsEmoji),
+            emojiMessagePercent = percent(CommunicationTextSignals::containsEmoji),
             lowercaseStartPercent = percent { body ->
                 body.firstOrNull { it.isLetter() }?.isLowerCase() == true
             },
@@ -65,10 +65,4 @@ object CommunicationStyleAnalyzer {
 
     private fun wordCount(value: String): Int = wordPattern.findAll(value).count()
 
-    private fun containsEmoji(value: String): Boolean =
-        value.codePoints().anyMatch { codePoint ->
-            codePoint in 0x1F300..0x1FAFF ||
-                codePoint in 0x2600..0x27BF ||
-                codePoint in 0x1F1E6..0x1F1FF
-        }
 }

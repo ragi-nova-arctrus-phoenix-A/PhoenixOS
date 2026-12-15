@@ -37,7 +37,7 @@ object CommunicationPatternAnalyzer {
             userMessageCount = user.size,
             averagePersonWords = averageWords,
             personQuestionPercent = percent(person.count { it.body.contains('?') }, person.size),
-            personEmojiPercent = percent(person.count { containsEmoji(it.body) }, person.size),
+            personEmojiPercent = percent(person.count { CommunicationTextSignals.containsEmoji(it.body) }, person.size),
             sampleMessageIds = person.take(5).map { it.id }
         )
     }
@@ -47,7 +47,4 @@ object CommunicationPatternAnalyzer {
     private fun percent(part: Int, total: Int): Int =
         if (total == 0) 0 else (part.toDouble() * 100.0 / total).roundToInt()
 
-    private fun containsEmoji(value: String): Boolean = value.codePoints().anyMatch { cp ->
-        cp in 0x1F300..0x1FAFF || cp in 0x2600..0x27BF || cp in 0x1F1E6..0x1F1FF
-    }
 }
