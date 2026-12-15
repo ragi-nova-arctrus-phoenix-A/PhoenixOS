@@ -56,6 +56,37 @@ class ConversationMemoryIndexerTest {
         assertFalse(unrelated.contains("commitment"))
     }
 
+    @Test fun countsEachSynonymFamilyOnceWhenRankingContext() {
+        val tripQuery = ConversationMemoryIndexer.expandQueryTerms("trip").toSet()
+
+        assertEquals(
+            1,
+            ConversationMemoryIndexer.countDistinctQueryConceptMatches(
+                tripQuery,
+                setOf("trip", "travel", "journey", "safar")
+            )
+        )
+        assertEquals(
+            1,
+            ConversationMemoryIndexer.countDistinctQueryConceptMatches(
+                tripQuery,
+                setOf("यात्रा")
+            )
+        )
+    }
+
+    @Test fun countsDifferentQueryConceptsIndependently() {
+        val query = ConversationMemoryIndexer.expandQueryTerms("trip plan").toSet()
+
+        assertEquals(
+            2,
+            ConversationMemoryIndexer.countDistinctQueryConceptMatches(
+                query,
+                setOf("travel", "journey", "schedule", "planning")
+            )
+        )
+    }
+
     @Test fun expandsEnglishHinglishAndHindiQueryTermsDeterministically() {
         val expanded = ConversationMemoryIndexer.expandQueryTerms("trip")
         assertTrue(expanded.containsAll(listOf("trip", "travel", "journey", "safar", "यात्रा")))
