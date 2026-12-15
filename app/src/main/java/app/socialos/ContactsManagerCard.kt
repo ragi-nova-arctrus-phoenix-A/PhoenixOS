@@ -1021,16 +1021,29 @@ internal fun ContactsManagerCard() {
                                                 insightReviewStatus = ""
                                                 try {
                                                     val restored = DatabaseAccess.scope.withAccess {
-                                                        LocalDatabase.get(context).archiveDao().restorePersonInsightHistory(
+                                                        val db = LocalDatabase.get(context)
+                                                        val dao = db.archiveDao()
+                                                        val changed = dao.restorePersonInsightHistory(
                                                             insight.insightId, version.historyId, UUID.randomUUID().toString(), System.currentTimeMillis()
                                                         )
+                                                        if (!changed) null else {
+                                                            val saved = dao.personInsight(insight.insightId)
+                                                            val evidence = dao.evidenceForInsight(insight.insightId)
+                                                            val ids = evidence.map { it.messageId }.distinct()
+                                                            val messages = if (ids.isEmpty()) emptyList() else db.messageDao().messagesByIds(ids)
+                                                            Triple(saved, evidence, messages)
+                                                        }
                                                     }
-                                                    if (!restored) {
+                                                    if (restored == null || restored.first == null) {
                                                         insightReviewStatus = "This version cannot be restored because one or more original supporting messages are no longer available."
                                                     } else {
+                                                        profileInsights = profileInsights.map { if (it.insightId == insight.insightId) restored.first!! else it }
+                                                        profileEvidence = profileEvidence + (insight.insightId to restored.second)
+                                                        profileEvidenceMessages = profileEvidenceMessages + restored.third.associateBy { it.id }
+                                                        pendingProfileUpdates = pendingProfileUpdates.filterNot { it.insightId == insight.insightId }
+                                                        pendingUpdateEvidence = pendingUpdateEvidence - insight.insightId
                                                         historyForInsight = null
                                                         insightHistory = emptyList()
-                                                        refresh()
                                                         insightReviewStatus = "Previous version restored. The version it replaced was saved in history."
                                                     }
                                                 } catch (error: Exception) {
