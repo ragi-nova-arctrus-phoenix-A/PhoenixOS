@@ -722,8 +722,7 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
     var importProgress by remember { mutableStateOf("") }
     var importJob by remember { mutableStateOf<Job?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            importJob?.cancel()
+        if (uri != null && importJob?.isActive != true) {
             importJob = scope.launch {
                 importing = true
                 status = "Importing the selected model into private app storage…"
