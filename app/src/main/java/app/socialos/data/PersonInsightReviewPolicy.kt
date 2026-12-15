@@ -10,7 +10,7 @@ internal object PersonInsightReviewPolicy {
     fun canConfirm(statement: String): Boolean = statement.isNotBlank()
 
     fun shouldDismissPendingProposal(reviewSucceeded: Boolean, targetStatus: String): Boolean =
-        reviewSucceeded && targetStatus == "dismissed"
+        reviewSucceeded && targetStatus in setOf("dismissed", "corrected")
 
     fun parseHistoryEvidenceIds(serialized: String): List<Long>? {
         if (serialized.isBlank()) return null

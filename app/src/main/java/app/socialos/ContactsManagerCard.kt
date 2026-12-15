@@ -985,6 +985,11 @@ internal fun ContactsManagerCard() {
                                     profileInsights = profileInsights.map {
                                         if (it.insightId == insight.insightId) it.copy(statement = corrected, origin = "user_confirmed", updatedAt = System.currentTimeMillis()) else it
                                     }
+                                    pendingProfileUpdates = pendingProfileUpdates.filterNot { it.insightId == insight.insightId }
+                                    pendingUpdateEvidence = pendingUpdateEvidence - insight.insightId
+                                    pendingUpdateMessages = pendingUpdateMessages.filterKeys { messageId ->
+                                        profileInsights.filter { it.insightId != insight.insightId }.any { profileEvidence[it.insightId].orEmpty().any { evidence -> evidence.messageId == messageId } }
+                                    }
                                     editingInsight = null
                                 } else {
                                     insightReviewStatus = "This observation is no longer active. Refresh the profile before correcting it."

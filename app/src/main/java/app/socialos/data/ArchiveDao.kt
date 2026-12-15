@@ -70,6 +70,9 @@ interface ArchiveDao {
     if (!updated) return false
     savePersonInsightHistory(history)
     prunePersonInsightHistory(insightId,MAX_PERSON_INSIGHT_HISTORY_PER_INSIGHT)
+    if (PersonInsightReviewPolicy.shouldDismissPendingProposal(updated,"corrected")) {
+        dismissPendingInsightProposal(insightId)
+    }
     return true
  }
  @Query("DELETE FROM person_insights WHERE insightId=:insightId") suspend fun deletePersonInsight(insightId:String)
