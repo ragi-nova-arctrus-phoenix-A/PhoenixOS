@@ -484,3 +484,6 @@ This is separate from ordinary reply generation.
 - PR #73 verification passed: test-only run `49579224917` completed unit tests and instrumentation-test source compilation successfully; zero artifacts. No-op corrections are blocked in both the UI and transactional DAO.
 - PR #74 (`work/history-source-excerpts`) adds up to two bounded historical source excerpts per version, with dates; its test-only run `49579530725` remains in progress, with zero artifacts so far.
 - PR #75 (`work/separate-correction-from-old-evidence`) archives old supporting evidence with the previous version and clears it from the newly corrected wording, avoiding a false implication that old evidence supports a user rewrite. Its test-only run `49579890745` remains in progress, with zero artifacts so far.
+
+- PR #74 verification passed: test-only run `49579530725` completed unit tests and instrumentation-test source compilation successfully; zero artifacts. The history viewer now shows bounded source excerpts and dates for available evidence.
+- PR #75 (`work/separate-correction-from-old-evidence`) archives the old evidence with the prior wording and clears those links from the corrected insight so evidence is not misrepresented. Test-only run `49579890745` is in progress; zero artifacts so far.
