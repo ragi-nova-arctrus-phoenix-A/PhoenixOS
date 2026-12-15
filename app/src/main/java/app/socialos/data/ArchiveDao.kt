@@ -70,6 +70,8 @@ interface ArchiveDao {
     if (!updated) return false
     savePersonInsightHistory(history)
     prunePersonInsightHistory(insightId,MAX_PERSON_INSIGHT_HISTORY_PER_INSIGHT)
+    // Prior machine evidence is archived with the previous wording; it must not be shown as proof for a user rewrite.
+    deleteEvidenceForInsight(insightId)
     if (PersonInsightReviewPolicy.shouldDismissPendingProposal(updated,"corrected")) {
         dismissPendingInsightProposal(insightId)
     }

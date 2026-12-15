@@ -587,6 +587,9 @@ internal fun ContactsManagerCard() {
                                     }
                                     Text(insight.statement, style = MaterialTheme.typography.bodyMedium)
                                     Text((if (insight.origin == "user_confirmed") "You confirmed" else if (insight.origin == "observed") "Observed pattern" else "AI hypothesis") + " · ${evidence.size} evidence item(s)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    if (insight.origin == "user_confirmed" && evidence.isEmpty()) {
+                                        Text("The previous supporting messages remain in version history; they are not presented as evidence for your revised wording.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
                                     if (sourceNames.isNotEmpty()) Text("Sources: ${sourceNames.joinToString()}", style = MaterialTheme.typography.bodySmall)
                                     evidence.forEach { item ->
                                         val source = candidates.firstOrNull { it.conversationKey == item.conversationKey }?.conversationLabel ?: "Imported conversation"
@@ -992,6 +995,9 @@ internal fun ContactsManagerCard() {
                                     pendingUpdateMessages = pendingUpdateMessages.filterKeys { messageId ->
                                         profileInsights.filter { it.insightId != insight.insightId }.any { profileEvidence[it.insightId].orEmpty().any { evidence -> evidence.messageId == messageId } }
                                     }
+                                    val remainingEvidenceIds = profileEvidence.filterKeys { it != insight.insightId }.values.flatten().map { it.messageId }.toSet()
+                                    profileEvidence = profileEvidence + (insight.insightId to emptyList())
+                                    profileEvidenceMessages = profileEvidenceMessages.filterKeys { it in remainingEvidenceIds }
                                     editingInsight = null
                                 } else {
                                     insightReviewStatus = "This observation is no longer active. Refresh the profile before correcting it."
