@@ -25,6 +25,28 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 
+/**
+ * Keeps search results and their directly confirmed neighbours together in the map.
+ * A blank query preserves the existing bounded first-page view.
+ */
+internal fun relationshipMapVisiblePeople(
+    people: List<ContactIdentity>,
+    links: List<RelationshipLink>,
+    query: String,
+    maxNodes: Int = 18
+): List<ContactIdentity> {
+    if (maxNodes <= 0) return emptyList()
+    if (query.isBlank()) return people.take(maxNodes)
+    val matching = people.filter { it.displayName.contains(query.trim(), ignoreCase = true) }
+    val matchingIds = matching.map { it.contactId }.toSet()
+    val relatedIds = links.asSequence()
+        .filter { it.personAId in matchingIds || it.personBId in matchingIds }
+        .flatMap { sequenceOf(it.personAId, it.personBId) }
+        .toSet()
+    return (matching + people.filter { it.contactId in relatedIds && it.contactId !in matchingIds })
+        .distinctBy { it.contactId }
+        .take(maxNodes)
+}
 private data class MapNode(val person: ContactIdentity, val point: Offset)
 
 private fun mapNodes(people: List<ContactIdentity>, width: Float, height: Float): List<MapNode> {
@@ -78,16 +100,7 @@ internal fun RelationshipMapCard() {
     val matchingPeople = if (searchQuery.isBlank()) people else people.filter {
         it.displayName.contains(searchQuery.trim(), ignoreCase = true)
     }
-    val matchingIds = matchingPeople.map { it.contactId }.toSet()
-    val relatedIds = links.asSequence()
-        .filter { it.personAId in matchingIds || it.personBId in matchingIds }
-        .flatMap { sequenceOf(it.personAId, it.personBId) }
-        .toSet()
-    val visiblePeople = if (searchQuery.isBlank()) people.take(18) else {
-        (matchingPeople + people.filter { it.contactId in relatedIds && it.contactId !in matchingIds })
-            .distinctBy { it.contactId }
-            .take(18)
-    }
+    val visiblePeople = relationshipMapVisiblePeople(people, links, searchQuery)
     val visibleIds = visiblePeople.map { it.contactId }.toSet()
     val visibleLinks = links.filter { it.personAId in visibleIds && it.personBId in visibleIds }
 
