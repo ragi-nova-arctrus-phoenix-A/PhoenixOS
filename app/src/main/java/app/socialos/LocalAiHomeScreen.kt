@@ -722,28 +722,28 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
         if (uri != null) {
             importJob?.cancel()
             importJob = scope.launch {
-            importing = true
-            status = "Importing the selected model into private app storage…"
-            try {
-                storedModel = LocalModelStore.importModel(context, uri)
-                status = "Model imported. Load it when you are ready."
-            } catch (cancelled: CancellationException) {
-                storedModel = runCatching { LocalModelStore.importedModel(context) }.getOrNull()
-                status = if (storedModel != null) {
-                    "Import cancelled. A complete stored model remains available."
-                } else {
-                    "Import cancelled. No complete model is currently stored."
+                importing = true
+                status = "Importing the selected model into private app storage…"
+                try {
+                    storedModel = LocalModelStore.importModel(context, uri)
+                    status = "Model imported. Load it when you are ready."
+                } catch (cancelled: CancellationException) {
+                    storedModel = runCatching { LocalModelStore.importedModel(context) }.getOrNull()
+                    status = if (storedModel != null) {
+                        "Import cancelled. A complete stored model remains available."
+                    } else {
+                        "Import cancelled. No complete model is currently stored."
+                    }
+                    throw cancelled
+                } catch (memoryError: OutOfMemoryError) {
+                    storedModel = runCatching { LocalModelStore.importedModel(context) }.getOrNull()
+                    status = "The device ran out of memory during model import. The staged file was discarded; free memory and try again."
+                } catch (error: Exception) {
+                    status = error.message ?: "Model import failed."
+                } finally {
+                    importing = false
+                    importJob = null
                 }
-                throw cancelled
-            } catch (memoryError: OutOfMemoryError) {
-                storedModel = runCatching { LocalModelStore.importedModel(context) }.getOrNull()
-                status = "The device ran out of memory during model import. The staged file was discarded; free memory and try again."
-            } catch (error: Exception) {
-                status = error.message ?: "Model import failed."
-            } finally {
-                importing = false
-                importJob = null
-            }
             }
         }
     }
