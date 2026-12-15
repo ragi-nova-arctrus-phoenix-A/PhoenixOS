@@ -656,7 +656,7 @@ internal fun LocalAiHomeScreen(
                     }
                     Button(
                         onClick = {
-                            replyDrafts = latestIncoming?.let { OfflineReplyDraftEngine.create(it.body) }.orEmpty()
+                            replyDrafts = latestIncoming?.let { OfflineReplyDraftEngine.create(it.body, replyLanguage) }.orEmpty()
                             replyStatus = if (replyDrafts.isEmpty()) "No incoming message is available in this context window." else "Starter drafts based on the latest incoming message."
                         },
                         enabled = latestIncoming != null,
