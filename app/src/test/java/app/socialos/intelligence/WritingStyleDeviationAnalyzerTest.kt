@@ -200,6 +200,36 @@ class WritingStyleDeviationAnalyzerTest {
     }
 
     @Test
+    fun sampleDeduplicatesPersistedRowsUsingNewestTimestampAndLaterTieBreak() {
+        val baseline = messages(40) { "ordinary trusted baseline message" }
+        val sample = messages(8) { "ordinary trusted baseline message" }.mapIndexed { index, message ->
+            message.copy(id = index + 100L, receivedAt = index.toLong())
+        }
+        val staleDuplicate = sample.first().copy(body = "STALE DIFFERENT STYLE!!!", receivedAt = -1L)
+        val newestDuplicate = sample.first().copy(body = "ordinary trusted baseline message", receivedAt = 0L)
+        val laterEqualTimestampDuplicate = sample.first().copy(
+            body = "ordinary trusted baseline message",
+            receivedAt = 0L
+        )
+        val result = WritingStyleDeviationAnalyzer.compare(
+            baseline,
+            sample + listOf(staleDuplicate, newestDuplicate, laterEqualTimestampDuplicate)
+        )!!
+        val expected = WritingStyleDeviationAnalyzer.compare(baseline, sample)!!
+        assertEquals(8, result.sampleMessageCount)
+        assertEquals(expected.differenceScore, result.differenceScore)
+    }
+
+    @Test
+    fun sampleRetainsEveryUnsavedMessageWithNonPositiveId() {
+        val baseline = messages(40) { "ordinary trusted baseline message" }
+        val unsaved = messages(8) { "ordinary trusted baseline message" }
+            .map { it.copy(id = 0L) }
+        val result = WritingStyleDeviationAnalyzer.compare(baseline, unsaved)!!
+        assertEquals(8, result.sampleMessageCount)
+    }
+
+    @Test
     fun trustedBaselineKeepsNewestDuplicateIdAndUsesLaterInputForTimestampTies() {
         val original = messages(30) { "ordinary trusted baseline message" }.mapIndexed { index, message ->
             message.copy(id = index + 1L, receivedAt = index.toLong())
