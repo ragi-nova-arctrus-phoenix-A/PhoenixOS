@@ -2,6 +2,7 @@ package app.socialos
 
 import app.socialos.data.ContactIdentity
 import app.socialos.data.RelationshipLink
+import androidx.compose.ui.geometry.Offset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -75,6 +76,15 @@ class RelationshipMapSearchTest {
         val links = listOf(link("id-1", "id-2"))
         assertTrue(relationshipMapProjection(people, links, "", "Colleague").people.isEmpty())
         assertEquals(18, relationshipMapProjection(people, links, "", "All").people.size)
+    }
+
+    @Test
+    fun mapPanAndZoomTransformIsCenteredAndClamped() {
+        val center = Offset(100f, 100f)
+        assertEquals(Offset(150f, 100f), transformRelationshipMapPoint(Offset(125f, 100f), center, 2f, Offset.Zero))
+        assertEquals(Offset(135f, 90f), transformRelationshipMapPoint(Offset(125f, 100f), center, 2f, Offset(10f, -10f)))
+        assertEquals(Offset(116.25f, 100f), transformRelationshipMapPoint(Offset(125f, 100f), center, 0f, Offset.Zero))
+        assertEquals(Offset(175f, 100f), transformRelationshipMapPoint(Offset(125f, 100f), center, 5f, Offset.Zero))
     }
 
     @Test
