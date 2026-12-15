@@ -234,7 +234,8 @@ class WritingStyleDeviationAnalyzerTest {
             messages(1) { "Third sample message" }.single().copy(id = 105L),
             messages(1) { "Fourth sample message" }.single().copy(id = 106L),
             messages(1) { "Fifth sample message" }.single().copy(id = 107L),
-            messages(1) { "Sixth sample message" }.single().copy(id = 108L)
+            messages(1) { "Sixth sample message" }.single().copy(id = 108L),
+            messages(1) { "Seventh sample message" }.single().copy(id = 109L)
         )
         val result = WritingStyleDeviationAnalyzer.compare(baseline, sample)!!
         assertEquals(5, result.exampleMessages.size)
