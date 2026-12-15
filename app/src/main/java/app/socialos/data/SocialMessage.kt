@@ -20,5 +20,9 @@ data class SocialMessage(
 data class InsightHistoryMessagePreview(
     val id: Long,
     val body: String,
-    val receivedAt: Long
-)
+    val receivedAt: Long,
+    val bodyLength: Int
+) {
+    val isTruncated: Boolean
+        get() = bodyLength > body.length
+}
