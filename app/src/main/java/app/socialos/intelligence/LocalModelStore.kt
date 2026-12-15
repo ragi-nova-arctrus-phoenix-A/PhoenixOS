@@ -42,7 +42,11 @@ object LocalModelStore {
         return target.takeIf { it.isFile && it.length() >= MIN_MODEL_BYTES }
     }
 
-    suspend fun importModel(context: Context, uri: Uri): File = withContext(Dispatchers.IO) {
+    suspend fun importModel(
+        context: Context,
+        uri: Uri,
+        onProgress: (suspend (copiedBytes: Long, totalBytes: Long?) -> Unit)? = null
+    ): File = withContext(Dispatchers.IO) {
         val resolver = context.contentResolver
         var displayName: String? = null
         var advertisedSize: Long? = null
@@ -75,6 +79,7 @@ object LocalModelStore {
         try {
             val input = resolver.openInputStream(uri) ?: throw IOException("Couldn't open the selected model file.")
             var copied = 0L
+            var lastReportedProgress = 0L
             input.use { source ->
                 FileOutputStream(temporary).buffered().use { output ->
                     val buffer = ByteArray(64 * 1024)
@@ -89,6 +94,10 @@ object LocalModelStore {
                             throw IOException("Import stopped to preserve free device storage.")
                         }
                         output.write(buffer, 0, count)
+                        if (copied - lastReportedProgress >= 4L * 1024L * 1024L) {
+                            onProgress?.invoke(copied, advertisedSize)
+                            lastReportedProgress = copied
+                        }
                     }
                 }
             }
@@ -96,6 +105,7 @@ object LocalModelStore {
             if (!temporary.isFile || temporary.length() != copied) {
                 throw IOException("The imported model could not be verified after copying.")
             }
+            onProgress?.invoke(copied, advertisedSize)
             currentCoroutineContext().ensureActive()
             ModelFileReplacement.replace(temporary, target)
             target
