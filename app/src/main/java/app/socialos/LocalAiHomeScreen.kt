@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
@@ -71,6 +72,7 @@ internal fun LocalAiHomeScreen(
     var contextStatus by remember { mutableStateOf("Choose an archived conversation to prepare local context.") }
     var preparing by remember { mutableStateOf(false) }
     val contextPreparationGuard = remember { LatestOperationGuard() }
+    var contextPreparationJob by remember { mutableStateOf<Job?>(null) }
     var indexingProgress by remember { mutableStateOf("") }
     var replyDrafts by remember { mutableStateOf<List<ReplyDraft>>(emptyList()) }
     var replyStatus by remember { mutableStateOf("") }
@@ -223,6 +225,8 @@ internal fun LocalAiHomeScreen(
                                 onClick = {
                                     selectedConversation = conversation
                                     selectedContact = null
+                                    contextPreparationJob?.cancel()
+                                    contextPreparationJob = null
                                     contextPreparationGuard.invalidate()
                                     preparing = false
                                     indexingProgress = ""
@@ -248,6 +252,8 @@ internal fun LocalAiHomeScreen(
                                 onClick = {
                                     selectedContact = person
                                     selectedConversation = null
+                                    contextPreparationJob?.cancel()
+                                    contextPreparationJob = null
                                     contextPreparationGuard.invalidate()
                                     preparing = false
                                     indexingProgress = ""
@@ -268,7 +274,20 @@ internal fun LocalAiHomeScreen(
                 )
                 OutlinedTextField(
                     value = focus,
-                    onValueChange = { focus = it },
+                    onValueChange = {
+                        if (it != focus) {
+                            contextPreparationJob?.cancel()
+                            contextPreparationJob = null
+                            contextPreparationGuard.invalidate()
+                            preparing = false
+                            indexingProgress = ""
+                            contextBundle = null
+                            replyDrafts = emptyList()
+                            replyStatus = ""
+                            contextStatus = "Focus changed. Prepare context again to use the new focus."
+                        }
+                        focus = it
+                    },
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("What are you focusing on?") },
                     placeholder = { Text("e.g. weekend plans, an earlier question…") },
@@ -316,8 +335,9 @@ internal fun LocalAiHomeScreen(
                 Button(
                     onClick = {
                         val person = selectedContact ?: return@Button
+                        contextPreparationJob?.cancel()
                         val operationToken = contextPreparationGuard.begin()
-                        scope.launch {
+                        contextPreparationJob = scope.launch {
                             preparing = true
                             replyDrafts = emptyList()
                             replyStatus = ""
@@ -398,7 +418,10 @@ internal fun LocalAiHomeScreen(
                                     contextStatus = error.message ?: "Couldn't prepare this person's conversation context."
                                 }
                             } finally {
-                                if (contextPreparationGuard.isCurrent(operationToken)) preparing = false
+                                if (contextPreparationGuard.isCurrent(operationToken)) {
+                                    preparing = false
+                                    contextPreparationJob = null
+                                }
                             }
                         }
                     },
@@ -408,8 +431,9 @@ internal fun LocalAiHomeScreen(
                 Button(
                     onClick = {
                         val chosen = selectedConversation ?: return@Button
+                        contextPreparationJob?.cancel()
                         val operationToken = contextPreparationGuard.begin()
-                        scope.launch {
+                        contextPreparationJob = scope.launch {
                             preparing = true
                             replyDrafts = emptyList()
                             replyStatus = ""
@@ -467,7 +491,10 @@ internal fun LocalAiHomeScreen(
                                     contextStatus = error.message ?: "Couldn't prepare this conversation's context."
                                 }
                             } finally {
-                                if (contextPreparationGuard.isCurrent(operationToken)) preparing = false
+                                if (contextPreparationGuard.isCurrent(operationToken)) {
+                                    preparing = false
+                                    contextPreparationJob = null
+                                }
                             }
                         }
                     },
