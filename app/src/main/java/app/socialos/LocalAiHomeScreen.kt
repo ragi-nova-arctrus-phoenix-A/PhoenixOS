@@ -756,6 +756,7 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                     importProgress = ""
                     status = "The device ran out of memory during model import. The staged file was discarded; free memory and try again."
                 } catch (error: Exception) {
+                    storedModel = runCatching { LocalModelStore.importedModel(context) }.getOrNull()
                     importProgress = ""
                     status = error.message ?: "Model import failed."
                 } finally {
