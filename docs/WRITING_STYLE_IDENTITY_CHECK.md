@@ -45,5 +45,5 @@ Analysis is performed locally. Pasted sample text is not imported into the archi
 
 - A person's confirmed relationship list can open the other saved person's profile directly.
 - Profile navigation targets are derived only from manually confirmed relationship links and known saved people; unknown or unrelated IDs are excluded.
-- Moving to a connected profile keeps a short in-dialog navigation trail, so Back returns to the previous profile; closing the dialog clears that trail.
+- Moving to a connected profile keeps a bounded in-dialog navigation trail (maximum 12 entries), so Back returns to the previous profile; closing the dialog clears that trail. Missing/deleted profile targets are skipped safely.
 - Duplicate relationship rows do not create duplicate profile destinations.
