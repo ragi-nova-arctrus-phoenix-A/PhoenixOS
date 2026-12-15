@@ -226,7 +226,7 @@ This is separate from ordinary reply generation.
 ## 6. Messaging platform integrations
 
 ### Telegram
-- [ ] TDLib integration investigation
+- [~] TDLib integration investigation (technical feasibility confirmed; Telegram API Terms section 1.5 blocks feeding Telegram data into PhoenixOS AI pending written clarification/permission)
 - [ ] Properly authorised account connection
 - [ ] Conversation history
 - [ ] Live updates
@@ -334,6 +334,8 @@ This is separate from ordinary reply generation.
 - [ ] Final release validation
 
 ## Current implementation / verification notes
+
+- Telegram/TDLib feasibility review: TDLib supports Android and Java/JNI, asynchronous updates, encrypted local storage, and paginated chat history. However, Telegram API Terms of Service section 1.5 prohibits using, accessing, or aggregating Telegram platform data for AI/ML model development, enhancement, or deployment. Because PhoenixOS uses local AI on conversation content, do not add a connector that sends Telegram data into prompts, summaries, indexes, writing-style analysis, or other intelligence features until written clarification/permission or a reviewed compliant architecture is obtained. No TDLib dependency or connector code has been added. See `docs/TELEGRAM_INTEGRATION_FEASIBILITY.md` and the official terms at https://core.telegram.org/api/terms.
 
 - PR #3 is merged into `main`; its pre-merge CI passed. Post-merge `main` run `49229189560` passed on retry. An earlier instrumentation attempt failed while installing the split APK, before tests began.
 - PRs #4–#14 remain part of the stacked, unmerged feature chain (except PR #3). Their latest recorded CI runs passed; PR #14's corrected syntax commit was validated successfully.
