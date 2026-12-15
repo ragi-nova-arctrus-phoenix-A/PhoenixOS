@@ -29,6 +29,27 @@ import app.socialos.security.LocalDatabase
 import kotlinx.coroutines.launch
 import java.util.UUID
 
+internal fun filterPeopleByName(people: List<ContactIdentity>, query: String): List<ContactIdentity> {
+    val normalized = query.trim()
+    return if (normalized.isEmpty()) people else people.filter {
+        it.displayName.contains(normalized, ignoreCase = true)
+    }
+}
+
+internal fun filterParticipantCandidates(
+    candidates: List<ParticipantCandidate>,
+    query: String,
+    onlyUnlinked: Boolean = false
+): List<ParticipantCandidate> {
+    val normalized = query.trim()
+    return candidates.filter { candidate ->
+        (!onlyUnlinked || candidate.linkedContactId == null) &&
+            (normalized.isEmpty() || candidate.senderLabel.contains(normalized, ignoreCase = true) ||
+                candidate.conversationLabel.contains(normalized, ignoreCase = true) ||
+                candidate.linkedContactName.orEmpty().contains(normalized, ignoreCase = true))
+    }
+}
+
 @Composable
 internal fun ContactsManagerCard() {
     val context = LocalContext.current
@@ -37,6 +58,9 @@ internal fun ContactsManagerCard() {
     var candidates by remember { mutableStateOf<List<ParticipantCandidate>>(emptyList()) }
     var relationshipLinks by remember { mutableStateOf<List<RelationshipLink>>(emptyList()) }
     var newName by remember { mutableStateOf("") }
+    var peopleSearchQuery by remember { mutableStateOf("") }
+    var participantSearchQuery by remember { mutableStateOf("") }
+    var onlyShowUnlinked by remember { mutableStateOf(false) }
     var creating by remember { mutableStateOf(false) }
     var linking by remember { mutableStateOf<ParticipantCandidate?>(null) }
     var editing by remember { mutableStateOf<ContactIdentity?>(null) }
@@ -151,7 +175,29 @@ internal fun ContactsManagerCard() {
 
             if (contacts.isNotEmpty()) {
                 Text("Saved people · ${contacts.size}", style = MaterialTheme.typography.titleSmall)
-                contacts.forEach { person ->
+                OutlinedTextField(
+                    value = peopleSearchQuery,
+                    onValueChange = { peopleSearchQuery = it },
+                    label = { Text("Search saved people") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                val visibleContacts = filterPeopleByName(contacts, peopleSearchQuery)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "${visibleContacts.size} of ${contacts.size} people",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (peopleSearchQuery.isNotEmpty()) {
+                        TextButton(onClick = { peopleSearchQuery = "" }) { Text("Clear search") }
+                    }
+                }
+                if (visibleContacts.isEmpty()) {
+                    Text("No saved person matches this search.", style = MaterialTheme.typography.bodySmall)
+                }
+                visibleContacts.forEach { person ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Row(
                             Modifier.weight(1f).clickable { viewingProfile = person },
@@ -174,7 +220,38 @@ internal fun ContactsManagerCard() {
             HorizontalDivider()
             Text("Sender labels from imported chats", style = MaterialTheme.typography.titleSmall)
             if (candidates.isEmpty()) Text("Import a conversation to see its participant labels here.", style = MaterialTheme.typography.bodySmall)
-            else candidates.forEach { candidate ->
+            else {
+                OutlinedTextField(
+                    value = participantSearchQuery,
+                    onValueChange = { participantSearchQuery = it },
+                    label = { Text("Search sender or conversation") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    FilterChip(
+                        selected = onlyShowUnlinked,
+                        onClick = { onlyShowUnlinked = !onlyShowUnlinked },
+                        label = { Text("Only unlinked") }
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "${filterParticipantCandidates(candidates, participantSearchQuery, onlyShowUnlinked).size} shown · ${candidates.count { it.linkedContactId == null }} unlinked total",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                val visibleCandidates = filterParticipantCandidates(candidates, participantSearchQuery, onlyShowUnlinked)
+                if (participantSearchQuery.isNotEmpty() || onlyShowUnlinked) {
+                    TextButton(onClick = {
+                        participantSearchQuery = ""
+                        onlyShowUnlinked = false
+                    }) { Text("Clear participant filters") }
+                }
+                if (visibleCandidates.isEmpty()) {
+                    Text("No sender labels match this search.", style = MaterialTheme.typography.bodySmall)
+                }
+                visibleCandidates.forEach { candidate ->
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(candidate.senderLabel, style = MaterialTheme.typography.bodyLarge)
                     Text("${candidate.conversationLabel} · ${candidate.messageCount} messages", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -189,6 +266,7 @@ internal fun ContactsManagerCard() {
                         }) { Text("Unlink") }
                     }
                     HorizontalDivider()
+                }
                 }
             }
             Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

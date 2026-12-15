@@ -25,6 +25,28 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 
+/**
+ * Keeps search results and their directly confirmed neighbours together in the map.
+ * A blank query preserves the existing bounded first-page view.
+ */
+internal fun relationshipMapVisiblePeople(
+    people: List<ContactIdentity>,
+    links: List<RelationshipLink>,
+    query: String,
+    maxNodes: Int = 18
+): List<ContactIdentity> {
+    if (maxNodes <= 0) return emptyList()
+    if (query.isBlank()) return people.take(maxNodes)
+    val matching = people.filter { it.displayName.contains(query.trim(), ignoreCase = true) }
+    val matchingIds = matching.map { it.contactId }.toSet()
+    val relatedIds = links.asSequence()
+        .filter { it.personAId in matchingIds || it.personBId in matchingIds }
+        .flatMap { sequenceOf(it.personAId, it.personBId) }
+        .toSet()
+    return (matching + people.filter { it.contactId in relatedIds && it.contactId !in matchingIds })
+        .distinctBy { it.contactId }
+        .take(maxNodes)
+}
 private data class MapNode(val person: ContactIdentity, val point: Offset)
 
 private fun mapNodes(people: List<ContactIdentity>, width: Float, height: Float): List<MapNode> {
@@ -57,6 +79,7 @@ internal fun RelationshipMapCard() {
     var secondId by remember { mutableStateOf("") }
     var relation by remember { mutableStateOf("Friend") }
     var note by remember { mutableStateOf("") }
+    var searchQuery by remember { mutableStateOf("") }
     var selectedId by remember { mutableStateOf<String?>(null) }
     var selectedLink by remember { mutableStateOf<RelationshipLink?>(null) }
     var status by remember { mutableStateOf("Connections are only added when you confirm them.") }
@@ -74,6 +97,13 @@ internal fun RelationshipMapCard() {
         runCatching { refresh() }.onFailure { status = it.message ?: "Could not load relationship map." }
     }
 
+    val matchingPeople = if (searchQuery.isBlank()) people else people.filter {
+        it.displayName.contains(searchQuery.trim(), ignoreCase = true)
+    }
+    val visiblePeople = relationshipMapVisiblePeople(people, links, searchQuery)
+    val visibleIds = visiblePeople.map { it.contactId }.toSet()
+    val visibleLinks = links.filter { it.personAId in visibleIds && it.personBId in visibleIds }
+
     ElevatedCard {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -83,10 +113,46 @@ internal fun RelationshipMapCard() {
                 }
                 TextButton(onClick = { editingLink = null; firstId = ""; secondId = ""; relation = "Friend"; note = ""; showAdd = true }, enabled = people.size >= 2) { Text("Add link") }
             }
+            if (people.isNotEmpty()) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it; selectedId = null; selectedLink = null },
+                    label = { Text("Search people") },
+                    placeholder = { Text("Find a person by name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (searchQuery.isNotBlank()) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "${matchingPeople.size} name matches · ${visiblePeople.size} people shown",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = {
+                            searchQuery = ""
+                            selectedId = null
+                            selectedLink = null
+                        }) { Text("Clear search") }
+                    }
+                }
+            }
             if (people.isEmpty()) {
                 Text("Add people in People & cross-chat identity first. Your own identity is excluded from this map.")
             } else {
-                RelationshipNetwork(people, links, selectedId, selectedLink, { selectedId = it; selectedLink = null }, { selectedLink = it; selectedId = null })
+                if (searchQuery.isNotBlank() && matchingPeople.isEmpty()) {
+                    Text("No saved person matches \"$searchQuery\".", style = MaterialTheme.typography.bodySmall)
+                }
+                RelationshipNetwork(visiblePeople, visibleLinks, selectedId, selectedLink, { selectedId = it; selectedLink = null }, { selectedLink = it; selectedId = null })
+                if (visiblePeople.size < people.size) {
+                    Text(
+                        if (searchQuery.isBlank()) "Showing the first 18 of ${people.size} people. Search by name to find someone else and see their confirmed connections."
+                        else "Showing up to 18 matching people and their directly connected contacts.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 selectedLink?.let { link ->
                     val a = people.firstOrNull { it.contactId == link.personAId }
                     val b = people.firstOrNull { it.contactId == link.personBId }
@@ -260,7 +326,6 @@ private fun RelationshipNetwork(people: List<ContactIdentity>, links: List<Relat
         }
         drawContext.canvas.nativeCanvas.drawText("YOU", center.x, center.y + 4.dp.toPx(), youPaint)
     }
-    if (people.size > 18) Text("Showing 18 people for now. Search and filters are part of the next map pass.", style = MaterialTheme.typography.labelSmall)
 }
 
 private fun distanceToSegment(point: Offset, start: Offset, end: Offset): Float {

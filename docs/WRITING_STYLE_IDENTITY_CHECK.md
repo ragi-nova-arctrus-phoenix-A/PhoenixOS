@@ -31,3 +31,12 @@ The displayed index is the average of normalized feature differences. A score of
 ## Privacy
 
 Analysis is performed locally. Pasted sample text is not imported into the archive. The analyzer does not send message contents to a remote authorship service.
+
+## People list navigation
+
+- Saved people can be filtered locally by display name without changing or merging identities.
+- Imported sender labels can be filtered by sender label, conversation label, or their explicitly linked person.
+- A one-tap filter narrows sender labels to unlinked participants, and the list reports the visible and total unlinked counts.
+- Search and filtering are presentation-only: they do not alter identity links, profile evidence, or stored messages.
+- People search reports the visible count and offers a one-tap clear action; participant search can reset its text query and unlinked-only filter together.
+- Relationship-map search reports direct name matches separately from the expanded visible network, and clearing the query restores the bounded initial view.
