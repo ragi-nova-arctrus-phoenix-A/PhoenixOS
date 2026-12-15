@@ -36,6 +36,16 @@ class PersonInsightReviewPolicyTest {
         assertEquals(emptyList<PersonInsightHistory>(), PersonInsightReviewPolicy.filterHistoryVersions(listOf(first, second), "travel missing"))
     }
 
+    @Test fun historySearchTreatsUnicodeSeparatorsAsTermBoundaries() {
+        val travel = PersonInsightHistory("h1", "i1", "Travelled to Delhi", 0.8f, "observed", "active", 1L, 2L, 2L, "12", 3L)
+        val confirmed = PersonInsightHistory("h2", "i1", "Prefers concise replies", 0.7f, "user_confirmed", "active", 1L, 2L, 2L, "212", 4L)
+
+        assertEquals(listOf(travel), PersonInsightReviewPolicy.filterHistoryVersions(listOf(travel, confirmed), "travel\\u00A0delhi"))
+        assertEquals(listOf(travel), PersonInsightReviewPolicy.filterHistoryVersions(listOf(travel, confirmed), "travel\\u2003delhi"))
+        assertEquals(listOf(confirmed), PersonInsightReviewPolicy.filterHistoryVersions(listOf(travel, confirmed), "user\\u3000confirmed"))
+        assertEquals(emptyList<PersonInsightHistory>(), PersonInsightReviewPolicy.filterHistoryVersions(listOf(travel, confirmed), "travel\\u00A0missing"))
+    }
+
     @Test fun dismissRequiresSupportedTargetStateAndNonBlankStatement() {
         assertTrue(PersonInsightReviewPolicy.canDismiss("dismissed", "Observed topic"))
         assertFalse(PersonInsightReviewPolicy.canDismiss("active", "Observed topic"))
