@@ -1091,7 +1091,7 @@ internal fun ContactsManagerCard() {
                                                         style = MaterialTheme.typography.labelSmall,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                                     )
-                                                    Text(message.body, style = MaterialTheme.typography.bodySmall, maxLines = 3)
+                                                    Text(if (message.isTruncated) "${message.body}… (excerpt)" else message.body, style = MaterialTheme.typography.bodySmall, maxLines = 3)
                                                 }
                                             }
                                         }

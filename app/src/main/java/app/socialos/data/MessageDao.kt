@@ -159,7 +159,7 @@ interface MessageDao {
     suspend fun messagesByIds(messageIds: List<Long>): List<SocialMessage>
 
     /** Bounded body projection for archived insight history; avoids loading full message rows. */
-    @Query("SELECT id, substr(body, 1, 500) AS body, receivedAt FROM social_messages WHERE id IN (:messageIds)")
+    @Query("SELECT id, substr(body, 1, 500) AS body, receivedAt, length(body) AS bodyLength FROM social_messages WHERE id IN (:messageIds)")
     suspend fun historyMessagePreviewsByIds(messageIds: List<Long>): List<InsightHistoryMessagePreview>
 
     /** Ascending bounded batches used by the resumable full-history indexer. */
