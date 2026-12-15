@@ -52,6 +52,18 @@ class ModelImportSizePolicyTest {
     }
 
     @Test
+    fun storagePreflightUsesOverflowSafeSubtraction() {
+        val reserve = ModelImportStoragePolicy.REQUIRED_RESERVE_BYTES
+
+        org.junit.Assert.assertTrue(
+            ModelImportStoragePolicy.canStart(Long.MAX_VALUE, Long.MAX_VALUE - reserve)
+        )
+        org.junit.Assert.assertFalse(
+            ModelImportStoragePolicy.canStart(Long.MAX_VALUE, Long.MAX_VALUE - reserve + 1L)
+        )
+    }
+
+    @Test
     fun storageReserveIsRecheckedAtExactBoundary() {
         val reserve = ModelImportStoragePolicy.REQUIRED_RESERVE_BYTES
 
