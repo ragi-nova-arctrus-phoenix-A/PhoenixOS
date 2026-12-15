@@ -28,6 +28,7 @@ import app.socialos.intelligence.CommunicationPatternAnalyzer
 import app.socialos.intelligence.CommunicationPatternSummary
 import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -659,7 +660,7 @@ internal fun ContactsManagerCard() {
                                     ) { Text("View previous versions") }
                                     Text("Last observed · " + java.text.DateFormat.getDateInstance().format(java.util.Date(insight.lastObservedAt)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                    TextButton(onClick = { editingInsight = insight; editedInsightStatement = insight.statement }) { Text("Correct") }
+                                    TextButton(enabled = insightReviewBusyId == null, onClick = { editingInsight = insight; editedInsightStatement = insight.statement }) { Text("Correct") }
                                     TextButton(onClick = {
                                         scope.launch {
                                             DatabaseAccess.scope.withAccess { LocalDatabase.get(context).archiveDao().reviewPersonInsight(insight.insightId, "dismissed", insight.statement, System.currentTimeMillis()) }
