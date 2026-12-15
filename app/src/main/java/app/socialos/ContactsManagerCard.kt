@@ -36,6 +36,18 @@ import java.util.UUID
 
 internal const val PROFILE_MESSAGE_PAGE_SIZE = 20
 
+internal fun suggestPhoneMatches(
+    phoneNumbers: List<String>,
+    candidates: List<ParticipantCandidate>
+): List<ParticipantCandidate> {
+    val numbers = phoneNumbers.map { it.filter(Char::isDigit) }.filter { it.length >= 7 }.toSet()
+    if (numbers.isEmpty()) return emptyList()
+    return candidates.filter { candidate ->
+        candidate.linkedContactId == null && candidate.senderLabel.filter(Char::isDigit).let { it.length >= 7 && it in numbers }
+    }.distinctBy { it.conversationKey to it.senderLabel }
+}
+
+
 internal fun chunkMessageIdsForLookup(messageIds: List<Long>, chunkSize: Int = 400): List<List<Long>> {
     require(chunkSize in 1..900)
     return messageIds.distinct().chunked(chunkSize)
@@ -446,6 +458,31 @@ internal fun ContactsManagerCard(initialContactId: String? = null, onProfileOpen
                         person.phoneNumbers.lines().filter { it.isNotBlank() }.forEach { Text("Phone: $it", style = MaterialTheme.typography.bodySmall) }
                         person.emailAddresses.lines().filter { it.isNotBlank() }.forEach { Text("Email: $it", style = MaterialTheme.typography.bodySmall) }
                         if (person.notes.isNotBlank()) Text("Notes: ${person.notes}", style = MaterialTheme.typography.bodySmall)
+                        HorizontalDivider()
+                    }
+                    val phoneMatches = suggestPhoneMatches(person.phoneNumbers.lines(), candidates)
+                    if (phoneMatches.isNotEmpty()) {
+                        Text("Possible chat matches", style = MaterialTheme.typography.titleSmall)
+                        Text("These sender labels contain a phone number from this address-book contact. Nothing is linked until you confirm each match.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        phoneMatches.forEach { match ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(match.senderLabel, style = MaterialTheme.typography.bodyMedium)
+                                    Text(match.conversationLabel, style = MaterialTheme.typography.bodySmall)
+                                }
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        DatabaseAccess.scope.withAccess {
+                                            LocalDatabase.get(context).archiveDao().confirmParticipantContactLink(
+                                                ParticipantContactLink(match.conversationKey, match.senderLabel, person.contactId, System.currentTimeMillis())
+                                            )
+                                        }
+                                        status = "Confirmed ${match.senderLabel} as ${person.displayName}."
+                                        refresh()
+                                    }
+                                }) { Text("Confirm link") }
+                            }
+                        }
                         HorizontalDivider()
                     }
                     HorizontalDivider()
