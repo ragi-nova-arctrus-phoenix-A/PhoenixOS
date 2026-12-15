@@ -52,6 +52,35 @@ class LocalModelRuntimeStateTest {
         assertEquals("local-model", blocked.modelName)
     }
 
+    @Test fun cancelledConversationResetCanKeepThePreviousConversationReady() {
+        val state = LocalModelState(
+            ready = true,
+            generating = false,
+            response = "An older draft"
+        )
+
+        val afterResetFailure = state.withConversationResetFailure(
+            "Reset was cancelled.",
+            previousConversationAvailable = true
+        )
+
+        assertEquals(true, afterResetFailure.ready)
+        assertEquals(false, afterResetFailure.generating)
+        assertEquals("", afterResetFailure.response)
+        assertEquals("Reset was cancelled.", afterResetFailure.error)
+    }
+
+    @Test fun conversationResetFailureMarksRuntimeNotReadyWhenNoPreviousConversationExists() {
+        val state = LocalModelState(ready = false, response = "stale")
+        val afterResetFailure = state.withConversationResetFailure(
+            "Reset failed.",
+            previousConversationAvailable = false
+        )
+
+        assertEquals(false, afterResetFailure.ready)
+        assertEquals("", afterResetFailure.response)
+    }
+
     @Test fun changedModelFileInvalidatesRuntimeAndClearsPartialDraft() {
         val state = LocalModelState(
             loading = true,
