@@ -411,3 +411,6 @@ This is separate from ordinary reply generation.
 
 - PR #52 test-only run `49565975674` passed unit tests and instrumentation-test source compilation. Turkish-locale matching and newest-duplicate-row regressions passed; artifact inventory was empty. PR #52 remains open, draft, and unmerged.
 - PR #53 (`work/style-profile-deduplicate-persisted-messages`) prevents duplicate persisted outgoing rows from distorting writing-style profiles, preserves unsaved rows, and avoids repeated word-count splitting. A regression checks that the newest duplicate row wins. Its test-only checkpoint is pending.
+
+- PR #53 test-only run `49566626059` passed unit tests and instrumentation-test source compilation. The newest-duplicate writing-style regression passed; artifact inventory was empty. PR #53 remains open, draft, and unmerged.
+- PR #54 (`work/communication-pattern-newest-duplicate`) applies newest-row deduplication to communication metrics and uses a `Long` word-count accumulator; its test-only checkpoint is running.
