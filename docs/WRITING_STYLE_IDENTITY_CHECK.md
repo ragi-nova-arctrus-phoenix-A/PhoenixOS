@@ -31,3 +31,9 @@ The displayed index is the average of normalized feature differences. A score of
 ## Privacy
 
 Analysis is performed locally. Pasted sample text is not imported into the archive. The analyzer does not send message contents to a remote authorship service.
+
+## People list navigation
+
+- Saved people can be filtered locally by display name without changing or merging identities.
+- Imported sender labels can be filtered by sender label, conversation label, or their explicitly linked person.
+- Search is presentation-only: it does not alter identity links, profile evidence, or stored messages.
