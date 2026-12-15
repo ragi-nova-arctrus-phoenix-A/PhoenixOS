@@ -28,7 +28,6 @@ import app.socialos.intelligence.CommunicationPatternAnalyzer
 import app.socialos.intelligence.CommunicationPatternSummary
 import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -53,16 +52,6 @@ internal fun appendContactMessagePage(
     nextPage: List<app.socialos.data.ContactMessagePreview>
 ): List<app.socialos.data.ContactMessagePreview> {
     return (existing + nextPage).distinctBy { it.messageId }
-}
-
-internal suspend fun <T> runCatchingCancellable(block: suspend () -> T): Result<T> {
-    return try {
-        Result.success(block())
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (error: Exception) {
-        Result.failure(error)
-    }
 }
 
 internal fun filterPeopleByName(people: List<ContactIdentity>, query: String): List<ContactIdentity> {
