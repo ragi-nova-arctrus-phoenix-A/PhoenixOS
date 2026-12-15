@@ -426,6 +426,7 @@ internal fun LocalAiHomeScreen(
                                         indexingProgress = "$stage · ${progress.processedMessages} messages"
                                     }
                                 }
+                                if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
                                 val recent = DatabaseAccess.scope.withAccess {
                                     LocalDatabase.get(context).messageDao().contextMessages(chosen.conversationKey, 120)
                                 }
