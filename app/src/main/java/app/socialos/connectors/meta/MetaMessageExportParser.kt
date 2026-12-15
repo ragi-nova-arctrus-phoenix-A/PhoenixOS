@@ -46,7 +46,8 @@ object MetaMessageExportParser {
         val messages = mutableListOf<MetaExportMessage>()
         var skipped = 0
         for (index in 0 until records.length()) {
-            val record = records.optJSONObject(index) ?: run {
+            val record = records.optJSONObject(index)
+            if (record == null) {
                 skipped++
                 continue
             }
