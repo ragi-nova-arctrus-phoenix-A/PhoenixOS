@@ -193,6 +193,7 @@ private fun PhoenixOSHome() {
     var speechModelStatus by remember { mutableStateOf("Speech transcription is off until you install a local model and enable it.") }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     var selectedSection by remember { mutableStateOf("Local AI") }
+    var requestedProfileId by remember { mutableStateOf<String?>(null) }
     val navigationItems = listOf("Local AI", "Conversations", "People", "Relationship Map", "Communication Profile", "Settings")
 
     SideEffect {
@@ -1465,8 +1466,8 @@ private fun PhoenixOSHome() {
                 }
             }
             if (selectedSection == "Conversations") item { ConversationArchiveCard() }
-            if (selectedSection == "People") item { ContactsManagerCard() }
-            if (selectedSection == "Relationship Map") item { RelationshipMapCard() }
+            if (selectedSection == "People") item { ContactsManagerCard(initialContactId = requestedProfileId, onProfileOpened = { requestedProfileId = null }) }
+            if (selectedSection == "Relationship Map") item { RelationshipMapCard(onOpenPerson = { contactId -> requestedProfileId = contactId; selectedSection = "People" }) }
             if (selectedSection == "Settings") item {
                 LocalModelSettingsCard(localModelRuntime)
             }

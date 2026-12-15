@@ -84,7 +84,7 @@
 - [ ] Zoom and drag
 - [ ] Search people on map
 - [ ] Filter relationships
-- [ ] Tap a person to open their profile
+- [~] Tap a person to open their profile (direct map-to-People profile navigation added in PR #105; CI pending)
 - [ ] Tap a connection to inspect details
 - [ ] Manual corrections and hiding
 - [ ] Larger-network layout and performance improvements
@@ -579,3 +579,5 @@ This is separate from ordinary reply generation.
 - PR #103 (`work/avatar-reset-and-roadmap-ui-focus`) restores the canonical checklist to the active implementation chain, records backup/restore as indefinitely suspended, adds an accessible labelled avatar picker with a reset-to-default action, and adds a clear-all-filters recovery action to the conversation archive empty state. Test-only CI is pending; do not mark these UI changes verified until the latest run passes. No APK or artifact is requested.
 
 - PR #104 (`work/primary-navigation-five-destinations`) exposes Local AI, People, Relationship Map, Conversations, and Settings directly in the primary bottom navigation, while retaining the full drawer including Communication Profile. Test-only CI pending; phone/tablet visual verification remains outstanding.
+
+- PR #105 (`work/map-to-person-profile-navigation`) adds an explicit Open profile action to selected people on the Relationship Map and carries the selected contact ID into the People screen so the matching profile opens automatically. Test-only CI pending; visual/device verification remains outstanding.
