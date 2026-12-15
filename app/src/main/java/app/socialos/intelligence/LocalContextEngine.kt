@@ -38,7 +38,13 @@ object LocalContextEngine {
         "was", "were", "have", "has", "had", "but", "not", "what", "when",
         "where", "how", "why", "who", "from", "they", "them", "then",
         "there", "their", "about", "just", "like", "okay", "yeah", "yes",
-        "hey", "hello", "will", "would", "could", "should", "can", "did"
+        "hey", "hello", "will", "would", "could", "should", "can", "did",
+        "hai", "hain", "tha", "thi", "aur", "ho", "ki", "ka", "ke", "ko",
+        "me", "mein", "mai", "kya", "kaise", "kab", "kyun", "nahi", "nahin",
+        "haan", "han", "tum", "aap", "hum", "mera", "meri", "mere", "tera",
+        "teri", "tere", "yeh", "woh", "toh", "bhi", "ab", "liye", "karte",
+        "karti", "karta", "karna", "karne", "kal", "bas", "kar", "karo",
+        "raha", "rahi", "rahe"
     )
     private const val RECENT_CONTINUITY_WINDOW = 4
     private const val MAX_SOURCE_MESSAGE_CHARS = 20_000
