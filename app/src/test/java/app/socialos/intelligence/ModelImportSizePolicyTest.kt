@@ -37,6 +37,7 @@ class ModelImportSizePolicyTest {
         org.junit.Assert.assertTrue(ModelImportProgressPolicy.shouldReport(interval, 0L))
         org.junit.Assert.assertFalse(ModelImportProgressPolicy.shouldReport(interval + 1L, interval))
         org.junit.Assert.assertTrue(ModelImportProgressPolicy.shouldReport(interval * 2L, interval))
+        org.junit.Assert.assertFalse(ModelImportProgressPolicy.shouldReport(0L, Long.MAX_VALUE))
     }
 
     @Test
