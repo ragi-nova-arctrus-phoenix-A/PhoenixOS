@@ -124,10 +124,14 @@ object WritingStyleDeviationAnalyzer {
             sampleMessageCount = sample.messageCount,
             differenceScore = score,
             notableDifferences = notable,
+            // Prefer five readable, distinct examples over repeated copies of the
+            // same message; preserve sample order so the preview remains predictable.
             exampleMessages = normalizedSample.asSequence()
                 .filter { it.isOutgoing && it.body.isNotBlank() }
+                .map { it.body.trim() }
+                .distinctBy { it.lowercase(Locale.ROOT) }
                 .take(5)
-                .map { it.body.take(240) }
+                .map { it.take(240) }
                 .toList(),
             needsReview = score >= REVIEW_THRESHOLD,
             featureDifferences = differences,
