@@ -75,6 +75,7 @@ import app.socialos.media.LocalDocumentTextExtractor
 import app.socialos.media.LocalAudioTranscriptionAnalyzer
 import app.socialos.media.LocalSpeechModelManager
 import app.socialos.media.TemporaryMediaCacheCleanup
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -166,6 +167,7 @@ private fun PhoenixOSHome() {
     var styleReviewCursorId by remember { mutableLongStateOf(0L) }
     var styleReviewHasMore by remember { mutableStateOf(false) }
     var styleReviewLoadingMore by remember { mutableStateOf(false) }
+    var styleReviewLoadStatus by remember { mutableStateOf("") }
     var screenshotOcrText by remember { mutableStateOf("") }
     var screenshotOcrStatus by remember { mutableStateOf("") }
     var screenshotOcrBusy by remember { mutableStateOf(false) }
@@ -1144,17 +1146,32 @@ private fun PhoenixOSHome() {
                                 OutlinedButton(onClick = {
                                     scope.launch {
                                         styleReviewLoadingMore = true
-                                        val page = DatabaseAccess.scope.withAccess {
-                                            LocalDatabase.get(context).messageDao().unreviewedOutgoingStyleReviewPageAfter(styleReviewCursorAt, styleReviewCursorId)
+                                        styleReviewLoadStatus = ""
+                                        try {
+                                            val page = DatabaseAccess.scope.withAccess {
+                                                LocalDatabase.get(context).messageDao()
+                                                    .unreviewedOutgoingStyleReviewPageAfter(styleReviewCursorAt, styleReviewCursorId)
+                                            }
+                                            val visible = page.take(20)
+                                            styleReviewCandidates = (styleReviewCandidates + visible).distinctBy { it.id }
+                                            visible.lastOrNull()?.let {
+                                                styleReviewCursorAt = it.receivedAt
+                                                styleReviewCursorId = it.id
+                                            }
+                                            styleReviewHasMore = page.size > 20
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (_: Exception) {
+                                            styleReviewLoadStatus = "Could not load the next review page. Please try again."
+                                        } finally {
+                                            styleReviewLoadingMore = false
                                         }
-                                        val visible = page.take(20)
-                                        styleReviewCandidates = (styleReviewCandidates + visible).distinctBy { it.id }
-                                        visible.lastOrNull()?.let { styleReviewCursorAt = it.receivedAt; styleReviewCursorId = it.id }
-                                        styleReviewHasMore = page.size > 20
-                                        styleReviewLoadingMore = false
                                     }
                                 }, enabled = !styleReviewLoadingMore, modifier = Modifier.fillMaxWidth()) {
                                     Text(if (styleReviewLoadingMore) "Loading…" else "Load next 20 messages")
+                                }
+                                if (styleReviewLoadStatus.isNotBlank()) {
+                                    Text(styleReviewLoadStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                                 }
                             }
                         if (styleReviewRecent.isNotEmpty()) {
