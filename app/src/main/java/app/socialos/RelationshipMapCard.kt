@@ -117,8 +117,13 @@ internal fun RelationshipMapCard() {
                     Text("No saved person matches \"$searchQuery\".", style = MaterialTheme.typography.bodySmall)
                 }
                 RelationshipNetwork(visiblePeople, visibleLinks, selectedId, selectedLink, { selectedId = it; selectedLink = null }, { selectedLink = it; selectedId = null })
-                if (searchQuery.isNotBlank() && matchingPeople.isNotEmpty()) {
-                    Text("Showing matching people and their confirmed connections.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (visiblePeople.size < people.size) {
+                    Text(
+                        if (searchQuery.isBlank()) "Showing the first 18 of ${people.size} people. Search by name to find someone else and see their confirmed connections."
+                        else "Showing up to 18 matching people and their directly connected contacts.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
                 selectedLink?.let { link ->
                     val a = people.firstOrNull { it.contactId == link.personAId }
@@ -293,7 +298,6 @@ private fun RelationshipNetwork(people: List<ContactIdentity>, links: List<Relat
         }
         drawContext.canvas.nativeCanvas.drawText("YOU", center.x, center.y + 4.dp.toPx(), youPaint)
     }
-    if (people.size > 18) Text("Showing 18 people for now. Search and filters are part of the next map pass.", style = MaterialTheme.typography.labelSmall)
 }
 
 private fun distanceToSegment(point: Offset, start: Offset, end: Offset): Float {
