@@ -193,6 +193,29 @@ class LocalContextEngineTest {
         assertTrue(result.topicHints.isEmpty())
     }
 
+    @Test fun equalTimestampDuplicateIdsPreferTheLaterArchiveRow() {
+        val result = LocalContextEngine.build(
+            listOf(
+                message(7, "earlier duplicate row", time = 100),
+                message(8, "separate same-time turn", time = 100),
+                message(7, "later authoritative row", time = 100)
+            )
+        )
+
+        assertEquals(
+            listOf("separate same-time turn", "later authoritative row"),
+            result.messages.map { it.body }
+        )
+    }
+
+    @Test fun malformedSurrogatesAreReplacedInContextCopies() {
+        val result = LocalContextEngine.build(
+            listOf(message(1, "before\\uD800middle\\uDC00after"))
+        )
+
+        assertEquals("before�middle�after", result.messages.single().body)
+    }
+
     @Test fun duplicatePersistedIdsKeepTheNewestAvailableMessage() {
         val result = LocalContextEngine.build(
             listOf(
