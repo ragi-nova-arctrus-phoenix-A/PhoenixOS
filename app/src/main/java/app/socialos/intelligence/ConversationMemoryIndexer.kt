@@ -73,7 +73,7 @@ object ConversationMemoryIndexer {
         "hai", "ho", "ki", "ka", "ke", "ko", "me", "mein", "mai", "kya", "kaise",
         "kab", "kyun", "nahi", "nahin", "haan", "han", "tum", "aap", "hum", "mera",
         "meri", "mere", "tera", "teri", "tere", "yeh", "woh", "toh", "bhi", "ab", "liye", "karte", "karti", "karta", "karna", "karne",
-        "kal", "bas", "kar", "karo", "raha", "rahi", "rahe"
+        "kal", "bas", "kar", "karo", "raha", "rahi", "rahe", "main", "mujhe", "tumhe", "tumko", "aapko", "humko", "unko", "usse", "isko"
     )
 
     /**
