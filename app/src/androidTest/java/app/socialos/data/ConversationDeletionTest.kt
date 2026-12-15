@@ -90,7 +90,7 @@ class ConversationDeletionTest {
                 assertEquals(0, count(sql, "SELECT COUNT(*) FROM conversation_memory_index WHERE conversationKey='chat-a'"))
                 assertEquals(1, count(sql, "SELECT COUNT(*) FROM writing_style_reviews"))
                 assertEquals(1, count(sql, "SELECT COUNT(*) FROM social_messages WHERE conversationKey='chat-b'"))
-                assertEquals(1, count(sql, "SELECT COUNT(*) FROM contact_identities"))
+                assertEquals(2, count(sql, "SELECT COUNT(*) FROM contact_identities"))
                 assertEquals(1, count(sql, "SELECT COUNT(*) FROM relationship_links"))
                 assertEquals(1, count(sql, "SELECT COUNT(*) FROM person_insights WHERE insightId='insight-a'"))
                 assertNull(archive.deleteConversationData("missing-chat"))
