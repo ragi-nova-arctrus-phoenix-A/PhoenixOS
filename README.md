@@ -60,3 +60,7 @@ Open in Android Studio with JDK 17, sync Gradle and build the app configuration.
 
 ### Local address-book import
 PhoenixOS can import a user-selected vCard (.vcf) export into People profiles. Phone numbers, email addresses, organisation and notes are stored in the encrypted local database. This uses the document picker and does not request broad Android Contacts permissions or upload the file. Android SMS permissions are not requested; the separate SMS XML snapshot importer does not provide RCS access.
+
+
+### Instagram and Facebook Messenger exports
+PhoenixOS can import a user-selected thread JSON file from Meta's Download Your Information export. Text messages are imported locally with timestamps and sender provenance; attachment-only and unsent records are skipped. This is a snapshot import, not account login, live sync, attachment retrieval or message sending.
