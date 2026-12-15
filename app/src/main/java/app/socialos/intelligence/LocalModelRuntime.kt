@@ -27,6 +27,15 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+/** Cleanup must tolerate ordinary native close failures without swallowing fatal VM errors. */
+internal inline fun ignoreOrdinaryCleanupFailure(cleanup: () -> Unit) {
+    try {
+        cleanup()
+    } catch (_: Exception) {
+        // A best-effort cleanup failure must not mask the operation's primary result.
+    }
+}
+
 data class LocalModelState(
     val loading: Boolean = false,
     val ready: Boolean = false,
@@ -187,7 +196,7 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
                 modelFileMatchesIdentity(modelFile, requestedIdentity)
             } catch (memoryError: OutOfMemoryError) {
                 currentCoroutineContext().ensureActive()
-                runCatching { candidate.close() }
+                ignoreOrdinaryCleanupFailure { candidate.close() }
                 mutableState.value = LocalModelState().withModelLoadMemoryFailure(
                     "The device ran out of memory while verifying the imported model. Free memory and try again.",
                     modelFile.name
@@ -195,7 +204,7 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
                 return@withLock
             }
             if (!identityStillMatches) {
-                runCatching { candidate.close() }
+                ignoreOrdinaryCleanupFailure { candidate.close() }
                 mutableState.value = LocalModelState(
                     error = "The imported model file changed while it was loading. Re-import it in Settings and try again.",
                     modelName = modelFile.name
@@ -306,7 +315,7 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
                             val text = chunk.toString()
                             if (responseBuffer.length + text.length > maxResponseChars) {
                                 responseBuffer.setLength(0)
-                                runCatching { active.cancelProcess() }
+                                ignoreOrdinaryCleanupFailure { active.cancelProcess() }
                                 mutableState.value = mutableState.value.copy(
                                     response = "",
                                     error = "The local model response exceeded the display safety limit."
@@ -338,11 +347,11 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
                             ).copy(modelName = failedModelName)
                         }
                     } catch (cancelled: CancellationException) {
-                        runCatching { active.cancelProcess() }
+                        ignoreOrdinaryCleanupFailure { active.cancelProcess() }
                         mutableState.value = mutableState.value.withIncompleteGenerationFailure(null)
                         throw cancelled
                     } catch (memoryError: OutOfMemoryError) {
-                        runCatching { active.cancelProcess() }
+                        ignoreOrdinaryCleanupFailure { active.cancelProcess() }
                         val failedModelName = activeModelFile.name
                         releaseResources()
                         mutableState.value = mutableState.value.withNativeMemoryFailure(
@@ -392,10 +401,10 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
                 currentCoroutineContext().ensureActive()
                 conversation = replacementConversation
                 replacementConversation = null
-                runCatching { previousConversation?.close() }
+                ignoreOrdinaryCleanupFailure { previousConversation?.close() }
                 mutableState.value = mutableState.value.copy(ready = true, response = "", error = null)
             } catch (cancelled: CancellationException) {
-                runCatching { replacementConversation?.close() }
+                ignoreOrdinaryCleanupFailure { replacementConversation?.close() }
                 mutableState.value = mutableState.value.withConversationResetFailure(
                     "The local conversation reset was cancelled.",
                     previousConversationAvailable = conversation != null
@@ -403,14 +412,14 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
                 throw cancelled
             } catch (memoryError: OutOfMemoryError) {
                 currentCoroutineContext().ensureActive()
-                runCatching { replacementConversation?.close() }
+                ignoreOrdinaryCleanupFailure { replacementConversation?.close() }
                 mutableState.value = mutableState.value.withConversationResetFailure(
                     "The device ran out of memory while resetting the local conversation. Free memory and try again.",
                     previousConversationAvailable = conversation != null
                 )
             } catch (error: Exception) {
                 currentCoroutineContext().ensureActive()
-                runCatching { replacementConversation?.close() }
+                ignoreOrdinaryCleanupFailure { replacementConversation?.close() }
                 mutableState.value = mutableState.value.withConversationResetFailure(
                     error.message ?: "The local conversation could not be reset.",
                     previousConversationAvailable = conversation != null
@@ -420,23 +429,47 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
     }
 
     private fun releaseResources() {
-        runCatching { conversation?.close() }
+        // Detach ownership before invoking native close methods. Even if native
+        // cleanup reports a fatal error, later callers cannot reuse stale handles.
+        val previousConversation = conversation
+        val previousEngine = engine
         conversation = null
-        runCatching { engine?.close() }
         engine = null
         loadedFileIdentity = null
         loadedModelFile = null
+
+        // Try both closes even if the first one raises an Error, then rethrow the
+        // first fatal failure. Ordinary exceptions remain best-effort cleanup.
+        var fatalFailure: Error? = null
+        try {
+            previousConversation?.close()
+        } catch (_: Exception) {
+            // Continue releasing the engine.
+        } catch (error: Error) {
+            fatalFailure = error
+        }
+        try {
+            previousEngine?.close()
+        } catch (_: Exception) {
+            // Both native handles have now had a close attempt.
+        } catch (error: Error) {
+            if (fatalFailure == null) fatalFailure = error
+        }
+        fatalFailure?.let { throw it }
     }
 
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
         scope.launch {
-            mutex.withLock {
-                runCatching { releaseResources() }
+            try {
+                mutex.withLock {
+                    releaseResources()
+                }
+            } finally {
                 mutableState.value = LocalModelState()
+                scope.cancel()
+                dispatcher.close()
             }
-            scope.cancel()
-            dispatcher.close()
         }
     }
 }
