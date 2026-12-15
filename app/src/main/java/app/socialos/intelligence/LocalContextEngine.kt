@@ -60,15 +60,22 @@ object LocalContextEngine {
         require(maxCharacters > 0) { "maxCharacters must be positive" }
 
         val seenPersistedIds = HashSet<Long>()
+        val originalOrder = IdentityHashMap<SocialMessage, Int>()
         val cleanMessages = newestFirst.withIndex()
             .filter { it.value.body.isNotEmpty() }
             .sortedWith(
                 compareByDescending<IndexedValue<SocialMessage>> { it.value.receivedAt }
                     .thenByDescending { it.index }
             )
-            .map { it.value }
-            .filter { message -> message.id <= 0L || seenPersistedIds.add(message.id) }
-            .map { it.copy(body = sanitize(it.body.takeCodePoints(MAX_SOURCE_MESSAGE_CHARS))) }
+            .filter { indexed ->
+                val message = indexed.value
+                message.id <= 0L || seenPersistedIds.add(message.id)
+            }
+            .map { indexed ->
+                indexed.value.copy(
+                    body = sanitize(indexed.value.body.takeCodePoints(MAX_SOURCE_MESSAGE_CHARS))
+                ).also { originalOrder[it] = indexed.index }
+            }
             .filter { it.body.isNotBlank() }
 
         val focusTerms = ConversationMemoryIndexer.expandQueryTerms(userFocus).toSet()
@@ -128,7 +135,12 @@ object LocalContextEngine {
             if (clipped.length < message.body.length) break
         }
 
-        val chronological = chosen.sortedBy { it.receivedAt }
+        val chronological = chosen.indices
+            .sortedWith(
+                compareBy<Int> { selectedCandidates[it].receivedAt }
+                    .thenBy { originalOrder[selectedCandidates[it]] ?: it }
+            )
+            .map { chosen[it] }
         val topicHints = chronological.flatMap { terms(it.body) }
             .filterNot { it in stopWords }
             .groupingBy { it }.eachCount().entries
