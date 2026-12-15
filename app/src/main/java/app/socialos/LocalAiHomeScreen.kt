@@ -732,8 +732,10 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                     storedModel = LocalModelStore.importModel(context, uri) { copiedBytes, totalBytes ->
                         withContext(Dispatchers.Main.immediate) {
                             val copiedMb = copiedBytes / (1024L * 1024L)
-                            importProgress = if (totalBytes != null) {
-                                "Copied $copiedMb MB of " + (totalBytes / (1024L * 1024L)) + " MB"
+                            importProgress = if (totalBytes != null && totalBytes > 0L) {
+                                val totalMb = totalBytes / (1024L * 1024L)
+                                val percent = (copiedBytes * 100L / totalBytes).coerceIn(0L, 100L)
+                                "Copied $copiedMb MB of $totalMb MB ($percent%)"
                             } else {
                                 "Copied $copiedMb MB"
                             }
