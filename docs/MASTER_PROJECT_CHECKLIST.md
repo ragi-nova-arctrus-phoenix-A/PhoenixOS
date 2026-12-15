@@ -62,6 +62,7 @@
 ### Profiles and avatars
 - [x] People profile foundation
 - [x] Offline avatar placeholders
+- [~] Import contacts from a user-selected vCard (.vcf) address-book export (PR #108 adds local vCard import; device verification pending)
 - [ ] Upload a personal photo
 - [ ] Generate or choose an avatar and change it later
 - [~] Reset avatar (reset-to-default action added in PR #103; verification pending)
@@ -587,3 +588,5 @@ This is separate from ordinary reply generation.
 - PR #107 (`work/android-sms-backup-xml-import`) adds a user-selected SMS Backup & Restore XML snapshot importer. It securely rejects DOCTYPE/external entities, caps input at 20 MB and 50,000 records, imports only incoming/sent SMS, groups stable threads by normalised address, preserves source provenance and deduplicates repeated messages. The Conversations screen exposes the importer; MMS/RCS/live sync/sending are explicitly excluded. Test-only CI pending; no APK or artifact.
 
 - PR #107 initial CI run `49613897306` failed at Kotlin compilation because the Android SDK does not expose `XMLConstants.ACCESS_EXTERNAL_DTD/SCHEMA`. The parser now uses the secure-processing feature with DOCTYPE and external-entity features disabled. The failed run produced no artifacts; corrected-head test-only CI is pending and must pass before this feature is counted as verified.
+
+- PR #108 (`work/vcard-contact-import-and-address-book`) adds user-selected vCard import in People, stores phone numbers, email addresses, organisation and notes in encrypted local contact identities, and introduces Room migration 14→15. Parser supports vCard 3.0/4.0 line folding, escaped delimiters, multiple contacts and bounded input. No Android Contacts permission or cloud upload. Test-only CI pending.
