@@ -539,3 +539,8 @@ This is separate from ordinary reply generation.
 
 - PR #84 verification passed: test-only run `49603939692` completed unit tests successfully; zero artifacts. Archived evidence previews now show source date, sender, and conversation attribution, with a safe fallback when no display label exists.
 - PR #85 verification passed: test-only run `49604079308` completed unit tests successfully; zero artifacts. Archived insight versions now display calibrated confidence wording and distinguish user-confirmed content from model-observed frequency.
+
+- PR #91 (`work/search-insight-history-versions`) adds local, case-insensitive archived-version search over wording, origin, and status, with tests for match/no-match and order preservation. Test-only run `49606529907` is in progress.
+- PR #92 (`work/insight-history-search-controls`) adds matching-version counts and a clear-search action. Test-only run `49606639501` is in progress.
+- PR #93 (`work/search-history-by-evidence-id`) adds exact supporting-message-ID lookup to history search and guards against substring collisions. Test-only run `49606829252` is in progress.
+- All three history-search PRs remain open and draft; their test-only runs currently have no artifacts. No APK or release artifact is being produced.
