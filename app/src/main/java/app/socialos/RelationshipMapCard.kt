@@ -11,6 +11,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
@@ -208,6 +210,7 @@ internal fun RelationshipMapCard() {
                     items(visiblePeople, key = { it.contactId }) { person ->
                         FilterChip(
                             selected = selectedId == person.contactId,
+                            modifier = Modifier.semantics { contentDescription = "Select ${person.displayName}" },
                             onClick = {
                                 selectedId = person.contactId
                                 selectedLink = null
