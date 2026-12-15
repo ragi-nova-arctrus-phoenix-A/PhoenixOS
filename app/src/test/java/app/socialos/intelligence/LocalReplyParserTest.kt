@@ -173,7 +173,7 @@ class LocalReplyParserTest {
     }
     @Test fun rejectsDevanagariRepliesBecauseBothSupportedModesUseLatinScript() {
         val parsed = LocalReplyParser.parse(
-            "NATURAL: नमस्ते।\\nFRIENDLY: कैसे हो?\\nTHOUGHTFUL: ठीक है।"
+            "NATURAL: नमस्ते।\nFRIENDLY: कैसे हो?\nTHOUGHTFUL: ठीक है।"
         )
 
         assertTrue(parsed.isEmpty())
@@ -181,7 +181,7 @@ class LocalReplyParserTest {
 
     @Test fun rejectsMixedLatinAndDevanagariReplyBodies() {
         val parsed = LocalReplyParser.parse(
-            "NATURAL: Hey, कैसे हो?\\nFRIENDLY: Sounds good!\\nTHOUGHTFUL: Let me think."
+            "NATURAL: Hey, कैसे हो?\nFRIENDLY: Sounds good!\nTHOUGHTFUL: Let me think."
         )
 
         assertTrue(parsed.isEmpty())
