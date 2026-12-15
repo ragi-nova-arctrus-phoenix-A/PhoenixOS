@@ -105,7 +105,9 @@ object LocalModelStore {
             if (!temporary.isFile || temporary.length() != copied) {
                 throw IOException("The imported model could not be verified after copying.")
             }
-            onProgress?.invoke(copied, advertisedSize)
+            if (copied > lastReportedProgress) {
+                onProgress?.invoke(copied, advertisedSize)
+            }
             currentCoroutineContext().ensureActive()
             ModelFileReplacement.replace(temporary, target)
             target
