@@ -1,6 +1,7 @@
 package app.socialos.intelligence
 
 import java.util.Locale
+import java.text.Normalizer
 
 /**
  * Parses the three labelled reply options requested by LocalModelPromptBuilder.
@@ -75,7 +76,9 @@ object LocalReplyParser {
         // with only punctuation or casing changes. Do not present duplicates as
         // three meaningful alternatives.
         val distinctBodies = drafts.map { draft ->
-            draft.text.lowercase(Locale.ROOT).replace(Regex("[\\p{P}\\p{Z}\\s]+"), "")
+            Normalizer.normalize(draft.text, Normalizer.Form.NFKC)
+                .lowercase(Locale.ROOT)
+                .replace(Regex("[\\p{P}\\p{Z}\\s\\p{Cf}]+"), "")
         }.distinct()
         return drafts.takeIf { distinctBodies.size == drafts.size }.orEmpty()
     }
