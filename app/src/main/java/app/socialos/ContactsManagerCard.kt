@@ -28,8 +28,19 @@ import app.socialos.intelligence.CommunicationPatternAnalyzer
 import app.socialos.intelligence.CommunicationPatternSummary
 import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
+
+internal suspend fun <T> runCatchingCancellable(block: suspend () -> T): Result<T> {
+    return try {
+        Result.success(block())
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        Result.failure(error)
+    }
+}
 
 internal fun filterPeopleByName(people: List<ContactIdentity>, query: String): List<ContactIdentity> {
     val normalized = query.trim()
@@ -146,15 +157,25 @@ internal fun ContactsManagerCard() {
 
     LaunchedEffect(viewingProfile?.contactId) {
         val contactId = viewingProfile?.contactId
+        profileMessages = emptyList()
+        communicationPatterns = null
+        communicationPatternExamples = emptyList()
+        profileInsights = emptyList()
+        profileEvidence = emptyMap()
+        profileEvidenceMessages = emptyMap()
+        pendingProfileUpdates = emptyList()
+        pendingUpdateEvidence = emptyMap()
+        pendingUpdateMessages = emptyMap()
+        analysisStatus = ""
         profileMessagesLoading = contactId != null
-        profileMessages = if (contactId == null) emptyList() else runCatching {
+        profileMessages = if (contactId == null) emptyList() else runCatchingCancellable {
             DatabaseAccess.scope.withAccess {
                 LocalDatabase.get(context).archiveDao().recentMessagesForContact(contactId)
             }
         }.getOrDefault(emptyList())
         profileMessagesLoading = false
         communicationPatternsLoading = contactId != null
-        val communicationData = if (contactId == null) null else runCatching {
+        val communicationData = if (contactId == null) null else runCatchingCancellable {
             val thread = DatabaseAccess.scope.withAccess {
                 LocalDatabase.get(context).messageDao().contextMessagesForContact(contactId, 500)
             }
@@ -170,7 +191,7 @@ internal fun ContactsManagerCard() {
         communicationPatternExamples = communicationData?.second.orEmpty()
         communicationPatternsLoading = false
         profileInsightsLoading = contactId != null
-        val insightData = if (contactId == null) Triple(emptyList<PersonInsight>(), emptyMap<String, List<PersonInsightEvidence>>(), emptyList<PendingPersonInsightUpdate>() to (emptyMap<String, List<PendingPersonInsightUpdateEvidence>>() to emptyMap<Long, SocialMessage>())) else runCatching {
+        val insightData = if (contactId == null) Triple(emptyList<PersonInsight>(), emptyMap<String, List<PersonInsightEvidence>>(), emptyList<PendingPersonInsightUpdate>() to (emptyMap<String, List<PendingPersonInsightUpdateEvidence>>() to emptyMap<Long, SocialMessage>())) else runCatchingCancellable {
             DatabaseAccess.scope.withAccess {
                 val dao = LocalDatabase.get(context).archiveDao()
                 val insights = dao.activePersonInsights(contactId)
