@@ -498,3 +498,6 @@ This is separate from ordinary reply generation.
 
 - PR #77 verification passed: test-only run `49580595149` completed unit tests and instrumentation-test source compilation successfully; zero artifacts. History source-message retrieval is now chunked into 400-ID batches with regression coverage for large inputs and duplicate removal.
 - PR #78 (`work/history-load-race-guard`) adds generation-based stale-result protection, safe loading-state cleanup, and cancellation propagation for the history dialog. Test-only run `49580867507` remains in progress; zero artifacts so far.
+
+- PR #78 verification passed: test-only run `49580867507` completed unit tests and instrumentation-test source compilation successfully; zero artifacts. Late history-load results are now ignored after the user closes the dialog or opens another person's history, and loading state is reset safely.
+- PR #79 (`work/test-history-load-generation-guard`) extracts the request freshness check and adds unit coverage for current, stale, closed, and switched-profile requests. Test-only run `49581329916` is in progress; zero artifacts so far.
