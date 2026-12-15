@@ -19,7 +19,8 @@ internal object ModelImportProgressPolicy {
     const val REPORT_INTERVAL_BYTES = 4L * 1024L * 1024L
 
     fun shouldReport(copiedBytes: Long, lastReportedBytes: Long): Boolean =
-        copiedBytes - lastReportedBytes >= REPORT_INTERVAL_BYTES
+        copiedBytes >= lastReportedBytes &&
+            copiedBytes - lastReportedBytes >= REPORT_INTERVAL_BYTES
 }
 
 /** Keeps a minimum amount of free storage available throughout a model import. */
@@ -58,6 +59,16 @@ object LocalModelStore {
     private const val MAX_MODEL_BYTES = ModelImportSizePolicy.MAX_MODEL_BYTES
     private const val MIN_MODEL_BYTES = ModelImportSizePolicy.MIN_MODEL_BYTES
     private const val MODEL_FILE_NAME = "phoenix-local-model.litertlm"
+
+    fun canImportAtAvailableStorage(availableBytes: Long): Boolean =
+        ModelImportStoragePolicy.canStart(availableBytes, MIN_MODEL_BYTES)
+
+    fun availableStorageBytes(context: Context): Long? {
+        val directory = modelDirectory(context)
+        val statsPath = if (directory.exists()) directory.absolutePath
+        else directory.parentFile?.absolutePath ?: context.filesDir.absolutePath
+        return runCatching { StatFs(statsPath).availableBytes }.getOrNull()
+    }
 
     fun importedModel(context: Context): File? {
         val directory = modelDirectory(context)
