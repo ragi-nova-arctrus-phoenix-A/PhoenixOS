@@ -55,7 +55,7 @@ object CommunicationStyleAnalyzer {
             shortMessagePercent = ((wordCounts.count { it <= 5 } * 100.0) / total).roundToInt(),
             questionPercent = percent { it.contains('?') },
             exclamationPercent = percent { it.contains('!') },
-            emojiMessagePercent = percent(::containsEmoji),
+            emojiMessagePercent = percent(CommunicationTextSignals::containsEmoji),
             lowercaseStartPercent = percent { body ->
                 body.firstOrNull { it.isLetter() }?.isLowerCase() == true
             },
