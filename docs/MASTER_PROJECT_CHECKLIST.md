@@ -568,3 +568,7 @@ This is separate from ordinary reply generation.
 
 - PR #97's initial compile failed because two empty-map fallback expressions still inferred `SocialMessage` after the evidence preview maps moved to `InsightHistoryMessagePreview`. Both fallback types are corrected in commit `d211376`; test-only run `49608781312` is in progress.
 - PR #98 received the same fallback-type correction in commit `3e3d827`; its original run `49608588313` predates that fix and must not be counted as final verification. Awaiting the post-fix test-only run.
+
+- PR #97 corrected verification passed: test-only run `49608781312` completed unit tests and instrumentation-test source compilation successfully; zero artifacts. Current insight and pending-proposal evidence cards now load lightweight 500-character projections rather than full message entities.
+- PR #98 corrected verification passed: test-only run `49608847390` completed unit tests and instrumentation-test source compilation successfully; zero artifacts. Truncation labels are consistent across current insights, pending proposals, and archived history; UI line clipping also uses explicit ellipsis.
+- PR #100 (`work/batch-insight-evidence-previews`) routes profile and review evidence preview loads through 400-ID batches to avoid SQLite bind-parameter-limit failures on larger evidence sets. Test-only run `49609326063` is in progress; zero artifacts so far.
