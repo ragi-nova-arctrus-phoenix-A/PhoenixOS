@@ -269,8 +269,9 @@ object ConversationMemoryIndexer {
             .filter { it.length <= MAX_TOKEN_CHARS }
             .filterNot { it in stopWords }.distinct().toList()
         val expanded = LinkedHashSet<String>()
+        // Preserve every distinct user-entered term before spending the budget on synonyms.
+        base.forEach { expanded += it }
         base.forEach { term ->
-            expanded += term
             querySynonymGroups.firstOrNull { term in it }?.forEach { expanded += it }
         }
         return expanded.take(maxTerms)
