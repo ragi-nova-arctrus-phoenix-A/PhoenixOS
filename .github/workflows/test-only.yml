@@ -38,6 +38,7 @@ on:
       - "app/src/test/java/app/socialos/data/PersonInsightHistorySnapshotTest.kt"
       - "app/src/main/java/app/socialos/MainActivity.kt"
       - "app/src/main/java/app/socialos/RelationshipMapCard.kt"
+      - "app/src/test/java/app/socialos/RelationshipMapSearchTest.kt"
       - "app/src/main/java/app/socialos/connectors/Connector.kt"
       - "app/src/main/java/app/socialos/connectors/androidsms/AndroidSmsBackupParser.kt"
       - "app/src/main/java/app/socialos/connectors/vcard/VCardParser.kt"
