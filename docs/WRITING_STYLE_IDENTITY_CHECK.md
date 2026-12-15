@@ -64,3 +64,5 @@ Analysis is performed locally. Pasted sample text is not imported into the archi
 - The result count explicitly distinguishes matching messages from total loaded messages.
 - Search is local and presentation-only; it does not change sender links or stored message content.
 - The UI clarifies that older pages must be loaded before they can be included in the search.
+
+- The profile-history search query resets when switching to another person, preventing filters from carrying over unexpectedly.
