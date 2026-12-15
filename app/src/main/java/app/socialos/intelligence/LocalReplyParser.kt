@@ -21,7 +21,7 @@ object LocalReplyParser {
         var unexpectedHeadingFound = false
 
         raw.lineSequence().forEach { line ->
-            if (line.trim().startsWith("```")) return@forEach
+            if (line.trim().startsWith("```") || line.trim().startsWith("~~~")) return@forEach
             val normalized = line.trim()
                 .replace("**", "")
                 .replace("__", "")
