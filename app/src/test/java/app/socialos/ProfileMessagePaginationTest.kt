@@ -24,6 +24,25 @@ class ProfileMessagePaginationTest {
     }
 
     @Test
+    fun lookaheadRowDeterminesWhetherAnotherPageExists() {
+        val exactPage = (1L..20L).map { preview(it, "message") }
+        val lookaheadPage = (1L..21L).map { preview(it, "message") }
+        val exact = splitContactMessagePage(exactPage, 20)
+        val withLookahead = splitContactMessagePage(lookaheadPage, 20)
+        assertEquals(20, exact.messages.size)
+        assertEquals(false, exact.hasMore)
+        assertEquals(20, withLookahead.messages.size)
+        assertEquals(true, withLookahead.hasMore)
+    }
+
+    @Test
+    fun shortPageDoesNotAdvertiseMoreHistory() {
+        val page = splitContactMessagePage(listOf(preview(1, "only row")), 20)
+        assertEquals(listOf(1L), page.messages.map { it.messageId })
+        assertEquals(false, page.hasMore)
+    }
+
+    @Test
     fun appendsOlderPageAfterExistingMessages() {
         val firstPage = listOf(preview(30, "newest"), preview(29, "older"))
         val nextPage = listOf(preview(28, "older still"), preview(27, "oldest"))

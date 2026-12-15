@@ -87,6 +87,19 @@ internal fun isCurrentProfileMessagePageRequest(
         currentContactId != null &&
         currentContactId == requestedContactId
 
+internal data class ContactMessagePageSlice(
+    val messages: List<app.socialos.data.ContactMessagePreview>,
+    val hasMore: Boolean
+)
+
+internal fun splitContactMessagePage(
+    rows: List<app.socialos.data.ContactMessagePreview>,
+    pageSize: Int
+): ContactMessagePageSlice {
+    require(pageSize > 0)
+    return ContactMessagePageSlice(rows.take(pageSize), rows.size > pageSize)
+}
+
 internal fun appendContactMessagePage(
     existing: List<app.socialos.data.ContactMessagePreview>,
     nextPage: List<app.socialos.data.ContactMessagePreview>
@@ -235,12 +248,14 @@ internal fun ContactsManagerCard() {
         pendingUpdateMessages = emptyMap()
         analysisStatus = ""
         profileMessagesLoading = contactId != null
-        profileMessages = if (contactId == null) emptyList() else runCatchingCancellable {
+        val initialMessageRows = if (contactId == null) emptyList() else runCatchingCancellable {
             DatabaseAccess.scope.withAccess {
-                LocalDatabase.get(context).archiveDao().contactMessagesPage(contactId, PROFILE_MESSAGE_PAGE_SIZE, null, null)
+                LocalDatabase.get(context).archiveDao().contactMessagesPage(contactId, PROFILE_MESSAGE_PAGE_SIZE + 1, null, null)
             }
         }.getOrDefault(emptyList())
-        profileMessagesHasMore = profileMessages.size == PROFILE_MESSAGE_PAGE_SIZE
+        val initialMessagePage = splitContactMessagePage(initialMessageRows, PROFILE_MESSAGE_PAGE_SIZE)
+        profileMessages = initialMessagePage.messages
+        profileMessagesHasMore = initialMessagePage.hasMore
         profileMessagesLoading = false
         communicationPatternsLoading = contactId != null
         val communicationData = if (contactId == null) null else runCatchingCancellable {
@@ -891,7 +906,7 @@ internal fun ContactsManagerCard() {
                                         DatabaseAccess.scope.withAccess {
                                             LocalDatabase.get(context).archiveDao().contactMessagesPage(
                                                 requestedContactId,
-                                                PROFILE_MESSAGE_PAGE_SIZE,
+                                                PROFILE_MESSAGE_PAGE_SIZE + 1,
                                                 last?.receivedAt,
                                                 last?.messageId
                                             )
@@ -899,8 +914,9 @@ internal fun ContactsManagerCard() {
                                     }
                                     if (isCurrentProfileMessagePageRequest(profileMessagesLoadGeneration, requestedGeneration, viewingProfile?.contactId, requestedContactId)) {
                                         result.onSuccess { nextPage ->
-                                            profileMessages = appendContactMessagePage(profileMessages, nextPage)
-                                            profileMessagesHasMore = nextPage.size == PROFILE_MESSAGE_PAGE_SIZE
+                                            val page = splitContactMessagePage(nextPage, PROFILE_MESSAGE_PAGE_SIZE)
+                                            profileMessages = appendContactMessagePage(profileMessages, page.messages)
+                                            profileMessagesHasMore = page.hasMore
                                         }.onFailure { error ->
                                             status = "Could not load older messages. Please try again."
                                         }
