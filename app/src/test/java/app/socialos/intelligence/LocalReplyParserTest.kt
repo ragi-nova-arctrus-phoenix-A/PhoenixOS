@@ -131,6 +131,39 @@ class LocalReplyParserTest {
         assertEquals(3, LocalReplyParser.parse(raw).size)
     }
 
+    @Test fun rejectsRepeatedReplyBodiesDespitePunctuationAndCaseDifferences() {
+        val parsed = LocalReplyParser.parse(
+            "NATURAL: Sounds good.\nFRIENDLY: sounds, GOOD!\nTHOUGHTFUL: SOUNDS GOOD?"
+        )
+
+        assertTrue(parsed.isEmpty())
+    }
+
+    @Test fun rejectsWhenOnlyTwoOfTheThreeReplyBodiesAreDuplicates() {
+        val parsed = LocalReplyParser.parse(
+            "NATURAL: I can do that.\nFRIENDLY: I can do that!\nTHOUGHTFUL: Let me check first."
+        )
+
+        assertTrue(parsed.isEmpty())
+    }
+
+    @Test fun rejectsDuplicatesHiddenByUnicodeCompatibilityAndFormatCharacters() {
+        val parsed = LocalReplyParser.parse(
+            "NATURAL: Okay.\nFRIENDLY: O\u200BＫＡＹ!\nTHOUGHTFUL: Let's think first."
+        )
+
+        assertTrue(parsed.isEmpty())
+    }
+
+    @Test fun keepsDistinctEmojiOnlyReplyAlternatives() {
+        val parsed = LocalReplyParser.parse(
+            "NATURAL: 😊\nFRIENDLY: 😄\nTHOUGHTFUL: ❤️"
+        )
+
+        assertEquals(3, parsed.size)
+        assertEquals(listOf("😊", "😄", "❤️"), parsed.map { it.text })
+    }
+
     @Test fun ignoresUnlabelledPreamble() {
         val parsed = LocalReplyParser.parse(
             "Here are three options:\nNATURAL: Okay.\nFRIENDLY: Sounds great!\nTHOUGHTFUL: Let me consider that."

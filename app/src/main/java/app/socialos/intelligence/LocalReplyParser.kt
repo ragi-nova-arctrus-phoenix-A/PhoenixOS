@@ -1,6 +1,7 @@
 package app.socialos.intelligence
 
 import java.util.Locale
+import java.text.Normalizer
 
 /**
  * Parses the three labelled reply options requested by LocalModelPromptBuilder.
@@ -64,10 +65,21 @@ object LocalReplyParser {
 
         val expected = listOf(ReplyStyle.NATURAL, ReplyStyle.FRIENDLY, ReplyStyle.THOUGHTFUL)
         if (duplicateHeading || unexpectedHeadingFound || sections.keys != expected.toSet()) return emptyList()
-        return expected.mapNotNull { style ->
+        val drafts = expected.mapNotNull { style ->
             sections[style]?.toString()?.trim()
                 ?.takeIf { it.isNotBlank() }
                 ?.let { ReplyDraft(style, it) }
-        }.takeIf { it.size == 3 }.orEmpty()
+        }
+        if (drafts.size != 3) return emptyList()
+
+        // A model can satisfy the label contract while repeating the same answer
+        // with only punctuation or casing changes. Do not present duplicates as
+        // three meaningful alternatives.
+        val distinctBodies = drafts.map { draft ->
+            Normalizer.normalize(draft.text, Normalizer.Form.NFKC)
+                .lowercase(Locale.ROOT)
+                .replace(Regex("[\\p{P}\\p{Z}\\s\\p{Cf}]+"), "")
+        }.distinct()
+        return drafts.takeIf { distinctBodies.size == drafts.size }.orEmpty()
     }
 }
