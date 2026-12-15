@@ -7,6 +7,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
@@ -238,7 +240,7 @@ internal fun ContactsManagerCard() {
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            AvatarBadge(person.avatarKey)
+                            AvatarBadge(person.avatarKey, "${person.displayName} avatar")
                             Column {
                                 Text(person.displayName, style = MaterialTheme.typography.bodyLarge)
                                 Text("${candidates.count { it.linkedContactId == person.contactId }} linked sender labels · View profile", style = MaterialTheme.typography.bodySmall)
@@ -351,7 +353,7 @@ internal fun ContactsManagerCard() {
                     } else {
                         connectedPeople.forEach { (other, link) ->
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                AvatarBadge(other.avatarKey)
+                                AvatarBadge(other.avatarKey, "${other.displayName} avatar")
                                 Column(Modifier.weight(1f)) {
                                     Text(other.displayName, style = MaterialTheme.typography.bodyMedium)
                                     Text(link.relationshipLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
@@ -818,14 +820,18 @@ internal fun ContactsManagerCard() {
 }
 
 @Composable
-private fun AvatarBadge(key: String) {
+private fun AvatarBadge(key: String, description: String = "Person avatar") {
     val glyph = when (key) {
         "sun" -> "☀️"; "moon" -> "🌙"; "star" -> "⭐"; "leaf" -> "🌿"
         "wave" -> "🌊"; "fox" -> "🦊"; "cat" -> "🐈"; "owl" -> "🦉"
         "bear" -> "🐻"; "flower" -> "🌸"; "comet" -> "☄️"; else -> "🪽"
     }
     Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.large) {
-        Text(glyph, modifier = Modifier.padding(8.dp), style = MaterialTheme.typography.headlineSmall)
+        Text(
+            glyph,
+            modifier = Modifier.padding(8.dp).semantics { contentDescription = description },
+            style = MaterialTheme.typography.headlineSmall
+        )
     }
 }
 
