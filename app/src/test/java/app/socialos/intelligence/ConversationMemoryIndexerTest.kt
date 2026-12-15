@@ -74,6 +74,14 @@ class ConversationMemoryIndexerTest {
         assertTrue(wedding.containsAll(listOf("shaadi", "wedding", "marriage", "विवाह")))
     }
 
+    @Test fun expandsShoppingAndTransportTermsAcrossScripts() {
+        val shopping = ConversationMemoryIndexer.expandQueryTerms("dukan")
+        assertTrue(shopping.containsAll(listOf("dukan", "shop", "market", "दुकान", "बाजार")))
+
+        val transport = ConversationMemoryIndexer.expandQueryTerms("railway")
+        assertTrue(transport.containsAll(listOf("railway", "train", "ticket", "स्टेशन", "ट्रेन")))
+    }
+
     @Test fun ignoresCommonHinglishPronounsDuringQueryExpansion() {
         val expanded = ConversationMemoryIndexer.expandQueryTerms("main tumhe trip ke baare mein bataunga")
         assertTrue(expanded.contains("trip"))
