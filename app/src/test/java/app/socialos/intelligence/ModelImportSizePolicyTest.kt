@@ -48,6 +48,7 @@ class ModelImportSizePolicyTest {
         org.junit.Assert.assertFalse(ModelImportStoragePolicy.canStart(model + reserve - 1L, model))
         org.junit.Assert.assertTrue(ModelImportStoragePolicy.canStart(reserve, null))
         org.junit.Assert.assertFalse(ModelImportStoragePolicy.canStart(reserve - 1L, null))
+        org.junit.Assert.assertFalse(ModelImportStoragePolicy.canStart(reserve * 2L, -1L))
     }
 
     @Test
