@@ -191,7 +191,7 @@ object LocalContextEngine {
                         append('�')
                         index++
                     }
-                    current == '\\n' || current == '\\r' || current == '\\t' ||
+                    current == '\n' || current == '\r' || current == '\t' ||
                         Character.isISOControl(current) -> {
                         append(' ')
                         index++
