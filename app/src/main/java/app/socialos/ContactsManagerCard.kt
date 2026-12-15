@@ -316,6 +316,7 @@ internal fun ContactsManagerCard() {
                                     Text(link.relationshipLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                                     if (link.note.isNotBlank()) Text(link.note, style = MaterialTheme.typography.bodySmall)
                                 }
+                                TextButton(onClick = { viewingProfile = other }) { Text("View profile") }
                             }
                         }
                     }
