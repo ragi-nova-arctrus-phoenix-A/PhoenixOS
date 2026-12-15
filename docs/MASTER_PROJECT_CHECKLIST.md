@@ -581,3 +581,5 @@ This is separate from ordinary reply generation.
 - PR #104 (`work/primary-navigation-five-destinations`) exposes Local AI, People, Relationship Map, Conversations, and Settings directly in the primary bottom navigation, while retaining the full drawer including Communication Profile. Test-only CI pending; phone/tablet visual verification remains outstanding.
 
 - PR #105 (`work/map-to-person-profile-navigation`) adds an explicit Open profile action to selected people on the Relationship Map and carries the selected contact ID into the People screen so the matching profile opens automatically. Test-only CI pending; visual/device verification remains outstanding.
+
+- PR #106 (`work/connector-capability-truth-and-status-ui`) corrects the connector registry and Settings UI to show only currently usable capabilities: WhatsApp user-selected TXT snapshots and optional ZIP attachment matching; Telegram and Google Messages are not connected, with no unsupported history/live-update/send claims. Test-only CI pending; no APK or artifact.
