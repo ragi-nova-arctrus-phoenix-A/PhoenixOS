@@ -86,7 +86,7 @@ object LocalReplyParser {
         // that output contract by switching into Devanagari.
         return drafts.takeIf { drafts.none { draft -> containsDevanagari(draft.text) } }.orEmpty()
     }
-    private fun containsDevanagari(value: String): Boolean {
+    internal fun containsDevanagari(value: String): Boolean {
         var index = 0
         while (index < value.length) {
             val codePoint = value.codePointAt(index)
