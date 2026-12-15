@@ -27,6 +27,8 @@ class PersonInsightReviewPolicyTest {
         assertTrue(PersonInsightReviewPolicy.shouldDismissPendingProposal(true, "dismissed"))
         assertFalse(PersonInsightReviewPolicy.shouldDismissPendingProposal(false, "dismissed"))
         assertFalse(PersonInsightReviewPolicy.shouldDismissPendingProposal(true, "active"))
+        assertTrue(PersonInsightReviewPolicy.shouldDismissPendingProposal(true, "corrected"))
+        assertFalse(PersonInsightReviewPolicy.shouldDismissPendingProposal(false, "corrected"))
     }
 
     @Test fun pendingUpdateRequiresActiveInsightAndPendingProposal() {
