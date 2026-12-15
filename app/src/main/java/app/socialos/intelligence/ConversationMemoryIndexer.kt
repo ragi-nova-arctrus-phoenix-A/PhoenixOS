@@ -51,7 +51,12 @@ object ConversationMemoryIndexer {
         setOf("college", "university", "campus", "कॉलेज", "विश्वविद्यालय"),
         setOf("phone", "mobile", "handset", "फोन", "मोबाइल"),
         setOf("plan", "planning", "schedule", "योजना"),
-        setOf("gift", "present", "tohfa", "उपहार", "तोहफा")
+        setOf("gift", "present", "tohfa", "उपहार", "तोहफा"),
+        setOf("school", "class", "teacher", "study", "padhai", "vidyalaya", "स्कूल", "कक्षा", "शिक्षक", "पढ़ाई", "विद्यालय"),
+        setOf("health", "doctor", "hospital", "clinic", "medicine", "sehat", "tabiyat", "डॉक्टर", "अस्पताल", "दवाई", "स्वास्थ्य", "तबियत"),
+        setOf("wedding", "marriage", "shaadi", "vivah", "शादी", "विवाह"),
+        setOf("event", "party", "function", "celebration", "समारोह", "कार्यक्रम"),
+        setOf("message", "text", "reply", "chat", "baat", "संदेश", "जवाब", "बात")
     )
     private val stopWords = setOf(
         "the", "and", "for", "that", "this", "with", "you", "your", "are", "was",
