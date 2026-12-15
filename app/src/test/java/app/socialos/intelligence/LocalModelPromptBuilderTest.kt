@@ -62,8 +62,8 @@ class LocalModelPromptBuilderTest {
         val prompt = LocalModelPromptBuilder.buildReplyPrompt(
             listOf(message(1, "before\uD800after"))
         )
-        assertTrue(prompt.contains("before\\\\ud800after"))
-        assertFalse(prompt.contains("\uD800"))
+        assertTrue(prompt.contains("before\\ud800after"))
+        assertFalse(prompt.any { Character.isSurrogate(it) })
     }
 
     @Test fun boundsSerializedLengthWhenMessageContainsManyJsonEscapeCharacters() {
