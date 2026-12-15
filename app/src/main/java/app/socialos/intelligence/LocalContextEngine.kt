@@ -136,7 +136,7 @@ object LocalContextEngine {
             val remaining = maxCharacters - usedCharacters
             if (remaining <= 0) break
             val messagesLeft = characterPriority.size - index
-            val fairShare = (remaining + messagesLeft - 1) / messagesLeft
+            val fairShare = remaining / messagesLeft + (if (remaining % messagesLeft == 0) 0 else 1)
             val clipped = message.body.takeUtf16Safely(fairShare)
             if (clipped.isBlank()) continue
             selectedCandidates += message
