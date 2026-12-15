@@ -3,7 +3,7 @@ name: Test-only verification # Verify bounded JSON prompts, cancellation safety 
 on:
   # One controlled test-only checkpoint for the current model-load race guard branch.
   push:
-    branches: [ "work/model-load-file-race-guard", "work/model-inference-file-race-guard", "work/stable-model-identity-snapshot", "work/model-identity-fatal-error-handling", "work/native-cleanup-fatal-error-safety", "work/model-store-fatal-error-safety", "work/offline-hinglish-fallback", "work/locale-safe-model-format-detection", "work/enforce-latin-reply-script", "work/person-insight-locale-and-dedup-safety", "work/style-profile-deduplicate-persisted-messages", "work/communication-pattern-newest-duplicate", "work/person-insight-hinglish-topics", "work/insight-evidence-positive-id-gate", "work/person-insight-evidence-cap" ]
+    branches: [ "work/model-load-file-race-guard", "work/model-inference-file-race-guard", "work/stable-model-identity-snapshot", "work/model-identity-fatal-error-handling", "work/native-cleanup-fatal-error-safety", "work/model-store-fatal-error-safety", "work/offline-hinglish-fallback", "work/locale-safe-model-format-detection", "work/enforce-latin-reply-script", "work/person-insight-locale-and-dedup-safety", "work/style-profile-deduplicate-persisted-messages", "work/communication-pattern-newest-duplicate", "work/person-insight-hinglish-topics", "work/insight-evidence-positive-id-gate", "work/person-insight-evidence-cap", "work/unicode-emoji-signal-coverage" ]
     paths:
       - "app/src/main/java/app/socialos/intelligence/LocalModelRuntime.kt"
       - "app/src/main/java/app/socialos/LocalAiHomeScreen.kt"
@@ -23,6 +23,8 @@ on:
       - "app/src/main/java/app/socialos/intelligence/PersonInsightUpdatePolicy.kt"
       - "app/src/test/java/app/socialos/intelligence/PersonInsightUpdatePolicyTest.kt"
       - "docs/LOCAL_AI_REPLY_LANGUAGE.md"
+      - "app/src/main/java/app/socialos/intelligence/CommunicationTextSignals.kt"
+      - "app/src/test/java/app/socialos/intelligence/CommunicationTextSignalsTest.kt"
       - "app/src/main/java/app/socialos/intelligence/CommunicationStyleAnalyzer.kt"
       - "app/src/test/java/app/socialos/intelligence/CommunicationStyleAnalyzerTest.kt"
       - "app/src/main/java/app/socialos/intelligence/CommunicationPatternAnalyzer.kt"
