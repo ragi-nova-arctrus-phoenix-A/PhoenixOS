@@ -40,3 +40,9 @@ Analysis is performed locally. Pasted sample text is not imported into the archi
 - Search and filtering are presentation-only: they do not alter identity links, profile evidence, or stored messages.
 - People search reports the visible count and offers a one-tap clear action; participant search can reset its text query and unlinked-only filter together.
 - Relationship-map search reports direct name matches separately from the expanded visible network, and clearing the query restores the bounded initial view.
+
+## Connected profile navigation
+
+- A person's confirmed relationship list can open the other saved person's profile directly.
+- Profile navigation targets are derived only from manually confirmed relationship links and known saved people; unknown or unrelated IDs are excluded.
+- Duplicate relationship rows do not create duplicate profile destinations.
