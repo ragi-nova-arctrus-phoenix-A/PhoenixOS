@@ -52,6 +52,23 @@ class LocalModelRuntimeStateTest {
         assertEquals("local-model", blocked.modelName)
     }
 
+    @Test fun changedModelFileInvalidatesRuntimeAndClearsPartialDraft() {
+        val state = LocalModelState(
+            ready = true,
+            generating = true,
+            response = "NATURAL: stale output",
+            modelName = "local-model"
+        )
+
+        val invalidated = state.withModelFileInvalidated("Model file changed.")
+
+        assertEquals(false, invalidated.ready)
+        assertEquals(false, invalidated.generating)
+        assertEquals("", invalidated.response)
+        assertEquals("Model file changed.", invalidated.error)
+        assertEquals("local-model", invalidated.modelName)
+    }
+
     @Test fun nativeMemoryFailureInvalidatesRuntimeAndClearsPartialDraft() {
         val state = LocalModelState(
             ready = true,
