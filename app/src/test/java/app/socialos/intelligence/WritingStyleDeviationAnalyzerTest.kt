@@ -280,4 +280,20 @@ class WritingStyleDeviationAnalyzerTest {
         assertEquals(expected.differenceScore, result.differenceScore)
     }
 
+    @Test
+    fun examplePreviewTruncationNeverSplitsUnicodeSurrogatePairs() {
+        val baseline = messages(40) { "trusted baseline message" }
+        val first = "a".repeat(239) + "😊" + " trailing text"
+        val sample = listOf(first) + (1..7).map { "sample message $it" }
+        val result = WritingStyleDeviationAnalyzer.compare(
+            baseline,
+            sample.mapIndexed { index, body ->
+                messages(1) { body }.single().copy(id = 500L + index)
+            }
+        )!!
+        val preview = result.exampleMessages.first()
+        assertEquals(240, preview.codePointCount(0, preview.length))
+        assertTrue(preview.endsWith("😊"))
+        assertFalse(preview.last().isSurrogate())
+    }
 }
