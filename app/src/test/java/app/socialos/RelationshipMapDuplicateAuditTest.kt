@@ -55,6 +55,12 @@ class RelationshipMapDuplicateAuditTest {
     }
 
     @Test
+    fun accessibleConnectionCountExcludesBlankEndpointRecords() {
+        val links = listOf(link("person", "a"), link("person", ""), link("", "person"))
+        assertEquals(1, confirmedRelationshipCountForPerson("person", links))
+    }
+
+    @Test
     fun blankPersonIdHasNoConfirmedRelationshipCount() {
         assertEquals(0, confirmedRelationshipCountForPerson("", listOf(link("", "a"))))
     }
