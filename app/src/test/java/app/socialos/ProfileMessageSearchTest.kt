@@ -77,6 +77,18 @@ class ProfileMessageSearchTest {
     }
 
     @Test
+    fun directionFilterExcludesTextMatchesFromTheOtherDirection() {
+        val messages = listOf(
+            message(1, "Family", "Mira", "Plan details"),
+            message(2, "Family", "Self", "Plan confirmed", outgoing = true)
+        )
+        assertEquals(
+            emptyList<Long>(),
+            filterContactMessagePreviews(messages, "confirmed", ProfileMessageDirection.INCOMING).map { it.messageId }
+        )
+    }
+
+    @Test
     fun blankSearchReturnsAllLoadedMessages() {
         val messages = listOf(message(1, "Family", "Mira", "Hello"), message(2, "Work", "Aarav", "Hi"))
         assertEquals(messages, filterContactMessagePreviews(messages, "   "))
