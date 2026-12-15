@@ -594,14 +594,16 @@ internal fun ContactsManagerCard() {
                                                                 val messages = if (ids.isEmpty()) emptyList() else LocalDatabase.get(context).messageDao().messagesByIds(ids)
                                                                 val updates = dao.pendingUpdatesForContact(person.contactId)
                                                                 val updateEvidence = updates.associate { it.insightId to dao.pendingUpdateEvidence(it.insightId) }
-                                                                Triple(saved, evidence, Triple(messages, updates, updateEvidence))
+                                                                val updateIds = updateEvidence.values.flatten().map { it.messageId }.distinct()
+                                                                val updateMessages = if (updateIds.isEmpty()) emptyList() else LocalDatabase.get(context).messageDao().messagesByIds(updateIds)
+                                                                Triple(saved, evidence, Triple(messages, updates, updateEvidence to updateMessages))
                                                             }
                                                             profileInsights = refreshed.first
                                                             profileEvidence = refreshed.second
                                                             profileEvidenceMessages = refreshed.third.first.associateBy { it.id }
                                                             pendingProfileUpdates = refreshed.third.second
-                                                            pendingUpdateEvidence = refreshed.third.third
-                                                            pendingUpdateMessages = emptyMap()
+                                                            pendingUpdateEvidence = refreshed.third.third.first
+                                                            pendingUpdateMessages = refreshed.third.third.second.associateBy { it.id }
                                                         }
                                                     }) { Text("Accept update") }
                                                 }
