@@ -97,6 +97,13 @@ class ConfirmedRelationshipProfilesTest {
     }
 
     @Test
+    fun blankProfileIdCannotResolveMalformedBlankLinks() {
+        val people = listOf(person(" ", "Invalid"), person("a", "Aarav"))
+        val malformed = listOf(link("", " ", "Unknown"))
+        assertEquals(emptyList<String>(), confirmedRelationshipProfiles("", people, malformed).map { it.first.contactId })
+    }
+
+    @Test
     fun unrelatedProfilesReturnNoNavigationTargets() {
         val people = listOf(person("self", "Self"), person("a", "Aarav"))
         assertEquals(emptyList<String>(), confirmedRelationshipProfiles("self", people, listOf(link("a", "unknown"))).map { it.first.displayName })
