@@ -424,3 +424,8 @@ This is separate from ordinary reply generation.
 
 - Final stacked-branch synchronization verification (2026-12-15): PR #51 run `49568781146`, PR #52 run `49568880729`, PR #53 run `49569032193`, PR #54 run `49569066407`, and PR #55 run `49569150948` all passed unit tests and instrumentation-test source compilation. All five runs had zero artifacts. The merge commits only brought parent workflow changes into child branches; the tested application source was unchanged.
 - PRs #47–#55 are all still open, draft, unmerged, and currently mergeable at the GitHub branch level (review/branch-protection blocking remains expected). No PR was merged into `main`.
+
+- PR #56 (`work/insight-evidence-positive-id-gate`) rejects non-positive/sentinel message IDs in person-insight proposal fingerprints. Test-only run `49569841685` passed; zero artifacts.
+- PR #57 (`work/person-insight-evidence-cap`) bounds retained evidence to the newest 50 message references while preserving the full count in the insight statement. Test-only run `49570156672` passed; zero artifacts.
+- PR #58 (`work/unicode-emoji-signal-coverage`) centralizes emoji detection across writing-style and communication-pattern metrics, covering pictographs, flags, keycaps, and emoji-presentation symbols. Test-only run `49570648428` is in progress; artifact inventory is currently empty.
+- PRs #56–#58 remain open, draft, and unmerged. No APK was assembled, signed, published, or uploaded.
