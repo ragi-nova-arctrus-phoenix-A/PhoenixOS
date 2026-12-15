@@ -64,7 +64,7 @@
 - [x] Offline avatar placeholders
 - [ ] Upload a personal photo
 - [ ] Generate or choose an avatar and change it later
-- [ ] Reset avatar
+- [~] Reset avatar (reset-to-default action added in PR #103; verification pending)
 - [ ] Individual relationship profiles
 - [ ] Detailed per-person timelines
 - [ ] Richer profile history
@@ -95,7 +95,7 @@
 - [x] Conversation search
 - [x] Message-history retrieval
 - [x] Per-conversation message search foundation
-- [x] Date filters
+- [~] Date filters (controls exist in the archive; visual/device verification remains pending)
 - [ ] More complete conversation details
 - [ ] Improved archive navigation and filtering
 
@@ -357,7 +357,7 @@ This is separate from ordinary reply generation.
 - PR #24 (`work/writing-style-identity-check`) implements the first verified Writing-Style Identity Check pass: 16 measurable style signals, explicit approved-message baseline, selected-conversation exclusion, explainable differences, local screenshot/TXT/pasted-sample paths, and no author-probability claim. Test-only run `49306482130` passed `:app:testDebugUnitTest` and `:app:compileDebugAndroidTestKotlin`; it did not assemble/install an APK and uploaded no artifacts. Persistent style-profile lifecycle, dedicated tone analysis, calibrated likelihood/confidence, and further format support remain pending. PR #24 is open and stacked on PR #23; it has not been merged.
 - PR #23 (`work/database-lease-child-coroutine-audit`) adds a shared, revocable lease marker. A detached child coroutine can inherit a `ThreadContextElement` after the parent lease exits; without revocation it could retain stale Room authorization. The marker is now deactivated before the underlying ACCESS or MAINTENANCE lease is released, expired inherited markers no longer authorize access or block fresh acquisitions, and a regression test covers the detached-child case. Static review only; unit and instrumentation verification is pending. PR #23 is stacked on the CI-paused PR #22 branch and must not be merged until a billing-safe test path validates it.
 - GitHub Actions artifact storage was exhausted by the retained APK artifact backlog. The user has since explicitly authorized batched test-only verification on the current feature branch: unit tests plus instrumentation-source compilation only, with no APK assembly/install and no artifact upload. Run `49306482130` completed successfully and produced zero artifacts. This exception does not authorize running the APK-producing workflow, uploading artifacts, or changing the workflow on `main`; continue to avoid those actions until storage/billing controls are resolved. No merge to `main` is authorized.
-- Backup/restore remains disabled as a product feature. No restore UI, startup recovery barrier, or restore coordinator is enabled. Existing journal/key/fingerprint primitives are groundwork only and must not be presented as a working backup/restore system.
+- Backup/restore is suspended indefinitely by explicit product direction (2026-12-15). Do not implement, extend, test, schedule, or expose backup/restore, startup recovery coordination, or restore fault-injection work unless the user explicitly reinstates it. No restore UI, startup recovery barrier, or restore coordinator is enabled. Existing journal/key/fingerprint primitives are inert groundwork only and must not be presented as a working backup/restore system.
 
 - A repository-wide scan of all 55 production Kotlin files under `app/src/main/java` on PR #23's stacked head found database access only in the already-migrated caller set (Contacts Manager, Conversation Archive, Local AI, MainActivity, Relationship Map and ConversationMemoryIndexer). Every discovered `LocalDatabase.get` call was inside a `DatabaseAccess.scope.withAccess` block; the accessor itself still enforces the process-wide lease. This is a static call-site audit, not a proof that DAO references never escape their scope; the caller contract still forbids retaining DAOs or launching detached work that outlives the lease.
 
@@ -574,3 +574,6 @@ This is separate from ordinary reply generation.
 - PR #97 corrected verification passed: test-only run `49608781312` completed unit tests and instrumentation-test source compilation successfully; zero artifacts. Current insight and pending-proposal evidence cards now load lightweight 500-character projections rather than full message entities.
 - PR #98 corrected verification passed: test-only run `49608847390` completed unit tests and instrumentation-test source compilation successfully; zero artifacts. Truncation labels are consistent across current insights, pending proposals, and archived history; UI line clipping also uses explicit ellipsis.
 - PR #100 (`work/batch-insight-evidence-previews`) routes profile and review evidence preview loads through 400-ID batches to avoid SQLite bind-parameter-limit failures on larger evidence sets. Test-only run `49609326063` is in progress; zero artifacts so far.
+
+
+- PR #103 (`work/avatar-reset-and-roadmap-ui-focus`) restores the canonical checklist to the active implementation chain, records backup/restore as indefinitely suspended, adds an accessible labelled avatar picker with a reset-to-default action, and adds a clear-all-filters recovery action to the conversation archive empty state. Test-only CI is pending; do not mark these UI changes verified until the latest run passes. No APK or artifact is requested.
