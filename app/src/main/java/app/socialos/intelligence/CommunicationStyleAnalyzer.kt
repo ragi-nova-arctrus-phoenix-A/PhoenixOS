@@ -22,7 +22,7 @@ data class CommunicationStyleProfile(
 )
 
 object CommunicationStyleAnalyzer {
-    private val wordPattern = Regex("\\\\S+")
+    private val wordPattern = Regex("\\S+")
 
     fun analyze(messages: List<SocialMessage>): CommunicationStyleProfile {
         // Prefer the newest persisted row for duplicate IDs, while preserving
@@ -47,11 +47,12 @@ object CommunicationStyleAnalyzer {
         fun percent(predicate: (String) -> Boolean): Int =
             ((bodies.count(predicate) * 100.0) / total).roundToInt()
 
-        val averageWords = (bodies.sumOf { it.split(Regex("\\s+")).size }.toDouble() / total).roundToInt()
+        val wordCounts = bodies.map(::wordCount)
+        val averageWords = (wordCounts.sum().toDouble() / total).roundToInt()
         return CommunicationStyleProfile(
             messageCount = total,
             averageWords = averageWords,
-            shortMessagePercent = percent { it.split(Regex("\\s+")).size <= 5 },
+            shortMessagePercent = ((wordCounts.count { it <= 5 } * 100.0) / total).roundToInt(),
             questionPercent = percent { it.contains('?') },
             exclamationPercent = percent { it.contains('!') },
             emojiMessagePercent = percent(::containsEmoji),
