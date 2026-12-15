@@ -84,8 +84,12 @@ internal fun popProfileNavigationTarget(
     stack: List<String>,
     people: List<ContactIdentity>
 ): Pair<ContactIdentity?, List<String>> {
-    val previousId = stack.lastOrNull() ?: return null to stack
-    return people.firstOrNull { it.contactId == previousId } to stack.dropLast(1)
+    if (stack.isEmpty()) return null to stack
+    for (index in stack.lastIndex downTo 0) {
+        val previous = people.firstOrNull { it.contactId == stack[index] }
+        if (previous != null) return previous to stack.take(index)
+    }
+    return null to emptyList()
 }
 
 @Composable
