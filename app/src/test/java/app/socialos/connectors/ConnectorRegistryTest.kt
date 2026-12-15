@@ -29,14 +29,16 @@ class ConnectorRegistryTest {
         assertTrue(whatsapp.capabilities.accessMode.contains("ZIP"))
     }
 
-    @Test fun googleMessagesDoesNotClaimSmsOrRcsAccess() {
-        val googleMessages = ConnectorRegistry.connectors.single { it.platform == PlatformId.GOOGLE_MESSAGES }
+    @Test fun androidSmsBackupExposesOnlyUserSelectedSmsSnapshotImport() {
+        val sms = ConnectorRegistry.connectors.single { it.platform == PlatformId.GOOGLE_MESSAGES }
 
-        assertEquals(ImplementationStatus.PLANNED, googleMessages.implementationStatus)
-        assertFalse(googleMessages.capabilities.readHistory)
-        assertFalse(googleMessages.capabilities.receiveLiveUpdates)
-        assertFalse(googleMessages.capabilities.sendMessages)
-        assertFalse(googleMessages.capabilities.supportsAttachments)
+        assertEquals(ImplementationStatus.PARTIAL, sms.implementationStatus)
+        assertTrue(sms.capabilities.readHistory)
+        assertFalse(sms.capabilities.receiveLiveUpdates)
+        assertFalse(sms.capabilities.sendMessages)
+        assertFalse(sms.capabilities.supportsAttachments)
+        assertTrue(sms.capabilities.accessMode.contains("XML"))
+        assertTrue(sms.capabilities.limitations.contains("MMS, RCS"))
     }
 
     @Test fun registryContainsOneDescriptorPerPlatform() {
