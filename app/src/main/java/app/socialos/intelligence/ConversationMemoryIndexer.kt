@@ -261,6 +261,21 @@ object ConversationMemoryIndexer {
         }.distinct()
     }
 
+    /**
+     * Counts a synonym family once even when a message repeats several equivalent
+     * words. Distinct user-entered concepts still contribute independently.
+     */
+    internal fun countDistinctQueryConceptMatches(
+        queryTerms: Set<String>,
+        messageTerms: Set<String>
+    ): Int {
+        val relevantGroups = querySynonymGroups.filter { group -> group.any { it in queryTerms } }
+        val groupedTerms = relevantGroups.flatMap { it }.toSet()
+        val groupMatches = relevantGroups.count { group -> group.any { it in messageTerms } }
+        val directMatches = queryTerms.count { it !in groupedTerms && it in messageTerms }
+        return groupMatches + directMatches
+    }
+
     /** Transparent lexical expansion, not embedding-based semantic search. */
     internal fun expandQueryTerms(query: String, maxTerms: Int = 24): List<String> {
         require(maxTerms > 0)
