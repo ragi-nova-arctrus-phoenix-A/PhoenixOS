@@ -56,3 +56,13 @@ Analysis is performed locally. Pasted sample text is not imported into the archi
 - Recent conversation history loads in bounded pages of 20 messages. Older pages use a stable `receivedAt` plus message-ID cursor, avoiding offset shifts when newer messages arrive.
 - Page merging uses message IDs to avoid duplicate previews while preserving the order already displayed.
 - Accepting one pending insight proposal reloads evidence previews for any other proposals that remain pending.
+
+
+## Profile conversation-history search
+
+- People profiles can search the messages already loaded into the local history view by conversation label, sender label, outgoing "You" label, or message text.
+- The result count explicitly distinguishes matching messages from total loaded messages.
+- Search is local and presentation-only; it does not change sender links or stored message content.
+- The UI clarifies that older pages must be loaded before they can be included in the search.
+
+- The profile-history search query resets when switching to another person, preventing filters from carrying over unexpectedly.
