@@ -50,6 +50,21 @@ internal fun filterParticipantCandidates(
     }
 }
 
+internal fun confirmedRelationshipProfiles(
+    personId: String,
+    people: List<ContactIdentity>,
+    links: List<RelationshipLink>
+): List<Pair<ContactIdentity, RelationshipLink>> {
+    return links.asSequence()
+        .filter { it.personAId == personId || it.personBId == personId }
+        .mapNotNull { link ->
+            val otherId = if (link.personAId == personId) link.personBId else link.personAId
+            people.firstOrNull { it.contactId == otherId }?.let { it to link }
+        }
+        .distinctBy { it.first.contactId }
+        .toList()
+}
+
 @Composable
 internal fun ContactsManagerCard() {
     val context = LocalContext.current
@@ -277,11 +292,7 @@ internal fun ContactsManagerCard() {
         val linked = candidates.filter { it.linkedContactId == person.contactId }
         val totalMessages = linked.sumOf { it.messageCount }
         val conversationCount = linked.map { it.conversationKey }.distinct().size
-        val confirmedLinks = relationshipLinks.filter { it.personAId == person.contactId || it.personBId == person.contactId }
-        val connectedPeople = confirmedLinks.mapNotNull { link ->
-            val otherId = if (link.personAId == person.contactId) link.personBId else link.personAId
-            contacts.firstOrNull { it.contactId == otherId }?.let { it to link }
-        }
+        val connectedPeople = confirmedRelationshipProfiles(person.contactId, contacts, relationshipLinks)
         AlertDialog(
             onDismissRequest = { viewingProfile = null },
             title = {
