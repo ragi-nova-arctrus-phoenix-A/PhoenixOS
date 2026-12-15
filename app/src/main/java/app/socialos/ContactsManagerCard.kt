@@ -65,6 +65,14 @@ internal fun confirmedRelationshipProfiles(
         .toList()
 }
 
+internal fun popProfileNavigationTarget(
+    stack: List<String>,
+    people: List<ContactIdentity>
+): Pair<ContactIdentity?, List<String>> {
+    val previousId = stack.lastOrNull() ?: return null to stack
+    return people.firstOrNull { it.contactId == previousId } to stack.dropLast(1)
+}
+
 @Composable
 internal fun ContactsManagerCard() {
     val context = LocalContext.current
@@ -308,9 +316,10 @@ internal fun ContactsManagerCard() {
                     }
                     if (profileNavigationStack.isNotEmpty()) {
                         TextButton(onClick = {
-                            val previousId = profileNavigationStack.last()
-                            profileNavigationStack = profileNavigationStack.dropLast(1)
-                            viewingProfile = contacts.firstOrNull { it.contactId == previousId }
+                            val (previousProfile, remainingStack) =
+                                popProfileNavigationTarget(profileNavigationStack, contacts)
+                            profileNavigationStack = remainingStack
+                            viewingProfile = previousProfile
                         }) { Text("Back") }
                     }
                 }
