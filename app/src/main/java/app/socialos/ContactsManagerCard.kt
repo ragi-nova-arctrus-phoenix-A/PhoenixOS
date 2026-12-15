@@ -177,6 +177,7 @@ internal fun ContactsManagerCard() {
     var insightHistory by remember { mutableStateOf<List<PersonInsightHistory>>(emptyList()) }
     var insightHistoryMessages by remember { mutableStateOf<Map<Long, SocialMessage>>(emptyMap()) }
     var insightHistoryLoading by remember { mutableStateOf(false) }
+    var insightHistoryLoadGeneration by remember { mutableStateOf(0) }
     var insightReviewBusyId by remember { mutableStateOf<String?>(null) }
     var insightReviewStatus by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("People are linked only when you confirm the match.") }
@@ -711,22 +712,36 @@ internal fun ContactsManagerCard() {
                                     TextButton(
                                         onClick = {
                                             historyForInsight = insight
+                                            insightHistory = emptyList()
+                                            insightHistoryMessages = emptyMap()
                                             insightHistoryLoading = true
+                                            insightHistoryLoadGeneration += 1
+                                            val requestGeneration = insightHistoryLoadGeneration
                                             scope.launch {
-                                                val loaded = DatabaseAccess.scope.withAccess {
-                                                    val db = LocalDatabase.get(context)
-                                                    val history = db.archiveDao().personInsightHistory(insight.insightId)
-                                                    val ids = history.flatMap { version ->
-                                                        version.evidenceMessageIds.split(",").mapNotNull { it.toLongOrNull() }.filter { it > 0L }
-                                                    }.distinct()
-                                                    val messages = chunkMessageIdsForLookup(ids).flatMap { batch ->
-                                                        db.messageDao().messagesByIds(batch)
+                                                try {
+                                                    val loaded = DatabaseAccess.scope.withAccess {
+                                                        val db = LocalDatabase.get(context)
+                                                        val history = db.archiveDao().personInsightHistory(insight.insightId)
+                                                        val ids = history.flatMap { version ->
+                                                            version.evidenceMessageIds.split(",").mapNotNull { it.toLongOrNull() }.filter { it > 0L }
+                                                        }.distinct()
+                                                        val messages = chunkMessageIdsForLookup(ids).flatMap { batch ->
+                                                            db.messageDao().messagesByIds(batch)
+                                                        }
+                                                        history to messages.associateBy { it.id }
                                                     }
-                                                    history to messages.associateBy { it.id }
+                                                    if (insightHistoryLoadGeneration == requestGeneration && historyForInsight?.insightId == insight.insightId) {
+                                                        insightHistory = loaded.first
+                                                        insightHistoryMessages = loaded.second
+                                                    }
+                                                } catch (error: Exception) {
+                                                    if (error is CancellationException) throw error
+                                                    if (insightHistoryLoadGeneration == requestGeneration) {
+                                                        insightReviewStatus = error.message ?: "Could not load this insight's version history."
+                                                    }
+                                                } finally {
+                                                    if (insightHistoryLoadGeneration == requestGeneration) insightHistoryLoading = false
                                                 }
-                                                insightHistory = loaded.first
-                                                insightHistoryMessages = loaded.second
-                                                insightHistoryLoading = false
                                             }
                                         },
                                         modifier = Modifier.fillMaxWidth()
@@ -1025,7 +1040,7 @@ internal fun ContactsManagerCard() {
 
     historyForInsight?.let { insight ->
         AlertDialog(
-            onDismissRequest = { historyForInsight = null; insightHistory = emptyList(); insightHistoryMessages = emptyMap() },
+            onDismissRequest = { insightHistoryLoadGeneration += 1; insightHistoryLoading = false; historyForInsight = null; insightHistory = emptyList(); insightHistoryMessages = emptyMap() },
             title = { Text("Previous versions · ${insight.category}") },
             text = {
                 Column(
@@ -1120,7 +1135,7 @@ internal fun ContactsManagerCard() {
                 }
             },
             confirmButton = {
-                TextButton(onClick = { historyForInsight = null; insightHistory = emptyList(); insightHistoryMessages = emptyMap() }) { Text("Done") }
+                TextButton(onClick = { insightHistoryLoadGeneration += 1; insightHistoryLoading = false; historyForInsight = null; insightHistory = emptyList(); insightHistoryMessages = emptyMap() }) { Text("Done") }
             }
         )
     }
