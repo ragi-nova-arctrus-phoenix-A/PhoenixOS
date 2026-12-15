@@ -51,6 +51,7 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val mutex = Mutex()
     private val closed = AtomicBoolean(false)
+    private val generationGuard = LocalModelGenerationGuard()
     private val maxResponseChars = 24_000
 
     private var engine: Engine? = null
@@ -149,8 +150,11 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
         }
     }
 
-    override suspend fun generate(prompt: String) = withContext(dispatcher) {
-        mutex.withLock {
+    override suspend fun generate(prompt: String) {
+        check(generationGuard.tryStart()) { "A local response is already being generated." }
+        try {
+            withContext(dispatcher) {
+                mutex.withLock {
             check(!closed.get()) { "The local model runtime is closed." }
             val active = conversation ?: run {
                 mutableState.value = mutableState.value.copy(error = "Load a local model before generating replies.")
@@ -184,6 +188,10 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
             } finally {
                 mutableState.value = mutableState.value.copy(generating = false)
             }
+                }
+            }
+        } finally {
+            generationGuard.finish()
         }
     }
 
