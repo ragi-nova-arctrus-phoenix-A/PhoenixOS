@@ -1,5 +1,7 @@
 # PhoenixOS — local conversation intelligence
 
+> **Project roadmap:** [Master Project Checklist](docs/MASTER_PROJECT_CHECKLIST.md) is the canonical implementation checklist. Backup and restore are suspended indefinitely; do not resume without explicit approval.
+
 PhoenixOS is an Android app foundation for analysing conversations locally and recommending replies. It is not intended to replace the user's messaging apps.
 
 ## Product rules
@@ -32,7 +34,7 @@ Each connector declares its own history, live-update, attachment and sending cap
 - No notification listener.
 
 ## Updates and data safety
-See [App Updates and User-Data Safety](docs/UPDATE_AND_DATA_SAFETY.md). Ordinary in-place updates must preserve the encrypted archive, profiles, corrections, memory evidence, preferences and retained model files. Sequential Room migrations are required; encrypted backup/restore remains a pre-release requirement.
+See [App Updates and User-Data Safety](docs/UPDATE_AND_DATA_SAFETY.md). Ordinary in-place updates must preserve the encrypted archive, profiles, corrections, memory evidence, preferences and retained model files. Sequential Room migrations are required. Backup/restore is suspended indefinitely by explicit product direction and is not an active release requirement.
 
 ## Conversation memory
 See [Local Conversation Memory](docs/CONVERSATION_MEMORY.md). Full imported histories can be indexed incrementally in bounded batches. Focused retrieval can bring older evidence into the reply context while retaining recent turns. The current index is lexical and evidence-linked, with conservative candidate markers for plans, commitments, decisions and dates; these are retrieval hints, not verified facts. Semantic long-term summaries, contradiction-aware memory and richer event understanding remain in development.
@@ -41,7 +43,7 @@ See [Local Conversation Memory](docs/CONVERSATION_MEMORY.md). Full imported hist
 See [Media Intelligence and Zero-Retention Media Handling](docs/MEDIA_INTELLIGENCE.md). Local analysis foundations exist for imported image/GIF/video, supported documents and optional audio transcription. Processing is bounded and temporary; compact derived observations are associated with their source messages. Media availability depends on a user-authorised import and supported file format. This is not live platform media synchronisation.
 
 ## Current limitations
-WhatsApp history is still imported from user-selected exports; there is no automatic personal-inbox sync. Companion ZIP matching and local media analysis are partial and require the user's selected archive and persistent URI access. Whisper Tiny is an optional, user-imported multilingual offline transcription candidate, not the primary conversational model. Actual model-generated replies require a compatible local model to be imported and loaded; the deterministic fallback drafts are not AI-generated. Telegram TDLib, legitimate Google Messages integration, additional screenshot OCR scripts beyond Latin and Devanagari, reliable group participant extraction and timestamp reconstruction, semantic long-term memory, complete encrypted backup/restore, device benchmarking and final UI/device testing remain unfinished. Screenshot pages can be ordered manually and stitched using conservative exact multi-row overlap detection; this does not recover original timestamps.
+WhatsApp history is still imported from user-selected exports; there is no automatic personal-inbox sync. Companion ZIP matching and local media analysis are partial and require the user's selected archive and persistent URI access. Whisper Tiny is an optional, user-imported multilingual offline transcription candidate, not the primary conversational model. Actual model-generated replies require a compatible local model to be imported and loaded; the deterministic fallback drafts are not AI-generated. Telegram TDLib, legitimate Google Messages integration, additional screenshot OCR scripts beyond Latin and Devanagari, reliable group participant extraction and timestamp reconstruction, semantic long-term memory, device benchmarking and final UI/device testing remain unfinished. Backup/restore is suspended indefinitely and excluded from active development. Screenshot pages can be ordered manually and stitched using conservative exact multi-row overlap detection; this does not recover original timestamps.
 
 ## Build
 Open in Android Studio with JDK 17, sync Gradle and build the app configuration. GitHub Actions can build a debug APK after the workflow is configured for this branch. A debug APK is for testing, not Play Store distribution.
