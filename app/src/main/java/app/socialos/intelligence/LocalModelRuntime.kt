@@ -57,6 +57,27 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
     private var engine: Engine? = null
     private var conversation: Conversation? = null
     private var loadedFileIdentity: LocalModelFileIdentity? = null
+    private var loadedModelFile: File? = null
+
+    /**
+     * Re-check available memory at inference time: the device may have become
+     * memory-constrained after model loading (for example, after returning from
+     * another app). This is a guardrail, not a guarantee against native OOM.
+     */
+    private fun evaluateCurrentMemory(modelFile: File): ModelMemoryDecision {
+        val activityManager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val memoryInfo = ActivityManager.MemoryInfo()
+        activityManager.getMemoryInfo(memoryInfo)
+        return LocalModelMemoryPolicy.evaluate(
+            modelBytes = modelFile.length(),
+            availableBytes = memoryInfo.availMem,
+            lowMemory = memoryInfo.lowMemory,
+            systemReserveBytes = maxOf(
+                LocalModelMemoryPolicy.SYSTEM_RESERVE_BYTES,
+                memoryInfo.totalMem / 10L
+            )
+        )
+    }
 
     private val mutableState = MutableStateFlow(LocalModelState())
     override val state: StateFlow<LocalModelState> = mutableState.asStateFlow()
@@ -70,20 +91,7 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
             val requestedIdentity = LocalModelFileIdentity.from(modelFile)
             if (loadedFileIdentity == requestedIdentity && engine != null && conversation != null) return@withLock
 
-            val activityManager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-            val memoryInfo = ActivityManager.MemoryInfo()
-            activityManager.getMemoryInfo(memoryInfo)
-            val memoryDecision = LocalModelMemoryPolicy.evaluate(
-                modelBytes = modelFile.length(),
-                availableBytes = memoryInfo.availMem,
-                lowMemory = memoryInfo.lowMemory,
-                // Keep at least the fixed reserve, and scale it to device RAM so
-                // larger devices do not run with an unnecessarily tiny OS cushion.
-                systemReserveBytes = maxOf(
-                    LocalModelMemoryPolicy.SYSTEM_RESERVE_BYTES,
-                    memoryInfo.totalMem / 10L
-                )
-            )
+            val memoryDecision = evaluateCurrentMemory(modelFile)
             require(memoryDecision.accepted) { memoryDecision.explanation }
 
             mutableState.value = LocalModelState(loading = true, modelName = modelFile.name)
@@ -123,6 +131,7 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
 
             engine = candidate
             loadedFileIdentity = requestedIdentity
+            loadedModelFile = modelFile
             try {
                 // initialize() is a blocking native call. It may finish after the caller
                 // has cancelled, so publish ownership before checking cancellation.
@@ -159,6 +168,18 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
             val active = conversation ?: run {
                 mutableState.value = mutableState.value.copy(error = "Load a local model before generating replies.")
                 return@withLock
+            }
+            val activeModelFile = loadedModelFile
+            if (activeModelFile != null) {
+                val memoryDecision = evaluateCurrentMemory(activeModelFile)
+                if (!memoryDecision.accepted) {
+                    mutableState.value = mutableState.value.copy(
+                        generating = false,
+                        response = "",
+                        error = "Inference paused to protect device memory. " + memoryDecision.explanation
+                    )
+                    return@withLock
+                }
             }
             mutableState.value = mutableState.value.copy(generating = true, response = "", error = null)
             val responseBuffer = StringBuilder()
@@ -248,6 +269,7 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
         runCatching { engine?.close() }
         engine = null
         loadedFileIdentity = null
+        loadedModelFile = null
     }
 
     override fun close() {
