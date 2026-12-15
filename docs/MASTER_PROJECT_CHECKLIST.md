@@ -515,3 +515,8 @@ This is separate from ordinary reply generation.
 
 - PR #80 verification passed: test-only run `49581598074` completed unit tests and instrumentation-test source compilation successfully; zero artifacts. Restoring a historical insight now restores its original `lastObservedAt` timestamp as well as wording and confidence.
 - PR #81 verification passed: test-only run `49581877000` completed unit tests and instrumentation-test source compilation successfully; zero artifacts. History evidence now uses a lightweight projection (ID, timestamp, bounded 500-character excerpt) and 400-ID query batches instead of loading complete message entities.
+
+- PR #82 verification passed: test-only run `49603342866` completed unit tests and instrumentation-test source compilation successfully; zero artifacts. Archived source snippets now clearly identify when their 500-character preview is truncated.
+- PR #83 verification passed: test-only run `49603486626` completed unit tests and instrumentation-test source compilation successfully; zero artifacts. Truncation detection compares Unicode code points, avoiding false results for emoji and other supplementary-plane characters.
+- PR #84 (`work/show-history-evidence-source-attribution`) adds sender and conversation attribution to archived evidence previews and updates projection tests. Test-only run `49603939692` is in progress; zero artifacts pending final inventory.
+- PR #85 (`work/show-history-version-confidence-label`) displays the calibrated confidence meaning for archived versions, distinguishing user-confirmed wording from machine-observed frequency. Test-only run `49604079308` is in progress; zero artifacts pending final inventory.
