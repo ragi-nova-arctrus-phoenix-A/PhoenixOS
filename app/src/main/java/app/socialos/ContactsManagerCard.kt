@@ -35,6 +35,11 @@ import java.util.UUID
 
 internal const val PROFILE_MESSAGE_PAGE_SIZE = 20
 
+internal fun chunkMessageIdsForLookup(messageIds: List<Long>, chunkSize: Int = 400): List<List<Long>> {
+    require(chunkSize in 1..900)
+    return messageIds.distinct().chunked(chunkSize)
+}
+
 internal enum class ProfileMessageDirection {
     ALL,
     INCOMING,
@@ -714,7 +719,9 @@ internal fun ContactsManagerCard() {
                                                     val ids = history.flatMap { version ->
                                                         version.evidenceMessageIds.split(",").mapNotNull { it.toLongOrNull() }.filter { it > 0L }
                                                     }.distinct()
-                                                    val messages = if (ids.isEmpty()) emptyList() else db.messageDao().messagesByIds(ids)
+                                                    val messages = chunkMessageIdsForLookup(ids).flatMap { batch ->
+                                                        db.messageDao().messagesByIds(batch)
+                                                    }
                                                     history to messages.associateBy { it.id }
                                                 }
                                                 insightHistory = loaded.first
