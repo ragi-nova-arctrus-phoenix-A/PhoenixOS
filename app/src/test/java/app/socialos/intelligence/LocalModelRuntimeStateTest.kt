@@ -54,6 +54,7 @@ class LocalModelRuntimeStateTest {
 
     @Test fun changedModelFileInvalidatesRuntimeAndClearsPartialDraft() {
         val state = LocalModelState(
+            loading = true,
             ready = true,
             generating = true,
             response = "NATURAL: stale output",
@@ -62,6 +63,7 @@ class LocalModelRuntimeStateTest {
 
         val invalidated = state.withModelFileInvalidated("Model file changed.")
 
+        assertEquals(false, invalidated.loading)
         assertEquals(false, invalidated.ready)
         assertEquals(false, invalidated.generating)
         assertEquals("", invalidated.response)
