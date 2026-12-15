@@ -3,7 +3,7 @@ name: Test-only verification # Verify bounded JSON prompts, cancellation safety 
 on:
   # One controlled test-only checkpoint for the current model-load race guard branch.
   push:
-    branches: [ "work/model-load-file-race-guard", "work/model-inference-file-race-guard", "work/stable-model-identity-snapshot", "work/model-identity-fatal-error-handling", "work/native-cleanup-fatal-error-safety", "work/model-store-fatal-error-safety", "work/offline-hinglish-fallback", "work/locale-safe-model-format-detection", "work/enforce-latin-reply-script", "work/person-insight-locale-and-dedup-safety", "work/style-profile-deduplicate-persisted-messages", "work/communication-pattern-newest-duplicate" ]
+    branches: [ "work/model-load-file-race-guard", "work/model-inference-file-race-guard", "work/stable-model-identity-snapshot", "work/model-identity-fatal-error-handling", "work/native-cleanup-fatal-error-safety", "work/model-store-fatal-error-safety", "work/offline-hinglish-fallback", "work/locale-safe-model-format-detection", "work/enforce-latin-reply-script", "work/person-insight-locale-and-dedup-safety", "work/style-profile-deduplicate-persisted-messages", "work/communication-pattern-newest-duplicate", "work/person-insight-hinglish-topics" ]
     paths:
       - "app/src/main/java/app/socialos/intelligence/LocalModelRuntime.kt"
       - "app/src/main/java/app/socialos/LocalAiHomeScreen.kt"
