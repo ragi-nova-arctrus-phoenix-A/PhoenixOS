@@ -27,6 +27,7 @@ class PersonInsightHistorySnapshotTest {
         assertEquals("Original observation", snapshot?.statement)
         assertEquals("user_confirmed", snapshot?.origin)
         assertEquals("active", snapshot?.status)
+        assertEquals(30L, snapshot?.lastObservedAt)
         assertEquals("3,5,9", snapshot?.evidenceMessageIds)
         assertEquals(40L, snapshot?.archivedAt)
     }
