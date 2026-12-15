@@ -133,9 +133,20 @@ fun ConversationArchiveCard() {
             } else if (visible.isEmpty()) {
                 Text(
                     if (conversations.isEmpty()) "Your archive is empty. Import a conversation to get started."
-                    else "No conversations match this search.",
+                    else "No conversations match the current search and filters.",
                     style = MaterialTheme.typography.bodySmall
                 )
+                if (conversations.isNotEmpty()) {
+                    OutlinedButton(
+                        onClick = {
+                            search = ""
+                            platformFilter = "All"
+                            dateFilter = "All time"
+                            newestFirst = true
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Clear all filters") }
+                }
             } else {
                 Text("${visible.size} conversations", style = MaterialTheme.typography.labelMedium)
                 visible.forEach { conversation ->
