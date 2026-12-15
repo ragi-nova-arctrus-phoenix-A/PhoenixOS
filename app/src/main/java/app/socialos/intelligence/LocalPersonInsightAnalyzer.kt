@@ -8,6 +8,9 @@ import java.util.Locale
 
 /** Deterministic local topic observations only; never infers personality, feelings, demographics, or relationships. */
 object LocalPersonInsightAnalyzer {
+    // Keep persisted evidence bounded while retaining the newest examples.
+    private const val MAX_EVIDENCE_PER_INSIGHT = 50
+
     private data class Topic(val key: String, val label: String, val terms: Set<String>)
 
     private val topics = listOf(
@@ -62,7 +65,7 @@ object LocalPersonInsightAnalyzer {
             if (matches.size < 3) return@mapNotNull null
 
             val id = stableId(contactId, topic.key)
-            val evidence = matches.map { message ->
+            val evidence = matches.takeLast(MAX_EVIDENCE_PER_INSIGHT).map { message ->
                 PersonInsightEvidence(id, message.id, message.conversationKey, message.receivedAt)
             }
             val prevalence = (matches.size.toFloat() / authored.size.toFloat()).coerceIn(0f, 1f)

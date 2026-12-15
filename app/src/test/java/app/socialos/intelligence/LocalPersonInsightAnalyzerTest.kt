@@ -65,4 +65,13 @@ class LocalPersonInsightAnalyzerTest {
   assertEquals(3, result.single().evidence.size)
  }
 
+ @Test fun evidenceIsBoundedAndKeepsNewestMatchingMessages() {
+  val messages = (1L..75L).map { id -> msg(id, "trip planned") }
+  val result = LocalPersonInsightAnalyzer.analyse("contact-a", messages, 100000).single()
+
+  assertTrue(result.insight.statement.contains("75 separate messages"))
+  assertEquals(50, result.evidence.size)
+  assertEquals((26L..75L).toList(), result.evidence.map { it.messageId })
+ }
+
 }
