@@ -137,6 +137,7 @@ object LocalModelPromptBuilder {
                 0x0A -> "\\n"
                 0x0D -> "\\r"
                 0x09 -> "\\t"
+                in 0xD800..0xDFFF -> "\\u%04x".format(java.util.Locale.ROOT, codePoint)
                 else -> if (Character.isISOControl(codePoint)) "" else String(Character.toChars(codePoint))
             }
             if (encodedLength + encoded.length > maxEncodedContentChars) break
