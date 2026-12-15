@@ -171,4 +171,20 @@ class LocalReplyParserTest {
         assertEquals(3, parsed.size)
         assertEquals("Okay.", parsed.first().text)
     }
+    @Test fun rejectsDevanagariRepliesBecauseBothSupportedModesUseLatinScript() {
+        val parsed = LocalReplyParser.parse(
+            "NATURAL: नमस्ते।\\nFRIENDLY: कैसे हो?\\nTHOUGHTFUL: ठीक है।"
+        )
+
+        assertTrue(parsed.isEmpty())
+    }
+
+    @Test fun rejectsMixedLatinAndDevanagariReplyBodies() {
+        val parsed = LocalReplyParser.parse(
+            "NATURAL: Hey, कैसे हो?\\nFRIENDLY: Sounds good!\\nTHOUGHTFUL: Let me think."
+        )
+
+        assertTrue(parsed.isEmpty())
+    }
+
 }
