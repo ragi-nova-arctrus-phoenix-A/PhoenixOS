@@ -101,7 +101,7 @@ object LocalModelStore {
             target
         } catch (failure: Throwable) {
             // Also remove the staged file on native/JVM allocation failures, then rethrow.
-            temporary.delete()
+            runCatching { temporary.delete() }
             throw failure
         }
     }
