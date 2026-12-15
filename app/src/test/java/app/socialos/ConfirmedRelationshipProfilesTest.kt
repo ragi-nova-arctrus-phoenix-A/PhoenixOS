@@ -27,6 +27,7 @@ class ConfirmedRelationshipProfilesTest {
         val targets = confirmedRelationshipProfiles("self", people, listOf(link("self", "a"), link("a", "self", "Colleague")))
         assertEquals(1, targets.size)
         assertEquals("Aarav", targets.single().first.displayName)
+        assertEquals("Friend", targets.single().second.relationshipLabel)
     }
 
     @Test
