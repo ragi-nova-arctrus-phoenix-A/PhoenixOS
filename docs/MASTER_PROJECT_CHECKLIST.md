@@ -501,3 +501,7 @@ This is separate from ordinary reply generation.
 
 - PR #78 verification passed: test-only run `49580867507` completed unit tests and instrumentation-test source compilation successfully; zero artifacts. Late history-load results are now ignored after the user closes the dialog or opens another person's history, and loading state is reset safely.
 - PR #79 (`work/test-history-load-generation-guard`) extracts the request freshness check and adds unit coverage for current, stale, closed, and switched-profile requests. Test-only run `49581329916` is in progress; zero artifacts so far.
+
+- PR #79 verification passed: test-only run `49581329916` completed unit tests and instrumentation-test source compilation successfully; zero artifacts. Unit tests cover current history requests, stale generations, closed dialogs, and switched profiles.
+- PR #80 (`work/restore-insight-observed-time`) restores the historical `lastObservedAt` value along with the selected wording/confidence, keeping the displayed observation date consistent. Test-only run `49581598074` remains in progress; zero artifacts so far.
+- PR #81 (`work/bounded-history-message-previews`) replaces full message entity loads with a projection limited to ID, timestamp, and 500 body characters, while retaining 400-ID batching. Test-only run `49581877000` remains in progress; zero artifacts so far.
