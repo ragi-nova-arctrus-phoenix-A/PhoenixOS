@@ -22,6 +22,8 @@ interface ArchiveDao {
  @Insert(onConflict=OnConflictStrategy.IGNORE) suspend fun linkMessageSource(link:MessageSource)
  @Query("SELECT COUNT(*) FROM source_imports WHERE contentHash=:hash") suspend fun hasImport(hash:String):Int
  @Insert(onConflict=OnConflictStrategy.IGNORE) suspend fun createContact(contact:ContactIdentity):Long
+ @Query("""INSERT INTO contact_identities (contactId,displayName,createdAt,updatedAt,avatarKey,phoneNumbers,emailAddresses,organization,notes) VALUES (:contactId,:displayName,:createdAt,:updatedAt,:avatarKey,:phoneNumbers,:emailAddresses,:organization,:notes) ON CONFLICT(contactId) DO UPDATE SET displayName=excluded.displayName,updatedAt=excluded.updatedAt,phoneNumbers=excluded.phoneNumbers,emailAddresses=excluded.emailAddresses,organization=excluded.organization,notes=excluded.notes""")
+ suspend fun saveImportedContact(contactId:String,displayName:String,createdAt:Long,updatedAt:Long,avatarKey:String,phoneNumbers:String,emailAddresses:String,organization:String,notes:String)
  @Query("""SELECT * FROM contact_identities WHERE contactId NOT IN (SELECT l.contactId FROM participant_contact_links l INNER JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE a.isSelf=1) ORDER BY displayName COLLATE NOCASE""")
  suspend fun contacts():List<ContactIdentity>
  @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun confirmParticipantContactLink(link:ParticipantContactLink)
