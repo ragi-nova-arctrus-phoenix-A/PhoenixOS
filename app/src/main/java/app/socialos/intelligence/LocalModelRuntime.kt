@@ -183,7 +183,18 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
             // Native initialization can take long enough for an imported file to be
             // replaced in place. Re-check the sampled identity before publishing this
             // Engine as reusable; generate() checks again before every inference.
-            if (!modelFileMatchesIdentity(modelFile, requestedIdentity)) {
+            val identityStillMatches = try {
+                modelFileMatchesIdentity(modelFile, requestedIdentity)
+            } catch (memoryError: OutOfMemoryError) {
+                currentCoroutineContext().ensureActive()
+                runCatching { candidate.close() }
+                mutableState.value = LocalModelState().withModelLoadMemoryFailure(
+                    "The device ran out of memory while verifying the imported model. Free memory and try again.",
+                    modelFile.name
+                )
+                return@withLock
+            }
+            if (!identityStillMatches) {
                 runCatching { candidate.close() }
                 mutableState.value = LocalModelState(
                     error = "The imported model file changed while it was loading. Re-import it in Settings and try again.",
@@ -253,7 +264,19 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
                         return@withLock
                     }
 
-                    val currentIdentity = runCatching { LocalModelFileIdentity.from(activeModelFile) }.getOrNull()
+                    val currentIdentity = try {
+                        LocalModelFileIdentity.from(activeModelFile)
+                    } catch (memoryError: OutOfMemoryError) {
+                        currentCoroutineContext().ensureActive()
+                        val failedModelName = mutableState.value.modelName
+                        releaseResources()
+                        mutableState.value = mutableState.value.withNativeMemoryFailure(
+                            "The device ran out of memory while verifying the imported model. The model was unloaded; free memory and reload it in Settings."
+                        ).copy(modelName = failedModelName)
+                        return@withLock
+                    } catch (_: Exception) {
+                        null
+                    }
                     if (currentIdentity == null || currentIdentity != loadedFileIdentity) {
                         val failedModelName = mutableState.value.modelName
                         releaseResources()
