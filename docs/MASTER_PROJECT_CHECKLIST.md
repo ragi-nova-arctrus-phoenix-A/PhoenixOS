@@ -546,3 +546,7 @@ This is separate from ordinary reply generation.
 - All three history-search PRs remain open and draft; their test-only runs currently have no artifacts. No APK or release artifact is being produced.
 
 - PR #91 verification passed: test-only run `49606529907` completed unit tests and instrumentation-test source compilation successfully; zero artifacts. Archived insight history search is local, case-insensitive, and preserves the database's newest-first ordering.
+
+- PR #92 verification passed: test-only run `49606639501` completed unit tests and instrumentation-test source compilation successfully; zero artifacts. The history search now shows match counts and a clear-search action.
+- PR #93 (`work/search-history-by-evidence-id`) extends history search to exact supporting message IDs and tests against substring collisions. Test-only run `49606829252` is in progress; zero artifacts so far.
+- PR #94 (`work/search-history-by-confidence`) allows history search by the calibrated confidence label shown to users. Test-only run `49607175799` is in progress; zero artifacts so far.
