@@ -38,4 +38,31 @@ class LocalPersonInsightAnalyzerTest {
   assertTrue(result.isEmpty())
  }
 
+ @Test fun recurringTravelTopicRecognizesHinglishMessages() {
+  val result = LocalPersonInsightAnalyzer.analyse(
+   "contact-a",
+   listOf(
+    msg(1,"Kal hum safar par chalenge"),
+    msg(2,"Yatra ki planning karte hain"),
+    msg(3,"Train ticket book ho gayi")
+   ),
+   10000
+  )
+  assertTrue(result.single().insight.statement.contains("travel and places"))
+  assertEquals(3, result.single().evidence.size)
+ }
+ @Test fun recurringTravelTopicRecognizesDevanagariCombiningMarks() {
+  val result = LocalPersonInsightAnalyzer.analyse(
+   "contact-a",
+   listOf(
+    msg(1,"हम यात्रा पर जाएंगे"),
+    msg(2,"सफर की तैयारी चल रही है"),
+    msg(3,"ट्रेन टिकट बुक हो गई")
+   ),
+   10000
+  )
+  assertTrue(result.single().insight.statement.contains("travel and places"))
+  assertEquals(3, result.single().evidence.size)
+ }
+
 }
