@@ -3,6 +3,7 @@ package app.socialos.intelligence
 import android.content.Context
 import java.io.Closeable
 import java.io.File
+import java.util.Locale
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -25,7 +26,7 @@ enum class LocalModelFormat(val extensions: Set<String>) {
 
     companion object {
         fun fromFile(file: File): LocalModelFormat {
-            val extension = file.extension.lowercase()
+            val extension = file.extension.lowercase(Locale.ROOT)
             return entries.firstOrNull { it.extensions.contains(extension) } ?: UNKNOWN
         }
     }
