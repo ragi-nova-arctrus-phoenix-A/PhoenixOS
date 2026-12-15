@@ -34,4 +34,37 @@ class LocalModelRuntimeStateTest {
         assertEquals(false, cancelled.generating)
         assertNull(cancelled.error)
     }
+
+    @Test fun inferencePreflightBlockClearsDraftButKeepsLoadedModelReady() {
+        val state = LocalModelState(
+            ready = true,
+            generating = true,
+            response = "NATURAL: stale partial output",
+            modelName = "local-model"
+        )
+
+        val blocked = state.withInferenceBlocked("Inference paused.")
+
+        assertEquals(true, blocked.ready)
+        assertEquals(false, blocked.generating)
+        assertEquals("", blocked.response)
+        assertEquals("Inference paused.", blocked.error)
+        assertEquals("local-model", blocked.modelName)
+    }
+
+    @Test fun nativeMemoryFailureInvalidatesRuntimeAndClearsPartialDraft() {
+        val state = LocalModelState(
+            ready = true,
+            generating = true,
+            response = "THOUGHTFUL: incomplete output",
+            modelName = "local-model"
+        )
+
+        val failed = state.withNativeMemoryFailure("Out of memory.")
+
+        assertEquals(false, failed.ready)
+        assertEquals(false, failed.generating)
+        assertEquals("", failed.response)
+        assertEquals("Out of memory.", failed.error)
+    }
 }
