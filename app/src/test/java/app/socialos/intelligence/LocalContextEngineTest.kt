@@ -96,6 +96,44 @@ class LocalContextEngineTest {
         assertEquals(result.messages.sumOf { it.body.length }, result.characterCount)
     }
 
+    @Test fun longHistoricalFocusMatchCannotCrowdOutRecentContinuity() {
+        val olderTopicMatches = (1L..4L).map { id ->
+            message(id, "weekend trip details " + "x".repeat(400), time = id)
+        }
+        val recentTurns = (5L..8L).map { id ->
+            message(id, "recent turn $id", time = id)
+        }
+
+        val result = LocalContextEngine.build(
+            (olderTopicMatches + recentTurns).reversed(),
+            userFocus = "weekend trip",
+            maxMessages = 8,
+            maxCharacters = 500
+        )
+
+        assertTrue(result.messages.map { it.id }.containsAll(listOf(5L, 6L, 7L, 8L)))
+        assertTrue(result.messages.any { it.id in 1L..4L })
+        assertTrue(result.characterCount <= 500)
+        assertEquals(result.messages.map { it.receivedAt }.sorted(), result.messages.map { it.receivedAt })
+    }
+
+    @Test fun oneLongRecentMessageCannotConsumeTheWholeCharacterBudget() {
+        val recentTurns = (1L..4L).map { id ->
+            message(id, "recent turn $id " + "x".repeat(200), time = id)
+        }
+
+        val result = LocalContextEngine.build(
+            recentTurns.reversed(),
+            maxMessages = 4,
+            maxCharacters = 80
+        )
+
+        assertEquals(setOf(1L, 2L, 3L, 4L), result.messages.map { it.id }.toSet())
+        assertEquals(80, result.characterCount)
+        assertTrue(result.messages.all { it.body.length <= 20 })
+        assertEquals(listOf(1L, 2L, 3L, 4L), result.messages.map { it.id })
+    }
+
     @Test fun contextCanRetainMessagesFromMultipleLinkedConversations() {
         val result = LocalContextEngine.build(
             listOf(
