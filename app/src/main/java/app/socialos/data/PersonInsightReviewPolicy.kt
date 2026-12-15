@@ -7,7 +7,8 @@ internal object PersonInsightReviewPolicy {
     fun filterHistoryVersions(history: List<PersonInsightHistory>, query: String): List<PersonInsightHistory> {
         val normalized = query.trim()
         if (normalized.isEmpty()) return history
-        val terms = normalized.split(Regex("\\s+")).filter { it.isNotBlank() }
+        // Include Unicode separator characters (for example NBSP and em-space), not only ASCII whitespace.
+        val terms = normalized.split(Regex("[\\s\\p{Z}]+")).filter { it.isNotBlank() }
         return history.filter { version ->
             val searchableText = listOf(
                 version.statement,
