@@ -21,6 +21,9 @@ internal object PersonInsightReviewPolicy {
     fun shouldDismissPendingProposal(reviewSucceeded: Boolean, targetStatus: String): Boolean =
         reviewSucceeded && targetStatus in setOf("dismissed", "corrected")
 
+    fun availableHistoryEvidenceIds(evidenceIds: Collection<Long>, availableMessageIds: Set<Long>): List<Long> =
+        evidenceIds.filter { it > 0L && it in availableMessageIds }.distinct()
+
     fun parseHistoryEvidenceIds(serialized: String): List<Long>? {
         if (serialized.isBlank()) return null
         val ids = serialized.split(",").map { it.toLongOrNull() ?: return null }
