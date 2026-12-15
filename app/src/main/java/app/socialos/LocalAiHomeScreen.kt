@@ -813,6 +813,7 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                     onClick = {
                         if (LocalModelStore.removeImportedModel(context)) {
                             storedModel = null
+                            availableStorageBytes = LocalModelStore.availableStorageBytes(context)
                             status = "Stored model and temporary import files removed."
                         } else {
                             status = "Could not remove every stored model file."
