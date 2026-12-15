@@ -1,5 +1,7 @@
 package app.socialos
 
+import android.content.Context
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.animation.animateContentSize
 import androidx.activity.result.contract.ActivityResultContracts
@@ -68,7 +70,16 @@ internal fun LocalAiHomeScreen(
     var selectedConversation by remember { mutableStateOf<ArchivedConversation?>(null) }
     var conversationMenuOpen by remember { mutableStateOf(false) }
     var focus by remember { mutableStateOf("") }
-    var replyLanguage by rememberSaveable { mutableStateOf(ReplyLanguagePreference.ENGLISH) }
+    val languagePreferences = remember(context) {
+        context.getSharedPreferences("phoenixos_ai", Context.MODE_PRIVATE)
+    }
+    var replyLanguage by rememberSaveable {
+        mutableStateOf(
+            ReplyLanguagePreferenceCodec.decode(
+                languagePreferences.getString(ReplyLanguagePreferenceCodec.STORAGE_KEY, null)
+            )
+        )
+    }
     var replyLanguageMenuOpen by remember { mutableStateOf(false) }
     var contextBundle by remember { mutableStateOf<LocalContextBundle?>(null) }
     var contextStatus by remember { mutableStateOf("Choose an archived conversation to prepare local context.") }
@@ -323,6 +334,9 @@ internal fun LocalAiHomeScreen(
                             text = { Text("English (default)") },
                             onClick = {
                                 replyLanguage = ReplyLanguagePreference.ENGLISH
+                                languagePreferences.edit()
+                                    .putString(ReplyLanguagePreferenceCodec.STORAGE_KEY, ReplyLanguagePreferenceCodec.encode(replyLanguage))
+                                    .apply()
                                 replyLanguageMenuOpen = false
                             }
                         )
@@ -330,6 +344,9 @@ internal fun LocalAiHomeScreen(
                             text = { Text("Hinglish") },
                             onClick = {
                                 replyLanguage = ReplyLanguagePreference.HINGLISH
+                                languagePreferences.edit()
+                                    .putString(ReplyLanguagePreferenceCodec.STORAGE_KEY, ReplyLanguagePreferenceCodec.encode(replyLanguage))
+                                    .apply()
                                 replyLanguageMenuOpen = false
                             }
                         )
