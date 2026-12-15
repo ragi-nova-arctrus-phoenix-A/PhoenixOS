@@ -22,8 +22,6 @@ data class CommunicationStyleProfile(
 )
 
 object CommunicationStyleAnalyzer {
-    private val greetingPattern = Regex("^(hi|hey|hello|good morning|good night|gm|gn)\\b", RegexOption.IGNORE_CASE)
-
     fun analyze(messages: List<SocialMessage>): CommunicationStyleProfile {
         val outgoing = messages.filter { it.isOutgoing && it.body.isNotBlank() }
         if (outgoing.isEmpty()) {
@@ -46,7 +44,7 @@ object CommunicationStyleAnalyzer {
             lowercaseStartPercent = percent { body ->
                 body.firstOrNull { it.isLetter() }?.isLowerCase() == true
             },
-            greetingPercent = percent { greetingPattern.containsMatchIn(it) }
+            greetingPercent = percent { CommunicationTextSignals.isGreeting(it) }
         )
     }
 

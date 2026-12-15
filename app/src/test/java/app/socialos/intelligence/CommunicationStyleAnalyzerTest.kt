@@ -27,6 +27,19 @@ class CommunicationStyleAnalyzerTest {
         assertEquals(0, profile.questionPercent)
     }
 
+    @Test fun greetingDetectionIncludesHindiAndHinglish() {
+        val profile = CommunicationStyleAnalyzer.analyze(
+            listOf(
+                message("नमस्ते, कैसे हो?"),
+                message("Salaam!"),
+                message("Kal milte hain."),
+                message("Hey there.", outgoing = false)
+            )
+        )
+        assertEquals(3, profile.messageCount)
+        assertEquals(67, profile.greetingPercent)
+    }
+
     @Test fun profileContainsExplainableAggregateSignals() {
         val profile = CommunicationStyleAnalyzer.analyze(
             listOf(message("hey 😊"), message("okay?"), message("this is a longer message"))

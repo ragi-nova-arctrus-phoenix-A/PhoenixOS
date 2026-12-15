@@ -8,9 +8,16 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
 import app.socialos.data.ArchivedConversation
@@ -18,13 +25,18 @@ import app.socialos.data.ContactIdentity
 import app.socialos.intelligence.LocalContextBundle
 import app.socialos.intelligence.LocalContextEngine
 import app.socialos.intelligence.ConversationMemoryIndexer
+import app.socialos.intelligence.ConversationMemoryIndexStage
 import app.socialos.intelligence.MediaContextExcerpt
 import app.socialos.intelligence.OfflineReplyDraftEngine
 import app.socialos.intelligence.ReplyDraft
+import app.socialos.intelligence.LocalReplyParser
 import app.socialos.intelligence.LocalModelPromptBuilder
 import app.socialos.intelligence.ReplyLanguagePreference
+import app.socialos.intelligence.LocalModelRuntimeAdapter
+import app.socialos.intelligence.CommunicationStyleProfile
 import app.socialos.intelligence.LocalModelProviderRegistry
 import app.socialos.intelligence.LocalModelStore
+import app.socialos.intelligence.LatestOperationGuard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -39,32 +51,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String) -> Unit) {
+internal fun LocalAiHomeScreen(
+    localModelRuntime: LocalModelRuntimeAdapter,
+    styleProfile: CommunicationStyleProfile? = null,
+    onImportHistory: () -> Unit,
+    onNavigate: (String) -> Unit
+) {
     val context = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
-    val localModelRuntime = remember(context) { LocalModelProviderRegistry.createRuntime(context.applicationContext, "google-litert-lm") }
     val localModelState by localModelRuntime.state.collectAsState()
-    var importedModel by remember(context) { mutableStateOf(LocalModelStore.importedModel(context)) }
-    var modelImportStatus by remember { mutableStateOf(if (importedModel != null) "Previously imported local model found." else "No model imported yet.") }
-    var modelImporting by remember { mutableStateOf(false) }
-    val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch {
-            modelImporting = true
-            modelImportStatus = "Importing model into private app storage…"
-            try {
-                val file = LocalModelStore.importModel(context, uri)
-                importedModel = file
-                modelImportStatus = "Model imported. It has not been loaded into memory yet."
-            } catch (error: Exception) {
-                modelImportStatus = error.message ?: "Model import failed."
-            } finally {
-                modelImporting = false
-            }
-        }
-    }
-    DisposableEffect(localModelRuntime) {
-        onDispose { localModelRuntime.close() }
-    }
     var conversations by remember { mutableStateOf<List<ArchivedConversation>>(emptyList()) }
     var contacts by remember { mutableStateOf<List<ContactIdentity>>(emptyList()) }
     var selectedContact by remember { mutableStateOf<ContactIdentity?>(null) }
@@ -72,13 +68,29 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
     var selectedConversation by remember { mutableStateOf<ArchivedConversation?>(null) }
     var conversationMenuOpen by remember { mutableStateOf(false) }
     var focus by remember { mutableStateOf("") }
-    var replyLanguage by remember { mutableStateOf(ReplyLanguagePreference.FOLLOW_REQUEST) }
+    var replyLanguage by rememberSaveable { mutableStateOf(ReplyLanguagePreference.ENGLISH) }
     var replyLanguageMenuOpen by remember { mutableStateOf(false) }
     var contextBundle by remember { mutableStateOf<LocalContextBundle?>(null) }
     var contextStatus by remember { mutableStateOf("Choose an archived conversation to prepare local context.") }
     var preparing by remember { mutableStateOf(false) }
+    val contextPreparationGuard = remember { LatestOperationGuard() }
+    var contextPreparationJob by remember { mutableStateOf<Job?>(null) }
+    var indexingProgress by remember { mutableStateOf("") }
     var replyDrafts by remember { mutableStateOf<List<ReplyDraft>>(emptyList()) }
     var replyStatus by remember { mutableStateOf("") }
+    var replyGenerationJob by remember { mutableStateOf<Job?>(null) }
+    var replyRequestInProgress by remember { mutableStateOf(false) }
+    var replyContextRevision by remember { mutableStateOf(0) }
+    var generatedForRevision by remember { mutableStateOf(-1) }
+
+    fun invalidateReplyContext() {
+        replyContextRevision += 1
+        replyGenerationJob?.cancel()
+        replyGenerationJob = null
+        replyRequestInProgress = false
+        replyDrafts = emptyList()
+        replyStatus = ""
+    }
 
     LaunchedEffect(Unit) {
         val loaded = DatabaseAccess.scope.withAccess {
@@ -151,7 +163,7 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                         }
                         Text(
                             if (localModelState.ready) "Your local model is ready. Prepare a conversation to explore its context and draft replies."
-                            else "Import a compatible model to generate replies entirely on this device. Your archive stays private.",
+                            else "Choose or switch your on-device model in Settings to generate replies privately. Your archive stays on this device.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = Color(0xFFD1D8E8)
                         )
@@ -197,54 +209,13 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(22.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 1.dp
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
         ) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("ON-DEVICE MODEL", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                Text(
-                    "Choose a .litertlm model file from your device. PhoenixOS does not download models or send conversation data anywhere.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Button(
-                    onClick = { modelPicker.launch(arrayOf("*/*")) },
-                    enabled = !modelImporting && !localModelState.loading && !localModelState.ready,
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text(if (modelImporting) "Importing…" else "Import local model file") }
-                importedModel?.let { file ->
-                    val modelInfo = LocalModelProviderRegistry.inspect(file)
-                    Text("Stored model: ${file.name} · ${file.length() / (1024L * 1024L)} MB", style = MaterialTheme.typography.labelMedium)
-                    Text(modelInfo.explanation, style = MaterialTheme.typography.labelSmall, color = if (modelInfo.compatible) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
-                    Button(
-                        onClick = {
-                            scope.launch {
-                                modelImportStatus = "Loading model on the CPU… This may take several seconds."
-                                try {
-                                    localModelRuntime.load(file)
-                                    modelImportStatus = if (localModelRuntime.state.value.ready) "Model loaded and ready for local generation." else localModelRuntime.state.value.error ?: "Model could not be loaded."
-                                } catch (error: Exception) {
-                                    modelImportStatus = error.message ?: "Model could not be loaded."
-                                }
-                            }
-                        },
-                        enabled = !localModelState.loading && !localModelState.ready,
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text(if (localModelState.loading) "Loading…" else if (localModelState.ready) "Model ready" else "Load model into memory") }
-                }
-                Text(modelImportStatus, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                localModelState.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-                if (localModelState.ready) {
-                    Text("Loaded using CPU inference. Model memory is released when you leave this screen.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    OutlinedButton(
-                        onClick = {
-                            scope.launch {
-                                localModelRuntime.unload()
-                                modelImportStatus = "Model unloaded; its memory has been released."
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Unload model and free memory") }
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("MODEL CONTROLS ARE IN SETTINGS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                Text("Import, switch, load, unload, or remove your local model from Settings. The selected model remains available while you move between app sections.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(onClick = { onNavigate("Settings") }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Open model settings")
                 }
             }
         }
@@ -269,6 +240,13 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                                 onClick = {
                                     selectedConversation = conversation
                                     selectedContact = null
+                                    invalidateReplyContext()
+                                    contextPreparationJob?.cancel()
+                                    contextPreparationJob = null
+                                    contextPreparationGuard.invalidate()
+                                    preparing = false
+                                    indexingProgress = ""
+                                    contextStatus = "Choose an archived conversation to prepare local context."
                                     contextBundle = null
                                     replyDrafts = emptyList()
                                     replyStatus = ""
@@ -290,6 +268,13 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                                 onClick = {
                                     selectedContact = person
                                     selectedConversation = null
+                                    invalidateReplyContext()
+                                    contextPreparationJob?.cancel()
+                                    contextPreparationJob = null
+                                    contextPreparationGuard.invalidate()
+                                    preparing = false
+                                    indexingProgress = ""
+                                    contextStatus = "Choose an archived conversation to prepare local context."
                                     contextBundle = null
                                     replyDrafts = emptyList()
                                     replyStatus = ""
@@ -306,61 +291,108 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                 )
                 OutlinedTextField(
                     value = focus,
-                    onValueChange = { focus = it },
+                    onValueChange = {
+                        if (it != focus) {
+                            invalidateReplyContext()
+                            contextPreparationJob?.cancel()
+                            contextPreparationJob = null
+                            contextPreparationGuard.invalidate()
+                            preparing = false
+                            indexingProgress = ""
+                            contextBundle = null
+                            replyDrafts = emptyList()
+                            replyStatus = ""
+                            contextStatus = "Focus changed. Prepare context again to use the new focus."
+                        }
+                        focus = it
+                    },
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("What are you focusing on?") },
                     placeholder = { Text("e.g. weekend plans, an earlier question…") },
                     singleLine = true
                 )
                 Box {
-                    OutlinedButton(
-                        onClick = { replyLanguageMenuOpen = true },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Reply language: " + when (replyLanguage) {
-                            ReplyLanguagePreference.FOLLOW_REQUEST -> "Follow my request (English by default)"
-                            ReplyLanguagePreference.ENGLISH -> "English"
-                            ReplyLanguagePreference.HINGLISH -> "Hinglish"
-                            ReplyLanguagePreference.HINDI -> "Hindi"
-                        })
+                    OutlinedButton(onClick = { replyLanguageMenuOpen = true }) {
+                        Text("Reply language: ${if (replyLanguage == ReplyLanguagePreference.ENGLISH) "English (default)" else "Hinglish"}")
                     }
-                    DropdownMenu(expanded = replyLanguageMenuOpen, onDismissRequest = { replyLanguageMenuOpen = false }) {
-                        DropdownMenuItem(text = { Text("Follow my request (English by default)") }, onClick = { replyLanguage = ReplyLanguagePreference.FOLLOW_REQUEST; replyLanguageMenuOpen = false })
-                        DropdownMenuItem(text = { Text("English") }, onClick = { replyLanguage = ReplyLanguagePreference.ENGLISH; replyLanguageMenuOpen = false })
-                        DropdownMenuItem(text = { Text("Hinglish") }, onClick = { replyLanguage = ReplyLanguagePreference.HINGLISH; replyLanguageMenuOpen = false })
-                        DropdownMenuItem(text = { Text("Hindi") }, onClick = { replyLanguage = ReplyLanguagePreference.HINDI; replyLanguageMenuOpen = false })
+                    DropdownMenu(
+                        expanded = replyLanguageMenuOpen,
+                        onDismissRequest = { replyLanguageMenuOpen = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("English (default)") },
+                            onClick = {
+                                replyLanguage = ReplyLanguagePreference.ENGLISH
+                                replyLanguageMenuOpen = false
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Hinglish") },
+                            onClick = {
+                                replyLanguage = ReplyLanguagePreference.HINGLISH
+                                replyLanguageMenuOpen = false
+                            }
+                        )
                     }
                 }
                 Text(
-                    "English is the default. An explicit language request in your focus note is followed for that reply; you can also choose a language above.",
+                    "Understands Hindi and Devanagari input. Replies default to English; choose Hinglish when you want it.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                val trustedStyleMessages = styleProfile?.messageCount ?: 0
+                Text(
+                    if (trustedStyleMessages >= 5) {
+                        "Personal writing-style guide active · based on $trustedStyleMessages outgoing messages you approved. Only aggregate style signals are used."
+                    } else {
+                        "Personal writing-style guide not active yet · approve at least 5 outgoing messages in Communication Profile to enable it."
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Button(
                     onClick = {
                         val person = selectedContact ?: return@Button
-                        scope.launch {
+                        invalidateReplyContext()
+                        contextBundle = null
+                        contextPreparationJob?.cancel()
+                        val operationToken = contextPreparationGuard.begin()
+                        contextPreparationJob = scope.launch {
                             preparing = true
                             replyDrafts = emptyList()
                             replyStatus = ""
                             try {
-                                if (localModelState.ready) localModelRuntime.resetConversation()
+                                indexingProgress = "Starting local indexing…"
                                 contextStatus = "Preparing this person's linked history across chats…"
                                 val sourceData = DatabaseAccess.scope.withAccess {
                                     val db = LocalDatabase.get(context)
                                     db.archiveDao().linkedParticipants().filter { it.contactId == person.contactId } to
                                         db.messageDao().contextMessagesForContact(person.contactId, 160)
                                 }
+                                if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
                                 val links = sourceData.first
                                 val recent = sourceData.second
                                 val retrievalFocus = focus.ifBlank { recent.firstOrNull { !it.isOutgoing }?.body.orEmpty() }
                                 val focusTerms = ConversationMemoryIndexer.expandQueryTerms(retrievalFocus).take(24)
                                 val signalTypes = ConversationMemoryIndexer.signalTypesForQuery(retrievalFocus)
                                 var indexedTotal = 0
-                                links.map { it.conversationKey }.distinct().forEach { key ->
-                                    val memory = ConversationMemoryIndexer.indexConversation(context, key)
+                                val conversationKeys = links.map { it.conversationKey }.distinct()
+                                conversationKeys.forEachIndexed { conversationIndex, key ->
+                                    if (contextPreparationGuard.isCurrent(operationToken)) {
+                                        indexingProgress = "Conversation ${conversationIndex + 1}/${conversationKeys.size}: starting…"
+                                    }
+                                    val memory = ConversationMemoryIndexer.indexConversation(context, key) { progress ->
+                                        val stage = when (progress.stage) {
+                                            ConversationMemoryIndexStage.KEYWORDS -> "Extracting keywords"
+                                            ConversationMemoryIndexStage.SIGNALS -> "Checking plans, dates and commitments"
+                                        }
+                                        if (contextPreparationGuard.isCurrent(operationToken)) {
+                                            indexingProgress = "Conversation ${conversationIndex + 1}/${conversationKeys.size}: $stage · ${progress.processedMessages} messages"
+                                        }
+                                    }
                                     indexedTotal += memory.totalIndexed
                                 }
+                                if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
                                 val historical = DatabaseAccess.scope.withAccess {
                                     val db = LocalDatabase.get(context)
                                     val archive = db.archiveDao()
@@ -379,25 +411,36 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                                             it.isOutgoing || (it.conversationKey to it.sender) in allowedSenders
                                         }
                                 }
+                                if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
                                 val selected = LocalContextEngine.build(recent + historical, retrievalFocus, maxMessages = 32, maxCharacters = 8_000)
                                 val media = if (selected.messages.isEmpty()) emptyList() else DatabaseAccess.scope.withAccess {
                                     LocalDatabase.get(context).archiveDao().mediaContextForMessages(selected.messages.map { it.id })
                                 }
+                                if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
                                 val withMedia = selected.copy(mediaContext = media.distinctBy { it.attachmentId }.take(6).map {
                                     MediaContextExcerpt(it.senderLabel, it.mimeType, it.category, it.description, it.transcript)
                                 })
                                 val bundle = withMedia
-                                contextBundle = bundle
-                                contextStatus = if (bundle.messages.isEmpty()) {
+                                if (contextPreparationGuard.isCurrent(operationToken)) {
+                                    contextBundle = bundle
+                                    contextStatus = if (bundle.messages.isEmpty()) {
                                     "No messages found for this person. Check that their sender labels are linked in People."
                                 } else {
                                     "Indexed " + indexedTotal + " messages across linked full histories. Prepared " + bundle.messages.size + " relevant/recent messages across " + bundle.messages.map { it.conversationKey }.distinct().size + " linked conversations."
+                                    }
                                 }
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
                             } catch (error: Exception) {
-                                contextBundle = null
-                                contextStatus = error.message ?: "Couldn't prepare this person's conversation context."
+                                if (contextPreparationGuard.isCurrent(operationToken)) {
+                                    contextBundle = null
+                                    contextStatus = error.message ?: "Couldn't prepare this person's conversation context."
+                                }
                             } finally {
-                                preparing = false
+                                if (contextPreparationGuard.isCurrent(operationToken)) {
+                                    preparing = false
+                                    contextPreparationJob = null
+                                }
                             }
                         }
                     },
@@ -407,17 +450,31 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                 Button(
                     onClick = {
                         val chosen = selectedConversation ?: return@Button
-                        scope.launch {
+                        invalidateReplyContext()
+                        contextBundle = null
+                        contextPreparationJob?.cancel()
+                        val operationToken = contextPreparationGuard.begin()
+                        contextPreparationJob = scope.launch {
                             preparing = true
                             replyDrafts = emptyList()
                             replyStatus = ""
                             try {
-                                if (localModelState.ready) localModelRuntime.resetConversation()
+                                indexingProgress = "Starting local indexing…"
                                 contextStatus = "Preparing context locally…"
-                                val memory = ConversationMemoryIndexer.indexConversation(context, chosen.conversationKey)
+                                val memory = ConversationMemoryIndexer.indexConversation(context, chosen.conversationKey) { progress ->
+                                    val stage = when (progress.stage) {
+                                        ConversationMemoryIndexStage.KEYWORDS -> "Extracting keywords"
+                                        ConversationMemoryIndexStage.SIGNALS -> "Checking plans, dates and commitments"
+                                    }
+                                    if (contextPreparationGuard.isCurrent(operationToken)) {
+                                        indexingProgress = "$stage · ${progress.processedMessages} messages"
+                                    }
+                                }
+                                if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
                                 val recent = DatabaseAccess.scope.withAccess {
                                     LocalDatabase.get(context).messageDao().contextMessages(chosen.conversationKey, 120)
                                 }
+                                if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
                                 val retrievalFocus = focus.ifBlank { recent.firstOrNull { !it.isOutgoing }?.body.orEmpty() }
                                 val focusTerms = ConversationMemoryIndexer.expandQueryTerms(retrievalFocus).take(24)
                                 val signalTypes = ConversationMemoryIndexer.signalTypesForQuery(retrievalFocus)
@@ -428,10 +485,12 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                                     val historicalIds = (evidence.map { it.messageId } + signalEvidence.map { it.messageId }).distinct()
                                     if (historicalIds.isEmpty()) emptyList() else db.messageDao().messagesByIds(historicalIds)
                                 }
+                                if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
                                 val selected = LocalContextEngine.build(recent + historical, retrievalFocus, maxMessages = 32, maxCharacters = 8_000)
                                 val media = if (selected.messages.isEmpty()) emptyList() else DatabaseAccess.scope.withAccess {
                                     LocalDatabase.get(context).archiveDao().mediaContextForMessages(selected.messages.map { it.id })
                                 }
+                                if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
                                 val withMedia = selected.copy(
                                     topicHints = (selected.topicHints + memory.topicSignals.map { it.term } + signalTypes.map { "candidate:$it" }).distinct().take(8),
                                     mediaContext = media.distinctBy { it.attachmentId }.take(6).map {
@@ -439,14 +498,23 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                                     }
                                 )
                                 val bundle = withMedia
-                                contextBundle = bundle
-                                contextStatus = if (bundle.messages.isEmpty()) "No usable messages found in this conversation." else
-                                    "Indexed ${memory.totalIndexed} messages across the full imported history; added ${memory.processedThisRun} new messages this pass. Prepared ${bundle.messages.size} relevant/recent messages from ${bundle.totalAvailable} candidates."
+                                if (contextPreparationGuard.isCurrent(operationToken)) {
+                                    contextBundle = bundle
+                                    contextStatus = if (bundle.messages.isEmpty()) "No usable messages found in this conversation." else
+                                        "Indexed ${memory.totalIndexed} messages across the full imported history; added ${memory.processedThisRun} new messages this pass. Prepared ${bundle.messages.size} relevant/recent messages from ${bundle.totalAvailable} candidates."
+                                }
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
                             } catch (error: Exception) {
-                                contextBundle = null
-                                contextStatus = error.message ?: "Couldn't prepare this conversation's context."
+                                if (contextPreparationGuard.isCurrent(operationToken)) {
+                                    contextBundle = null
+                                    contextStatus = error.message ?: "Couldn't prepare this conversation's context."
+                                }
                             } finally {
-                                preparing = false
+                                if (contextPreparationGuard.isCurrent(operationToken)) {
+                                    preparing = false
+                                    contextPreparationJob = null
+                                }
                             }
                         }
                     },
@@ -454,6 +522,30 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(if (preparing) "Preparing…" else "Prepare local context") }
                 Text(contextStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (preparing) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            indexingProgress.ifBlank { "Preparing local context…" },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = {
+                                contextPreparationJob?.cancel()
+                                contextPreparationJob = null
+                                contextPreparationGuard.invalidate()
+                                preparing = false
+                                indexingProgress = ""
+                                contextStatus = "Context preparation cancelled. You can prepare it again."
+                            }
+                        ) { Text("Cancel") }
+                    }
+                }
                 contextBundle?.let { bundle ->
                     if (bundle.topicHints.isNotEmpty()) {
                         Text("Recurring terms in this slice: ${bundle.topicHints.joinToString(", ")}", style = MaterialTheme.typography.labelMedium)
@@ -473,26 +565,73 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                             }
                         }
                     }
-                    val latestIncoming = bundle.messages.lastOrNull()?.takeIf { !it.isOutgoing }
+                    val latestIncoming = LocalModelPromptBuilder.latestIncomingMessage(bundle.messages)
                     Button(
                         onClick = {
-                            scope.launch {
+                            replyGenerationJob?.cancel()
+                            val requestRevision = replyContextRevision
+                            generatedForRevision = -1
+                            replyRequestInProgress = true
+                            replyGenerationJob = scope.launch {
+                                replyStatus = ""
                                 try {
                                     localModelRuntime.resetConversation()
-                                    localModelRuntime.generate(LocalModelPromptBuilder.buildReplyPrompt(bundle.messages, focus, bundle.mediaContext, replyLanguage))
+                                    if (requestRevision != replyContextRevision) return@launch
+                                    generatedForRevision = requestRevision
+                                    localModelRuntime.generate(LocalModelPromptBuilder.buildReplyPrompt(
+                                        messages = bundle.messages,
+                                        focus = focus,
+                                        mediaContext = bundle.mediaContext,
+                                        styleProfile = styleProfile,
+                                        replyLanguage = replyLanguage
+                                    ))
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
                                 } catch (error: Exception) {
-                                    modelImportStatus = error.message ?: "Local generation failed."
+                                    replyStatus = error.message ?: "Local generation failed."
+                                } finally {
+                                    if (requestRevision == replyContextRevision) {
+                                        replyRequestInProgress = false
+                                        replyGenerationJob = null
+                                    }
                                 }
                             }
                         },
-                        enabled = latestIncoming != null && localModelState.ready && !localModelState.generating,
+                        enabled = latestIncoming != null && localModelState.ready &&
+                            !localModelState.generating && !replyRequestInProgress,
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text(if (localModelState.generating) "Generating on device…" else "Generate three replies with local AI") }
-                    if (localModelState.response.isNotBlank()) {
+                    ) { Text(if (replyRequestInProgress || localModelState.generating) "Generating on device…" else "Generate three replies with local AI") }
+                    if (replyRequestInProgress || localModelState.generating) {
+                        TextButton(
+                            onClick = {
+                                replyGenerationJob?.cancel()
+                                replyGenerationJob = null
+                                replyRequestInProgress = false
+                                generatedForRevision = -1
+                                replyStatus = "Generation cancelled. Incomplete output was discarded."
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Cancel generation") }
+                    }
+                    val localAiDrafts = remember(localModelState.response) { LocalReplyParser.parse(localModelState.response) }
+                    if (generatedForRevision == replyContextRevision && localModelState.response.isNotBlank()) {
                         Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("LOCAL AI DRAFTS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                                Text(localModelState.response, style = MaterialTheme.typography.bodyMedium)
+                                if (localAiDrafts.size == 3) {
+                                    localAiDrafts.forEach { draft ->
+                                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Text(draft.style.label.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                            Text(draft.text, style = MaterialTheme.typography.bodyMedium)
+                                            TextButton(onClick = { clipboardManager.setText(AnnotatedString(draft.text)) }) {
+                                                Text("Copy reply")
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    Text("The model response did not match the required three-option format. Raw output:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(localModelState.response, style = MaterialTheme.typography.bodyMedium)
+                                }
                                 Text("Generated on this device. Review and edit before using; nothing is sent.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
@@ -565,6 +704,194 @@ internal fun LocalAiHomeScreen(onImportHistory: () -> Unit, onNavigate: (String)
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+        }
+    }
+}
+
+
+@Composable
+internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val modelState by localModelRuntime.state.collectAsState()
+    var storedModel by remember(context) { mutableStateOf(LocalModelStore.importedModel(context)) }
+    var status by remember {
+        mutableStateOf(if (storedModel != null) "A local model is stored on this device." else "No local language model is installed.")
+    }
+    var importing by remember { mutableStateOf(false) }
+    var importProgress by remember { mutableStateOf("") }
+    var availableStorageBytes by remember(context) {
+        mutableStateOf(LocalModelStore.availableStorageBytes(context))
+    }
+    var importJob by remember { mutableStateOf<Job?>(null) }
+    var modelLoadJob by remember { mutableStateOf<Job?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null && importJob?.isActive != true) {
+            importJob = scope.launch {
+                importing = true
+                status = "Importing the selected model into private app storage…"
+                importProgress = "Starting model import…"
+                try {
+                    storedModel = LocalModelStore.importModel(context, uri) { copiedBytes, totalBytes ->
+                        withContext(Dispatchers.Main.immediate) {
+                            val copiedMb = copiedBytes / (1024L * 1024L)
+                            availableStorageBytes = LocalModelStore.availableStorageBytes(context)
+                            importProgress = if (totalBytes != null && totalBytes > 0L) {
+                                val totalMb = totalBytes / (1024L * 1024L)
+                                val percent = (copiedBytes * 100L / totalBytes).coerceIn(0L, 100L)
+                                "Copied $copiedMb MB of $totalMb MB ($percent%)"
+                            } else {
+                                "Copied $copiedMb MB"
+                            }
+                        }
+                    }
+                    importProgress = ""
+                    status = "Model imported. Load it when you are ready."
+                } catch (cancelled: CancellationException) {
+                    storedModel = runCatching { LocalModelStore.importedModel(context) }.getOrNull()
+                    importProgress = ""
+                    status = if (storedModel != null) {
+                        "Import cancelled. A complete stored model remains available."
+                    } else {
+                        "Import cancelled. No complete model is currently stored."
+                    }
+                    throw cancelled
+                } catch (memoryError: OutOfMemoryError) {
+                    storedModel = runCatching { LocalModelStore.importedModel(context) }.getOrNull()
+                    importProgress = ""
+                    status = "The device ran out of memory during model import. The staged file was discarded; free memory and try again."
+                } catch (error: Exception) {
+                    storedModel = runCatching { LocalModelStore.importedModel(context) }.getOrNull()
+                    importProgress = ""
+                    status = error.message ?: "Model import failed."
+                } finally {
+                    availableStorageBytes = LocalModelStore.availableStorageBytes(context)
+                    importing = false
+                    importJob = null
+                }
+            }
+        }
+    }
+
+    ElevatedCard {
+        Column(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text("On-device language model", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Choose a .litertlm file already on your device. PhoenixOS does not download models or send conversation data anywhere. To switch models, unload the current model, import its replacement, then load the replacement.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            storedModel?.let { file ->
+                val info = LocalModelProviderRegistry.inspect(file)
+                Text("Stored model · ${file.length() / (1024L * 1024L)} MB", style = MaterialTheme.typography.labelMedium)
+                Text(
+                    info.explanation,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (info.compatible) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
+                )
+            } ?: Text("No model file stored.", style = MaterialTheme.typography.bodyMedium)
+
+            availableStorageBytes?.let { bytes ->
+                val freeMb = bytes / (1024L * 1024L)
+                val freeText = if (freeMb >= 1024L) "${freeMb / 1024L} GB" else "${freeMb} MB"
+                val canImportMinimumModel = LocalModelStore.canImportAtAvailableStorage(bytes)
+                Text(
+                    if (canImportMinimumModel) {
+                        "Free storage: $freeText · PhoenixOS keeps at least 64 MB available during import."
+                    } else {
+                        "Low storage: $freeText free. Free more space before importing a model."
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (canImportMinimumModel) MaterialTheme.colorScheme.onSurfaceVariant
+                    else MaterialTheme.colorScheme.error
+                )
+            }
+
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { picker.launch(arrayOf("*/*")) },
+                    enabled = !importing && !modelState.loading && !modelState.ready,
+                    modifier = Modifier.weight(1f)
+                ) { Text(if (storedModel == null) "Import model" else "Switch model") }
+                OutlinedButton(
+                    onClick = {
+                        if (LocalModelStore.removeImportedModel(context)) {
+                            storedModel = null
+                            availableStorageBytes = LocalModelStore.availableStorageBytes(context)
+                            status = "Stored model and temporary import files removed."
+                        } else {
+                            status = "Could not remove every stored model file."
+                        }
+                    },
+                    enabled = storedModel != null && !modelState.ready && !modelState.loading && !importing,
+                    modifier = Modifier.weight(1f)
+                ) { Text("Remove") }
+            }
+
+            if (importing) {
+                Text(importProgress.ifBlank { "Importing model…" }, style = MaterialTheme.typography.labelSmall)
+                TextButton(
+                    onClick = {
+                        status = "Cancelling model import…"
+                        importJob?.cancel()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Cancel model import") }
+            }
+
+            if (storedModel != null) {
+                val info = LocalModelProviderRegistry.inspect(storedModel!!)
+                Button(
+                    onClick = {
+                        if (modelLoadJob?.isActive != true) {
+                            modelLoadJob = scope.launch {
+                                status = "Loading model with CPU inference…"
+                                try {
+                                    localModelRuntime.load(storedModel!!)
+                                    status = localModelRuntime.state.value.error
+                                        ?: if (localModelRuntime.state.value.ready) "Model is loaded and ready." else "Model could not be loaded."
+                                } catch (cancelled: CancellationException) {
+                                    status = "Model loading cancelled. You can try again when ready."
+                                    throw cancelled
+                                } catch (error: Exception) {
+                                    status = error.message ?: "Model could not be loaded."
+                                } finally {
+                                    modelLoadJob = null
+                                }
+                            }
+                        }
+                    },
+                    enabled = info.compatible && !modelState.loading && !modelState.ready && !importing && modelLoadJob?.isActive != true,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (modelState.loading) "Loading…" else if (modelState.ready) "Model ready" else "Load model") }
+            }
+            if (modelState.loading || modelLoadJob?.isActive == true) {
+                TextButton(
+                    onClick = {
+                        status = "Cancelling model load…"
+                        modelLoadJob?.cancel()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Cancel model load") }
+            }
+            if (modelState.ready) {
+                Text("Active model: ${modelState.modelName ?: "Local model"}", style = MaterialTheme.typography.bodyMedium)
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            localModelRuntime.unload()
+                            status = "Model unloaded and memory released. You can now switch or remove it."
+                        }
+                    },
+                    enabled = !modelState.generating && !modelState.loading,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Unload model to switch or remove") }
+            }
+            Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            modelState.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
         }
     }
 }

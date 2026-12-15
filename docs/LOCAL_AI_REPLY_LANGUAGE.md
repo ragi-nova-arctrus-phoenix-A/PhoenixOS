@@ -1,0 +1,30 @@
+# Local AI reply-language behavior
+
+The Local AI understands English, Hindi, and Hinglish conversation input. Hindi comprehension includes Devanagari text; Hinglish comprehension includes Hindi written in Latin script and mixed-language sentences.
+
+Reply generation defaults to English. The Local AI screen offers an explicit Hinglish choice for users who want suggestions in conversational Hinglish written in Latin script.
+
+There is no Hindi reply-generation mode requirement. Incoming message text and focus hints do not silently change the selected output language. The explicit reply-language setting controls generated drafts; changing it does not translate or rewrite the imported conversation.
+
+The three reply labels (NATURAL, FRIENDLY, THOUGHTFUL), privacy boundaries, and draft-only behavior remain unchanged. No reply is sent automatically.
+
+
+## Runtime and parser safeguards
+
+The runtime checks coroutine cancellation after blocking engine initialization and conversation creation. If cancellation arrives while a native call is finishing, an initialized engine or newly created conversation is released instead of being left attached to a cancelled operation. A cancelled conversation reset also closes the partially created conversation and marks the runtime as not ready.
+
+The reply parser rejects raw model output larger than 12,000 characters before section parsing. This bounds parser work on malformed or unexpectedly verbose local-model output; it does not truncate and accidentally present a partial draft as a valid three-option response.
+
+
+Streamed local-model output is capped at 24,000 characters. If a response exceeds that limit, generation is stopped, the partial text is cleared, and an explanatory error is shown rather than leaving an incomplete draft available for parsing. Native runtime failure paths also re-check coroutine cancellation before publishing ordinary error state, so a cancelled operation is not accidentally reported as a successful return.
+
+
+Context retrieval preserves distinct unsaved message inputs that share the default non-positive database ID; only persisted positive IDs are de-duplicated. Source message text is bounded to 20,000 Unicode code points before sanitization and ranking, in addition to the final prompt character budget. This keeps malformed or unusually large imported rows from forcing unbounded preprocessing while preserving separate unsaved turns.
+
+
+Focused retrieval now fills unused message slots with the newest distinct turns when a topic query has too few matches. The lexical index and context topic-hint extraction both ignore single tokens longer than 64 characters, preventing malformed giant strings from becoming topic terms. Failed or cancelled local generation clears partial streamed text so incomplete drafts are not left selectable in the UI.
+
+
+Prompt input budgets also apply after JSON escaping. Focus hints, sender labels, media MIME/category metadata, descriptions, and transcripts have explicit encoded-character caps, and only four media excerpts are serialized. This prevents quote- and backslash-heavy source text from expanding the prompt beyond its intended size while preserving valid JSON framing.
+
+The parser ignores standalone Markdown code-fence markers around a complete three-option response, so formatting delimiters are not copied into reply drafts. The required option labels and duplicate/extra-option rejection rules remain strict.

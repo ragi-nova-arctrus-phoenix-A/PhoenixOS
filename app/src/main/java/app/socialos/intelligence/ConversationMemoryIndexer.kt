@@ -9,6 +9,8 @@ import app.socialos.data.ConversationMemoryMessageTerms
 import app.socialos.data.ConversationMemoryMessageSignals
 import app.socialos.data.MessageDao
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Progress from one resumable indexing pass over a conversation's complete imported history. */
 data class ConversationMemoryIndexResult(
@@ -16,6 +18,13 @@ data class ConversationMemoryIndexResult(
     val totalIndexed: Int,
     val lastIndexedMessageId: Long,
     val topicSignals: List<ConversationMemoryTerm>
+)
+
+enum class ConversationMemoryIndexStage { KEYWORDS, SIGNALS }
+
+data class ConversationMemoryIndexProgress(
+    val stage: ConversationMemoryIndexStage,
+    val processedMessages: Int
 )
 
 /**
@@ -26,6 +35,9 @@ data class ConversationMemoryIndexResult(
 object ConversationMemoryIndexer {
     private const val BATCH_SIZE = 64
     private const val TERMS_PER_MESSAGE = 8
+    private const val MAX_MESSAGE_CHARS_FOR_INDEXING = 20_000
+    private const val MAX_QUERY_CHARS_FOR_EXPANSION = 4_000
+    private const val MAX_TOKEN_CHARS = 64
     private val tokenPattern = Regex("[\\p{L}\\p{M}\\p{N}]{3,}")
     private val querySynonymGroups = listOf(
         setOf("trip", "travel", "journey", "safar", "यात्रा"),
@@ -39,7 +51,21 @@ object ConversationMemoryIndexer {
         setOf("college", "university", "campus", "कॉलेज", "विश्वविद्यालय"),
         setOf("phone", "mobile", "handset", "फोन", "मोबाइल"),
         setOf("plan", "planning", "schedule", "योजना"),
-        setOf("gift", "present", "tohfa", "उपहार", "तोहफा")
+        setOf("gift", "present", "tohfa", "उपहार", "तोहफा"),
+        setOf("school", "class", "teacher", "study", "padhai", "vidyalaya", "स्कूल", "कक्षा", "शिक्षक", "पढ़ाई", "विद्यालय"),
+        setOf("health", "doctor", "hospital", "clinic", "medicine", "sehat", "tabiyat", "डॉक्टर", "अस्पताल", "दवाई", "स्वास्थ्य", "तबियत"),
+        setOf("wedding", "marriage", "shaadi", "vivah", "शादी", "विवाह"),
+        setOf("event", "party", "function", "celebration", "समारोह", "कार्यक्रम"),
+        setOf("message", "text", "reply", "chat", "baat", "संदेश", "जवाब", "बात"),
+        setOf("friend", "friends", "dost", "yaar", "दोस्त", "मित्र", "यार"),
+        setOf("family", "parivaar", "gharwale", "परिवार", "घरवाले", "कुटुंब"),
+        setOf("brother", "bhai", "bhaiya", "भाई", "भैया"),
+        setOf("sister", "behen", "didi", "बहन", "दीदी"),
+        setOf("mother", "mom", "mum", "maa", "माँ", "माता"),
+        setOf("father", "dad", "papa", "पापा", "पिता"),
+        setOf("shop", "store", "market", "bazaar", "dukan", "दुकान", "बाजार", "मार्केट"),
+        setOf("train", "rail", "railway", "ticket", "station", "ट्रेन", "रेल", "रेलवे", "टिकट", "स्टेशन"),
+        setOf("bus", "metro", "flight", "airport", "बस", "मेट्रो", "विमान", "हवाईजहाज")
     )
     private val stopWords = setOf(
         "the", "and", "for", "that", "this", "with", "you", "your", "are", "was",
@@ -50,7 +76,7 @@ object ConversationMemoryIndexer {
         "hai", "ho", "ki", "ka", "ke", "ko", "me", "mein", "mai", "kya", "kaise",
         "kab", "kyun", "nahi", "nahin", "haan", "han", "tum", "aap", "hum", "mera",
         "meri", "mere", "tera", "teri", "tere", "yeh", "woh", "toh", "bhi", "ab", "liye", "karte", "karti", "karta", "karna", "karne",
-        "kal", "bas", "kar", "karo", "raha", "rahi", "rahe"
+        "kal", "bas", "kar", "karo", "raha", "rahi", "rahe", "main", "mujhe", "tumhe", "tumko", "aapko", "humko", "unko", "usse", "isko"
     )
 
     /**
@@ -61,7 +87,7 @@ object ConversationMemoryIndexer {
     suspend fun indexConversation(
         context: Context,
         conversationKey: String,
-        onProgress: (suspend (processedThisRun: Int) -> Unit)? = null
+        onProgress: (suspend (progress: ConversationMemoryIndexProgress) -> Unit)? = null
     ): ConversationMemoryIndexResult {
         require(conversationKey.isNotBlank())
         var cursor = DatabaseAccess.scope.withAccess {
@@ -75,22 +101,25 @@ object ConversationMemoryIndexer {
             if (batch.isEmpty()) break
 
             // Pure CPU work deliberately happens after the read lease has been released.
-            val batchTerms = batch.map { message ->
-                ConversationMemoryMessageTerms(
-                    messageId = message.id,
-                    observedAt = message.receivedAt,
-                    terms = extractTerms(message.body)
-                )
+            val batchTerms = withContext(Dispatchers.Default) {
+                batch.map { message ->
+                    ConversationMemoryMessageTerms(
+                        messageId = message.id,
+                        observedAt = message.receivedAt,
+                        terms = extractTerms(message.body)
+                    )
+                }
             }
             DatabaseAccess.scope.withAccess {
                 LocalDatabase.get(context).archiveDao().recordConversationMemoryBatch(conversationKey, batchTerms)
             }
             cursor = batch.last().id
             processed += batch.size
-            onProgress?.invoke(processed)
+            onProgress?.invoke(ConversationMemoryIndexProgress(ConversationMemoryIndexStage.KEYWORDS, processed))
             if (batch.size < BATCH_SIZE) break
         }
 
+        var signalProcessed = 0
         var signalCursor = DatabaseAccess.scope.withAccess {
             LocalDatabase.get(context).archiveDao().conversationMemoryIndex(conversationKey)?.lastSignalIndexedMessageId ?: 0L
         }
@@ -101,17 +130,21 @@ object ConversationMemoryIndexer {
             if (signalBatch.isEmpty()) break
 
             // Regex classification is also outside the database lease.
-            val signalInputs = signalBatch.map { message ->
-                ConversationMemoryMessageSignals(
-                    messageId = message.id,
-                    observedAt = message.receivedAt,
-                    signalTypes = extractSignals(message.body)
-                )
+            val signalInputs = withContext(Dispatchers.Default) {
+                signalBatch.map { message ->
+                    ConversationMemoryMessageSignals(
+                        messageId = message.id,
+                        observedAt = message.receivedAt,
+                        signalTypes = extractSignals(message.body)
+                    )
+                }
             }
             DatabaseAccess.scope.withAccess {
                 LocalDatabase.get(context).archiveDao().recordConversationMemorySignalsBatch(conversationKey, signalInputs)
             }
             signalCursor = signalBatch.last().id
+            signalProcessed += signalBatch.size
+            onProgress?.invoke(ConversationMemoryIndexProgress(ConversationMemoryIndexStage.SIGNALS, signalProcessed))
             if (signalBatch.size < BATCH_SIZE) break
         }
 
@@ -131,7 +164,7 @@ object ConversationMemoryIndexer {
         messageDao: MessageDao,
         archiveDao: ArchiveDao,
         conversationKey: String,
-        onProgress: (suspend (processedThisRun: Int) -> Unit)? = null
+        onProgress: (suspend (progress: ConversationMemoryIndexProgress) -> Unit)? = null
     ): ConversationMemoryIndexResult {
         require(conversationKey.isNotBlank())
         var cursor = archiveDao.conversationMemoryIndex(conversationKey)?.lastIndexedMessageId ?: 0L
@@ -139,34 +172,41 @@ object ConversationMemoryIndexer {
         while (true) {
             val batch = messageDao.messagesAfterIdForIndexing(conversationKey, cursor, BATCH_SIZE)
             if (batch.isEmpty()) break
-            val batchTerms = batch.map { message ->
-                ConversationMemoryMessageTerms(
-                    messageId = message.id,
-                    observedAt = message.receivedAt,
-                    terms = extractTerms(message.body)
-                )
+            val batchTerms = withContext(Dispatchers.Default) {
+                batch.map { message ->
+                    ConversationMemoryMessageTerms(
+                        messageId = message.id,
+                        observedAt = message.receivedAt,
+                        terms = extractTerms(message.body)
+                    )
+                }
             }
             archiveDao.recordConversationMemoryBatch(conversationKey, batchTerms)
             cursor = batch.last().id
             processed += batch.size
-            onProgress?.invoke(processed)
+            onProgress?.invoke(ConversationMemoryIndexProgress(ConversationMemoryIndexStage.KEYWORDS, processed))
             if (batch.size < BATCH_SIZE) break
         }
         // This cursor is separate from keyword indexing so a future app update can
         // backfill newly introduced signal types across already-indexed old messages.
+        var signalProcessed = 0
         var signalCursor = archiveDao.conversationMemoryIndex(conversationKey)?.lastSignalIndexedMessageId ?: 0L
         while (true) {
             val signalBatch = messageDao.messagesAfterIdForIndexing(conversationKey, signalCursor, BATCH_SIZE)
             if (signalBatch.isEmpty()) break
-            val signalInputs = signalBatch.map { message ->
-                ConversationMemoryMessageSignals(
-                    messageId = message.id,
-                    observedAt = message.receivedAt,
-                    signalTypes = extractSignals(message.body)
-                )
+            val signalInputs = withContext(Dispatchers.Default) {
+                signalBatch.map { message ->
+                    ConversationMemoryMessageSignals(
+                        messageId = message.id,
+                        observedAt = message.receivedAt,
+                        signalTypes = extractSignals(message.body)
+                    )
+                }
             }
             archiveDao.recordConversationMemorySignalsBatch(conversationKey, signalInputs)
             signalCursor = signalBatch.last().id
+            signalProcessed += signalBatch.size
+            onProgress?.invoke(ConversationMemoryIndexProgress(ConversationMemoryIndexStage.SIGNALS, signalProcessed))
             if (signalBatch.size < BATCH_SIZE) break
         }
         val index = archiveDao.conversationMemoryIndex(conversationKey)
@@ -199,35 +239,48 @@ object ConversationMemoryIndexer {
 
     /** Candidate markers only; the source message remains the evidence and must be reviewed. */
     internal fun extractSignals(body: String): List<String> =
-        signalPatterns.filterValues { patterns -> patterns.any { it.containsMatchIn(body) } }.keys.toList()
+        signalPatterns.filterValues { patterns ->
+            patterns.any { it.containsMatchIn(body.take(MAX_MESSAGE_CHARS_FOR_INDEXING)) }
+        }.keys.toList()
 
     /** Route explicit questions about plans, promises, decisions and dates to their evidence rows. */
     internal fun signalTypesForQuery(query: String): List<String> {
-        val text = query.lowercase(Locale.ROOT)
+        val text = query.take(MAX_QUERY_CHARS_FOR_EXPANSION).lowercase(Locale.ROOT)
+        fun containsTerm(term: String): Boolean {
+            val phrasePattern = term.split(Regex("""\s+"""))
+                .joinToString("""\s+""") { Regex.escape(it) }
+            return Regex(
+                """(?<![\p{L}\p{M}\p{N}])$phrasePattern(?![\p{L}\p{M}\p{N}])"""
+            ).containsMatchIn(text)
+        }
         return buildList {
-            if (listOf("plan", "planning", "meet", "meeting", "trip", "schedule", "visit", "milte", "jana", "जाना", "मिलना").any { text.contains(it) }) add("plan")
-            if (listOf("promise", "commit", "will", "send", "share", "call", "bhej", "karunga", "कर दू", "भेज दू").any { text.contains(it) }) add("commitment")
-            if (listOf("decide", "decision", "agree", "agreed", "final", "confirm", "तय", "सहमत", "फाइनल").any { text.contains(it) }) add("decision")
-            if (listOf("when", "date", "tomorrow", "today", "tonight", "next week", "weekend", "deadline", "kal", "parso", "कल", "परसों", "हफ्ते").any { text.contains(it) }) add("date")
+            if (listOf("plan", "planning", "meet", "meeting", "trip", "schedule", "visit", "milte", "jana", "जाना", "मिलना").any(::containsTerm)) add("plan")
+            if (listOf("promise", "commit", "will", "send", "share", "call", "bhej", "karunga", "कर दू", "भेज दू").any(::containsTerm)) add("commitment")
+            if (listOf("decide", "decision", "agree", "agreed", "final", "confirm", "तय", "सहमत", "फाइनल").any(::containsTerm)) add("decision")
+            if (listOf("when", "date", "tomorrow", "today", "tonight", "next week", "weekend", "deadline", "kal", "parso", "कल", "परसों", "हफ्ते").any(::containsTerm)) add("date")
         }.distinct()
     }
 
     /** Transparent lexical expansion, not embedding-based semantic search. */
     internal fun expandQueryTerms(query: String, maxTerms: Int = 24): List<String> {
         require(maxTerms > 0)
-        val base = tokenPattern.findAll(query.lowercase(Locale.ROOT)).map { it.value }
+        val boundedQuery = query.take(MAX_QUERY_CHARS_FOR_EXPANSION)
+        val base = tokenPattern.findAll(boundedQuery.lowercase(Locale.ROOT)).map { it.value }
+            .filter { it.length <= MAX_TOKEN_CHARS }
             .filterNot { it in stopWords }.distinct().toList()
         val expanded = LinkedHashSet<String>()
+        // Preserve every distinct user-entered term before spending the budget on synonyms.
+        base.forEach { expanded += it }
         base.forEach { term ->
-            expanded += term
             querySynonymGroups.firstOrNull { term in it }?.forEach { expanded += it }
         }
         return expanded.take(maxTerms)
     }
 
     internal fun extractTerms(body: String): List<String> =
-        tokenPattern.findAll(body.lowercase(Locale.ROOT))
+        tokenPattern.findAll(body.take(MAX_MESSAGE_CHARS_FOR_INDEXING).lowercase(Locale.ROOT))
             .map { it.value }
+            .filter { it.length <= MAX_TOKEN_CHARS }
             .filterNot { it in stopWords || it.all(Char::isDigit) }
             .groupingBy { it }
             .eachCount()

@@ -56,6 +56,9 @@ import app.socialos.intelligence.CommunicationStyleAnalyzer
 import app.socialos.intelligence.CommunicationStyleProfile
 import app.socialos.intelligence.WritingStyleDeviation
 import app.socialos.intelligence.WritingStyleDeviationAnalyzer
+import app.socialos.intelligence.WritingStyleSampleParser
+import app.socialos.intelligence.LocalModelProviderRegistry
+import app.socialos.intelligence.LocalModelRuntimeAdapter
 import app.socialos.intelligence.ScreenshotChatParser
 import app.socialos.intelligence.ScreenshotOcrLine
 import app.socialos.intelligence.ScreenshotChatParseResult
@@ -72,6 +75,7 @@ import app.socialos.media.LocalDocumentTextExtractor
 import app.socialos.media.LocalAudioTranscriptionAnalyzer
 import app.socialos.media.LocalSpeechModelManager
 import app.socialos.media.TemporaryMediaCacheCleanup
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -116,6 +120,12 @@ private data class ImportSaveResult(val insertedMessages: Int, val alreadyImport
 private fun PhoenixOSHome() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val localModelRuntime = remember(context) {
+        LocalModelProviderRegistry.createRuntime(context.applicationContext, "google-litert-lm")
+    }
+    DisposableEffect(localModelRuntime) {
+        onDispose { localModelRuntime.close() }
+    }
     var importStatus by remember { mutableStateOf("Choose a WhatsApp .txt export to inspect it privately.") }
     var importing by remember { mutableStateOf(false) }
     var importedCount by remember { mutableIntStateOf(0) }
@@ -157,9 +167,11 @@ private fun PhoenixOSHome() {
     var styleReviewCursorId by remember { mutableLongStateOf(0L) }
     var styleReviewHasMore by remember { mutableStateOf(false) }
     var styleReviewLoadingMore by remember { mutableStateOf(false) }
+    var styleReviewLoadStatus by remember { mutableStateOf("") }
     var screenshotOcrText by remember { mutableStateOf("") }
     var screenshotOcrStatus by remember { mutableStateOf("") }
     var screenshotOcrBusy by remember { mutableStateOf(false) }
+    var manualStyleSampleText by remember { mutableStateOf("") }
     var screenshotPages by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var screenshotChatParse by remember { mutableStateOf<ScreenshotChatParseResult?>(null) }
     var screenshotReviewedMessages by remember { mutableStateOf<List<ScreenshotReviewedMessage>>(emptyList()) }
@@ -194,7 +206,7 @@ private fun PhoenixOSHome() {
             WhatsAppMediaZipImport.deleteAbandonedTemporaryArchives(context.cacheDir)
             TemporaryMediaCacheCleanup.deleteStaleTemporaryFiles(context.cacheDir)
         }
-        val startup = runCatching { analyzeTrustedCommunicationStyle(context) }
+        val startup = runCatchingCancellable { analyzeTrustedCommunicationStyle(context) }
         startup.onSuccess { styleProfile = it }
         startup.exceptionOrNull()?.let { error ->
             if (error is DatabaseKeyUnavailableException) {
@@ -279,14 +291,14 @@ private fun PhoenixOSHome() {
                 speechModelStatus = "Importing and validating the model locally…"
                 val wasEnabled = speechTranscriptionEnabled
                 if (wasEnabled) {
-                    runCatching { LocalSpeechModelManager.setTranscriptionEnabled(context, false) }
+                    runCatchingCancellable { LocalSpeechModelManager.setTranscriptionEnabled(context, false) }
                     speechTranscriptionEnabled = false
                 }
-                val imported = runCatching { LocalSpeechModelManager.importModel(context, uri) }
+                val imported = runCatchingCancellable { LocalSpeechModelManager.importModel(context, uri) }
                 if (imported.isSuccess) {
                     speechModelInstalled = true
                     if (wasEnabled) {
-                        val activated = runCatching {
+                        val activated = runCatchingCancellable {
                             LocalSpeechModelManager.setTranscriptionEnabled(context, true)
                         }
                         speechTranscriptionEnabled = activated.getOrDefault(false)
@@ -300,7 +312,7 @@ private fun PhoenixOSHome() {
                     }
                 } else {
                     if (wasEnabled) {
-                        speechTranscriptionEnabled = runCatching {
+                        speechTranscriptionEnabled = runCatchingCancellable {
                             LocalSpeechModelManager.setTranscriptionEnabled(context, true)
                         }.getOrDefault(false)
                     }
@@ -341,11 +353,11 @@ private fun PhoenixOSHome() {
                 mediaZipStatus = "Optional: select the companion ZIP to match exported media."
                 importStatus = "Reading and identifying participants on this device…"
                 val parsedExport = withContext(Dispatchers.IO) {
-                    runCatching { readWhatsAppExport(context, uri) }
+                    runCatchingCancellable { readWhatsAppExport(context, uri) }
                 }
                 val result = if (parsedExport.isSuccess) {
                     val parsed = parsedExport.getOrThrow()
-                    runCatching {
+                    runCatchingCancellable {
                         DatabaseAccess.scope.withAccess {
                         val archive = LocalDatabase.get(context).archiveDao()
                         val identity = archive.identity()
@@ -403,11 +415,11 @@ private fun PhoenixOSHome() {
                 importing = true
                 mediaZipStatus = "Inspecting the companion ZIP locally…"
                 val result = withContext(Dispatchers.IO) {
-                    runCatching {
+                    runCatchingCancellable {
                         val matches = WhatsAppMediaZipImport.inspect(
                             context, uri, preview!!.messages.flatMap { it.attachmentFileNames }.distinct()
                         )
-                        val persisted = runCatching {
+                        val persisted = runCatchingCancellable {
                             context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }.isSuccess
                         matches to persisted
@@ -595,7 +607,7 @@ private fun PhoenixOSHome() {
                                         screenshotSequenceWarnings = emptyList()
                                         screenshotOverlapRemoved = 0
                                         val orderedPages = screenshotPages.toList()
-                                        val result = runCatching {
+                                        val result = runCatchingCancellable {
                                             ScreenshotPageProcessor.extract(context, orderedPages)
                                         }
                                         result.onSuccess { extracted ->
@@ -781,7 +793,7 @@ private fun PhoenixOSHome() {
                                         scope.launch {
                                             screenshotChatImportBusy = true
                                             screenshotChatImportStatus = "Saving reviewed messages to the encrypted local archive…"
-                                            val result = runCatching {
+                                            val result = runCatchingCancellable {
                                                 withContext(Dispatchers.IO) {
                                                     saveScreenshotChatImport(
                                                         context,
@@ -840,7 +852,7 @@ private fun PhoenixOSHome() {
                                             mediaAnalysisBusyId = attachment.attachmentId
                                             mediaAnalysisStatus = "Analysing ${attachment.fileName ?: "attachment"} locally…"
                                             val result = withContext(Dispatchers.IO) {
-                                                runCatching {
+                                                runCatchingCancellable {
                                                     val source = attachment.sourceUri ?: error("The selected ZIP is no longer available. Re-import it and choose the companion ZIP.")
                                                     val fileName = attachment.fileName ?: error("This attachment has no filename to match.")
                                                     val analysis = WhatsAppMediaZipImport.process(
@@ -1006,7 +1018,7 @@ private fun PhoenixOSHome() {
                                         importing = true
                                         importStatus = "Adding this export to your encrypted archive…"
                                         val result = withContext(Dispatchers.IO) {
-                                            runCatching {
+                                            runCatchingCancellable {
                                                 saveWhatsAppImport(
                                                     context,
                                                     currentPreview,
@@ -1049,7 +1061,12 @@ private fun PhoenixOSHome() {
                 item { Text("$importedCount new messages added to the archive.", style = MaterialTheme.typography.labelMedium) }
             }
             if (selectedSection == "Local AI") item {
-                LocalAiHomeScreen(onImportHistory = { selectedSection = "Conversations" }, onNavigate = { destination -> selectedSection = destination })
+                LocalAiHomeScreen(
+                    localModelRuntime = localModelRuntime,
+                    styleProfile = styleProfile,
+                    onImportHistory = { selectedSection = "Conversations" },
+                    onNavigate = { destination -> selectedSection = destination }
+                )
             }
             if (selectedSection == "Communication Profile") item {
                 ElevatedCard {
@@ -1129,17 +1146,32 @@ private fun PhoenixOSHome() {
                                 OutlinedButton(onClick = {
                                     scope.launch {
                                         styleReviewLoadingMore = true
-                                        val page = DatabaseAccess.scope.withAccess {
-                                            LocalDatabase.get(context).messageDao().unreviewedOutgoingStyleReviewPageAfter(styleReviewCursorAt, styleReviewCursorId)
+                                        styleReviewLoadStatus = ""
+                                        try {
+                                            val page = DatabaseAccess.scope.withAccess {
+                                                LocalDatabase.get(context).messageDao()
+                                                    .unreviewedOutgoingStyleReviewPageAfter(styleReviewCursorAt, styleReviewCursorId)
+                                            }
+                                            val visible = page.take(20)
+                                            styleReviewCandidates = (styleReviewCandidates + visible).distinctBy { it.id }
+                                            visible.lastOrNull()?.let {
+                                                styleReviewCursorAt = it.receivedAt
+                                                styleReviewCursorId = it.id
+                                            }
+                                            styleReviewHasMore = page.size > 20
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (_: Exception) {
+                                            styleReviewLoadStatus = "Could not load the next review page. Please try again."
+                                        } finally {
+                                            styleReviewLoadingMore = false
                                         }
-                                        val visible = page.take(20)
-                                        styleReviewCandidates = (styleReviewCandidates + visible).distinctBy { it.id }
-                                        visible.lastOrNull()?.let { styleReviewCursorAt = it.receivedAt; styleReviewCursorId = it.id }
-                                        styleReviewHasMore = page.size > 20
-                                        styleReviewLoadingMore = false
                                     }
                                 }, enabled = !styleReviewLoadingMore, modifier = Modifier.fillMaxWidth()) {
                                     Text(if (styleReviewLoadingMore) "Loading…" else "Load next 20 messages")
+                                }
+                                if (styleReviewLoadStatus.isNotBlank()) {
+                                    Text(styleReviewLoadStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                                 }
                             }
                         if (styleReviewRecent.isNotEmpty()) {
@@ -1223,7 +1255,7 @@ private fun PhoenixOSHome() {
                                     styleScanning = true
                                     styleDeviation = null
                                     styleScanStatus = "Comparing message patterns locally…"
-                                    val result = runCatching {
+                                    val result = runCatchingCancellable {
                                         val inputs = DatabaseAccess.scope.withAccess {
                                             val dao = LocalDatabase.get(context).messageDao()
                                             dao.trustedOutgoingForStyleAnalysisExcluding(conversationKeyToCheck) to
@@ -1296,28 +1328,24 @@ private fun PhoenixOSHome() {
                                 maxLines = 8,
                                 modifier = Modifier.fillMaxWidth()
                             )
+                            Text(
+                                "${screenshotOcrText.lineSequence().count { it.isNotBlank() }} messages detected · 8 minimum · 2,000 maximum",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                             Button(
                                 onClick = {
                                     val screenshotSampleText = screenshotOcrText
                                     scope.launch {
                                         styleScanning = true
-                                        val result = runCatching {
+                                        val result = runCatchingCancellable {
                                             val baseline = DatabaseAccess.scope.withAccess {
                                                 LocalDatabase.get(context).messageDao().trustedOutgoingForStyleAnalysis()
                                             }
-                                            val now = System.currentTimeMillis()
-                                            val sample = screenshotSampleText.lineSequence().map { it.trim() }.filter { it.isNotBlank() }
-                                                .mapIndexed { index, body ->
-                                                    SocialMessage(
-                                                        id = (index + 1).toLong(),
-                                                        platform = "Screenshot OCR",
-                                                        sender = "You",
-                                                        body = body,
-                                                        receivedAt = now + index,
-                                                        conversationKey = "local-screenshot-review",
-                                                        isOutgoing = true
-                                                    )
-                                                }.toList()
+                                            val sample = WritingStyleSampleParser.parseLines(
+                                                screenshotSampleText,
+                                                sourceLabel = "Screenshot OCR"
+                                            )
                                             withContext(Dispatchers.Default) {
                                                 WritingStyleDeviationAnalyzer.compare(baseline, sample)
                                             }
@@ -1333,15 +1361,85 @@ private fun PhoenixOSHome() {
                                         styleScanning = false
                                     }
                                 },
-                                enabled = !styleScanning && screenshotOcrText.lineSequence().count { it.isNotBlank() } >= 8,
+                                enabled = !styleScanning && screenshotOcrText.lineSequence().count { it.isNotBlank() } in 8..WritingStyleSampleParser.MAX_SAMPLE_MESSAGES,
                                 modifier = Modifier.fillMaxWidth()
                             ) { Text(if (styleScanning) "Checking…" else "Compare selected messages with my style") }
                         }
+                        HorizontalDivider()
+                        Text("Paste a text sample", style = MaterialTheme.typography.titleSmall)
+                        Text("For exports that are not supported yet, paste only messages you wrote. Put one message on each line; blank lines are ignored. The comparison uses only messages you explicitly approved as your own writing. This text is compared locally and is not imported into your archive.", style = MaterialTheme.typography.bodySmall)
+                        OutlinedTextField(
+                            value = manualStyleSampleText,
+                            onValueChange = { manualStyleSampleText = it },
+                            label = { Text("Your messages, one per line") },
+                            minLines = 4,
+                            maxLines = 8,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Text(
+                            "${manualStyleSampleText.lineSequence().count { it.isNotBlank() }} messages detected · 8 minimum · 2,000 maximum",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Button(
+                            onClick = {
+                                val pastedText = manualStyleSampleText
+                                scope.launch {
+                                    styleScanning = true
+                                    styleDeviation = null
+                                    styleScanStatus = "Comparing pasted messages locally…"
+                                    val result = runCatchingCancellable {
+                                        val baseline = DatabaseAccess.scope.withAccess {
+                                            LocalDatabase.get(context).messageDao().trustedOutgoingForStyleAnalysis()
+                                        }
+                                        val sample = WritingStyleSampleParser.parseLines(pastedText)
+                                        withContext(Dispatchers.Default) {
+                                            WritingStyleDeviationAnalyzer.compare(baseline, sample)
+                                        }
+                                    }
+                                    result.onSuccess { deviation ->
+                                        styleDeviation = deviation
+                                        styleScanStatus = when {
+                                            deviation == null -> "Not enough data. At least 30 approved baseline messages and 8 non-empty sample lines are required."
+                                            deviation.needsReview -> "This pasted sample differs from your baseline enough to review. This is not proof of another author."
+                                            else -> "No strong writing-style difference was detected in the pasted sample."
+                                        }
+                                    }.onFailure { styleScanStatus = it.message ?: "Could not compare pasted messages." }
+                                    styleScanning = false
+                                }
+                            },
+                            enabled = !styleScanning && manualStyleSampleText.lineSequence().count { it.isNotBlank() } in 8..WritingStyleSampleParser.MAX_SAMPLE_MESSAGES,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (styleScanning) "Checking…" else "Compare pasted messages") }
+                        TextButton(
+                            onClick = {
+                                manualStyleSampleText = ""
+                                styleDeviation = null
+                                styleScanStatus = ""
+                            },
+                            enabled = manualStyleSampleText.isNotBlank() && !styleScanning
+                        ) { Text("Clear pasted sample") }
                         if (styleScanStatus.isNotBlank()) Text(styleScanStatus, style = MaterialTheme.typography.bodySmall)
                         styleDeviation?.let { result ->
-                            Text("Difference score: ${result.differenceScore}/100 · Review threshold: 30", style = MaterialTheme.typography.titleSmall)
+                            Text("Heuristic style-difference index: ${result.differenceScore}/100 · Review cue: ${WritingStyleDeviationAnalyzer.REVIEW_THRESHOLD}", style = MaterialTheme.typography.titleSmall)
+                            Text("This index averages normalized writing-style differences. It is a review aid, not a calibrated identity score or author probability.", style = MaterialTheme.typography.bodySmall)
                             Text("Compared ${result.sampleMessageCount} messages against ${result.baselineMessageCount} baseline messages.", style = MaterialTheme.typography.bodySmall)
-                            if (result.notableDifferences.isNotEmpty()) Text("Largest differences: ${result.notableDifferences.joinToString()}", style = MaterialTheme.typography.bodySmall)
+                            if (result.featureDifferences.isNotEmpty()) {
+                                Text("Style signals", style = MaterialTheme.typography.labelLarge)
+                                result.featureDifferences.forEach { difference ->
+                                    Text(
+                                        difference.feature + ": " + difference.baselineValue + " → " +
+                                            difference.sampleValue + " · " + difference.differencePoints +
+                                            (if (difference.differenceKind == "percentage points") " percentage-point gap" else "% relative difference"),
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                            }
+                            Text(
+                                "Evidence volume: " + result.evidenceVolume +
+                                    ". This describes sample size, not the likelihood of a particular author.",
+                                style = MaterialTheme.typography.bodySmall
+                            )
                             if (result.exampleMessages.isNotEmpty()) {
                                 Text("Example messages in the checked sample", style = MaterialTheme.typography.labelLarge)
                                 result.exampleMessages.forEach { excerpt -> Text("“${excerpt}”", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -1354,6 +1452,9 @@ private fun PhoenixOSHome() {
             if (selectedSection == "Conversations") item { ConversationArchiveCard() }
             if (selectedSection == "People") item { ContactsManagerCard() }
             if (selectedSection == "Relationship Map") item { RelationshipMapCard() }
+            if (selectedSection == "Settings") item {
+                LocalModelSettingsCard(localModelRuntime)
+            }
             if (selectedSection == "Settings") item {
                 ElevatedCard {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1406,7 +1507,7 @@ private fun PhoenixOSHome() {
                                 onCheckedChange = { enabled ->
                                     scope.launch {
                                         speechModelBusy = true
-                                        val result = runCatching {
+                                        val result = runCatchingCancellable {
                                             LocalSpeechModelManager.setTranscriptionEnabled(context, enabled)
                                         }
                                         if (result.isSuccess) {
@@ -1433,7 +1534,7 @@ private fun PhoenixOSHome() {
                                 onClick = {
                                     scope.launch {
                                         speechModelBusy = true
-                                        val result = runCatching { LocalSpeechModelManager.removeModel(context) }
+                                        val result = runCatchingCancellable { LocalSpeechModelManager.removeModel(context) }
                                         if (result.isSuccess) {
                                             speechModelInstalled = false
                                             speechTranscriptionEnabled = false

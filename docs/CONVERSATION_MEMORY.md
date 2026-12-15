@@ -26,3 +26,8 @@ Persistent AI-generated summaries, event/plan extraction, contradiction handling
 ## Resource and privacy policy
 
 Indexing runs on-device on bounded batches and does not require loading the entire archive or an AI model into memory. Conversation content and the derived index remain in the encrypted local database. No cloud AI, remote processing, analytics, or message sending is involved. Indexing is currently initiated when the user prepares local context for a conversation or a manually linked person thread.
+
+
+## Analysis bounds
+
+Keyword extraction, signal detection, and query expansion operate on bounded text windows: at most 20,000 characters per message and 4,000 characters per query. This prevents unusually large imported messages or pasted questions from causing unbounded lexical-analysis work. The index remains extractive: terms and candidate signal types point back to original message IDs and do not replace source messages or create factual summaries. Text beyond the analysis window is not used for these lexical hints.

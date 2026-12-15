@@ -38,7 +38,9 @@ object LocalModelMemoryPolicy {
             estimatedRuntimeBytes + systemReserveBytes
         }
 
-        val accepted = !lowMemory && availableBytes >= required
+        // Long.MAX_VALUE is the overflow sentinel, not an attainable safe
+        // threshold. Reject it even if a synthetic caller reports that much memory.
+        val accepted = !lowMemory && required != Long.MAX_VALUE && availableBytes >= required
         val explanation = when {
             lowMemory -> "Android reports low-memory conditions. Close other apps and try loading the model again."
             !accepted -> "This model may need about ${formatBytes(required)} of free memory including system headroom, but Android reports ${formatBytes(availableBytes)} available. Choose a smaller quantised model or free memory first."

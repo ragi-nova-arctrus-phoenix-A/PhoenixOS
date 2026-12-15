@@ -2,6 +2,8 @@ package app.socialos.intelligence
 
 import app.socialos.data.SocialMessage
 import java.util.Locale
+import java.util.Collections
+import java.util.IdentityHashMap
 
 /** Explainable, bounded context selected entirely from the local archive. */
 data class LocalContextBundle(
@@ -36,9 +38,17 @@ object LocalContextEngine {
         "was", "were", "have", "has", "had", "but", "not", "what", "when",
         "where", "how", "why", "who", "from", "they", "them", "then",
         "there", "their", "about", "just", "like", "okay", "yeah", "yes",
-        "hey", "hello", "will", "would", "could", "should", "can", "did"
+        "hey", "hello", "will", "would", "could", "should", "can", "did",
+        "hai", "hain", "tha", "thi", "aur", "ho", "ki", "ka", "ke", "ko",
+        "me", "mein", "mai", "kya", "kaise", "kab", "kyun", "nahi", "nahin",
+        "haan", "han", "tum", "aap", "hum", "mera", "meri", "mere", "tera",
+        "teri", "tere", "yeh", "woh", "toh", "bhi", "ab", "liye", "karte",
+        "karti", "karta", "karna", "karne", "kal", "bas", "kar", "karo",
+        "raha", "rahi", "rahe", "phir", "main", "mujhe", "tumhe", "tumko", "aapko", "humko", "unko", "usse", "isko"
     )
     private const val RECENT_CONTINUITY_WINDOW = 4
+    private const val MAX_SOURCE_MESSAGE_CHARS = 20_000
+    private const val MAX_TOKEN_CHARS = 64
 
     fun build(
         newestFirst: List<SocialMessage>,
@@ -49,11 +59,23 @@ object LocalContextEngine {
         require(maxMessages > 0) { "maxMessages must be positive" }
         require(maxCharacters > 0) { "maxCharacters must be positive" }
 
-        val cleanMessages = newestFirst
-            .filter { it.body.isNotBlank() }
-            .distinctBy { it.id }
-            .sortedByDescending { it.receivedAt }
-            .map { it.copy(body = sanitize(it.body)) }
+        val seenPersistedIds = HashSet<Long>()
+        val originalOrder = IdentityHashMap<SocialMessage, Int>()
+        val cleanMessages = newestFirst.withIndex()
+            .filter { it.value.body.isNotEmpty() }
+            .sortedWith(
+                compareByDescending<IndexedValue<SocialMessage>> { it.value.receivedAt }
+                    .thenByDescending { it.index }
+            )
+            .filter { indexed ->
+                val message = indexed.value
+                message.id <= 0L || seenPersistedIds.add(message.id)
+            }
+            .map { indexed ->
+                indexed.value.copy(
+                    body = sanitize(indexed.value.body.takeCodePoints(MAX_SOURCE_MESSAGE_CHARS))
+                ).also { originalOrder[it] = indexed.index }
+            }
             .filter { it.body.isNotBlank() }
 
         val focusTerms = ConversationMemoryIndexer.expandQueryTerms(userFocus).toSet()
@@ -78,46 +100,121 @@ object LocalContextEngine {
             val reservedRecentCount = minOf(recent.size, maxOf(1, maxMessages / 4))
             val reservedRecent = recent.take(reservedRecentCount)
             val relevantSlots = (maxMessages - reservedRecent.size).coerceAtLeast(0)
-            (rankedRelevant.filterNot { candidate -> reservedRecent.any { it.id == candidate.id } }
-                .take(relevantSlots) + reservedRecent).distinctBy { it.id }
+            fun sameMessage(left: SocialMessage, right: SocialMessage): Boolean =
+                if (left.id > 0L) right.id == left.id else left === right
+
+            val focused = rankedRelevant.filterNot { candidate ->
+                reservedRecent.any { recentMessage -> sameMessage(candidate, recentMessage) }
+            }.take(relevantSlots)
+            val prioritized = focused + reservedRecent
+            // If the focus terms match fewer rows than the available budget, fill the
+            // remaining slots with the newest distinct turns instead of returning a
+            // needlessly sparse context bundle.
+            val fallback = cleanMessages.filterNot { candidate ->
+                prioritized.any { selected -> sameMessage(candidate, selected) }
+            }.take((maxMessages - prioritized.size).coerceAtLeast(0))
+            val merged = prioritized + fallback
+            val seenPersisted = HashSet<Long>()
+            val seenUnsaved = Collections.newSetFromMap(IdentityHashMap<SocialMessage, Boolean>())
+            merged.filter { candidate ->
+                if (candidate.id > 0L) seenPersisted.add(candidate.id) else seenUnsaved.add(candidate)
+            }
         }.take(maxMessages)
 
         val chosen = mutableListOf<SocialMessage>()
+        val selectedCandidates = mutableListOf<SocialMessage>()
         var usedCharacters = 0
         for (message in candidates) {
             val remaining = maxCharacters - usedCharacters
             if (remaining <= 0) break
-            val clipped = message.body.take(remaining)
+            val clipped = message.body.takeUtf16Safely(remaining)
             if (clipped.isBlank()) continue
+            selectedCandidates += message
             chosen += message.copy(body = clipped)
             usedCharacters += clipped.length
             if (clipped.length < message.body.length) break
         }
 
-        val chronological = chosen.sortedBy { it.receivedAt }
+        val chronological = chosen.indices
+            .sortedWith(
+                compareBy<Int> { selectedCandidates[it].receivedAt }
+                    .thenBy { originalOrder[selectedCandidates[it]] ?: it }
+            )
+            .map { chosen[it] }
         val topicHints = chronological.flatMap { terms(it.body) }
             .filterNot { it in stopWords }
             .groupingBy { it }.eachCount().entries
             .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
             .take(5).map { it.key }
 
-        val selectedIds = chosen.map { it.id }.toSet()
+        // Track selection against the pre-copy candidates: output clipping creates new
+        // SocialMessage instances, but unsaved rows still need their original identity.
+        val selectedPersistedIds = selectedCandidates.filter { it.id > 0L }.map { it.id }.toSet()
+        val selectedUnsaved = Collections.newSetFromMap(IdentityHashMap<SocialMessage, Boolean>())
+        selectedCandidates.filter { it.id <= 0L }.forEach { selectedUnsaved.add(it) }
+        fun isSelected(message: SocialMessage): Boolean =
+            if (message.id > 0L) message.id in selectedPersistedIds else selectedUnsaved.contains(message)
         return LocalContextBundle(
             messages = chronological,
             totalAvailable = cleanMessages.size,
             omittedCount = (cleanMessages.size - chronological.size).coerceAtLeast(0),
             topicHints = topicHints,
             characterCount = usedCharacters,
-            focusMatchedCount = rankedRelevant.count { it.id in selectedIds },
-            recentContinuityCount = recent.count { it.id in selectedIds }
+            focusMatchedCount = rankedRelevant.count(::isSelected),
+            recentContinuityCount = recent.count(::isSelected)
         )
     }
 
     private fun terms(value: String): Set<String> =
         tokenPattern.findAll(value.lowercase(Locale.ROOT)).map { it.value }
+            .filter { it.length <= MAX_TOKEN_CHARS }
             .filterNot { it in stopWords }.toSet()
 
-    private fun sanitize(value: String): String =
-        value.replace(Regex("[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]"), " ")
-            .replace(Regex("\\s+"), " ").trim()
+    /** Truncates to a UTF-16 budget without leaving an unmatched surrogate. */
+    private fun String.takeUtf16Safely(maxChars: Int): String {
+        if (maxChars <= 0 || isEmpty()) return ""
+        var end = minOf(maxChars, length)
+        if (end < length && end > 0 &&
+            Character.isHighSurrogate(this[end - 1]) && Character.isLowSurrogate(this[end])
+        ) end--
+        return substring(0, end)
+    }
+
+    /** Truncates by Unicode code point so an imported emoji is never split. */
+    private fun String.takeCodePoints(maxCodePoints: Int): String {
+        if (maxCodePoints <= 0 || isEmpty()) return ""
+        val count = codePointCount(0, length)
+        return if (count <= maxCodePoints) this else substring(0, offsetByCodePoints(0, maxCodePoints))
+    }
+
+    private fun sanitize(value: String): String {
+        val unicodeSafe = buildString {
+            var index = 0
+            while (index < value.length) {
+                val current = value[index]
+                when {
+                    Character.isHighSurrogate(current) && index + 1 < value.length &&
+                        Character.isLowSurrogate(value[index + 1]) -> {
+                        append(current)
+                        append(value[index + 1])
+                        index += 2
+                    }
+                    Character.isSurrogate(current) -> {
+                        append('�')
+                        index++
+                    }
+                    current == '\n' || current == '\r' || current == '\t' ||
+                        Character.isISOControl(current) -> {
+                        append(' ')
+                        index++
+                    }
+                    else -> {
+                        append(current)
+                        index++
+                    }
+                }
+            }
+        }
+        return unicodeSafe.replace(Regex("\\s+"), " ").trim()
+    }
 }

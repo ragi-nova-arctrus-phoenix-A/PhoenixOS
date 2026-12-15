@@ -44,6 +44,46 @@ class TemporaryMediaProcessorTest {
     }
 
     @Test
+    fun deletesStagedFileWhenAnalyzerThrows() = runBlocking {
+        val cache = Files.createTempDirectory("phoenix-media-test").toFile()
+        try {
+            val failure = runCatching {
+                TemporaryMediaProcessor.stageAndProcess(
+                    ByteArrayInputStream("media".toByteArray()), cache
+                ) { file ->
+                    assertTrue(file.exists())
+                    error("Analyzer failed.")
+                }
+            }.exceptionOrNull()
+            assertTrue(failure is IllegalStateException)
+            assertTrue(cache.listFiles().orEmpty().isEmpty())
+        } finally {
+            cache.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun deletesStagedFileWhenAnalysisTimesOut() = runBlocking {
+        val cache = Files.createTempDirectory("phoenix-media-test").toFile()
+        try {
+            val failure = runCatching {
+                TemporaryMediaProcessor.stageAndProcess(
+                    ByteArrayInputStream("media".toByteArray()),
+                    cache,
+                    timeoutMillis = 25
+                ) {
+                    kotlinx.coroutines.delay(100)
+                    "unreachable"
+                }
+            }.exceptionOrNull()
+            assertTrue(failure is kotlinx.coroutines.TimeoutCancellationException)
+            assertTrue(cache.listFiles().orEmpty().isEmpty())
+        } finally {
+            cache.deleteRecursively()
+        }
+    }
+
+    @Test
     fun startupCleanupOnlyDeletesPhoenixStagingFiles() {
         val cache = Files.createTempDirectory("phoenix-media-test").toFile()
         try {
