@@ -7,12 +7,18 @@ internal object PersonInsightReviewPolicy {
     fun filterHistoryVersions(history: List<PersonInsightHistory>, query: String): List<PersonInsightHistory> {
         val normalized = query.trim()
         if (normalized.isEmpty()) return history
+        val terms = normalized.split(Regex("\\s+")).filter { it.isNotBlank() }
         return history.filter { version ->
-            version.statement.contains(normalized, ignoreCase = true) ||
-                version.origin.contains(normalized, ignoreCase = true) ||
-                version.status.contains(normalized, ignoreCase = true) ||
-                evidenceFrequencyLabel(version.origin, version.confidence).contains(normalized, ignoreCase = true) ||
-                version.evidenceMessageIds.split(",").any { it.trim() == normalized }
+            val searchableText = listOf(
+                version.statement,
+                version.origin.replace('_', ' '),
+                version.status,
+                evidenceFrequencyLabel(version.origin, version.confidence)
+            ).joinToString(" ")
+            terms.all { term ->
+                searchableText.contains(term, ignoreCase = true) ||
+                    version.evidenceMessageIds.split(",").any { it.trim() == term }
+            }
         }
     }
 
