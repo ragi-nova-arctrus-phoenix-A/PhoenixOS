@@ -84,6 +84,14 @@ class PersonInsightReviewPolicyTest {
         assertEquals(null, PersonInsightReviewPolicy.parseHistoryEvidenceIds("2,2"))
     }
 
+    @Test fun historyEvidencePreviewsKeepEvidenceOrderAndOnlyAvailablePositiveIds() {
+        assertEquals(
+            listOf(9L, 2L),
+            PersonInsightReviewPolicy.availableHistoryEvidenceIds(listOf(9L, 2L, 4L, 9L, 0L, -1L), setOf(2L, 9L, 11L))
+        )
+        assertEquals(emptyList<Long>(), PersonInsightReviewPolicy.availableHistoryEvidenceIds(listOf(2L, 3L), emptySet()))
+    }
+
     @Test fun historyRestoreRequiresSameActiveInsightAndEveryOriginalMessage() {
         assertTrue(PersonInsightReviewPolicy.canRestoreHistory("i1", "active", "i1", "active", "Earlier wording", 0.75f, listOf(2L, 9L), listOf(9L, 2L)))
         assertFalse(PersonInsightReviewPolicy.canRestoreHistory("i1", "active", "i2", "active", "Earlier wording", 0.75f, listOf(2L), listOf(2L)))

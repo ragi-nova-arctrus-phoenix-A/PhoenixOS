@@ -1070,7 +1070,8 @@ internal fun ContactsManagerCard() {
                                 evidenceIds.distinct().size == evidenceIds.size
                             val historyContentValid = version.status == "active" && version.statement.isNotBlank() &&
                                 version.confidence.isFinite() && version.confidence in 0f..1f
-                            val availableEvidenceCount = evidenceIds.count { insightHistoryMessages.containsKey(it) }
+                            val availableEvidenceIds = PersonInsightReviewPolicy.availableHistoryEvidenceIds(evidenceIds, insightHistoryMessages.keys)
+                            val availableEvidenceCount = availableEvidenceIds.size
                             val missingEvidenceCount = if (evidenceValid) evidenceIds.size - availableEvidenceCount else rawEvidenceIds.size
                             Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
                                 Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1084,7 +1085,10 @@ internal fun ContactsManagerCard() {
                                         color = if (evidenceValid && missingEvidenceCount == 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
                                     )
                                     if (evidenceValid) {
-                                        evidenceIds.take(2).forEach { messageId ->
+                                        if (availableEvidenceCount > 2) {
+                                            Text("Showing 2 of $availableEvidenceCount available source previews", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        availableEvidenceIds.take(2).forEach { messageId ->
                                             insightHistoryMessages[messageId]?.let { message ->
                                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                                     Text(
