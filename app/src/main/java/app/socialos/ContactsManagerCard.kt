@@ -33,17 +33,29 @@ import java.util.UUID
 
 internal const val PROFILE_MESSAGE_PAGE_SIZE = 20
 
+internal enum class ProfileMessageDirection {
+    ALL,
+    INCOMING,
+    OUTGOING
+}
+
 internal fun filterContactMessagePreviews(
     messages: List<app.socialos.data.ContactMessagePreview>,
-    query: String
+    query: String,
+    direction: ProfileMessageDirection = ProfileMessageDirection.ALL
 ): List<app.socialos.data.ContactMessagePreview> {
     val normalized = query.trim()
-    if (normalized.isEmpty()) return messages
     return messages.filter { message ->
-        message.conversationLabel.contains(normalized, ignoreCase = true) ||
+        val directionMatches = when (direction) {
+            ProfileMessageDirection.ALL -> true
+            ProfileMessageDirection.INCOMING -> !message.isOutgoing
+            ProfileMessageDirection.OUTGOING -> message.isOutgoing
+        }
+        directionMatches && (normalized.isEmpty() ||
+            message.conversationLabel.contains(normalized, ignoreCase = true) ||
             message.sender.contains(normalized, ignoreCase = true) ||
             (message.isOutgoing && "You".contains(normalized, ignoreCase = true)) ||
-            message.body.contains(normalized, ignoreCase = true)
+            message.body.contains(normalized, ignoreCase = true))
     }
 }
 
@@ -139,6 +151,7 @@ internal fun ContactsManagerCard() {
     var profileMessagesLoadingMore by remember { mutableStateOf(false) }
     var profileMessagesHasMore by remember { mutableStateOf(false) }
     var profileMessageQuery by remember { mutableStateOf("") }
+    var profileMessageDirection by remember { mutableStateOf(ProfileMessageDirection.ALL) }
     var communicationPatterns by remember { mutableStateOf<CommunicationPatternSummary?>(null) }
     var communicationPatternExamples by remember { mutableStateOf<List<SocialMessage>>(emptyList()) }
     var communicationPatternsLoading by remember { mutableStateOf(false) }
@@ -174,6 +187,7 @@ internal fun ContactsManagerCard() {
         val contactId = viewingProfile?.contactId
         profileMessages = emptyList()
         profileMessageQuery = ""
+        profileMessageDirection = ProfileMessageDirection.ALL
         profileMessagesLoadingMore = false
         profileMessagesHasMore = false
         communicationPatterns = null
@@ -361,7 +375,7 @@ internal fun ContactsManagerCard() {
         val totalMessages = linked.sumOf { it.messageCount }
         val conversationCount = linked.map { it.conversationKey }.distinct().size
         val connectedPeople = confirmedRelationshipProfiles(person.contactId, contacts, relationshipLinks)
-        val visibleProfileMessages = filterContactMessagePreviews(profileMessages, profileMessageQuery)
+        val visibleProfileMessages = filterContactMessagePreviews(profileMessages, profileMessageQuery, profileMessageDirection)
         AlertDialog(
             onDismissRequest = {
                 viewingProfile = null
@@ -674,6 +688,28 @@ internal fun ContactsManagerCard() {
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(
+                            selected = profileMessageDirection == ProfileMessageDirection.ALL,
+                            onClick = { profileMessageDirection = ProfileMessageDirection.ALL },
+                            label = { Text("All") }
+                        )
+                        FilterChip(
+                            selected = profileMessageDirection == ProfileMessageDirection.INCOMING,
+                            onClick = { profileMessageDirection = ProfileMessageDirection.INCOMING },
+                            label = { Text("Received") }
+                        )
+                        FilterChip(
+                            selected = profileMessageDirection == ProfileMessageDirection.OUTGOING,
+                            onClick = { profileMessageDirection = ProfileMessageDirection.OUTGOING },
+                            label = { Text("Sent") }
+                        )
+                    }
+                    Text(
+                        "Search and direction filters apply to the messages currently loaded here. Load older messages to extend the searchable history.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     if (profileMessages.isNotEmpty()) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(
@@ -682,15 +718,18 @@ internal fun ContactsManagerCard() {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.weight(1f)
                             )
-                            if (profileMessageQuery.isNotBlank()) {
-                                TextButton(onClick = { profileMessageQuery = "" }) { Text("Clear") }
+                            if (profileMessageQuery.isNotBlank() || profileMessageDirection != ProfileMessageDirection.ALL) {
+                                TextButton(onClick = {
+                                    profileMessageQuery = ""
+                                    profileMessageDirection = ProfileMessageDirection.ALL
+                                }) { Text("Reset filters") }
                             }
                         }
                     }
                     when {
                         profileMessagesLoading -> Text("Loading recent messages…", style = MaterialTheme.typography.bodySmall)
                         profileMessages.isEmpty() -> Text("No linked message history is available yet. Link sender labels from imported chats to populate this section.", style = MaterialTheme.typography.bodySmall)
-                        visibleProfileMessages.isEmpty() -> Text("No loaded messages match this search. Load older messages to search further back.", style = MaterialTheme.typography.bodySmall)
+                        visibleProfileMessages.isEmpty() -> Text("No loaded messages match the current search and direction filter. Load older messages to search further back.", style = MaterialTheme.typography.bodySmall)
                         else -> visibleProfileMessages.forEach { item ->
                             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(item.conversationLabel, style = MaterialTheme.typography.labelLarge)

@@ -43,6 +43,52 @@ class ProfileMessageSearchTest {
     }
 
     @Test
+    fun directionFilterSeparatesIncomingAndOutgoingMessages() {
+        val messages = listOf(
+            message(1, "Family", "Mira", "Received hello"),
+            message(2, "Family", "Self", "Sent reply", outgoing = true),
+            message(3, "Work", "Aarav", "Another incoming")
+        )
+        assertEquals(
+            listOf(1L, 3L),
+            filterContactMessagePreviews(messages, "", ProfileMessageDirection.INCOMING).map { it.messageId }
+        )
+        assertEquals(
+            listOf(2L),
+            filterContactMessagePreviews(messages, "", ProfileMessageDirection.OUTGOING).map { it.messageId }
+        )
+        assertEquals(
+            messages,
+            filterContactMessagePreviews(messages, "", ProfileMessageDirection.ALL)
+        )
+    }
+
+    @Test
+    fun textSearchAndDirectionFilterAreCombined() {
+        val messages = listOf(
+            message(1, "Family", "Mira", "Plan details"),
+            message(2, "Family", "Self", "Plan confirmed", outgoing = true),
+            message(3, "Work", "Aarav", "Other topic")
+        )
+        assertEquals(
+            listOf(2L),
+            filterContactMessagePreviews(messages, "plan", ProfileMessageDirection.OUTGOING).map { it.messageId }
+        )
+    }
+
+    @Test
+    fun directionFilterExcludesTextMatchesFromTheOtherDirection() {
+        val messages = listOf(
+            message(1, "Family", "Mira", "Plan details"),
+            message(2, "Family", "Self", "Plan confirmed", outgoing = true)
+        )
+        assertEquals(
+            emptyList<Long>(),
+            filterContactMessagePreviews(messages, "confirmed", ProfileMessageDirection.INCOMING).map { it.messageId }
+        )
+    }
+
+    @Test
     fun blankSearchReturnsAllLoadedMessages() {
         val messages = listOf(message(1, "Family", "Mira", "Hello"), message(2, "Work", "Aarav", "Hi"))
         assertEquals(messages, filterContactMessagePreviews(messages, "   "))

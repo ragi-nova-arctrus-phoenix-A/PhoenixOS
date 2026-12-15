@@ -101,3 +101,10 @@ Analysis is performed locally. Pasted sample text is not imported into the archi
 - Selecting a person through the picker updates the same selected-person details as tapping a canvas node.
 - The selected-person summary counts direct confirmed links in either endpoint direction and excludes self-links.
 - Search remains the way to bring people outside the current bounded map page into view.
+
+
+## Profile message direction filters
+
+- Loaded profile history can be filtered to all messages, received messages, or messages sent by the user.
+- Direction filters combine with the existing local text search; counts reflect the combined result.
+- Resetting filters restores the unfiltered loaded page, and switching profiles resets both search and direction state.
