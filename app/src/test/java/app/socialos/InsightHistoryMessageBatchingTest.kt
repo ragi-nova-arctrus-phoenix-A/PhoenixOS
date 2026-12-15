@@ -20,6 +20,12 @@ class InsightHistoryMessageBatchingTest {
         assertEquals(emptyList<List<Long>>(), chunkMessageIdsForLookup(emptyList()))
     }
 
+    @Test fun evidencePreviewBatchingKeepsLargeIdsWithinSafeParameterLimit() {
+        val batches = chunkMessageIdsForLookup((1L..2500L).toList())
+        assertEquals(listOf(400, 400, 400, 400, 400, 400, 100), batches.map { it.size })
+        assertEquals((1L..2500L).toList(), batches.flatten())
+    }
+
     @Test fun invalidBatchSizesAreRejected() {
         assertThrows(IllegalArgumentException::class.java) { chunkMessageIdsForLookup(listOf(1L), 0) }
         assertThrows(IllegalArgumentException::class.java) { chunkMessageIdsForLookup(listOf(1L), 901) }

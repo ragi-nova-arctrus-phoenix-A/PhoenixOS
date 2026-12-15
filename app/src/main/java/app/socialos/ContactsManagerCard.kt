@@ -41,6 +41,17 @@ internal fun chunkMessageIdsForLookup(messageIds: List<Long>, chunkSize: Int = 4
     return messageIds.distinct().chunked(chunkSize)
 }
 
+internal suspend fun loadInsightEvidencePreviews(
+    messageDao: app.socialos.data.MessageDao,
+    messageIds: List<Long>
+): List<InsightHistoryMessagePreview> {
+    val previews = mutableListOf<InsightHistoryMessagePreview>()
+    for (batch in chunkMessageIdsForLookup(messageIds)) {
+        previews += messageDao.historyMessagePreviewsByIds(batch)
+    }
+    return previews
+}
+
 internal fun isCurrentInsightHistoryRequest(
     currentGeneration: Int,
     requestGeneration: Int,
@@ -254,7 +265,7 @@ internal fun ContactsManagerCard() {
                 val updates = dao.pendingUpdatesForContact(contactId)
                 val updateEvidence = updates.associate { update -> update.insightId to dao.pendingUpdateEvidence(update.insightId) }
                 val updateIds = updateEvidence.values.flatten().map { it.messageId }.distinct()
-                val updateMessages = if (updateIds.isEmpty()) emptyList() else LocalDatabase.get(context).messageDao().historyMessagePreviewsByIds(updateIds)
+                val updateMessages = if (updateIds.isEmpty()) emptyList() else LocalDatabase.get(context).messageDao().let { loadInsightEvidencePreviews(it, updateIds) }
                 Triple(insights, insights.associate { insight -> insight.insightId to dao.evidenceForInsight(insight.insightId) }, updates to (updateEvidence to updateMessages.associateBy { it.id }))
             }
         }.getOrDefault(Triple(emptyList<PersonInsight>(), emptyMap<String, List<PersonInsightEvidence>>(), emptyList<PendingPersonInsightUpdate>() to (emptyMap<String, List<PendingPersonInsightUpdateEvidence>>() to emptyMap<Long, InsightHistoryMessagePreview>())))
@@ -560,11 +571,11 @@ internal fun ContactsManagerCard() {
                                         val saved = archive.activePersonInsights(person.contactId)
                                         val evidence = saved.associate { it.insightId to archive.evidenceForInsight(it.insightId) }
                                         val ids = evidence.values.flatten().map { it.messageId }.distinct()
-                                        val evidenceMessages = if (ids.isEmpty()) emptyList() else db.messageDao().historyMessagePreviewsByIds(ids)
+                                        val evidenceMessages = if (ids.isEmpty()) emptyList() else db.messageDao().let { loadInsightEvidencePreviews(it, ids) }
                                         val updates = archive.pendingUpdatesForContact(person.contactId)
                                         val updateEvidence = updates.associate { update -> update.insightId to archive.pendingUpdateEvidence(update.insightId) }
                                         val updateIds = updateEvidence.values.flatten().map { it.messageId }.distinct()
-                                        val updateMessages = if (updateIds.isEmpty()) emptyList() else db.messageDao().historyMessagePreviewsByIds(updateIds)
+                                        val updateMessages = if (updateIds.isEmpty()) emptyList() else db.messageDao().let { loadInsightEvidencePreviews(it, updateIds) }
                                         Triple(saved, evidence, Triple(evidenceMessages.associateBy { it.id }, updates, updateEvidence to updateMessages.associateBy { it.id }))
                                     }
                                 }
@@ -691,11 +702,11 @@ internal fun ContactsManagerCard() {
                                                                         val saved = dao.activePersonInsights(person.contactId)
                                                                         val evidence = saved.associate { it.insightId to dao.evidenceForInsight(it.insightId) }
                                                                         val ids = evidence.values.flatten().map { it.messageId }.distinct()
-                                                                        val messages = if (ids.isEmpty()) emptyList() else LocalDatabase.get(context).messageDao().historyMessagePreviewsByIds(ids)
+                                                                        val messages = if (ids.isEmpty()) emptyList() else LocalDatabase.get(context).messageDao().let { loadInsightEvidencePreviews(it, ids) }
                                                                         val updates = dao.pendingUpdatesForContact(person.contactId)
                                                                         val updateEvidence = updates.associate { it.insightId to dao.pendingUpdateEvidence(it.insightId) }
                                                                         val updateIds = updateEvidence.values.flatten().map { it.messageId }.distinct()
-                                                                        val updateMessages = if (updateIds.isEmpty()) emptyList() else LocalDatabase.get(context).messageDao().historyMessagePreviewsByIds(updateIds)
+                                                                        val updateMessages = if (updateIds.isEmpty()) emptyList() else LocalDatabase.get(context).messageDao().let { loadInsightEvidencePreviews(it, updateIds) }
                                                                         Triple(saved, evidence, Triple(messages, updates, updateEvidence to updateMessages))
                                                                     }
                                                                     if (result == null) {
@@ -1141,7 +1152,7 @@ internal fun ContactsManagerCard() {
                                                             val saved = dao.personInsight(insight.insightId)
                                                             val evidence = dao.evidenceForInsight(insight.insightId)
                                                             val ids = evidence.map { it.messageId }.distinct()
-                                                            val messages = if (ids.isEmpty()) emptyList() else db.messageDao().historyMessagePreviewsByIds(ids)
+                                                            val messages = if (ids.isEmpty()) emptyList() else db.messageDao().let { loadInsightEvidencePreviews(it, ids) }
                                                             Triple(saved, evidence, messages)
                                                         }
                                                     }
