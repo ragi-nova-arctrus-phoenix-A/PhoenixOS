@@ -3,7 +3,7 @@ name: Test-only verification # Verify bounded JSON prompts, cancellation safety 
 on:
   # Controlled test-only checkpoints for model safety, reply-language and locale regressions.
   push:
-    branches: [ "work/model-load-file-race-guard", "work/model-inference-file-race-guard", "work/stable-model-identity-snapshot", "work/model-identity-fatal-error-handling", "work/native-cleanup-fatal-error-safety", "work/offline-hinglish-fallback", "work/locale-safe-model-format-detection", "work/enforce-latin-reply-script", "work/person-insight-locale-and-dedup-safety" ]
+    branches: [ "work/model-load-file-race-guard", "work/model-inference-file-race-guard", "work/stable-model-identity-snapshot", "work/model-identity-fatal-error-handling", "work/native-cleanup-fatal-error-safety", "work/offline-hinglish-fallback", "work/locale-safe-model-format-detection", "work/enforce-latin-reply-script", "work/person-insight-locale-and-dedup-safety", "work/style-profile-deduplicate-persisted-messages" ]
     paths:
       - "app/src/main/java/app/socialos/intelligence/LocalModelRuntime.kt"
       - "app/src/main/java/app/socialos/LocalAiHomeScreen.kt"
@@ -18,6 +18,8 @@ on:
       - "app/src/test/java/app/socialos/intelligence/LocalReplyParserTest.kt"
       - "app/src/main/java/app/socialos/intelligence/LocalPersonInsightAnalyzer.kt"
       - "app/src/test/java/app/socialos/intelligence/LocalPersonInsightAnalyzerTest.kt"
+      - "app/src/main/java/app/socialos/intelligence/CommunicationStyleAnalyzer.kt"
+      - "app/src/test/java/app/socialos/intelligence/CommunicationStyleAnalyzerTest.kt"
       - "docs/LOCAL_AI_REPLY_LANGUAGE.md"
       - ".github/workflows/test-only.yml"
     # Also run one test-only checkpoint for the follow-up inference guard.
