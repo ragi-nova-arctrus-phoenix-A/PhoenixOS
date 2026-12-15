@@ -109,6 +109,8 @@ data class ParticipantCandidate(
 
 /** Bounded, local-only message preview for a person's confirmed linked conversations. */
 data class ContactMessagePreview(
+    val messageId: Long,
+    val conversationKey: String,
     val conversationLabel: String,
     val sender: String,
     val body: String,

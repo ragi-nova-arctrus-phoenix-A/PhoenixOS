@@ -40,3 +40,19 @@ Analysis is performed locally. Pasted sample text is not imported into the archi
 - Search and filtering are presentation-only: they do not alter identity links, profile evidence, or stored messages.
 - People search reports the visible count and offers a one-tap clear action; participant search can reset its text query and unlinked-only filter together.
 - Relationship-map search reports direct name matches separately from the expanded visible network, and clearing the query restores the bounded initial view.
+
+## Connected profile navigation
+
+- A person's confirmed relationship list can open the other saved person's profile directly.
+- Profile navigation targets are derived only from manually confirmed relationship links and known saved people; unknown or unrelated IDs are excluded.
+- Moving to a connected profile keeps a bounded in-dialog navigation trail (maximum 12 entries), so Back returns to the previous profile; closing the dialog clears that trail. Missing/deleted profile targets are skipped safely.
+- Duplicate relationship rows do not create duplicate profile destinations; self-links and missing people are excluded, while the original confirmed-link order is preserved.
+
+
+## Profile loading and conversation history reliability
+
+- Switching the selected person clears the previous profile's message, communication-pattern, insight, evidence, and pending-update presentation before loading the new profile.
+- Profile data loading rethrows coroutine cancellation instead of converting it into an ordinary failure result; this prevents a cancelled profile request from continuing to publish stale data.
+- Recent conversation history loads in bounded pages of 20 messages. Older pages use a stable `receivedAt` plus message-ID cursor, avoiding offset shifts when newer messages arrive.
+- Page merging uses message IDs to avoid duplicate previews while preserving the order already displayed.
+- Accepting one pending insight proposal reloads evidence previews for any other proposals that remain pending.
