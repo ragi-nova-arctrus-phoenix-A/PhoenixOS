@@ -31,7 +31,7 @@ class RelationshipMapSearchTest {
             person("d", "Nisha")
         )
         val links = listOf(link("a", "b"), link("b", "c"))
-        val visible = relationshipMapVisiblePeople(people, links, "MIRA")
+        val visible = relationshipMapVisiblePeople(people, links, "  MIRA  ")
         assertEquals(listOf("b", "a", "c"), visible.map { it.contactId })
         assertTrue(visible.none { it.contactId == "d" })
     }
