@@ -405,3 +405,6 @@ This is separate from ordinary reply generation.
 - PR #49 test-only run `49564448915` passed unit tests and instrumentation-test source compilation. The Hinglish fallback and locale-independence regressions compiled and passed; artifact inventory was empty. No APK was assembled or uploaded. PR #49 remains open, draft, and unmerged.
 
 - PR #50 test-only run `49564696530` passed unit tests and instrumentation-test source compilation. The uppercase-extension/Turkish-locale regression passed; artifact inventory was empty. No APK was assembled or uploaded. PR #50 remains open, draft, and unmerged.
+
+- PR #51 test-only run `49565434521` passed unit tests and instrumentation-test source compilation on the latest head. The parser rejects Devanagari reply bodies, and the Local AI screen now suppresses invalid raw output with a clear retry message. Artifact inventory was empty; no APK was assembled or uploaded. PR #51 remains open, draft, and unmerged.
+- PR #52 (`work/person-insight-locale-and-dedup-safety`) makes recurring-topic analysis locale-independent, selects the newest row for duplicate persisted message IDs before evidence counting, and tokenizes each authored message once per analysis pass. Added Turkish-locale and stale-duplicate regressions. Its test-only checkpoint is queued; PR #52 is open, draft, and unmerged.
