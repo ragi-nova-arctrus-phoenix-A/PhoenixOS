@@ -720,6 +720,9 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
     }
     var importing by remember { mutableStateOf(false) }
     var importProgress by remember { mutableStateOf("") }
+    var availableStorageBytes by remember(context) {
+        mutableStateOf(LocalModelStore.availableStorageBytes(context))
+    }
     var importJob by remember { mutableStateOf<Job?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null && importJob?.isActive != true) {
@@ -731,6 +734,7 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                     storedModel = LocalModelStore.importModel(context, uri) { copiedBytes, totalBytes ->
                         withContext(Dispatchers.Main.immediate) {
                             val copiedMb = copiedBytes / (1024L * 1024L)
+                            availableStorageBytes = LocalModelStore.availableStorageBytes(context)
                             importProgress = if (totalBytes != null && totalBytes > 0L) {
                                 val totalMb = totalBytes / (1024L * 1024L)
                                 val percent = (copiedBytes * 100L / totalBytes).coerceIn(0L, 100L)
@@ -756,9 +760,11 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                     importProgress = ""
                     status = "The device ran out of memory during model import. The staged file was discarded; free memory and try again."
                 } catch (error: Exception) {
+                    storedModel = runCatching { LocalModelStore.importedModel(context) }.getOrNull()
                     importProgress = ""
                     status = error.message ?: "Model import failed."
                 } finally {
+                    availableStorageBytes = LocalModelStore.availableStorageBytes(context)
                     importing = false
                     importJob = null
                 }
@@ -787,6 +793,22 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                 )
             } ?: Text("No model file stored.", style = MaterialTheme.typography.bodyMedium)
 
+            availableStorageBytes?.let { bytes ->
+                val freeMb = bytes / (1024L * 1024L)
+                val freeText = if (freeMb >= 1024L) "${freeMb / 1024L} GB" else "${freeMb} MB"
+                val canImportMinimumModel = LocalModelStore.canImportAtAvailableStorage(bytes)
+                Text(
+                    if (canImportMinimumModel) {
+                        "Free storage: $freeText · PhoenixOS keeps at least 64 MB available during import."
+                    } else {
+                        "Low storage: $freeText free. Free more space before importing a model."
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (canImportMinimumModel) MaterialTheme.colorScheme.onSurfaceVariant
+                    else MaterialTheme.colorScheme.error
+                )
+            }
+
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = { picker.launch(arrayOf("*/*")) },
@@ -797,6 +819,7 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                     onClick = {
                         if (LocalModelStore.removeImportedModel(context)) {
                             storedModel = null
+                            availableStorageBytes = LocalModelStore.availableStorageBytes(context)
                             status = "Stored model and temporary import files removed."
                         } else {
                             status = "Could not remove every stored model file."
