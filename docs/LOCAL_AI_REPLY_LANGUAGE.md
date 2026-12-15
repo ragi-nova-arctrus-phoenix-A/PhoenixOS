@@ -30,3 +30,5 @@ Prompt input budgets also apply after JSON escaping. Focus hints, sender labels,
 The parser ignores standalone Markdown code-fence markers around a complete three-option response, so formatting delimiters are not copied into reply drafts. The required option labels and duplicate/extra-option rejection rules remain strict.
 
 The selected reply language is retained in app-private preferences across app restarts. A missing, unknown or malformed stored value falls back to English, preserving English as the default; choosing Hinglish is an explicit user action. This preference does not change the app interface language. Changing the selection invalidates any existing reply drafts and cancels in-flight generation, so drafts created under the previous language are not left visible as if they matched the new choice.
+
+The parser also rejects three-option output when two reply bodies are duplicates after case and punctuation normalization. Distinct symbol/emoji-only replies remain distinguishable. This prevents repeated model text from being presented as separate alternatives.
