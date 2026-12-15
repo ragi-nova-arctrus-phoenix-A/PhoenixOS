@@ -36,6 +36,37 @@ class PersonInsightReviewPolicyTest {
         assertEquals(emptyList<PersonInsightHistory>(), PersonInsightReviewPolicy.filterHistoryVersions(listOf(first, second), "travel missing"))
     }
 
+    @Test fun historySearchIncludesLoadedSourceMessageExcerpts() {
+        val version = PersonInsightHistory("h-source", "i1", "Travelled to Delhi", 0.8f, "observed", "active", 1L, 2L, 2L, "42", 3L)
+        val preview = InsightHistoryMessagePreview(
+            42L, "The train leaves at seven", 100L, 25, "Asha", "chat-1", "Asha chat"
+        )
+        val evidence = mapOf(42L to preview)
+
+        assertEquals(
+            listOf(version),
+            PersonInsightReviewPolicy.filterHistoryVersions(listOf(version), "train seven", evidence)
+        )
+        assertEquals(
+            emptyList<PersonInsightHistory>(),
+            PersonInsightReviewPolicy.filterHistoryVersions(listOf(version), "train missing", evidence)
+        )
+        assertEquals(
+            listOf(version),
+            PersonInsightReviewPolicy.filterHistoryVersions(listOf(version), "delhi train", evidence)
+        )
+    }
+
+    @Test fun historySearchSplitsUnicodeWhitespaceConsistently() {
+        val version = PersonInsightHistory("h-unicode", "i1", "Travelled to Delhi", 0.8f, "observed", "active", 1L, 2L, 2L, "1", 3L)
+        listOf("\u00A0", "\u2003", "\u3000").forEach { separator ->
+            assertEquals(
+                listOf(version),
+                PersonInsightReviewPolicy.filterHistoryVersions(listOf(version), "travel${separator}delhi")
+            )
+        }
+    }
+
     @Test fun dismissRequiresSupportedTargetStateAndNonBlankStatement() {
         assertTrue(PersonInsightReviewPolicy.canDismiss("dismissed", "Observed topic"))
         assertFalse(PersonInsightReviewPolicy.canDismiss("active", "Observed topic"))

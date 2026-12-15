@@ -4,21 +4,45 @@ package app.socialos.data
 internal const val MAX_PERSON_INSIGHT_HISTORY_PER_INSIGHT = 50
 
 internal object PersonInsightReviewPolicy {
-    fun filterHistoryVersions(history: List<PersonInsightHistory>, query: String): List<PersonInsightHistory> {
-        val normalized = query.trim()
-        if (normalized.isEmpty()) return history
-        val terms = normalized.split(Regex("\\s+")).filter { it.isNotBlank() }
+    private fun searchTerms(query: String): List<String> {
+        val terms = mutableListOf<String>()
+        val current = StringBuilder()
+        query.forEach { character ->
+            if (character.isWhitespace() || Character.isSpaceChar(character)) {
+                if (current.isNotEmpty()) {
+                    terms += current.toString()
+                    current.setLength(0)
+                }
+            } else {
+                current.append(character)
+            }
+        }
+        if (current.isNotEmpty()) terms += current.toString()
+        return terms
+    }
+
+    fun filterHistoryVersions(
+        history: List<PersonInsightHistory>,
+        query: String,
+        evidenceMessagesById: Map<Long, InsightHistoryMessagePreview> = emptyMap()
+    ): List<PersonInsightHistory> {
+        val terms = searchTerms(query)
+        if (terms.isEmpty()) return history
         return history.filter { version ->
+            val evidenceIds = version.evidenceMessageIds.split(",")
+            val evidenceText = evidenceIds.mapNotNull { rawId ->
+                rawId.trim().toLongOrNull()?.takeIf { it > 0L }?.let(evidenceMessagesById::get)?.displayBody
+            }
             val searchableText = listOf(
                 version.statement,
                 version.origin,
                 version.origin.replace('_', ' '),
                 version.status,
                 evidenceFrequencyLabel(version.origin, version.confidence)
-            ).joinToString(" ")
+            ).plus(evidenceText).joinToString(" ")
             terms.all { term ->
                 searchableText.contains(term, ignoreCase = true) ||
-                    version.evidenceMessageIds.split(",").any { it.trim() == term }
+                    evidenceIds.any { it.trim() == term }
             }
         }
     }

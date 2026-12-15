@@ -1061,11 +1061,11 @@ internal fun ContactsManagerCard() {
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (!insightHistoryLoading && insightHistory.isNotEmpty()) {
-                        val matchingVersionCount = PersonInsightReviewPolicy.filterHistoryVersions(insightHistory, insightHistoryQuery).size
+                        val matchingVersionCount = PersonInsightReviewPolicy.filterHistoryVersions(insightHistory, insightHistoryQuery, insightHistoryMessages).size
                         OutlinedTextField(
                             value = insightHistoryQuery,
                             onValueChange = { insightHistoryQuery = it },
-                            label = { Text("Search wording, source ID, confidence, origin, or status") },
+                            label = { Text("Search wording, source excerpts, source ID, confidence, origin, or status") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
