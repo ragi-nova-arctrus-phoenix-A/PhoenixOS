@@ -1,6 +1,7 @@
 package app.socialos.intelligence
 
 import java.io.File
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -62,4 +63,22 @@ class LocalModelProviderRegistryTest {
             tooSmall.delete()
         }
     }
+    @Test
+    fun recognizesUppercaseModelExtensionUnderTurkishLocale() {
+        val previousLocale = Locale.getDefault()
+        val model = File.createTempFile("phoenix-model-", ".LITERTLM")
+        try {
+            model.writeBytes(ByteArray(1024 * 1024))
+            Locale.setDefault(Locale.forLanguageTag("tr-TR"))
+
+            val info = LocalModelProviderRegistry.inspect(model)
+
+            assertEquals(LocalModelFormat.LITERT_LM, info.format)
+            assertTrue(info.compatible)
+        } finally {
+            Locale.setDefault(previousLocale)
+            model.delete()
+        }
+    }
+
 }
