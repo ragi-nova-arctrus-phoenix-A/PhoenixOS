@@ -508,3 +508,7 @@ This is separate from ordinary reply generation.
 
 - PR #80 verification passed: test-only run `49581598074` completed unit tests and instrumentation-test source compilation successfully; zero artifacts. Restoring a previous insight now restores its original `lastObservedAt` date as well as its wording/confidence.
 - PR #81 (`work/bounded-history-message-previews`) uses a Room projection to fetch only message ID, date, and a 500-character excerpt for history display; it avoids loading full message entities and retains 400-ID batching. Test-only run `49581877000` remains in progress; zero artifacts so far.
+
+- PR #81 verification passed: test-only run `49581877000` completed unit tests and instrumentation-test source compilation successfully; zero artifacts. The history viewer now loads only a lightweight 500-character message preview projection rather than full message entities.
+- PRs #65–#81 are all open, draft, and unmerged. Their branches remain stacked in sequence; no PR was merged into `main`. The checklist is updated with the implementation and verification trail.
+- Across PRs #65–#81, the recorded test-only checks completed successfully and artifact inventories were empty. No APK was built, signed, published, or uploaded.
