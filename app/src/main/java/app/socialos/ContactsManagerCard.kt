@@ -21,6 +21,7 @@ import app.socialos.data.PersonInsightEvidence
 import app.socialos.data.PendingPersonInsightUpdate
 import app.socialos.data.PendingPersonInsightUpdateEvidence
 import app.socialos.data.PersonInsightHistory
+import app.socialos.data.PersonInsightReviewPolicy
 import app.socialos.data.SocialMessage
 import app.socialos.intelligence.LocalPersonInsightAnalyzer
 import app.socialos.intelligence.PersonInsightUpdatePolicy
@@ -582,7 +583,7 @@ internal fun ContactsManagerCard() {
                                 Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(insight.category, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-                                        Text("${(insight.confidence.coerceIn(0f, 1f) * 100).toInt()}% of linked messages", style = MaterialTheme.typography.labelSmall)
+                                        Text(PersonInsightReviewPolicy.evidenceFrequencyLabel(insight.origin, insight.confidence), style = MaterialTheme.typography.labelSmall)
                                     }
                                     Text(insight.statement, style = MaterialTheme.typography.bodyMedium)
                                     Text((if (insight.origin == "user_confirmed") "You confirmed" else if (insight.origin == "observed") "Observed pattern" else "AI hypothesis") + " · ${evidence.size} evidence item(s)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)

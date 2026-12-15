@@ -10,6 +10,13 @@ class PersonInsightReviewPolicyTest {
         assertEquals(50, MAX_PERSON_INSIGHT_HISTORY_PER_INSIGHT)
     }
 
+    @Test fun evidenceFrequencyLabelDoesNotPresentMachineFrequencyAsUserConfirmation() {
+        assertEquals("User-confirmed wording", PersonInsightReviewPolicy.evidenceFrequencyLabel("user_confirmed", 0.82f))
+        assertEquals("Observed in 82% of linked messages", PersonInsightReviewPolicy.evidenceFrequencyLabel("observed", 0.82f))
+        assertEquals("Evidence frequency unavailable", PersonInsightReviewPolicy.evidenceFrequencyLabel("observed", Float.NaN))
+        assertEquals("Observed in 100% of linked messages", PersonInsightReviewPolicy.evidenceFrequencyLabel("observed", 1.5f))
+    }
+
     @Test fun dismissRequiresSupportedTargetStateAndNonBlankStatement() {
         assertTrue(PersonInsightReviewPolicy.canDismiss("dismissed", "Observed topic"))
         assertFalse(PersonInsightReviewPolicy.canDismiss("active", "Observed topic"))
