@@ -242,6 +242,12 @@ internal fun ContactsManagerCard() {
                     )
                 }
                 val visibleCandidates = filterParticipantCandidates(candidates, participantSearchQuery, onlyShowUnlinked)
+                if (participantSearchQuery.isNotEmpty() || onlyShowUnlinked) {
+                    TextButton(onClick = {
+                        participantSearchQuery = ""
+                        onlyShowUnlinked = false
+                    }) { Text("Clear participant filters") }
+                }
                 if (visibleCandidates.isEmpty()) {
                     Text("No sender labels match this search.", style = MaterialTheme.typography.bodySmall)
                 }
