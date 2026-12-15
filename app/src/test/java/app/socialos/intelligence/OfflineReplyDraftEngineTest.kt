@@ -37,7 +37,7 @@ class OfflineReplyDraftEngineTest {
         assertEquals(3, drafts.size)
         assertTrue(drafts.any { it.text.contains("thoda sochne do", ignoreCase = true) })
         assertTrue(drafts.any { it.text.contains("proper answer", ignoreCase = true) })
-        assertTrue(drafts.none { draft -> draft.text.any { it in '\\u0900'..'\\u097F' } })
+        assertTrue(drafts.none { draft -> draft.text.any { it in '\u0900'..'\u097F' } })
     }
 
     @Test fun offlineFallbackDefaultsToEnglish() {
