@@ -190,7 +190,7 @@ class WritingStyleDeviationAnalyzerTest {
     }
     @Test
     fun detectsMultilineMessageFrequencyDifferences() {
-        val baseline = messages(40) { "first line\\nsecond line" }
+        val baseline = messages(40) { "first line\nsecond line" }
         val sample = messages(10) { "single line message" }
         val result = WritingStyleDeviationAnalyzer.compare(baseline, sample)!!
         val multiline = result.featureDifferences.single { it.feature == "Multi-line messages" }
