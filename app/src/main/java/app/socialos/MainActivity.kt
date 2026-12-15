@@ -490,22 +490,37 @@ private fun PhoenixOSHome() {
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                listOf("Local AI", "People", "Relationship Map").forEach { destination ->
+                listOf("Local AI", "People", "Relationship Map", "Conversations", "Settings").forEach { destination ->
+                    val selected = selectedSection == destination
                     NavigationBarItem(
-                        selected = selectedSection == destination,
+                        selected = selected,
                         onClick = { selectedSection = destination },
                         icon = {
-                            Text(when (destination) {
-                                "Local AI" -> "✦"
-                                "People" -> "◎"
-                                else -> "⌖"
-                            }, color = if (selectedSection == destination) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                when (destination) {
+                                    "Local AI" -> "✦"
+                                    "People" -> "◎"
+                                    "Relationship Map" -> "⌖"
+                                    "Conversations" -> "▤"
+                                    else -> "⚙"
+                                },
+                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.titleMedium
+                            )
                         },
-                        label = { Text(when (destination) {
-                            "Local AI" -> "Home"
-                            "People" -> "People"
-                            else -> "Map"
-                        }) }
+                        label = {
+                            Text(
+                                when (destination) {
+                                    "Local AI" -> "Home"
+                                    "People" -> "People"
+                                    "Relationship Map" -> "Map"
+                                    "Conversations" -> "Chats"
+                                    else -> "Settings"
+                                },
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     )
                 }
             }
