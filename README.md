@@ -1,5 +1,7 @@
 # PhoenixOS — local conversation intelligence
 
+> **Project roadmap:** [Master Project Checklist](docs/MASTER_PROJECT_CHECKLIST.md) is the canonical implementation checklist. Backup and restore are suspended indefinitely; do not resume without explicit approval.
+
 PhoenixOS is an Android app foundation for analysing conversations locally and recommending replies. It is not intended to replace the user's messaging apps.
 
 ## Product rules
