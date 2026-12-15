@@ -28,6 +28,7 @@ internal object ModelImportStoragePolicy {
 
     fun canStart(availableBytes: Long, advertisedModelBytes: Long?): Boolean {
         if (availableBytes < REQUIRED_RESERVE_BYTES) return false
+        if (advertisedModelBytes != null && advertisedModelBytes < 0L) return false
         return advertisedModelBytes == null ||
             advertisedModelBytes <= availableBytes - REQUIRED_RESERVE_BYTES
     }
