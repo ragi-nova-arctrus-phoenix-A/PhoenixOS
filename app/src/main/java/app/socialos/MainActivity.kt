@@ -1469,6 +1469,7 @@ private fun PhoenixOSHome() {
                 }
             }
             if (selectedSection == "Conversations") item { ConversationArchiveCard() }
+            if (selectedSection == "People") item { VCardImportCard() }
             if (selectedSection == "People") item { ContactsManagerCard(initialContactId = requestedProfileId, onProfileOpened = { requestedProfileId = null }) }
             if (selectedSection == "Relationship Map") item { RelationshipMapCard(onOpenPerson = { contactId -> requestedProfileId = contactId; selectedSection = "People" }) }
             if (selectedSection == "Settings") item {
