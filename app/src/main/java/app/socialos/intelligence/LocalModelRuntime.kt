@@ -48,6 +48,10 @@ internal fun LocalModelState.withInferenceBlocked(message: String): LocalModelSt
 internal fun LocalModelState.withNativeMemoryFailure(message: String): LocalModelState =
     copy(loading = false, ready = false, generating = false, response = "", error = message)
 
+/** A model file changed after loading, so the native engine must not be reused. */
+internal fun LocalModelState.withModelFileInvalidated(message: String): LocalModelState =
+    copy(loading = false, ready = false, generating = false, response = "", error = message)
+
 /**
  * Owns one LiteRT-LM Engine and Conversation on a single background thread.
  * Models are imported by the user; no download or network code exists here.
@@ -187,6 +191,16 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
                         releaseResources()
                         mutableState.value = mutableState.value.withNativeMemoryFailure(
                             "The imported model file is no longer available. Re-import it in Settings before generating replies."
+                        ).copy(modelName = failedModelName)
+                        return@withLock
+                    }
+
+                    val currentIdentity = runCatching { LocalModelFileIdentity.from(activeModelFile) }.getOrNull()
+                    if (currentIdentity == null || currentIdentity != loadedFileIdentity) {
+                        val failedModelName = mutableState.value.modelName
+                        releaseResources()
+                        mutableState.value = mutableState.value.withModelFileInvalidated(
+                            "The imported model file changed after it was loaded. Reload the model in Settings before generating replies."
                         ).copy(modelName = failedModelName)
                         return@withLock
                     }
