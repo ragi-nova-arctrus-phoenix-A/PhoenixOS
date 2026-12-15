@@ -43,3 +43,6 @@ After each streamed inference completes, the runtime rechecks the imported model
 
 
 Model identity snapshots are checked for stability: the five bounded sample windows are read twice, and canonical path, file size and modification time are compared before and after sampling. If the metadata or sampled bytes change during the check, the snapshot is rejected instead of publishing a potentially mixed identity. This is still a sampled replacement detector, not a full-file integrity guarantee.
+
+
+Model identity checks treat ordinary file access and I/O exceptions as an invalid snapshot, but do not swallow fatal VM errors such as OutOfMemoryError. The load and pre-inference paths handle memory exhaustion explicitly, close or unload native resources where safe, and publish a cleared failure state rather than misreporting a changed file.

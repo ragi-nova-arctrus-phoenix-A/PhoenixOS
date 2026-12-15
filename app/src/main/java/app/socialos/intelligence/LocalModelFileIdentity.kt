@@ -83,4 +83,10 @@ internal data class LocalModelFileIdentity(
  * integrity proofs.
  */
 internal fun modelFileMatchesIdentity(file: File, expected: LocalModelFileIdentity): Boolean =
-    runCatching { file.isFile && LocalModelFileIdentity.from(file) == expected }.getOrDefault(false)
+    try {
+        file.isFile && LocalModelFileIdentity.from(file) == expected
+    } catch (_: Exception) {
+        // File replacement, access denial and I/O errors invalidate the snapshot.
+        // Do not catch fatal VM errors such as OutOfMemoryError.
+        false
+    }
