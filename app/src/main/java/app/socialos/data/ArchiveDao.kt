@@ -100,7 +100,7 @@ interface ArchiveDao {
     val version = personInsightHistoryVersion(insightId,historyId) ?: return false
     val historicalIds = PersonInsightReviewPolicy.parseHistoryEvidenceIds(version.evidenceMessageIds) ?: return false
     val historicalMessages = messagesForInsightHistory(historicalIds)
-    if (!PersonInsightReviewPolicy.canRestoreHistory(current.insightId,current.status,version.insightId,historicalIds,historicalMessages.map { it.id })) return false
+    if (!PersonInsightReviewPolicy.canRestoreHistory(current.insightId,current.status,version.insightId,version.status,version.statement,version.confidence,historicalIds,historicalMessages.map { it.id })) return false
     val currentEvidence = evidenceForInsight(insightId)
     val currentMessages = if (currentEvidence.isEmpty()) emptyList() else messagesForInsightHistory(currentEvidence.map { it.messageId }.distinct())
     val currentLiveIds = currentEvidence.map { it.messageId }.filter { id -> currentMessages.any { it.id == id } }

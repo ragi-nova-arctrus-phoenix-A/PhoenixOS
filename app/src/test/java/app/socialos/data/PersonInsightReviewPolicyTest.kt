@@ -85,11 +85,15 @@ class PersonInsightReviewPolicyTest {
     }
 
     @Test fun historyRestoreRequiresSameActiveInsightAndEveryOriginalMessage() {
-        assertTrue(PersonInsightReviewPolicy.canRestoreHistory("i1", "active", "i1", listOf(2L, 9L), listOf(9L, 2L)))
-        assertFalse(PersonInsightReviewPolicy.canRestoreHistory("i1", "active", "i2", listOf(2L), listOf(2L)))
-        assertFalse(PersonInsightReviewPolicy.canRestoreHistory("i1", "dismissed", "i1", listOf(2L), listOf(2L)))
-        assertFalse(PersonInsightReviewPolicy.canRestoreHistory("i1", "active", "i1", listOf(2L, 9L), listOf(2L)))
-        assertFalse(PersonInsightReviewPolicy.canRestoreHistory("i1", "active", "i1", emptyList(), emptyList()))
+        assertTrue(PersonInsightReviewPolicy.canRestoreHistory("i1", "active", "i1", "active", "Earlier wording", 0.75f, listOf(2L, 9L), listOf(9L, 2L)))
+        assertFalse(PersonInsightReviewPolicy.canRestoreHistory("i1", "active", "i2", "active", "Earlier wording", 0.75f, listOf(2L), listOf(2L)))
+        assertFalse(PersonInsightReviewPolicy.canRestoreHistory("i1", "dismissed", "i1", "active", "Earlier wording", 0.75f, listOf(2L), listOf(2L)))
+        assertFalse(PersonInsightReviewPolicy.canRestoreHistory("i1", "active", "i1", "active", "Earlier wording", 0.75f, listOf(2L, 9L), listOf(2L)))
+        assertFalse(PersonInsightReviewPolicy.canRestoreHistory("i1", "active", "i1", "active", "Earlier wording", 0.75f, emptyList(), emptyList()))
+        assertFalse(PersonInsightReviewPolicy.canRestoreHistory("i1", "active", "i1", "dismissed", "Earlier wording", 0.75f, listOf(2L), listOf(2L)))
+        assertFalse(PersonInsightReviewPolicy.canRestoreHistory("i1", "active", "i1", "active", " ", 0.75f, listOf(2L), listOf(2L)))
+        assertFalse(PersonInsightReviewPolicy.canRestoreHistory("i1", "active", "i1", "active", "Earlier wording", Float.NaN, listOf(2L), listOf(2L)))
+        assertFalse(PersonInsightReviewPolicy.canRestoreHistory("i1", "active", "i1", "active", "Earlier wording", 1.5f, listOf(2L), listOf(2L)))
     }
 
     @Test fun pendingUpdateRejectsMissingOrDeletedSourceMessages() {
