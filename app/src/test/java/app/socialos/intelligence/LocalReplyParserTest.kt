@@ -149,7 +149,7 @@ class LocalReplyParserTest {
 
     @Test fun rejectsDuplicatesHiddenByUnicodeCompatibilityAndFormatCharacters() {
         val parsed = LocalReplyParser.parse(
-            "NATURAL: Okay.\nFRIENDLY: O\\u200BＫＡＹ!\nTHOUGHTFUL: Let's think first."
+            "NATURAL: Okay.\nFRIENDLY: O\u200BＫＡＹ!\nTHOUGHTFUL: Let's think first."
         )
 
         assertTrue(parsed.isEmpty())
