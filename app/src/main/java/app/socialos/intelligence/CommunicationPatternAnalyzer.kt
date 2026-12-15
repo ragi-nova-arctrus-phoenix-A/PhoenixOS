@@ -36,7 +36,7 @@ object CommunicationPatternAnalyzer {
             personMessageCount = person.size,
             userMessageCount = user.size,
             averagePersonWords = averageWords,
-            personQuestionPercent = percent(person.count { it.body.contains('?') }, person.size),
+            personQuestionPercent = percent(person.count { CommunicationTextSignals.containsQuestionMark(it.body) }, person.size),
             personEmojiPercent = percent(person.count { CommunicationTextSignals.containsEmoji(it.body) }, person.size),
             sampleMessageIds = person.take(5).map { it.id }
         )

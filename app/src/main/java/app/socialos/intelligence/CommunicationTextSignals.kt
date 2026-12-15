@@ -17,6 +17,10 @@ internal object CommunicationTextSignals {
     fun isGreeting(value: String): Boolean =
         greetingPattern.containsMatchIn(Normalizer.normalize(value, Normalizer.Form.NFC))
 
+    /** Recognizes question punctuation used across common writing systems. */
+    fun containsQuestionMark(value: String): Boolean =
+        value.codePoints().anyMatch { it == 0x003F || it == 0x061F || it == 0x00BF || it == 0xFF1F }
+
     /** Recognizes pictographs, regional-indicator flags, keycaps and emoji-style symbols. */
     fun containsEmoji(value: String): Boolean {
         val points = value.codePoints().toArray()
