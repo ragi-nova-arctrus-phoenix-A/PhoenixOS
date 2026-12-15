@@ -445,3 +445,8 @@ This is separate from ordinary reply generation.
 - PR #62 (`work/person-insight-proposal-fingerprint-integrity`) requires a pending proposal fingerprint to match its sorted positive evidence IDs. Its first test-only run `49574107188` failed on the inherited test-import mismatch; zero artifacts.
 - PR #63 (`work/person-insight-dismiss-clears-proposal`) also closes any pending proposal when its parent insight is successfully dismissed, preventing orphaned hidden proposals. Test-only run `49574671872` is queued; no artifacts are expected.
 - PRs #60–#63 remain open, draft, and unmerged. No APK was assembled, signed, published, or uploaded; no changes were pushed directly to `main`.
+
+- PR #60 verification passed: test-only run `49574257144` completed unit tests and instrumentation-test source compilation successfully with zero artifacts. PR #60 remains open, draft, and unmerged.
+- PR #63 verification passed: test-only run `49574671872` completed unit tests and instrumentation-test source compilation successfully with zero artifacts. It confirms the dismissal cleanup path compiles and the policy regression passes. PR #63 remains open, draft, and unmerged.
+- PR #64 (`work/archive-manual-insight-corrections`) now archives a snapshot of the prior statement and evidence atomically when a user saves a correction; its test-only run `49575170556` is in progress, with zero artifacts so far.
+- PR #61 run `49574859482` and PR #62 run `49574870736` are still in progress after updating their test imports to the repository's JUnit setup. Earlier failures were from the pre-fix heads only.
