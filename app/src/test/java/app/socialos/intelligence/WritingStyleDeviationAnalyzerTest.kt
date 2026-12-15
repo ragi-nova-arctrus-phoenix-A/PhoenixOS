@@ -208,16 +208,41 @@ class WritingStyleDeviationAnalyzerTest {
         val staleDuplicate = sample.first().copy(body = "STALE DIFFERENT STYLE!!!", receivedAt = -1L)
         val newestDuplicate = sample.first().copy(body = "ordinary trusted baseline message", receivedAt = 0L)
         val laterEqualTimestampDuplicate = sample.first().copy(
-            body = "ordinary trusted baseline message",
+            body = "THIS IS THE LATER TIE WINNER!!!",
             receivedAt = 0L
         )
+        val expectedSample = sample.toMutableList().apply {
+            this[0] = laterEqualTimestampDuplicate
+        }
         val result = WritingStyleDeviationAnalyzer.compare(
             baseline,
             sample + listOf(staleDuplicate, newestDuplicate, laterEqualTimestampDuplicate)
         )!!
-        val expected = WritingStyleDeviationAnalyzer.compare(baseline, sample)!!
+        val expected = WritingStyleDeviationAnalyzer.compare(baseline, expectedSample)!!
         assertEquals(8, result.sampleMessageCount)
         assertEquals(expected.differenceScore, result.differenceScore)
+    }
+
+    @Test
+    fun examplesAreDistinctAndIgnoreWhitespaceOnlyDuplicates() {
+        val baseline = messages(40) { "trusted baseline message" }
+        val sample = listOf(
+            messages(1) { "  First sample message  " }.single().copy(id = 101L),
+            messages(1) { "first sample message" }.single().copy(id = 102L),
+            messages(1) { "Second sample message" }.single().copy(id = 103L),
+            messages(1) { "   " }.single().copy(id = 104L),
+            messages(1) { "Third sample message" }.single().copy(id = 105L),
+            messages(1) { "Fourth sample message" }.single().copy(id = 106L),
+            messages(1) { "Fifth sample message" }.single().copy(id = 107L),
+            messages(1) { "Sixth sample message" }.single().copy(id = 108L)
+        )
+        val result = WritingStyleDeviationAnalyzer.compare(baseline, sample)!!
+        assertEquals(5, result.exampleMessages.size)
+        assertEquals(
+            result.exampleMessages.size,
+            result.exampleMessages.map { it.lowercase() }.distinct().size
+        )
+        assertTrue(result.exampleMessages.none { it.isBlank() })
     }
 
     @Test
