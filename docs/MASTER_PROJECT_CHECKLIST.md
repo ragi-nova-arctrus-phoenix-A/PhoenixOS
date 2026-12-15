@@ -403,3 +403,5 @@ This is separate from ordinary reply generation.
 - PR #50 (`work/locale-safe-model-format-detection`) fixes model-extension detection under locale-sensitive casing rules by using `Locale.ROOT`, with a regression test for uppercase `.LITERTLM` on Turkish-locale devices. It is open, draft, stacked on PR #49, and its test-only checkpoint is pending at the latest update. No APK/artifact tasks are enabled.
 
 - PR #49 test-only run `49564448915` passed unit tests and instrumentation-test source compilation. The Hinglish fallback and locale-independence regressions compiled and passed; artifact inventory was empty. No APK was assembled or uploaded. PR #49 remains open, draft, and unmerged.
+
+- PR #50 test-only run `49564696530` passed unit tests and instrumentation-test source compilation. The uppercase-extension/Turkish-locale regression passed; artifact inventory was empty. No APK was assembled or uploaded. PR #50 remains open, draft, and unmerged.
