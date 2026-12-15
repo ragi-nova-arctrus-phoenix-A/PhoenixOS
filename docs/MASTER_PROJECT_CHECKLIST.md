@@ -550,3 +550,7 @@ This is separate from ordinary reply generation.
 - PR #92 verification passed: test-only run `49606639501` completed unit tests and instrumentation-test source compilation successfully; zero artifacts. The history search now shows match counts and a clear-search action.
 - PR #93 (`work/search-history-by-evidence-id`) extends history search to exact supporting message IDs and tests against substring collisions. Test-only run `49606829252` is in progress; zero artifacts so far.
 - PR #94 (`work/search-history-by-confidence`) allows history search by the calibrated confidence label shown to users. Test-only run `49607175799` is in progress; zero artifacts so far.
+
+- PR #93 verification passed: test-only run `49606829252` completed unit tests and instrumentation-test source compilation successfully; zero artifacts. Archived history search now supports exact evidence-message IDs and rejects substring collisions.
+- PR #94 (`work/search-history-by-confidence`) adds confidence-label search for observed percentages and user-confirmed wording. Test-only run `49607175799` is in progress; zero artifacts so far.
+- PR #95 (`work/multi-term-insight-history-search`) adds whitespace-separated multi-term search across wording, origin, status, confidence labels, and exact evidence IDs. Test-only run `49607377595` is in progress; zero artifacts so far.
