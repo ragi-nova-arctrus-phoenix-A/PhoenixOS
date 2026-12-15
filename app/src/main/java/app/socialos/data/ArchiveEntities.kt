@@ -71,7 +71,11 @@ data class ContactIdentity(
     val displayName: String,
     val createdAt: Long,
     val updatedAt: Long,
-    @ColumnInfo(defaultValue = "'phoenix'") val avatarKey: String = "phoenix"
+    @ColumnInfo(defaultValue = "'phoenix'") val avatarKey: String = "phoenix",
+    @ColumnInfo(defaultValue = "''") val phoneNumbers: String = "",
+    @ColumnInfo(defaultValue = "''") val emailAddresses: String = "",
+    @ColumnInfo(defaultValue = "''") val organization: String = "",
+    @ColumnInfo(defaultValue = "''") val notes: String = ""
 )
 
 /** Explicitly links one sender label in one conversation to a canonical contact. */

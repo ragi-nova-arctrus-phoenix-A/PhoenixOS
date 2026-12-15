@@ -335,6 +335,7 @@ internal fun ContactsManagerCard(initialContactId: String? = null, onProfileOpen
                             AvatarBadge(person.avatarKey, "${person.displayName} avatar")
                             Column {
                                 Text(person.displayName, style = MaterialTheme.typography.bodyLarge)
+                                if (person.organization.isNotBlank()) Text(person.organization, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text("${candidates.count { it.linkedContactId == person.contactId }} linked sender labels · View profile", style = MaterialTheme.typography.bodySmall)
                             }
                         }
@@ -438,6 +439,14 @@ internal fun ContactsManagerCard(initialContactId: String? = null, onProfileOpen
                         ProfileStat("Chats", conversationCount.toString(), Modifier.weight(1f))
                         ProfileStat("Messages", totalMessages.toString(), Modifier.weight(1f))
                         ProfileStat("Labels", linked.size.toString(), Modifier.weight(1f))
+                    }
+                    if (person.phoneNumbers.isNotBlank() || person.emailAddresses.isNotBlank() || person.organization.isNotBlank() || person.notes.isNotBlank()) {
+                        Text("Address book details", style = MaterialTheme.typography.titleSmall)
+                        if (person.organization.isNotBlank()) Text("Organisation: ${person.organization}", style = MaterialTheme.typography.bodySmall)
+                        person.phoneNumbers.lines().filter { it.isNotBlank() }.forEach { Text("Phone: $it", style = MaterialTheme.typography.bodySmall) }
+                        person.emailAddresses.lines().filter { it.isNotBlank() }.forEach { Text("Email: $it", style = MaterialTheme.typography.bodySmall) }
+                        if (person.notes.isNotBlank()) Text("Notes: ${person.notes}", style = MaterialTheme.typography.bodySmall)
+                        HorizontalDivider()
                     }
                     HorizontalDivider()
                     Text("Confirmed relationships: " + connectedPeople.size, style = MaterialTheme.typography.titleSmall)
