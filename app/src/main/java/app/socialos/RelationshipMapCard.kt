@@ -40,10 +40,13 @@ internal fun relationshipPairDuplicateCounts(
 }
 
 internal fun relationshipMapDisplayLinks(links: List<RelationshipLink>): List<RelationshipLink> {
-    return links.distinctBy { link ->
-        normalizedRelationshipPair(link.personAId, link.personBId)
-            ?: (link.personAId to link.personBId)
-    }
+    return links.mapNotNull { link ->
+        normalizedRelationshipPair(link.personAId, link.personBId)?.let { it to link }
+    }.distinctBy { it.first }.map { it.second }
+}
+
+internal fun invalidRelationshipRecordCount(links: List<RelationshipLink>): Int {
+    return links.count { normalizedRelationshipPair(it.personAId, it.personBId) == null }
 }
 
 internal fun hasRelationshipPairConflict(
@@ -142,6 +145,7 @@ internal fun RelationshipMapCard() {
     val visibleLinks = links.filter { it.personAId in visibleIds && it.personBId in visibleIds }
     val mapDisplayLinks = relationshipMapDisplayLinks(visibleLinks)
     val duplicateRelationshipCounts = relationshipPairDuplicateCounts(links)
+    val invalidRelationshipCount = invalidRelationshipRecordCount(links)
 
     ElevatedCard {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -224,9 +228,13 @@ internal fun RelationshipMapCard() {
                 }
                 HorizontalDivider()
                 Text("Confirmed connections · ${links.size}", style = MaterialTheme.typography.labelLarge)
-                if (duplicateRelationshipCounts.isNotEmpty()) {
+                if (duplicateRelationshipCounts.isNotEmpty() || invalidRelationshipCount > 0) {
+                    val warnings = buildList {
+                        if (duplicateRelationshipCounts.isNotEmpty()) add("${duplicateRelationshipCounts.size} duplicate pair(s)")
+                        if (invalidRelationshipCount > 0) add("${invalidRelationshipCount} invalid record(s)")
+                    }
                     Text(
-                        "${duplicateRelationshipCounts.size} duplicate relationship pair(s) need review. The map draws each pair once; the list keeps every record so you can remove duplicates explicitly.",
+                        warnings.joinToString(" · ") + " need review. The map draws only valid pairs once; the list retains every record so you can repair or remove it explicitly.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
                     )
@@ -244,10 +252,10 @@ internal fun RelationshipMapCard() {
                                         Text("$a ↔ $b")
                                         Text(link.relationshipLabel + if (link.note.isNotBlank()) " · ${link.note}" else "", style = MaterialTheme.typography.bodySmall)
                                         val normalizedPair = normalizedRelationshipPair(link.personAId, link.personBId)
-                                        if (normalizedPair != null && (duplicateRelationshipCounts[normalizedPair] ?: 0) > 1) {
-                                            Text("Duplicate pair · remove one record to resolve", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-                                        } else {
-                                            Text("Manually confirmed", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                        when {
+                                            normalizedPair == null -> Text("Invalid record · repair or remove", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                                            (duplicateRelationshipCounts[normalizedPair] ?: 0) > 1 -> Text("Duplicate pair · remove one record to resolve", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                                            else -> Text("Manually confirmed", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                         }
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
