@@ -30,4 +30,25 @@ class CommunicationPatternAnalyzerTest {
         val message = SocialMessage(id=7, platform="test", conversationKey="c", sender="person", body="Hello", receivedAt=1, isOutgoing=false)
         assertEquals(1, CommunicationPatternAnalyzer.analyse(listOf(message, message)).personMessageCount)
     }
+    @Test fun newestDuplicateArchiveRowDeterminesCommunicationMetrics() {
+        val stale = SocialMessage(
+            id = 7, platform = "test", conversationKey = "c", sender = "person",
+            body = "Are you coming?", receivedAt = 1, isOutgoing = false
+        )
+        val latest = SocialMessage(
+            id = 7, platform = "test", conversationKey = "c", sender = "person",
+            body = "Hello there", receivedAt = 2, isOutgoing = false
+        )
+        val second = SocialMessage(
+            id = 8, platform = "test", conversationKey = "c", sender = "person",
+            body = "Good morning", receivedAt = 3, isOutgoing = false
+        )
+
+        val result = CommunicationPatternAnalyzer.analyse(listOf(stale, latest, second))
+
+        assertEquals(2, result.personMessageCount)
+        assertEquals(0, result.personQuestionPercent)
+        assertEquals(listOf(8L, 7L), result.sampleMessageIds)
+    }
+
 }
