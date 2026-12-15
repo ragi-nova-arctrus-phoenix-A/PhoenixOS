@@ -54,9 +54,13 @@ object LocalContextEngine {
         require(maxCharacters > 0) { "maxCharacters must be positive" }
 
         val seenPersistedIds = HashSet<Long>()
-        val cleanMessages = newestFirst
-            .filter { it.body.isNotEmpty() }
-            .sortedByDescending { it.receivedAt }
+        val cleanMessages = newestFirst.withIndex()
+            .filter { it.value.body.isNotEmpty() }
+            .sortedWith(
+                compareByDescending<IndexedValue<SocialMessage>> { it.value.receivedAt }
+                    .thenByDescending { it.index }
+            )
+            .map { it.value }
             .filter { message -> message.id <= 0L || seenPersistedIds.add(message.id) }
             .map { it.copy(body = sanitize(it.body.takeCodePoints(MAX_SOURCE_MESSAGE_CHARS))) }
             .filter { it.body.isNotBlank() }
@@ -165,7 +169,34 @@ object LocalContextEngine {
         return if (count <= maxCodePoints) this else substring(0, offsetByCodePoints(0, maxCodePoints))
     }
 
-    private fun sanitize(value: String): String =
-        value.replace(Regex("[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]"), " ")
-            .replace(Regex("\\s+"), " ").trim()
+    private fun sanitize(value: String): String {
+        val unicodeSafe = buildString {
+            var index = 0
+            while (index < value.length) {
+                val current = value[index]
+                when {
+                    Character.isHighSurrogate(current) && index + 1 < value.length &&
+                        Character.isLowSurrogate(value[index + 1]) -> {
+                        append(current)
+                        append(value[index + 1])
+                        index += 2
+                    }
+                    Character.isSurrogate(current) -> {
+                        append('�')
+                        index++
+                    }
+                    current == '\\n' || current == '\\r' || current == '\\t' ||
+                        Character.isISOControl(current) -> {
+                        append(' ')
+                        index++
+                    }
+                    else -> {
+                        append(current)
+                        index++
+                    }
+                }
+            }
+        }
+        return unicodeSafe.replace(Regex("\\s+"), " ").trim()
+    }
 }
