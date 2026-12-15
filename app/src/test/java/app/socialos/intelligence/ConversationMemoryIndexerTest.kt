@@ -74,6 +74,18 @@ class ConversationMemoryIndexerTest {
         assertTrue(wedding.containsAll(listOf("shaadi", "wedding", "marriage", "विवाह")))
     }
 
+    @Test fun queryExpansionPreservesAllBaseTermsBeforeSynonyms() {
+        val expanded = ConversationMemoryIndexer.expandQueryTerms(
+            "trip plan money doctor birthday",
+            maxTerms = 5
+        )
+
+        assertEquals(
+            listOf("trip", "plan", "money", "doctor", "birthday"),
+            expanded
+        )
+    }
+
     @Test fun expandsShoppingAndTransportTermsAcrossScripts() {
         val shopping = ConversationMemoryIndexer.expandQueryTerms("dukan")
         assertTrue(shopping.containsAll(listOf("dukan", "shop", "market", "दुकान", "बाजार")))
