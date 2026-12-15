@@ -544,3 +544,5 @@ This is separate from ordinary reply generation.
 - PR #92 (`work/insight-history-search-controls`) adds matching-version counts and a clear-search action. Test-only run `49606639501` is in progress.
 - PR #93 (`work/search-history-by-evidence-id`) adds exact supporting-message-ID lookup to history search and guards against substring collisions. Test-only run `49606829252` is in progress.
 - All three history-search PRs remain open and draft; their test-only runs currently have no artifacts. No APK or release artifact is being produced.
+
+- PR #91 verification passed: test-only run `49606529907` completed unit tests and instrumentation-test source compilation successfully; zero artifacts. Archived insight history search is local, case-insensitive, and preserves the database's newest-first ordering.
