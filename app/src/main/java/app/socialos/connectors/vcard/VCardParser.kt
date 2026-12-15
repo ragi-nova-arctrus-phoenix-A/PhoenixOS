@@ -37,7 +37,7 @@ object VCardParser {
                 current != null && line.isNotBlank() -> {
                     val colon = line.indexOf(':')
                     if (colon > 0) {
-                        val property = line.substring(0, colon).substringBefore(';').substringBefore('.').uppercase()
+                        val property = line.substring(0, colon).substringBefore(';').substringAfterLast('.').uppercase()
                         val params = line.substring(0, colon).uppercase()
                         val value = line.substring(colon + 1)
                         if (property in setOf("FN", "N", "TEL", "EMAIL", "ORG", "NOTE") &&
