@@ -4,6 +4,16 @@ package app.socialos.data
 internal const val MAX_PERSON_INSIGHT_HISTORY_PER_INSIGHT = 50
 
 internal object PersonInsightReviewPolicy {
+    fun filterHistoryVersions(history: List<PersonInsightHistory>, query: String): List<PersonInsightHistory> {
+        val normalized = query.trim()
+        if (normalized.isEmpty()) return history
+        return history.filter { version ->
+            version.statement.contains(normalized, ignoreCase = true) ||
+                version.origin.contains(normalized, ignoreCase = true) ||
+                version.status.contains(normalized, ignoreCase = true)
+        }
+    }
+
     fun canDismiss(targetStatus: String, statement: String): Boolean =
         targetStatus == "dismissed" && statement.isNotBlank()
 

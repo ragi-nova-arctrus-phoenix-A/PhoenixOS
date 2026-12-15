@@ -186,6 +186,7 @@ internal fun ContactsManagerCard() {
     var profileInsightsLoading by remember { mutableStateOf(false) }
     var historyForInsight by remember { mutableStateOf<PersonInsight?>(null) }
     var insightHistory by remember { mutableStateOf<List<PersonInsightHistory>>(emptyList()) }
+    var insightHistoryQuery by remember { mutableStateOf("") }
     var insightHistoryMessages by remember { mutableStateOf<Map<Long, InsightHistoryMessagePreview>>(emptyMap()) }
     var insightHistoryLoading by remember { mutableStateOf(false) }
     var insightHistoryLoadGeneration by remember { mutableStateOf(0) }
@@ -724,6 +725,7 @@ internal fun ContactsManagerCard() {
                                         onClick = {
                                             historyForInsight = insight
                                             insightHistory = emptyList()
+                                            insightHistoryQuery = ""
                                             insightHistoryMessages = emptyMap()
                                             insightHistoryLoading = true
                                             insightHistoryLoadGeneration += 1
@@ -1051,17 +1053,29 @@ internal fun ContactsManagerCard() {
 
     historyForInsight?.let { insight ->
         AlertDialog(
-            onDismissRequest = { insightHistoryLoadGeneration += 1; insightHistoryLoading = false; historyForInsight = null; insightHistory = emptyList(); insightHistoryMessages = emptyMap() },
+            onDismissRequest = { insightHistoryLoadGeneration += 1; insightHistoryLoading = false; historyForInsight = null; insightHistory = emptyList(); insightHistoryQuery = ""; insightHistoryMessages = emptyMap() },
             title = { Text("Previous versions · ${insight.category}") },
             text = {
                 Column(
                     Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    if (!insightHistoryLoading && insightHistory.isNotEmpty()) {
+                        OutlinedTextField(
+                            value = insightHistoryQuery,
+                            onValueChange = { insightHistoryQuery = it },
+                            label = { Text("Search previous versions") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                     when {
                         insightHistoryLoading -> Text("Loading local version history…", style = MaterialTheme.typography.bodySmall)
                         insightHistory.isEmpty() -> Text("No earlier accepted versions have been archived yet. A version is saved here when you accept a machine-generated update or save a correction.", style = MaterialTheme.typography.bodySmall)
-                        else -> insightHistory.forEach { version ->
+                        else -> {
+                            val visibleHistory = PersonInsightReviewPolicy.filterHistoryVersions(insightHistory, insightHistoryQuery)
+                            if (visibleHistory.isEmpty()) Text("No previous version matches this search.", style = MaterialTheme.typography.bodySmall)
+                            visibleHistory.forEach { version ->
                             val rawEvidenceIds = version.evidenceMessageIds.split(",").filter { it.isNotBlank() }
                             val evidenceIds = rawEvidenceIds.mapNotNull { it.toLongOrNull() }
                             val evidenceValid = rawEvidenceIds.isNotEmpty() &&
@@ -1143,11 +1157,12 @@ internal fun ContactsManagerCard() {
                                 }
                             }
                         }
+                        }
                     }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { insightHistoryLoadGeneration += 1; insightHistoryLoading = false; historyForInsight = null; insightHistory = emptyList(); insightHistoryMessages = emptyMap() }) { Text("Done") }
+                TextButton(onClick = { insightHistoryLoadGeneration += 1; insightHistoryLoading = false; historyForInsight = null; insightHistory = emptyList(); insightHistoryQuery = ""; insightHistoryMessages = emptyMap() }) { Text("Done") }
             }
         )
     }
