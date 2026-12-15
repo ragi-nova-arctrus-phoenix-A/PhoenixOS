@@ -368,3 +368,6 @@ This is separate from ordinary reply generation.
 5. Keep PRs isolated and validate each PR's latest head SHA. A superseded or cancelled workflow does not count as a pass.
 6. Do not merge PRs or push directly to `main` without explicit user authorization.
 7. Preserve the approved phoenix artwork and privacy-first, on-device product direction.
+
+
+- PR #43 (work/model-load-file-race-guard) adds a second sampled-identity check after native model initialization and before the initialized engine is published as reusable. If the imported file changed or disappeared during native loading, the candidate engine is closed and loading is rejected. Regression tests cover unchanged files, same-size/same-timestamp replacement, and missing files. This remains a best-effort sampled replacement detector, not a whole-file integrity proof. The PR is open and unmerged; a fresh CI run has not yet been observed. No APK or artifact is produced by the intended test-only workflow.
