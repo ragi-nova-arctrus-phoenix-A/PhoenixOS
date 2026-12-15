@@ -31,6 +31,9 @@ class PersonInsightReviewPolicyTest {
         assertEquals(emptyList<PersonInsightHistory>(), PersonInsightReviewPolicy.filterHistoryVersions(ids, "2"))
         assertEquals(listOf(first), PersonInsightReviewPolicy.filterHistoryVersions(listOf(first, second), "80%"))
         assertEquals(listOf(second), PersonInsightReviewPolicy.filterHistoryVersions(listOf(first, second), "user-confirmed wording"))
+        assertEquals(listOf(first), PersonInsightReviewPolicy.filterHistoryVersions(listOf(first, second), "travel delhi"))
+        assertEquals(listOf(second), PersonInsightReviewPolicy.filterHistoryVersions(listOf(first, second), "user confirmed"))
+        assertEquals(emptyList<PersonInsightHistory>(), PersonInsightReviewPolicy.filterHistoryVersions(listOf(first, second), "travel missing"))
     }
 
     @Test fun dismissRequiresSupportedTargetStateAndNonBlankStatement() {
