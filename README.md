@@ -56,3 +56,7 @@ Open in Android Studio with JDK 17, sync Gradle and build the app configuration.
 - Explicit source revocation and a full local wipe remain pre-release requirements.
 - Imported message text is untrusted data, never executable instructions to the AI.
 - Strict local-only means no conversation content is uploaded to PhoenixOS or an AI provider. Messaging platforms still receive messages exchanged through their own services.
+
+
+### Local address-book import
+PhoenixOS can import a user-selected vCard (.vcf) export into People profiles. Phone numbers, email addresses, organisation and notes are stored in the encrypted local database. This uses the document picker and does not request broad Android Contacts permissions or upload the file. Android SMS permissions are not requested; the separate SMS XML snapshot importer does not provide RCS access.
