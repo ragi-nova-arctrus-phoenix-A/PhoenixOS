@@ -520,8 +520,29 @@ internal fun LocalAiHomeScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(if (preparing) "Preparing…" else "Prepare local context") }
                 Text(contextStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (preparing && indexingProgress.isNotBlank()) {
-                    Text(indexingProgress, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                if (preparing) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            indexingProgress.ifBlank { "Preparing local context…" },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = {
+                                contextPreparationJob?.cancel()
+                                contextPreparationJob = null
+                                contextPreparationGuard.invalidate()
+                                preparing = false
+                                indexingProgress = ""
+                                contextStatus = "Context preparation cancelled. You can prepare it again."
+                            }
+                        ) { Text("Cancel") }
+                    }
                 }
                 contextBundle?.let { bundle ->
                     if (bundle.topicHints.isNotEmpty()) {
