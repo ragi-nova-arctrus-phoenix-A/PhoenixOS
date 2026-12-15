@@ -27,4 +27,14 @@ class PersonInsightUpdatePolicyTest {
     @Test fun duplicateIdsDoNotChangeFingerprint() {
         assertEquals(PersonInsightUpdatePolicy.fingerprint(listOf(1, 2, 2, 3)), PersonInsightUpdatePolicy.fingerprint(listOf(3, 2, 1)))
     }
+    @Test fun nonPositiveMessageIdsCannotCreateAnEvidenceFingerprint() {
+        assertEquals("", PersonInsightUpdatePolicy.fingerprint(listOf(0L, -1L, -20L)))
+        assertFalse(PersonInsightUpdatePolicy.shouldCreateProposal(listOf(1L, 2L), listOf(0L, -1L), null))
+    }
+
+    @Test fun invalidIdsAreIgnoredWhenValidEvidenceIsPresent() {
+        assertEquals("1,2,3", PersonInsightUpdatePolicy.fingerprint(listOf(0L, 1L, -2L, 2L, 3L)))
+        assertFalse(PersonInsightUpdatePolicy.shouldCreateProposal(listOf(1L, 2L), listOf(0L, 1L, 2L), null))
+    }
+
 }
