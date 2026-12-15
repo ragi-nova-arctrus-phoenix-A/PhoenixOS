@@ -1,0 +1,20 @@
+package app.socialos.data
+
+/** Fail-closed rules for user review of locally generated person insights. */
+internal object PersonInsightReviewPolicy {
+    fun canDismiss(targetStatus: String, statement: String): Boolean =
+        targetStatus == "dismissed" && statement.isNotBlank()
+
+    fun canConfirm(statement: String): Boolean = statement.isNotBlank()
+
+    fun canAcceptPendingUpdate(
+        insightStatus: String,
+        proposalStatus: String,
+        evidenceMessageIds: Collection<Long>
+    ): Boolean =
+        insightStatus == "active" &&
+            proposalStatus == "pending" &&
+            evidenceMessageIds.isNotEmpty() &&
+            evidenceMessageIds.all { it > 0L } &&
+            evidenceMessageIds.distinct().size == evidenceMessageIds.size
+}
