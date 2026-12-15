@@ -25,6 +25,26 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 
+internal fun normalizedRelationshipPair(firstId: String, secondId: String): Pair<String, String>? {
+    if (firstId.isBlank() || secondId.isBlank() || firstId == secondId) return null
+    return if (firstId <= secondId) firstId to secondId else secondId to firstId
+}
+
+internal fun hasRelationshipPairConflict(
+    links: List<RelationshipLink>,
+    editingLink: RelationshipLink?,
+    firstId: String,
+    secondId: String
+): Boolean {
+    val proposedPair = normalizedRelationshipPair(firstId, secondId) ?: return false
+    return links.any { existing ->
+        val isEditedRecord = editingLink != null &&
+            existing.personAId == editingLink.personAId &&
+            existing.personBId == editingLink.personBId
+        !isEditedRecord && normalizedRelationshipPair(existing.personAId, existing.personBId) == proposedPair
+    }
+}
+
 /**
  * Keeps search results and their directly confirmed neighbours together in the map.
  * A blank query preserves the existing bounded first-page view.
@@ -230,8 +250,9 @@ internal fun RelationshipMapCard() {
     }
 
     if (showAdd) {
+        val pairConflict = hasRelationshipPairConflict(links, editingLink, firstId, secondId)
         AlertDialog(
-            onDismissRequest = { showAdd = false },
+            onDismissRequest = { showAdd = false; editingLink = null },
             title = { Text(if (editingLink == null) "Confirm a connection" else "Edit confirmed connection") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -253,17 +274,30 @@ internal fun RelationshipMapCard() {
                     }
                     OutlinedTextField(relation, { relation = it }, label = { Text("Connection") }, singleLine = true)
                     OutlinedTextField(note, { note = it }, label = { Text("Optional note") }, minLines = 2)
+                    if (pairConflict) {
+                        Text(
+                            "A confirmed connection already exists between these two people. Remove the duplicate entry before saving this edit.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
                 }
             },
             confirmButton = {
-                TextButton(enabled = firstId.isNotBlank() && secondId.isNotBlank() && firstId != secondId && relation.isNotBlank(), onClick = {
+                TextButton(enabled = firstId.isNotBlank() && secondId.isNotBlank() && firstId != secondId && relation.isNotBlank() && !pairConflict, onClick = {
                     scope.launch {
-                        val ordered = listOf(firstId, secondId).sorted()
-                        val wasEditing = editingLink != null
-                        val savedAt = editingLink?.createdAt ?: System.currentTimeMillis()
+                        val ordered = normalizedRelationshipPair(firstId, secondId) ?: return@launch
+                        val original = editingLink
+                        val wasEditing = original != null
+                        val savedAt = original?.createdAt ?: System.currentTimeMillis()
                         DatabaseAccess.scope.withAccess {
-                            LocalDatabase.get(context).archiveDao().saveRelationshipLink(RelationshipLink(ordered[0], ordered[1], relation.trim(), note.trim(), savedAt))
+                            val dao = LocalDatabase.get(context).archiveDao()
+                            if (original != null && (original.personAId != ordered.first || original.personBId != ordered.second)) {
+                                dao.deleteRelationshipLink(original.personAId, original.personBId)
+                            }
+                            dao.saveRelationshipLink(RelationshipLink(ordered.first, ordered.second, relation.trim(), note.trim(), savedAt))
                         }
+                        selectedLink = null
                         showAdd = false; editingLink = null; firstId = ""; secondId = ""; relation = "Friend"; note = ""
                         status = if (wasEditing) "Confirmed connection updated." else "Connection saved as manually confirmed."
                         refresh()
