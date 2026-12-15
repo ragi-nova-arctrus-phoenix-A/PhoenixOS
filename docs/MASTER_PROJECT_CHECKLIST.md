@@ -487,3 +487,7 @@ This is separate from ordinary reply generation.
 
 - PR #74 verification passed: test-only run `49579530725` completed unit tests and instrumentation-test source compilation successfully; zero artifacts. The history viewer now shows bounded source excerpts and dates for available evidence.
 - PR #75 (`work/separate-correction-from-old-evidence`) archives the old evidence with the prior wording and clears those links from the corrected insight so evidence is not misrepresented. Test-only run `49579890745` is in progress; zero artifacts so far.
+
+- PR #75 verification passed: test-only run `49579890745` completed unit tests and instrumentation-test source compilation successfully; zero artifacts. A corrected insight no longer displays evidence that supported only the superseded wording; that evidence remains attached to the archived prior version.
+- PR #76 (`work/validate-history-restore-content`) rejects historical restore targets with invalid status, blank statements, or non-finite/out-of-range confidence. Test-only run `49580304134` is in progress; zero artifacts so far.
+- PR #77 (`work/batch-history-evidence-lookups`) batches history source-message queries into chunks of at most 400 IDs to avoid oversized SQLite `IN` queries on large profiles. Test-only run `49580595149` is in progress; zero artifacts so far.
