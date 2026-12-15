@@ -371,3 +371,6 @@ This is separate from ordinary reply generation.
 
 
 - PR #43 (work/model-load-file-race-guard) adds a second sampled-identity check after native model initialization and before the initialized engine is published as reusable. If the imported file changed or disappeared during native loading, the candidate engine is closed and loading is rejected. Regression tests cover unchanged files, same-size/same-timestamp replacement, and missing files. This remains a best-effort sampled replacement detector, not a whole-file integrity proof. The PR is open and unmerged; a fresh CI run has not yet been observed. No APK or artifact is produced by the intended test-only workflow.
+
+
+- PR #43's first test-only run `49560421328` failed during Kotlin compilation because the stacked branch's `LocalAiHomeScreen.kt` had lost the `ReplyLanguagePreferenceCodec` import from PR #38. The failure was traced to the branch's actual file contents, not to the model-file race guard. The import was restored on the PR #43 branch, and a fresh test-only run `49560858662` is in progress. PR #44 extends the same protection to discard streamed output if the model file changes during inference; its first test-only run `49560699332` was already in progress before the import repair and therefore needs a fresh head verification. Neither run builds or uploads an APK.
