@@ -1065,7 +1065,7 @@ internal fun ContactsManagerCard() {
                         OutlinedTextField(
                             value = insightHistoryQuery,
                             onValueChange = { insightHistoryQuery = it },
-                            label = { Text("Search previous versions") },
+                            label = { Text("Search wording, source ID, origin, or status") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
