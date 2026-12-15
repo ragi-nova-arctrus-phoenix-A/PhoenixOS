@@ -13,7 +13,7 @@
 - [x] Local AI landing screen and initial workspace
 - [x] Tile-based navigation between major sections
 - [x] Appearance settings foundation
-- [ ] Final navigation structure and transitions
+- [~] Final navigation structure and transitions (five primary destinations are now directly accessible from the bottom bar; final responsive/device verification remains pending)
 - [ ] Final Local AI conversation interface
 - [ ] Unified visual language across every screen
 - [ ] Full coordinated UI redesign to match the approved mockup
@@ -577,3 +577,5 @@ This is separate from ordinary reply generation.
 
 
 - PR #103 (`work/avatar-reset-and-roadmap-ui-focus`) restores the canonical checklist to the active implementation chain, records backup/restore as indefinitely suspended, adds an accessible labelled avatar picker with a reset-to-default action, and adds a clear-all-filters recovery action to the conversation archive empty state. Test-only CI is pending; do not mark these UI changes verified until the latest run passes. No APK or artifact is requested.
+
+- PR #104 (`work/primary-navigation-five-destinations`) exposes Local AI, People, Relationship Map, Conversations, and Settings directly in the primary bottom navigation, while retaining the full drawer including Communication Profile. Test-only CI pending; phone/tablet visual verification remains outstanding.
