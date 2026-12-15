@@ -32,6 +32,15 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
 
+internal const val PROFILE_MESSAGE_PAGE_SIZE = 20
+
+internal fun appendContactMessagePage(
+    existing: List<app.socialos.data.ContactMessagePreview>,
+    nextPage: List<app.socialos.data.ContactMessagePreview>
+): List<app.socialos.data.ContactMessagePreview> {
+    return (existing + nextPage).distinctBy { it.messageId }
+}
+
 internal suspend fun <T> runCatchingCancellable(block: suspend () -> T): Result<T> {
     return try {
         Result.success(block())
@@ -124,6 +133,8 @@ internal fun ContactsManagerCard() {
     var profileNavigationStack by remember { mutableStateOf<List<String>>(emptyList()) }
     var profileMessages by remember { mutableStateOf<List<app.socialos.data.ContactMessagePreview>>(emptyList()) }
     var profileMessagesLoading by remember { mutableStateOf(false) }
+    var profileMessagesLoadingMore by remember { mutableStateOf(false) }
+    var profileMessagesHasMore by remember { mutableStateOf(false) }
     var communicationPatterns by remember { mutableStateOf<CommunicationPatternSummary?>(null) }
     var communicationPatternExamples by remember { mutableStateOf<List<SocialMessage>>(emptyList()) }
     var communicationPatternsLoading by remember { mutableStateOf(false) }
@@ -158,6 +169,8 @@ internal fun ContactsManagerCard() {
     LaunchedEffect(viewingProfile?.contactId) {
         val contactId = viewingProfile?.contactId
         profileMessages = emptyList()
+        profileMessagesLoadingMore = false
+        profileMessagesHasMore = false
         communicationPatterns = null
         communicationPatternExamples = emptyList()
         profileInsights = emptyList()
@@ -170,9 +183,10 @@ internal fun ContactsManagerCard() {
         profileMessagesLoading = contactId != null
         profileMessages = if (contactId == null) emptyList() else runCatchingCancellable {
             DatabaseAccess.scope.withAccess {
-                LocalDatabase.get(context).archiveDao().recentMessagesForContact(contactId)
+                LocalDatabase.get(context).archiveDao().contactMessagesPage(contactId, PROFILE_MESSAGE_PAGE_SIZE, null, null)
             }
         }.getOrDefault(emptyList())
+        profileMessagesHasMore = profileMessages.size == PROFILE_MESSAGE_PAGE_SIZE
         profileMessagesLoading = false
         communicationPatternsLoading = contactId != null
         val communicationData = if (contactId == null) null else runCatchingCancellable {
@@ -666,6 +680,38 @@ internal fun ContactsManagerCard() {
                                 )
                             }
                         }
+                    }
+                    if (profileMessagesHasMore) {
+                        TextButton(
+                            onClick = {
+                                if (!profileMessagesLoadingMore) scope.launch {
+                                    val requestedContactId = person.contactId
+                                    profileMessagesLoadingMore = true
+                                    val result = runCatchingCancellable {
+                                        val last = profileMessages.lastOrNull()
+                                        DatabaseAccess.scope.withAccess {
+                                            LocalDatabase.get(context).archiveDao().contactMessagesPage(
+                                                requestedContactId,
+                                                PROFILE_MESSAGE_PAGE_SIZE,
+                                                last?.receivedAt,
+                                                last?.messageId
+                                            )
+                                        }
+                                    }
+                                    if (viewingProfile?.contactId == requestedContactId) {
+                                        result.onSuccess { nextPage ->
+                                            profileMessages = appendContactMessagePage(profileMessages, nextPage)
+                                            profileMessagesHasMore = nextPage.size == PROFILE_MESSAGE_PAGE_SIZE
+                                        }.onFailure { error ->
+                                            status = error.message ?: "Could not load older messages."
+                                        }
+                                        profileMessagesLoadingMore = false
+                                    }
+                                }
+                            },
+                            enabled = !profileMessagesLoadingMore,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (profileMessagesLoadingMore) "Loading older messages…" else "Load older messages") }
                     }
                     HorizontalDivider()
                     Text("Identity is based only on sender labels you explicitly linked. Message totals are from imported archives; they do not indicate relationship strength.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
