@@ -261,7 +261,7 @@ internal fun RelationshipMapCard() {
                     Text("First person", style = MaterialTheme.typography.labelMedium)
                     people.forEach { person ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(firstId == person.contactId, onClick = { firstId = person.contactId })
+                            RadioButton(firstId == person.contactId, onClick = { firstId = person.contactId }, enabled = !savingLink)
                             Text(person.displayName)
                         }
                     }
@@ -269,7 +269,7 @@ internal fun RelationshipMapCard() {
                     Text("Second person", style = MaterialTheme.typography.labelMedium)
                     people.filter { it.contactId != firstId }.forEach { person ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(secondId == person.contactId, onClick = { secondId = person.contactId })
+                            RadioButton(secondId == person.contactId, onClick = { secondId = person.contactId }, enabled = !savingLink)
                             Text(person.displayName)
                         }
                     }
