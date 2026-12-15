@@ -103,6 +103,18 @@ internal fun LocalAiHomeScreen(
         replyStatus = ""
     }
 
+    fun selectReplyLanguage(preference: ReplyLanguagePreference) {
+        if (replyLanguage != preference) {
+            replyLanguage = preference
+            languagePreferences.edit()
+                .putString(ReplyLanguagePreferenceCodec.STORAGE_KEY, ReplyLanguagePreferenceCodec.encode(preference))
+                .apply()
+            invalidateReplyContext()
+            replyStatus = "Reply language changed. Generate new drafts to apply it."
+        }
+        replyLanguageMenuOpen = false
+    }
+
     LaunchedEffect(Unit) {
         val loaded = DatabaseAccess.scope.withAccess {
             val db = LocalDatabase.get(context)
@@ -332,23 +344,11 @@ internal fun LocalAiHomeScreen(
                     ) {
                         DropdownMenuItem(
                             text = { Text("English (default)") },
-                            onClick = {
-                                replyLanguage = ReplyLanguagePreference.ENGLISH
-                                languagePreferences.edit()
-                                    .putString(ReplyLanguagePreferenceCodec.STORAGE_KEY, ReplyLanguagePreferenceCodec.encode(replyLanguage))
-                                    .apply()
-                                replyLanguageMenuOpen = false
-                            }
+                            onClick = { selectReplyLanguage(ReplyLanguagePreference.ENGLISH) }
                         )
                         DropdownMenuItem(
                             text = { Text("Hinglish") },
-                            onClick = {
-                                replyLanguage = ReplyLanguagePreference.HINGLISH
-                                languagePreferences.edit()
-                                    .putString(ReplyLanguagePreferenceCodec.STORAGE_KEY, ReplyLanguagePreferenceCodec.encode(replyLanguage))
-                                    .apply()
-                                replyLanguageMenuOpen = false
-                            }
+                            onClick = { selectReplyLanguage(ReplyLanguagePreference.HINGLISH) }
                         )
                     }
                 }
