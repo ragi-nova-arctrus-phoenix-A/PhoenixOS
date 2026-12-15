@@ -22,8 +22,22 @@ data class CommunicationStyleProfile(
 )
 
 object CommunicationStyleAnalyzer {
+    private val wordPattern = Regex("\\\\S+")
+
     fun analyze(messages: List<SocialMessage>): CommunicationStyleProfile {
-        val outgoing = messages.filter { it.isOutgoing && it.body.isNotBlank() }
+        // Prefer the newest persisted row for duplicate IDs, while preserving
+        // distinct unsaved rows that still carry the default ID of zero.
+        val seenPersistedIds = HashSet<Long>()
+        val outgoing = messages.withIndex()
+            .filter { it.value.isOutgoing && it.value.body.isNotBlank() }
+            .sortedWith(
+                compareByDescending<IndexedValue<SocialMessage>> { it.value.receivedAt }
+                    .thenByDescending { it.index }
+            )
+            .filter { indexed ->
+                indexed.value.id <= 0L || seenPersistedIds.add(indexed.value.id)
+            }
+            .map { it.value }
         if (outgoing.isEmpty()) {
             return CommunicationStyleProfile(0, 0, 0, 0, 0, 0, 0, 0)
         }
@@ -47,6 +61,8 @@ object CommunicationStyleAnalyzer {
             greetingPercent = percent { CommunicationTextSignals.isGreeting(it) }
         )
     }
+
+    private fun wordCount(value: String): Int = wordPattern.findAll(value).count()
 
     private fun containsEmoji(value: String): Boolean =
         value.codePoints().anyMatch { codePoint ->
