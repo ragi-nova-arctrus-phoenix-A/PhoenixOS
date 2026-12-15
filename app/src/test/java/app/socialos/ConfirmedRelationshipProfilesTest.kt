@@ -90,6 +90,13 @@ class ConfirmedRelationshipProfilesTest {
     }
 
     @Test
+    fun profileTargetsPreserveConfirmedRelationshipOrder() {
+        val people = listOf(person("self", "Self"), person("a", "Aarav"), person("b", "Mira"))
+        val targets = confirmedRelationshipProfiles("self", people, listOf(link("self", "b"), link("a", "self")))
+        assertEquals(listOf("Mira", "Aarav"), targets.map { it.first.displayName })
+    }
+
+    @Test
     fun unrelatedProfilesReturnNoNavigationTargets() {
         val people = listOf(person("self", "Self"), person("a", "Aarav"))
         assertEquals(emptyList<String>(), confirmedRelationshipProfiles("self", people, listOf(link("a", "unknown"))).map { it.first.displayName })
