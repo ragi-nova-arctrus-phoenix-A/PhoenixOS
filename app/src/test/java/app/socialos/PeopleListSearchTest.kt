@@ -34,7 +34,7 @@ class PeopleListSearchTest {
         assertEquals(listOf("Unknown"), filterParticipantCandidates(candidates, "mira").map { it.senderLabel })
         assertEquals(listOf("Aarav"), filterParticipantCandidates(candidates, "family").map { it.senderLabel })
         assertEquals(3, filterParticipantCandidates(candidates, " ").size)
-        assertEquals(listOf("Kabir"), filterParticipantCandidates(candidates, " ", onlyUnlinked = true).map { it.senderLabel })
+        assertEquals(listOf("Aarav", "Kabir"), filterParticipantCandidates(candidates, " ", onlyUnlinked = true).map { it.senderLabel })
         assertEquals(listOf("Aarav"), filterParticipantCandidates(candidates, "family", onlyUnlinked = true).map { it.senderLabel })
     }
 }
