@@ -1012,6 +1012,49 @@ internal fun ContactsManagerCard() {
                                     Text("Archived · " + java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(version.archivedAt)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text(version.statement, style = MaterialTheme.typography.bodyMedium)
                                     Text("Previous status: ${version.status} · ${version.evidenceMessageIds.split(",").filter { it.isNotBlank() }.size} evidence message(s)", style = MaterialTheme.typography.labelSmall)
+                                    TextButton(
+                                        enabled = insightReviewBusyId == null && !insightHistoryLoading,
+                                        onClick = {
+                                            if (insightReviewBusyId != null) return@TextButton
+                                            scope.launch {
+                                                insightReviewBusyId = insight.insightId
+                                                insightReviewStatus = ""
+                                                try {
+                                                    val restored = DatabaseAccess.scope.withAccess {
+                                                        val db = LocalDatabase.get(context)
+                                                        val dao = db.archiveDao()
+                                                        val changed = dao.restorePersonInsightHistory(
+                                                            insight.insightId, version.historyId, UUID.randomUUID().toString(), System.currentTimeMillis()
+                                                        )
+                                                        if (!changed) null else {
+                                                            val saved = dao.personInsight(insight.insightId)
+                                                            val evidence = dao.evidenceForInsight(insight.insightId)
+                                                            val ids = evidence.map { it.messageId }.distinct()
+                                                            val messages = if (ids.isEmpty()) emptyList() else db.messageDao().messagesByIds(ids)
+                                                            Triple(saved, evidence, messages)
+                                                        }
+                                                    }
+                                                    if (restored == null || restored.first == null) {
+                                                        insightReviewStatus = "This version cannot be restored because one or more original supporting messages are no longer available."
+                                                    } else {
+                                                        profileInsights = profileInsights.map { if (it.insightId == insight.insightId) restored.first!! else it }
+                                                        profileEvidence = profileEvidence + (insight.insightId to restored.second)
+                                                        profileEvidenceMessages = profileEvidenceMessages + restored.third.associateBy { it.id }
+                                                        pendingProfileUpdates = pendingProfileUpdates.filterNot { it.insightId == insight.insightId }
+                                                        pendingUpdateEvidence = pendingUpdateEvidence - insight.insightId
+                                                        historyForInsight = null
+                                                        insightHistory = emptyList()
+                                                        insightReviewStatus = "Previous version restored. The version it replaced was saved in history."
+                                                    }
+                                                } catch (error: Exception) {
+                                                    if (error is CancellationException) throw error
+                                                    insightReviewStatus = error.message ?: "Could not restore this version."
+                                                } finally {
+                                                    insightReviewBusyId = null
+                                                }
+                                            }
+                                        }
+                                    ) { Text("Restore this version") }
                                 }
                             }
                         }

@@ -86,6 +86,30 @@ interface ArchiveDao {
  @Transaction suspend fun keepCurrentInsight(insightId:String):Boolean =
     markPendingInsightKept(insightId) == 1
  @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun savePersonInsightHistory(history:PersonInsightHistory)
+ @Query("SELECT * FROM person_insight_history WHERE insightId=:insightId AND historyId=:historyId LIMIT 1") suspend fun personInsightHistoryVersion(insightId:String,historyId:String):PersonInsightHistory?
+ @Query("SELECT * FROM social_messages WHERE id IN (:messageIds)") suspend fun messagesForInsightHistory(messageIds:List<Long>):List<SocialMessage>
+ @Query("UPDATE person_insights SET statement=:statement,confidence=:confidence,origin='user_confirmed',updatedAt=:updatedAt WHERE insightId=:insightId AND status='active'") suspend fun updateActivePersonInsightFromHistory(insightId:String,statement:String,confidence:Float,updatedAt:Long):Int
+ @Transaction suspend fun restorePersonInsightHistory(insightId:String,historyId:String,newHistoryId:String,now:Long):Boolean {
+    if (historyId.isBlank() || newHistoryId.isBlank()) return false
+    val current = personInsight(insightId) ?: return false
+    val version = personInsightHistoryVersion(insightId,historyId) ?: return false
+    val historicalIds = PersonInsightReviewPolicy.parseHistoryEvidenceIds(version.evidenceMessageIds) ?: return false
+    val historicalMessages = messagesForInsightHistory(historicalIds)
+    if (!PersonInsightReviewPolicy.canRestoreHistory(current.insightId,current.status,version.insightId,historicalIds,historicalMessages.map { it.id })) return false
+    val currentEvidence = evidenceForInsight(insightId)
+    val currentMessages = if (currentEvidence.isEmpty()) emptyList() else messagesForInsightHistory(currentEvidence.map { it.messageId }.distinct())
+    val currentLiveIds = currentEvidence.map { it.messageId }.filter { id -> currentMessages.any { it.id == id } }
+    val snapshot = PersonInsightHistorySnapshot.create(newHistoryId,current,currentLiveIds,now) ?: return false
+    if (updateActivePersonInsightFromHistory(insightId,version.statement,version.confidence,now) != 1) return false
+    savePersonInsightHistory(snapshot)
+    prunePersonInsightHistory(insightId,MAX_PERSON_INSIGHT_HISTORY_PER_INSIGHT)
+    deleteEvidenceForInsight(insightId)
+    historicalMessages.sortedBy { it.id }.forEach { message ->
+        addPersonInsightEvidence(PersonInsightEvidence(insightId,message.id,message.conversationKey,message.receivedAt))
+    }
+    dismissPendingInsightProposal(insightId)
+    return true
+ }
  @Query("DELETE FROM person_insight_history WHERE insightId=:insightId AND historyId NOT IN (SELECT historyId FROM person_insight_history WHERE insightId=:insightId ORDER BY archivedAt DESC, historyId DESC LIMIT :limit)") suspend fun prunePersonInsightHistory(insightId:String,limit:Int):Int
  @Query("SELECT * FROM person_insight_history WHERE insightId=:insightId ORDER BY archivedAt DESC, historyId DESC") suspend fun personInsightHistory(insightId:String):List<PersonInsightHistory>
  @androidx.room.Transaction
