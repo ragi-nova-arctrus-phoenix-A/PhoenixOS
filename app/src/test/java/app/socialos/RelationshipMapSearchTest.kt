@@ -82,7 +82,7 @@ class RelationshipMapSearchTest {
     fun mapPanAndZoomTransformIsCenteredAndClamped() {
         val center = Offset(100f, 100f)
         assertEquals(Offset(150f, 100f), transformRelationshipMapPoint(Offset(125f, 100f), center, 2f, Offset.Zero))
-        assertEquals(Offset(135f, 90f), transformRelationshipMapPoint(Offset(125f, 100f), center, 2f, Offset(10f, -10f)))
+        assertEquals(Offset(160f, 90f), transformRelationshipMapPoint(Offset(125f, 100f), center, 2f, Offset(10f, -10f)))
         assertEquals(Offset(116.25f, 100f), transformRelationshipMapPoint(Offset(125f, 100f), center, 0f, Offset.Zero))
         assertEquals(Offset(175f, 100f), transformRelationshipMapPoint(Offset(125f, 100f), center, 5f, Offset.Zero))
     }
