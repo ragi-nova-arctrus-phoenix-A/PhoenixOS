@@ -60,9 +60,16 @@ interface ArchiveDao {
  }
  @Query("UPDATE pending_person_insight_updates SET status='dismissed' WHERE insightId=:insightId AND status='pending'") suspend fun dismissPendingInsightProposal(insightId:String):Int
  @Query("UPDATE person_insights SET status='active',origin='user_confirmed',statement=:statement,updatedAt=:updatedAt WHERE insightId=:insightId AND status='active'") suspend fun updateActivePersonInsightConfirmation(insightId:String,statement:String,updatedAt:Long):Int
- @Transaction suspend fun confirmPersonInsight(insightId:String,statement:String,updatedAt:Long):Boolean {
-    if (!PersonInsightReviewPolicy.canConfirm(statement)) return false
-    return updateActivePersonInsightConfirmation(insightId,statement.trim(),updatedAt) == 1
+ @Transaction suspend fun confirmPersonInsight(insightId:String,statement:String,historyId:String,updatedAt:Long):Boolean {
+    if (!PersonInsightReviewPolicy.canConfirm(statement) || historyId.isBlank()) return false
+    val current = personInsight(insightId) ?: return false
+    if (current.status != "active") return false
+    val evidenceIds = evidenceForInsight(insightId).map { it.messageId }
+    val history = PersonInsightHistorySnapshot.create(historyId,current,evidenceIds,updatedAt) ?: return false
+    val updated = updateActivePersonInsightConfirmation(insightId,statement.trim(),updatedAt) == 1
+    if (!updated) return false
+    savePersonInsightHistory(history)
+    return true
  }
  @Query("DELETE FROM person_insights WHERE insightId=:insightId") suspend fun deletePersonInsight(insightId:String)
  @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun savePendingPersonInsightUpdate(update:PendingPersonInsightUpdate)
