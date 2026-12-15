@@ -43,6 +43,39 @@ class WritingStyleSampleParserTest {
     }
 
     @Test
+    fun rejectsAnIndividualMessageAboveTheCharacterLimit() {
+        val oversized = "x".repeat(WritingStyleSampleParser.MAX_MESSAGE_CHARACTERS + 1)
+        val error = runCatching { WritingStyleSampleParser.parseLines(oversized) }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+    }
+
+    @Test
+    fun acceptsAnIndividualMessageAtTheCharacterLimit() {
+        val message = "x".repeat(WritingStyleSampleParser.MAX_MESSAGE_CHARACTERS)
+        val parsed = WritingStyleSampleParser.parseLines(message)
+        assertEquals(message, parsed.single().body)
+    }
+
+    @Test
+    fun rejectsBlankSourceLabels() {
+        val error = runCatching {
+            WritingStyleSampleParser.parseLines("sample", sourceLabel = "  ")
+        }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+    }
+
+    @Test
+    fun rejectsTimestampOverflowInsteadOfWrapping() {
+        val error = runCatching {
+            WritingStyleSampleParser.parseLines(
+                "first\nsecond",
+                timestampBaseMillis = Long.MAX_VALUE
+            )
+        }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+    }
+
+    @Test
     fun emptyTextProducesNoSampleMessages() {
         assertTrue(WritingStyleSampleParser.parseLines(" \n\n ").isEmpty())
     }
