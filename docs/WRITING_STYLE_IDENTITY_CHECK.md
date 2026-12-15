@@ -84,3 +84,11 @@ Analysis is performed locally. Pasted sample text is not imported into the archi
 - Save failures remain visible in the map status instead of silently closing the editor; coroutine cancellation is propagated.
 
 - The relationship editor cannot be dismissed or have its selected endpoints changed while a save is in flight.
+
+
+## Legacy relationship duplicate audit
+
+- The relationship map draws each normalized person-pair edge once even if legacy data contains reverse-ordered or exact duplicate rows.
+- The confirmed-connection list retains every stored row so users can inspect and explicitly remove duplicates rather than silently losing data.
+- Duplicate pairs are counted and visibly marked for review.
+- Blank and self-link records are not counted as valid duplicate person-pairs.
