@@ -1,8 +1,8 @@
 package app.socialos.data
 
-import kotlin.test.Test
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
 
 class PersonInsightReviewPolicyTest {
     @Test fun dismissRequiresSupportedTargetStateAndNonBlankStatement() {
@@ -16,6 +16,12 @@ class PersonInsightReviewPolicyTest {
         assertTrue(PersonInsightReviewPolicy.canConfirm("Corrected wording"))
         assertFalse(PersonInsightReviewPolicy.canConfirm(""))
         assertFalse(PersonInsightReviewPolicy.canConfirm("  \n "))
+    }
+
+    @Test fun dismissingAnInsightAlsoClosesItsPendingProposal() {
+        assertTrue(PersonInsightReviewPolicy.shouldDismissPendingProposal(true, "dismissed"))
+        assertFalse(PersonInsightReviewPolicy.shouldDismissPendingProposal(false, "dismissed"))
+        assertFalse(PersonInsightReviewPolicy.shouldDismissPendingProposal(true, "active"))
     }
 
     @Test fun pendingUpdateRequiresActiveInsightAndPendingProposal() {
