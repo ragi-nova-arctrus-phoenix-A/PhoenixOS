@@ -38,13 +38,15 @@ internal fun filterPeopleByName(people: List<ContactIdentity>, query: String): L
 
 internal fun filterParticipantCandidates(
     candidates: List<ParticipantCandidate>,
-    query: String
+    query: String,
+    onlyUnlinked: Boolean = false
 ): List<ParticipantCandidate> {
     val normalized = query.trim()
-    return if (normalized.isEmpty()) candidates else candidates.filter { candidate ->
-        candidate.senderLabel.contains(normalized, ignoreCase = true) ||
-            candidate.conversationLabel.contains(normalized, ignoreCase = true) ||
-            candidate.linkedContactName.orEmpty().contains(normalized, ignoreCase = true)
+    return candidates.filter { candidate ->
+        (!onlyUnlinked || candidate.linkedContactId == null) &&
+            (normalized.isEmpty() || candidate.senderLabel.contains(normalized, ignoreCase = true) ||
+                candidate.conversationLabel.contains(normalized, ignoreCase = true) ||
+                candidate.linkedContactName.orEmpty().contains(normalized, ignoreCase = true))
     }
 }
 
@@ -58,6 +60,7 @@ internal fun ContactsManagerCard() {
     var newName by remember { mutableStateOf("") }
     var peopleSearchQuery by remember { mutableStateOf("") }
     var participantSearchQuery by remember { mutableStateOf("") }
+    var onlyShowUnlinked by remember { mutableStateOf(false) }
     var creating by remember { mutableStateOf(false) }
     var linking by remember { mutableStateOf<ParticipantCandidate?>(null) }
     var editing by remember { mutableStateOf<ContactIdentity?>(null) }
@@ -214,7 +217,20 @@ internal fun ContactsManagerCard() {
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                val visibleCandidates = filterParticipantCandidates(candidates, participantSearchQuery)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    FilterChip(
+                        selected = onlyShowUnlinked,
+                        onClick = { onlyShowUnlinked = !onlyShowUnlinked },
+                        label = { Text("Only unlinked") }
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "${filterParticipantCandidates(candidates, participantSearchQuery, onlyShowUnlinked).size} shown · ${candidates.count { it.linkedContactId == null }} unlinked total",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                val visibleCandidates = filterParticipantCandidates(candidates, participantSearchQuery, onlyShowUnlinked)
                 if (visibleCandidates.isEmpty()) {
                     Text("No sender labels match this search.", style = MaterialTheme.typography.bodySmall)
                 }
