@@ -3,13 +3,15 @@ name: Test-only verification # Verify bounded JSON prompts, cancellation safety 
 on:
   # One controlled test-only checkpoint for the current model-load race guard branch.
   push:
-    branches: [ "work/model-load-file-race-guard", "work/model-inference-file-race-guard", "work/stable-model-identity-snapshot", "work/model-identity-fatal-error-handling", "work/native-cleanup-fatal-error-safety" ]
+    branches: [ "work/model-load-file-race-guard", "work/model-inference-file-race-guard", "work/stable-model-identity-snapshot", "work/model-identity-fatal-error-handling", "work/native-cleanup-fatal-error-safety", "work/offline-hinglish-fallback" ]
     paths:
       - "app/src/main/java/app/socialos/intelligence/LocalModelRuntime.kt"
       - "app/src/main/java/app/socialos/LocalAiHomeScreen.kt"
       - "app/src/main/java/app/socialos/intelligence/LocalModelFileIdentity.kt"
       - "app/src/test/java/app/socialos/intelligence/LocalModelFileIdentityTest.kt"
       - "app/src/test/java/app/socialos/intelligence/LocalModelRuntimeStateTest.kt"
+      - "app/src/main/java/app/socialos/intelligence/OfflineReplyDraftEngine.kt"
+      - "app/src/test/java/app/socialos/intelligence/OfflineReplyDraftEngineTest.kt"
       - "docs/LOCAL_AI_REPLY_LANGUAGE.md"
       - ".github/workflows/test-only.yml"
     # Also run one test-only checkpoint for the follow-up inference guard.
