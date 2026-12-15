@@ -12,10 +12,25 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
+/** Validates the actual streamed size, not only provider-supplied metadata. */
+internal object ModelImportSizePolicy {
+    const val MAX_MODEL_BYTES = 2L * 1024L * 1024L * 1024L
+    const val MIN_MODEL_BYTES = 1024L * 1024L
+
+    fun validate(copiedBytes: Long, advertisedBytes: Long?) {
+        if (copiedBytes !in MIN_MODEL_BYTES..MAX_MODEL_BYTES) {
+            throw IOException("The selected model must be between 1 MB and 2 GB.")
+        }
+        if (advertisedBytes != null && copiedBytes != advertisedBytes) {
+            throw IOException("The selected model changed or was truncated during import. Please select it again.")
+        }
+    }
+}
+
 /** Imports a user-selected model into app-private storage. No network access. */
 object LocalModelStore {
-    private const val MAX_MODEL_BYTES = 2L * 1024L * 1024L * 1024L
-    private const val MIN_MODEL_BYTES = 1024L * 1024L
+    private const val MAX_MODEL_BYTES = ModelImportSizePolicy.MAX_MODEL_BYTES
+    private const val MIN_MODEL_BYTES = ModelImportSizePolicy.MIN_MODEL_BYTES
     private const val STORAGE_RESERVE_BYTES = 64L * 1024L * 1024L
     private const val MODEL_FILE_NAME = "phoenix-local-model.litertlm"
 
@@ -77,7 +92,10 @@ object LocalModelStore {
                     }
                 }
             }
-            if (copied < MIN_MODEL_BYTES) throw IOException("The selected file is too small to be a valid model.")
+            ModelImportSizePolicy.validate(copied, advertisedSize)
+            if (!temporary.isFile || temporary.length() != copied) {
+                throw IOException("The imported model could not be verified after copying.")
+            }
             currentCoroutineContext().ensureActive()
             ModelFileReplacement.replace(temporary, target)
             target
