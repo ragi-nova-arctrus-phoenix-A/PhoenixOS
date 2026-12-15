@@ -12,6 +12,7 @@ internal object PersonInsightReviewPolicy {
         return history.filter { version ->
             val searchableText = listOf(
                 version.statement,
+                version.origin,
                 version.origin.replace('_', ' '),
                 version.status,
                 evidenceFrequencyLabel(version.origin, version.confidence)
