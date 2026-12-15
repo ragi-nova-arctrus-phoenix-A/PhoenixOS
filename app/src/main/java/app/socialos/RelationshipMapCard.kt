@@ -121,7 +121,7 @@ private fun mapNodes(people: List<ContactIdentity>, width: Float, height: Float)
 }
 
 @Composable
-internal fun RelationshipMapCard() {
+internal fun RelationshipMapCard(onOpenPerson: (String) -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var people by remember { mutableStateOf<List<ContactIdentity>>(emptyList()) }
@@ -247,6 +247,9 @@ internal fun RelationshipMapCard() {
                             Column(Modifier.fillMaxWidth().padding(12.dp)) {
                                 Text(person.displayName, style = MaterialTheme.typography.titleSmall)
                                 Text("Confirmed connections: ${confirmedRelationshipCountForPerson(id, links)}", style = MaterialTheme.typography.bodySmall)
+                                TextButton(onClick = { onOpenPerson(person.contactId) }) {
+                                    Text("Open profile")
+                                }
                             }
                         }
                     }
