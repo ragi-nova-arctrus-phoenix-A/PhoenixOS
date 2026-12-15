@@ -372,6 +372,10 @@ internal fun ContactsManagerCard() {
                             Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.small) {
                                 Column(Modifier.fillMaxWidth().padding(9.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Text("${person.displayName} ↔ ${other.displayName}", style = MaterialTheme.typography.labelLarge)
+                                    TextButton(
+                                        onClick = { viewingProfile = other },
+                                        modifier = Modifier.align(Alignment.Start)
+                                    ) { Text("Open ${other.displayName}'s profile") }
                                     Text("User-confirmed: ${link.relationshipLabel}", style = MaterialTheme.typography.bodySmall)
                                     if (link.note.isNotBlank()) Text("Your note: ${link.note}", style = MaterialTheme.typography.bodySmall)
                                     if (sharedConversations.isNotEmpty()) {
