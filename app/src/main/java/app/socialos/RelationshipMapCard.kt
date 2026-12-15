@@ -3,6 +3,7 @@ package app.socialos
 import android.graphics.Paint
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -132,6 +133,15 @@ internal fun relationshipMapVisiblePeople(
         .distinctBy { it.contactId }
         .take(maxNodes)
 }
+
+internal fun transformRelationshipMapPoint(point: Offset, center: Offset, zoom: Float, pan: Offset): Offset {
+    val scale = zoom.coerceIn(0.65f, 3f)
+    return Offset(
+        center.x + (point.x - center.x) * scale + pan.x,
+        center.y + (point.y - center.y) * scale + pan.y
+    )
+}
+
 private data class MapNode(val person: ContactIdentity, val point: Offset)
 
 private fun mapNodes(people: List<ContactIdentity>, width: Float, height: Float): List<MapNode> {
@@ -459,7 +469,14 @@ internal fun RelationshipMapCard(onOpenPerson: (String) -> Unit = {}) {
 }
 
 @Composable
-private fun RelationshipNetwork(people: List<ContactIdentity>, links: List<RelationshipLink>, selectedId: String?, selectedLink: RelationshipLink?, onSelect: (String) -> Unit, onSelectLink: (RelationshipLink) -> Unit) {
+private fun RelationshipNetwork(
+    people: List<ContactIdentity>,
+    links: List<RelationshipLink>,
+    selectedId: String?,
+    selectedLink: RelationshipLink?,
+    onSelect: (String) -> Unit,
+    onSelectLink: (RelationshipLink) -> Unit
+) {
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
     val tertiary = MaterialTheme.colorScheme.tertiary
@@ -467,47 +484,76 @@ private fun RelationshipNetwork(people: List<ContactIdentity>, links: List<Relat
     val textColor = MaterialTheme.colorScheme.onSurface
     val density = androidx.compose.ui.platform.LocalDensity.current
     val nodeRadius = with(density) { 25.dp.toPx() }
-    Canvas(Modifier.fillMaxWidth().height(420.dp).pointerInput(people) {
-        detectTapGestures { tap ->
-            val nodes = mapNodes(people, size.width.toFloat(), size.height.toFloat())
-            val nearestNode = nodes.minByOrNull { (it.point - tap).getDistance() }
-            if (nearestNode != null && (nearestNode.point - tap).getDistance() <= nodeRadius * 1.8f) {
-                onSelect(nearestNode.person.contactId)
-            } else {
-                val hit = links.mapNotNull { link ->
-                    val a = nodes.firstOrNull { it.person.contactId == link.personAId } ?: return@mapNotNull null
-                    val b = nodes.firstOrNull { it.person.contactId == link.personBId } ?: return@mapNotNull null
-                    link to distanceToSegment(tap, a.point, b.point)
-                }.minByOrNull { it.second }
-                hit?.takeIf { it.second <= 18.dp.toPx() }?.first?.let(onSelectLink)
+    var zoom by remember(people) { mutableFloatStateOf(1f) }
+    var pan by remember(people) { mutableStateOf(Offset.Zero) }
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Pinch or drag to explore", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+            TextButton(onClick = { zoom = (zoom / 1.2f).coerceAtLeast(0.65f) }) { Text("−") }
+            Text("${(zoom * 100).toInt()}%", style = MaterialTheme.typography.labelSmall)
+            TextButton(onClick = { zoom = (zoom * 1.2f).coerceAtMost(3f) }) { Text("+") }
+            TextButton(onClick = { zoom = 1f; pan = Offset.Zero }) { Text("Reset") }
+        }
+        Canvas(
+            Modifier.fillMaxWidth().height(420.dp)
+                .pointerInput(people) {
+                    detectTransformGestures { _, panChange, zoomChange, _ ->
+                        zoom = (zoom * zoomChange).coerceIn(0.65f, 3f)
+                        pan = Offset(
+                            (pan.x + panChange.x).coerceIn(-size.width.toFloat(), size.width.toFloat()),
+                            (pan.y + panChange.y).coerceIn(-size.height.toFloat(), size.height.toFloat())
+                        )
+                    }
+                }
+                .pointerInput(people, zoom, pan) {
+                    detectTapGestures { tap ->
+                        val center = Offset(size.width / 2f, size.height / 2f)
+                        val nodes = mapNodes(people, size.width.toFloat(), size.height.toFloat()).map { node ->
+                            node.copy(point = transformRelationshipMapPoint(node.point, center, zoom, pan))
+                        }
+                        val nearestNode = nodes.minByOrNull { (it.point - tap).getDistance() }
+                        if (nearestNode != null && (nearestNode.point - tap).getDistance() <= nodeRadius * 1.8f) {
+                            onSelect(nearestNode.person.contactId)
+                        } else {
+                            val hit = links.mapNotNull { link ->
+                                val a = nodes.firstOrNull { it.person.contactId == link.personAId } ?: return@mapNotNull null
+                                val b = nodes.firstOrNull { it.person.contactId == link.personBId } ?: return@mapNotNull null
+                                link to distanceToSegment(tap, a.point, b.point)
+                            }.minByOrNull { it.second }
+                            hit?.takeIf { it.second <= 18.dp.toPx() }?.first?.let(onSelectLink)
+                        }
+                    }
+                }
+        ) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val nodes = mapNodes(people, size.width, size.height).map { node ->
+                node.copy(point = transformRelationshipMapPoint(node.point, center, zoom, pan))
             }
-        }
-    }) {
-        val center = Offset(size.width / 2f, size.height / 2f)
-        val nodes = mapNodes(people, size.width, size.height)
-        nodes.forEach { drawLine(primary.copy(alpha = 0.22f), center, it.point, strokeWidth = 1.5.dp.toPx()) }
-        links.forEach { link ->
-            val a = nodes.firstOrNull { it.person.contactId == link.personAId }
-            val b = nodes.firstOrNull { it.person.contactId == link.personBId }
-            if (a != null && b != null) {
-                val chosen = selectedLink?.let { it.personAId == link.personAId && it.personBId == link.personBId } == true
-                drawLine(tertiary, a.point, b.point, strokeWidth = if (chosen) 6.dp.toPx() else 3.dp.toPx())
+            nodes.forEach { drawLine(primary.copy(alpha = 0.22f), center, it.point, strokeWidth = 1.5.dp.toPx()) }
+            links.forEach { link ->
+                val a = nodes.firstOrNull { it.person.contactId == link.personAId }
+                val b = nodes.firstOrNull { it.person.contactId == link.personBId }
+                if (a != null && b != null) {
+                    val chosen = selectedLink?.let { it.personAId == link.personAId && it.personBId == link.personBId } == true
+                    drawLine(tertiary, a.point, b.point, strokeWidth = if (chosen) 6.dp.toPx() else 3.dp.toPx())
+                }
             }
-        }
-        nodes.forEach { node ->
-            val chosen = node.person.contactId == selectedId
-            drawCircle(if (chosen) primary else secondary, nodeRadius + if (chosen) 4.dp.toPx() else 0f, node.point)
-            drawCircle(surface, nodeRadius - 3.dp.toPx(), node.point)
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = textColor.toArgb(); textAlign = Paint.Align.CENTER; textSize = 10.dp.toPx(); isFakeBoldText = chosen
+            nodes.forEach { node ->
+                val chosen = node.person.contactId == selectedId
+                drawCircle(if (chosen) primary else secondary, nodeRadius + if (chosen) 4.dp.toPx() else 0f, node.point)
+                drawCircle(surface, nodeRadius - 3.dp.toPx(), node.point)
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = textColor.toArgb(); textAlign = Paint.Align.CENTER; textSize = 10.dp.toPx(); isFakeBoldText = chosen
+                }
+                drawContext.canvas.nativeCanvas.drawText(node.person.displayName.take(11), node.point.x, node.point.y + nodeRadius + 14.dp.toPx(), paint)
             }
-            drawContext.canvas.nativeCanvas.drawText(node.person.displayName.take(11), node.point.x, node.point.y + nodeRadius + 14.dp.toPx(), paint)
+            drawCircle(primary, nodeRadius * 1.18f, center)
+            val youPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.rgb(36, 21, 0); textAlign = Paint.Align.CENTER; textSize = 11.dp.toPx(); isFakeBoldText = true
+            }
+            drawContext.canvas.nativeCanvas.drawText("YOU", center.x, center.y + 4.dp.toPx(), youPaint)
         }
-        drawCircle(primary, nodeRadius * 1.18f, center)
-        val youPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.rgb(36, 21, 0); textAlign = Paint.Align.CENTER; textSize = 11.dp.toPx(); isFakeBoldText = true
-        }
-        drawContext.canvas.nativeCanvas.drawText("YOU", center.x, center.y + 4.dp.toPx(), youPaint)
     }
 }
 
