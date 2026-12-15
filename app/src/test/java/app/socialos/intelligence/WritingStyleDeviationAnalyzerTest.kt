@@ -199,4 +199,29 @@ class WritingStyleDeviationAnalyzerTest {
         assertEquals(100, multiline.differencePoints)
     }
 
+    @Test
+    fun trustedBaselineKeepsNewestDuplicateIdAndUsesLaterInputForTimestampTies() {
+        val original = messages(30) { "ordinary trusted baseline message" }.mapIndexed { index, message ->
+            message.copy(id = index + 1L, receivedAt = index.toLong())
+        }
+        val staleDuplicate = original.first().copy(body = "STALE DUPLICATE STYLE!!!", receivedAt = -10L)
+        val newestDuplicate = original.first().copy(body = "newer duplicate style", receivedAt = 0L)
+        val laterEqualTimestampDuplicate = original.first().copy(
+            body = "a deliberately different latest duplicate!!!",
+            receivedAt = 0L
+        )
+        val sample = messages(8) { "ordinary trusted baseline message" }
+        val result = WritingStyleDeviationAnalyzer.compareTrustedBaseline(
+            availableMessages = listOf(staleDuplicate) + original + listOf(newestDuplicate, laterEqualTimestampDuplicate),
+            trustedMessageIds = original.map { it.id }.toSet(),
+            sampleMessages = sample
+        )
+        val expectedBaseline = original.map { message ->
+            if (message.id == original.first().id) laterEqualTimestampDuplicate else message
+        }
+        val expected = WritingStyleDeviationAnalyzer.compare(expectedBaseline, sample)!!
+        assertEquals(30, result!!.baselineMessageCount)
+        assertEquals(expected.differenceScore, result.differenceScore)
+    }
+
 }
