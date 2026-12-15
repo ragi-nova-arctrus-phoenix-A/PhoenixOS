@@ -437,3 +437,5 @@ This is separate from ordinary reply generation.
 
 - PR #58 verification complete: test-only run `49570648428` passed unit tests and instrumentation-test source compilation. Artifact inventory was empty; no APK or other build artifact was produced. PR #58 remains open, draft, and unmerged.
 - PR #59 verification complete: test-only run `49571018214` passed unit tests and instrumentation-test source compilation. Artifact inventory was empty; no APK or other build artifact was produced. PR #59 remains open, draft, and unmerged.
+
+- PR #60 (`work/person-insight-review-transition-safety`) adds fail-closed, conditional person-insight review transitions: dismiss/correct only while active; keep only while a proposal remains pending; accept only with an active insight, pending proposal, and valid unique positive evidence IDs. Focused policy tests added. Test-only run `49572700318` is in progress; artifact inventory currently empty. PR #60 remains open, draft, and unmerged.
