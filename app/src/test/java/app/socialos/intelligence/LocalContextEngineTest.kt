@@ -117,6 +117,23 @@ class LocalContextEngineTest {
         assertEquals(result.messages.map { it.receivedAt }.sorted(), result.messages.map { it.receivedAt })
     }
 
+    @Test fun oneLongRecentMessageCannotConsumeTheWholeCharacterBudget() {
+        val recentTurns = (1L..4L).map { id ->
+            message(id, "recent turn $id " + "x".repeat(200), time = id)
+        }
+
+        val result = LocalContextEngine.build(
+            recentTurns.reversed(),
+            maxMessages = 4,
+            maxCharacters = 80
+        )
+
+        assertEquals(setOf(1L, 2L, 3L, 4L), result.messages.map { it.id }.toSet())
+        assertEquals(80, result.characterCount)
+        assertTrue(result.messages.all { it.body.length <= 20 })
+        assertEquals(listOf(1L, 2L, 3L, 4L), result.messages.map { it.id })
+    }
+
     @Test fun contextCanRetainMessagesFromMultipleLinkedConversations() {
         val result = LocalContextEngine.build(
             listOf(
