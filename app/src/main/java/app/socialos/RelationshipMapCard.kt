@@ -30,6 +30,25 @@ internal fun normalizedRelationshipPair(firstId: String, secondId: String): Pair
     return if (firstId <= secondId) firstId to secondId else secondId to firstId
 }
 
+internal fun relationshipPairDuplicateCounts(
+    links: List<RelationshipLink>
+): Map<Pair<String, String>, Int> {
+    return links.mapNotNull { normalizedRelationshipPair(it.personAId, it.personBId) }
+        .groupingBy { it }
+        .eachCount()
+        .filterValues { it > 1 }
+}
+
+internal fun relationshipMapDisplayLinks(links: List<RelationshipLink>): List<RelationshipLink> {
+    return links.mapNotNull { link ->
+        normalizedRelationshipPair(link.personAId, link.personBId)?.let { it to link }
+    }.distinctBy { it.first }.map { it.second }
+}
+
+internal fun invalidRelationshipRecordCount(links: List<RelationshipLink>): Int {
+    return links.count { normalizedRelationshipPair(it.personAId, it.personBId) == null }
+}
+
 internal fun hasRelationshipPairConflict(
     links: List<RelationshipLink>,
     editingLink: RelationshipLink?,
@@ -124,6 +143,9 @@ internal fun RelationshipMapCard() {
     val visiblePeople = relationshipMapVisiblePeople(people, links, searchQuery)
     val visibleIds = visiblePeople.map { it.contactId }.toSet()
     val visibleLinks = links.filter { it.personAId in visibleIds && it.personBId in visibleIds }
+    val mapDisplayLinks = relationshipMapDisplayLinks(visibleLinks)
+    val duplicateRelationshipCounts = relationshipPairDuplicateCounts(links)
+    val invalidRelationshipCount = invalidRelationshipRecordCount(links)
 
     ElevatedCard {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -165,7 +187,7 @@ internal fun RelationshipMapCard() {
                 if (searchQuery.isNotBlank() && matchingPeople.isEmpty()) {
                     Text("No saved person matches \"$searchQuery\".", style = MaterialTheme.typography.bodySmall)
                 }
-                RelationshipNetwork(visiblePeople, visibleLinks, selectedId, selectedLink, { selectedId = it; selectedLink = null }, { selectedLink = it; selectedId = null })
+                RelationshipNetwork(visiblePeople, mapDisplayLinks, selectedId, selectedLink, { selectedId = it; selectedLink = null }, { selectedLink = it; selectedId = null })
                 if (visiblePeople.size < people.size) {
                     Text(
                         if (searchQuery.isBlank()) "Showing the first 18 of ${people.size} people. Search by name to find someone else and see their confirmed connections."
@@ -206,6 +228,17 @@ internal fun RelationshipMapCard() {
                 }
                 HorizontalDivider()
                 Text("Confirmed connections · ${links.size}", style = MaterialTheme.typography.labelLarge)
+                if (duplicateRelationshipCounts.isNotEmpty() || invalidRelationshipCount > 0) {
+                    val warnings = buildList {
+                        if (duplicateRelationshipCounts.isNotEmpty()) add("${duplicateRelationshipCounts.size} duplicate pair(s)")
+                        if (invalidRelationshipCount > 0) add("${invalidRelationshipCount} invalid record(s)")
+                    }
+                    Text(
+                        warnings.joinToString(" · ") + " need review. The map draws only valid pairs once; the list retains every record so you can repair or remove it explicitly.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
                 if (links.isEmpty()) {
                     Text("No connections confirmed yet. Shared group membership is not treated as proof of a relationship.", style = MaterialTheme.typography.bodySmall)
                 } else {
@@ -218,7 +251,12 @@ internal fun RelationshipMapCard() {
                                     Column(Modifier.weight(1f)) {
                                         Text("$a ↔ $b")
                                         Text(link.relationshipLabel + if (link.note.isNotBlank()) " · ${link.note}" else "", style = MaterialTheme.typography.bodySmall)
-                                        Text("Manually confirmed", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                        val normalizedPair = normalizedRelationshipPair(link.personAId, link.personBId)
+                                        when {
+                                            normalizedPair == null -> Text("Invalid record · repair or remove", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                                            (duplicateRelationshipCounts[normalizedPair] ?: 0) > 1 -> Text("Duplicate pair · remove one record to resolve", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                                            else -> Text("Manually confirmed", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                        }
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                                         TextButton(onClick = {
