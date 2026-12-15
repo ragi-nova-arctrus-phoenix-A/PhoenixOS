@@ -124,15 +124,24 @@ object LocalContextEngine {
         val chosen = mutableListOf<SocialMessage>()
         val selectedCandidates = mutableListOf<SocialMessage>()
         var usedCharacters = 0
-        for (message in candidates) {
+        fun isRecentCandidate(candidate: SocialMessage): Boolean = recent.any { recentMessage ->
+            if (candidate.id > 0L) candidate.id == recentMessage.id else candidate === recentMessage
+        }
+        // Character allocation must not let one large historical match consume the
+        // entire prompt budget. Give recent continuity first access, then share the
+        // remaining budget across the other selected evidence. Short messages leave
+        // their unused share available to later candidates.
+        val characterPriority = candidates.sortedBy { if (isRecentCandidate(it)) 0 else 1 }
+        for ((index, message) in characterPriority.withIndex()) {
             val remaining = maxCharacters - usedCharacters
             if (remaining <= 0) break
-            val clipped = message.body.takeUtf16Safely(remaining)
+            val messagesLeft = characterPriority.size - index
+            val fairShare = (remaining + messagesLeft - 1) / messagesLeft
+            val clipped = message.body.takeUtf16Safely(fairShare)
             if (clipped.isBlank()) continue
             selectedCandidates += message
             chosen += message.copy(body = clipped)
             usedCharacters += clipped.length
-            if (clipped.length < message.body.length) break
         }
 
         val chronological = chosen.indices
