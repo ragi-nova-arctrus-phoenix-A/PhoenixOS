@@ -61,9 +61,9 @@ object LocalModelStore {
     fun importedModel(context: Context): File? {
         val directory = modelDirectory(context)
         val target = directory.resolve(MODEL_FILE_NAME)
-        runCatching { ModelFileReplacement.recover(target) }
         if (importMutex.tryLock()) {
             try {
+                runCatching { ModelFileReplacement.recover(target) }
                 directory.resolve("$MODEL_FILE_NAME.importing").delete()
             } finally {
                 importMutex.unlock()
@@ -154,16 +154,21 @@ object LocalModelStore {
     }
 
     fun removeImportedModel(context: Context): Boolean {
-        val directory = modelDirectory(context)
-        var removed = true
-        listOf(
-            directory.resolve(MODEL_FILE_NAME),
-            directory.resolve("$MODEL_FILE_NAME.importing"),
-            directory.resolve("$MODEL_FILE_NAME.previous")
-        ).forEach { file ->
-            if (file.exists() && !file.delete()) removed = false
+        if (!importMutex.tryLock()) return false
+        try {
+            val directory = modelDirectory(context)
+            var removed = true
+            listOf(
+                directory.resolve(MODEL_FILE_NAME),
+                directory.resolve("$MODEL_FILE_NAME.importing"),
+                directory.resolve("$MODEL_FILE_NAME.previous")
+            ).forEach { file ->
+                if (file.exists() && !file.delete()) removed = false
+            }
+            return removed
+        } finally {
+            importMutex.unlock()
         }
-        return removed
     }
 
     private fun modelDirectory(context: Context): File =
