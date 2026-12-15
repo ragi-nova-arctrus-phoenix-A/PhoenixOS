@@ -30,6 +30,16 @@ class ModelImportSizePolicyTest {
     }
 
     @Test
+    fun progressCallbacksAreThrottledToFourMegabyteIntervals() {
+        val interval = ModelImportProgressPolicy.REPORT_INTERVAL_BYTES
+
+        org.junit.Assert.assertFalse(ModelImportProgressPolicy.shouldReport(interval - 1L, 0L))
+        org.junit.Assert.assertTrue(ModelImportProgressPolicy.shouldReport(interval, 0L))
+        org.junit.Assert.assertFalse(ModelImportProgressPolicy.shouldReport(interval + 1L, interval))
+        org.junit.Assert.assertTrue(ModelImportProgressPolicy.shouldReport(interval * 2L, interval))
+    }
+
+    @Test
     fun rejectsActualStreamAboveMaximum() {
         org.junit.Assert.assertThrows(IOException::class.java) {
             ModelImportSizePolicy.validate(ModelImportSizePolicy.MAX_MODEL_BYTES + 1L, null)
