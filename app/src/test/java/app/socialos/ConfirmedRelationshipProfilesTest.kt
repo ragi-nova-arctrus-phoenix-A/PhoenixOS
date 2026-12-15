@@ -1,0 +1,37 @@
+package app.socialos
+
+import app.socialos.data.ContactIdentity
+import app.socialos.data.RelationshipLink
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class ConfirmedRelationshipProfilesTest {
+    private fun person(id: String, name: String) = ContactIdentity(
+        contactId = id, displayName = name, createdAt = 1L, updatedAt = 1L
+    )
+
+    private fun link(a: String, b: String, label: String = "Friend") = RelationshipLink(
+        personAId = a, personBId = b, relationshipLabel = label, note = "", createdAt = 1L
+    )
+
+    @Test
+    fun profileTargetsIncludeOnlyKnownDirectConfirmedConnections() {
+        val people = listOf(person("self", "Self"), person("a", "Aarav"), person("b", "Mira"))
+        val links = listOf(link("self", "a"), link("b", "missing"), link("self", "missing"))
+        assertEquals(listOf("Aarav"), confirmedRelationshipProfiles("self", people, links).map { it.first.displayName })
+    }
+
+    @Test
+    fun duplicateLinksDoNotCreateDuplicateProfileDestinations() {
+        val people = listOf(person("self", "Self"), person("a", "Aarav"))
+        val targets = confirmedRelationshipProfiles("self", people, listOf(link("self", "a"), link("a", "self", "Colleague")))
+        assertEquals(1, targets.size)
+        assertEquals("Aarav", targets.single().first.displayName)
+    }
+
+    @Test
+    fun unrelatedProfilesReturnNoNavigationTargets() {
+        val people = listOf(person("self", "Self"), person("a", "Aarav"))
+        assertEquals(emptyList<String>(), confirmedRelationshipProfiles("self", people, listOf(link("a", "unknown"))).map { it.first.displayName })
+    }
+}
