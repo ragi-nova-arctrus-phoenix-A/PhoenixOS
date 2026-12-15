@@ -126,6 +126,29 @@ class LocalModelFileIdentityTest {
     }
 
     @Test
+    fun identityDetectsSameSizeSameTimestampReplacementInThreeQuarterRegion() {
+        val file = File.createTempFile("phoenix-model", ".litertlm")
+        try {
+            file.writeBytes(ByteArray(512 * 1024) { 4 })
+            val original = LocalModelFileIdentity.from(file)
+            val originalTimestamp = file.lastModified()
+
+            java.io.RandomAccessFile(file, "rw").use { output ->
+                output.seek(340L * 1024L)
+                output.write(ByteArray(64 * 1024) { 8 })
+            }
+            assertEquals(true, file.setLastModified(originalTimestamp))
+
+            val replacement = LocalModelFileIdentity.from(file)
+            assertEquals(original.byteLength, replacement.byteLength)
+            assertEquals(original.lastModifiedMillis, replacement.lastModifiedMillis)
+            assertNotEquals(original.sampledFingerprint, replacement.sampledFingerprint)
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
     fun rejectsMissingModelFiles() {
         val missing = File.createTempFile("phoenix-model", ".litertlm")
         missing.delete()
