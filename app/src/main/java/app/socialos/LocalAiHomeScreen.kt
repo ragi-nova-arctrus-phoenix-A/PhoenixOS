@@ -735,6 +735,9 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                     "Import cancelled. No complete model is currently stored."
                 }
                 throw cancelled
+            } catch (memoryError: OutOfMemoryError) {
+                storedModel = runCatching { LocalModelStore.importedModel(context) }.getOrNull()
+                status = "The device ran out of memory during model import. The staged file was discarded; free memory and try again."
             } catch (error: Exception) {
                 status = error.message ?: "Model import failed."
             } finally {
