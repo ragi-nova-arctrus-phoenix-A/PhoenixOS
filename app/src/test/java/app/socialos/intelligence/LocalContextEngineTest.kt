@@ -117,6 +117,17 @@ class LocalContextEngineTest {
         assertEquals(result.messages.map { it.receivedAt }.sorted(), result.messages.map { it.receivedAt })
     }
 
+    @Test fun maximumCharacterBudgetDoesNotOverflowFairShareCalculation() {
+        val result = LocalContextEngine.build(
+            listOf(message(2, "second"), message(1, "first")),
+            maxMessages = 2,
+            maxCharacters = Int.MAX_VALUE
+        )
+
+        assertEquals(listOf(1L, 2L), result.messages.map { it.id })
+        assertEquals(11, result.characterCount)
+    }
+
     @Test fun contextCanRetainMessagesFromMultipleLinkedConversations() {
         val result = LocalContextEngine.build(
             listOf(
