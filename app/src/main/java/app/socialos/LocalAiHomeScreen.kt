@@ -720,6 +720,9 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
     }
     var importing by remember { mutableStateOf(false) }
     var importProgress by remember { mutableStateOf("") }
+    var availableStorageBytes by remember(context) {
+        mutableStateOf(LocalModelStore.availableStorageBytes(context))
+    }
     var importJob by remember { mutableStateOf<Job?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null && importJob?.isActive != true) {
@@ -731,6 +734,7 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                     storedModel = LocalModelStore.importModel(context, uri) { copiedBytes, totalBytes ->
                         withContext(Dispatchers.Main.immediate) {
                             val copiedMb = copiedBytes / (1024L * 1024L)
+                            availableStorageBytes = LocalModelStore.availableStorageBytes(context)
                             importProgress = if (totalBytes != null && totalBytes > 0L) {
                                 val totalMb = totalBytes / (1024L * 1024L)
                                 val percent = (copiedBytes * 100L / totalBytes).coerceIn(0L, 100L)
@@ -760,6 +764,7 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                     importProgress = ""
                     status = error.message ?: "Model import failed."
                 } finally {
+                    availableStorageBytes = LocalModelStore.availableStorageBytes(context)
                     importing = false
                     importJob = null
                 }
@@ -787,6 +792,16 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                     color = if (info.compatible) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
                 )
             } ?: Text("No model file stored.", style = MaterialTheme.typography.bodyMedium)
+
+            availableStorageBytes?.let { bytes ->
+                val freeMb = bytes / (1024L * 1024L)
+                val freeText = if (freeMb >= 1024L) "${freeMb / 1024L} GB" else "${freeMb} MB"
+                Text(
+                    "Free storage: $freeText · PhoenixOS keeps at least 64 MB available during import.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
