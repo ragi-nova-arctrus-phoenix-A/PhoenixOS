@@ -12,6 +12,29 @@ internal object PersonInsightReviewPolicy {
     fun shouldDismissPendingProposal(reviewSucceeded: Boolean, targetStatus: String): Boolean =
         reviewSucceeded && targetStatus == "dismissed"
 
+    fun parseHistoryEvidenceIds(serialized: String): List<Long>? {
+        if (serialized.isBlank()) return null
+        val ids = serialized.split(",").map { it.toLongOrNull() ?: return null }
+        if (ids.isEmpty() || ids.any { it <= 0L } || ids.distinct().size != ids.size) return null
+        return ids.sorted()
+    }
+
+    fun canRestoreHistory(
+        currentInsightId: String,
+        currentStatus: String,
+        historyInsightId: String,
+        historyEvidenceIds: Collection<Long>,
+        liveEvidenceIds: Collection<Long>
+    ): Boolean =
+        currentInsightId.isNotBlank() &&
+            currentInsightId == historyInsightId &&
+            currentStatus == "active" &&
+            historyEvidenceIds.isNotEmpty() &&
+            historyEvidenceIds.all { it > 0L } &&
+            historyEvidenceIds.distinct().size == historyEvidenceIds.size &&
+            liveEvidenceIds.distinct().size == liveEvidenceIds.size &&
+            historyEvidenceIds.sorted() == liveEvidenceIds.sorted()
+
     fun canAcceptPendingUpdate(
         insightStatus: String,
         proposalStatus: String,

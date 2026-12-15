@@ -48,6 +48,22 @@ class PersonInsightReviewPolicyTest {
         assertFalse(PersonInsightReviewPolicy.canAcceptPendingUpdate("active", "pending", "", listOf(3L), 1))
     }
 
+    @Test fun historyEvidenceParsingRejectsMissingMalformedAndDuplicateIds() {
+        assertEquals(listOf(2L, 9L), PersonInsightReviewPolicy.parseHistoryEvidenceIds("9,2"))
+        assertEquals(null, PersonInsightReviewPolicy.parseHistoryEvidenceIds(""))
+        assertEquals(null, PersonInsightReviewPolicy.parseHistoryEvidenceIds("2,nope"))
+        assertEquals(null, PersonInsightReviewPolicy.parseHistoryEvidenceIds("0,2"))
+        assertEquals(null, PersonInsightReviewPolicy.parseHistoryEvidenceIds("2,2"))
+    }
+
+    @Test fun historyRestoreRequiresSameActiveInsightAndEveryOriginalMessage() {
+        assertTrue(PersonInsightReviewPolicy.canRestoreHistory("i1", "active", "i1", listOf(2L, 9L), listOf(9L, 2L)))
+        assertFalse(PersonInsightReviewPolicy.canRestoreHistory("i1", "active", "i2", listOf(2L), listOf(2L)))
+        assertFalse(PersonInsightReviewPolicy.canRestoreHistory("i1", "dismissed", "i1", listOf(2L), listOf(2L)))
+        assertFalse(PersonInsightReviewPolicy.canRestoreHistory("i1", "active", "i1", listOf(2L, 9L), listOf(2L)))
+        assertFalse(PersonInsightReviewPolicy.canRestoreHistory("i1", "active", "i1", emptyList(), emptyList()))
+    }
+
     @Test fun pendingUpdateRejectsMissingOrDeletedSourceMessages() {
         assertFalse(PersonInsightReviewPolicy.canAcceptPendingUpdate("active", "pending", "3,8", listOf(3L, 8L), 1))
         assertFalse(PersonInsightReviewPolicy.canAcceptPendingUpdate("active", "pending", "3,8", listOf(3L, 8L), 0))

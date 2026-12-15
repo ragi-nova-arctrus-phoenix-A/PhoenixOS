@@ -1012,6 +1012,36 @@ internal fun ContactsManagerCard() {
                                     Text("Archived · " + java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(version.archivedAt)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text(version.statement, style = MaterialTheme.typography.bodyMedium)
                                     Text("Previous status: ${version.status} · ${version.evidenceMessageIds.split(",").filter { it.isNotBlank() }.size} evidence message(s)", style = MaterialTheme.typography.labelSmall)
+                                    TextButton(
+                                        enabled = insightReviewBusyId == null && !insightHistoryLoading,
+                                        onClick = {
+                                            if (insightReviewBusyId != null) return@TextButton
+                                            scope.launch {
+                                                insightReviewBusyId = insight.insightId
+                                                insightReviewStatus = ""
+                                                try {
+                                                    val restored = DatabaseAccess.scope.withAccess {
+                                                        LocalDatabase.get(context).archiveDao().restorePersonInsightHistory(
+                                                            insight.insightId, version.historyId, UUID.randomUUID().toString(), System.currentTimeMillis()
+                                                        )
+                                                    }
+                                                    if (!restored) {
+                                                        insightReviewStatus = "This version cannot be restored because one or more original supporting messages are no longer available."
+                                                    } else {
+                                                        historyForInsight = null
+                                                        insightHistory = emptyList()
+                                                        refresh()
+                                                        insightReviewStatus = "Previous version restored. The version it replaced was saved in history."
+                                                    }
+                                                } catch (error: Exception) {
+                                                    if (error is CancellationException) throw error
+                                                    insightReviewStatus = error.message ?: "Could not restore this version."
+                                                } finally {
+                                                    insightReviewBusyId = null
+                                                }
+                                            }
+                                        }
+                                    ) { Text("Restore this version") }
                                 }
                             }
                         }
