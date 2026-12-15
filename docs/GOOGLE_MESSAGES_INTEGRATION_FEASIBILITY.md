@@ -52,3 +52,13 @@ Therefore, implement only a clearly scoped SMS/MMS path if the product is willin
 - [Android RoleManager](https://developer.android.com/reference/android/app/role/RoleManager) — availability and user grant flow for the SMS role.
 - [AOSP: IMS single registration](https://source.android.com/docs/core/connect/ims-single-registration) — RCS API surfaces and privileged permission requirements.
 - [GSMA RCS Device API specification](https://www.gsma.com/solutions-and-impact/technologies/networks/wp-content/uploads/2019/09/RCS_Device_API_1-5-spec-V2-0.pdf) — service API access control and authorized RCS extension model.
+
+## Google Play policy gate for direct SMS permissions
+
+The current PhoenixOS product purpose is an archive and local intelligence companion, not a replacement SMS client. Google Play's current SMS/Call Log policy requires the app to be the actively selected default SMS/Phone/Assistant handler before requesting the corresponding restricted permissions, except for narrowly defined, reviewed exceptions. A default SMS handler must implement the actual messaging function and provide the required privacy disclosures.
+
+More importantly for PhoenixOS, the policy's invalid-use-case list explicitly includes **social graph and personality profiling**. PhoenixOS must not request broad SMS permissions to feed message history into relationship inference, personality/communication profiling, or similar intelligence features under the current product design. A user consent dialog does not override this policy restriction. Do not add READ_SMS, RECEIVE_SMS, RECEIVE_MMS, SEND_SMS or related manifest permissions as a shortcut.
+
+Current supported path remains user-selected SMS Backup & Restore XML snapshot import. It is not live inbox access, does not use restricted SMS permissions, and does not include MMS or RCS. Revisit direct SMS only after a formal product redesign and written policy review; RCS still requires authorized privileged/OEM/carrier integration and is not unlocked by SMS permissions.
+
+Official policy: https://support.google.com/googleplay/android-developer/answer/10208820 (see permitted uses and invalid use cases); Android default-handler requirements: https://developer.android.com/guide/topics/permissions/default-handlers.
