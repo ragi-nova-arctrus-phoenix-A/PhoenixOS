@@ -37,6 +37,7 @@ class ModelImportSizePolicyTest {
         org.junit.Assert.assertTrue(ModelImportProgressPolicy.shouldReport(interval, 0L))
         org.junit.Assert.assertFalse(ModelImportProgressPolicy.shouldReport(interval + 1L, interval))
         org.junit.Assert.assertTrue(ModelImportProgressPolicy.shouldReport(interval * 2L, interval))
+        org.junit.Assert.assertFalse(ModelImportProgressPolicy.shouldReport(0L, Long.MAX_VALUE))
     }
 
     @Test
@@ -49,6 +50,18 @@ class ModelImportSizePolicyTest {
         org.junit.Assert.assertTrue(ModelImportStoragePolicy.canStart(reserve, null))
         org.junit.Assert.assertFalse(ModelImportStoragePolicy.canStart(reserve - 1L, null))
         org.junit.Assert.assertFalse(ModelImportStoragePolicy.canStart(reserve * 2L, -1L))
+    }
+
+    @Test
+    fun storagePreflightUsesOverflowSafeSubtraction() {
+        val reserve = ModelImportStoragePolicy.REQUIRED_RESERVE_BYTES
+
+        org.junit.Assert.assertTrue(
+            ModelImportStoragePolicy.canStart(Long.MAX_VALUE, Long.MAX_VALUE - reserve)
+        )
+        org.junit.Assert.assertFalse(
+            ModelImportStoragePolicy.canStart(Long.MAX_VALUE, Long.MAX_VALUE - reserve + 1L)
+        )
     }
 
     @Test
