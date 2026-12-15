@@ -705,6 +705,11 @@ internal fun ContactsManagerCard() {
                             label = { Text("Sent") }
                         )
                     }
+                    Text(
+                        "Search and direction filters apply to the messages currently loaded here. Load older messages to extend the searchable history.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     if (profileMessages.isNotEmpty()) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(
