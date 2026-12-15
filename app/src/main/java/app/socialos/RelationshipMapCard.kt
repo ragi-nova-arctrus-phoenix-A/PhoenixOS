@@ -59,6 +59,38 @@ internal fun relationshipMapDisplayLinks(links: List<RelationshipLink>): List<Re
     }.distinctBy { it.first }.map { it.second }
 }
 
+
+internal data class RelationshipMapProjection(
+    val people: List<ContactIdentity>,
+    val links: List<RelationshipLink>
+)
+
+internal fun relationshipMapProjection(
+    people: List<ContactIdentity>,
+    links: List<RelationshipLink>,
+    query: String,
+    relationshipType: String,
+    maxNodes: Int = 18
+): RelationshipMapProjection {
+    val filteredLinks = if (relationshipType == "All") links else links.filter {
+        it.relationshipLabel.equals(relationshipType, ignoreCase = true)
+    }
+    val visiblePeople = if (query.isBlank()) {
+        if (relationshipType == "All") people.take(maxNodes)
+        else {
+            val connectedIds = filteredLinks.flatMap { listOf(it.personAId, it.personBId) }.toSet()
+            people.filter { it.contactId in connectedIds }.take(maxNodes)
+        }
+    } else {
+        relationshipMapVisiblePeople(people, filteredLinks, query, maxNodes)
+    }
+    val visibleIds = visiblePeople.map { it.contactId }.toSet()
+    return RelationshipMapProjection(
+        visiblePeople,
+        filteredLinks.filter { it.personAId in visibleIds && it.personBId in visibleIds }
+    )
+}
+
 internal fun invalidRelationshipRecordCount(links: List<RelationshipLink>): Int {
     return links.count { normalizedRelationshipPair(it.personAId, it.personBId) == null }
 }
@@ -134,6 +166,7 @@ internal fun RelationshipMapCard(onOpenPerson: (String) -> Unit = {}) {
     var relation by remember { mutableStateOf("Friend") }
     var note by remember { mutableStateOf("") }
     var searchQuery by remember { mutableStateOf("") }
+    var selectedRelationshipFilter by remember { mutableStateOf("All") }
     var selectedId by remember { mutableStateOf<String?>(null) }
     var selectedLink by remember { mutableStateOf<RelationshipLink?>(null) }
     var status by remember { mutableStateOf("Connections are only added when you confirm them.") }
@@ -154,9 +187,10 @@ internal fun RelationshipMapCard(onOpenPerson: (String) -> Unit = {}) {
     val matchingPeople = if (searchQuery.isBlank()) people else people.filter {
         it.displayName.contains(searchQuery.trim(), ignoreCase = true)
     }
-    val visiblePeople = relationshipMapVisiblePeople(people, links, searchQuery)
-    val visibleIds = visiblePeople.map { it.contactId }.toSet()
-    val visibleLinks = links.filter { it.personAId in visibleIds && it.personBId in visibleIds }
+    val relationshipFilterOptions = links.map { it.relationshipLabel.trim() }.filter { it.isNotBlank() }.distinct().sorted()
+    val projection = relationshipMapProjection(people, links, searchQuery, selectedRelationshipFilter)
+    val visiblePeople = projection.people
+    val visibleLinks = projection.links
     val mapDisplayLinks = relationshipMapDisplayLinks(visibleLinks)
     val duplicateRelationshipCounts = relationshipPairDuplicateCounts(links)
     val invalidRelationshipCount = invalidRelationshipRecordCount(links)
@@ -171,6 +205,23 @@ internal fun RelationshipMapCard(onOpenPerson: (String) -> Unit = {}) {
                 TextButton(onClick = { editingLink = null; firstId = ""; secondId = ""; relation = "Friend"; note = ""; showAdd = true }, enabled = people.size >= 2) { Text("Add link") }
             }
             if (people.isNotEmpty()) {
+                Text("Filter by confirmed relationship", style = MaterialTheme.typography.labelLarge)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    item {
+                        FilterChip(
+                            selected = selectedRelationshipFilter == "All",
+                            onClick = { selectedRelationshipFilter = "All"; selectedId = null; selectedLink = null },
+                            label = { Text("All") }
+                        )
+                    }
+                    items(relationshipFilterOptions, key = { it }) { relationshipType ->
+                        FilterChip(
+                            selected = selectedRelationshipFilter.equals(relationshipType, ignoreCase = true),
+                            onClick = { selectedRelationshipFilter = relationshipType; selectedId = null; selectedLink = null },
+                            label = { Text(relationshipType, maxLines = 1) }
+                        )
+                    }
+                }
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it; selectedId = null; selectedLink = null },
