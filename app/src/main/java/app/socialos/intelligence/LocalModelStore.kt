@@ -22,6 +22,20 @@ internal object ModelImportProgressPolicy {
         copiedBytes - lastReportedBytes >= REPORT_INTERVAL_BYTES
 }
 
+/** Keeps a minimum amount of free storage available throughout a model import. */
+internal object ModelImportStoragePolicy {
+    const val REQUIRED_RESERVE_BYTES = 64L * 1024L * 1024L
+
+    fun canStart(availableBytes: Long, advertisedModelBytes: Long?): Boolean {
+        if (availableBytes < REQUIRED_RESERVE_BYTES) return false
+        return advertisedModelBytes == null ||
+            advertisedModelBytes <= availableBytes - REQUIRED_RESERVE_BYTES
+    }
+
+    fun hasReserve(availableBytes: Long): Boolean =
+        availableBytes >= REQUIRED_RESERVE_BYTES
+}
+
 /** Validates the actual streamed size, not only provider-supplied metadata. */
 internal object ModelImportSizePolicy {
     const val MAX_MODEL_BYTES = 2L * 1024L * 1024L * 1024L
@@ -42,13 +56,19 @@ object LocalModelStore {
     private val importMutex = Mutex()
     private const val MAX_MODEL_BYTES = ModelImportSizePolicy.MAX_MODEL_BYTES
     private const val MIN_MODEL_BYTES = ModelImportSizePolicy.MIN_MODEL_BYTES
-    private const val STORAGE_RESERVE_BYTES = 64L * 1024L * 1024L
     private const val MODEL_FILE_NAME = "phoenix-local-model.litertlm"
 
     fun importedModel(context: Context): File? {
         val directory = modelDirectory(context)
         val target = directory.resolve(MODEL_FILE_NAME)
         runCatching { ModelFileReplacement.recover(target) }
+        if (importMutex.tryLock()) {
+            try {
+                directory.resolve("$MODEL_FILE_NAME.importing").delete()
+            } finally {
+                importMutex.unlock()
+            }
+        }
         return target.takeIf { it.isFile && it.length() >= MIN_MODEL_BYTES }
     }
 
@@ -81,8 +101,8 @@ object LocalModelStore {
         val directory = modelDirectory(context)
         if (!directory.exists() && !directory.mkdirs()) throw IOException("Could not create the private model folder.")
         val availableBytes = StatFs(directory.absolutePath).availableBytes
-        if (advertisedSize != null && availableBytes < advertisedSize!! + STORAGE_RESERVE_BYTES) {
-            throw IOException("There isn't enough free space to import this model safely.")
+        if (!ModelImportStoragePolicy.canStart(availableBytes, advertisedSize)) {
+            throw IOException("There isn't enough free space to import this model while preserving the 64 MB safety reserve.")
         }
 
         val temporary = File(directory, "$MODEL_FILE_NAME.importing")
@@ -101,11 +121,11 @@ object LocalModelStore {
                         if (count == 0) continue
                         copied += count
                         if (copied > MAX_MODEL_BYTES) throw IOException("The model is larger than the 2 GB import limit.")
-                        if (copied + STORAGE_RESERVE_BYTES > availableBytes) {
-                            throw IOException("Import stopped to preserve free device storage.")
-                        }
                         output.write(buffer, 0, count)
                         if (ModelImportProgressPolicy.shouldReport(copied, lastReportedProgress)) {
+                            if (!ModelImportStoragePolicy.hasReserve(StatFs(directory.absolutePath).availableBytes)) {
+                                throw IOException("Import stopped because free storage fell below the 64 MB safety reserve.")
+                            }
                             onProgress?.invoke(copied, advertisedSize)
                             lastReportedProgress = copied
                         }
@@ -115,6 +135,9 @@ object LocalModelStore {
             ModelImportSizePolicy.validate(copied, advertisedSize)
             if (!temporary.isFile || temporary.length() != copied) {
                 throw IOException("The imported model could not be verified after copying.")
+            }
+            if (!ModelImportStoragePolicy.hasReserve(StatFs(directory.absolutePath).availableBytes)) {
+                throw IOException("Import stopped because free storage fell below the 64 MB safety reserve.")
             }
             if (copied > lastReportedProgress) {
                 onProgress?.invoke(copied, advertisedSize)
