@@ -30,7 +30,7 @@ android {
                 reset()
                 include("arm64-v8a")
             }
-            isUniversalApk = true
+            isUniversalApk = false
         }
     }
     compileOptions {
