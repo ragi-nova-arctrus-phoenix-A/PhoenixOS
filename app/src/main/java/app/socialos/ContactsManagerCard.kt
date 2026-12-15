@@ -175,10 +175,10 @@ internal fun ContactsManagerCard() {
     var communicationPatternsLoading by remember { mutableStateOf(false) }
     var profileInsights by remember { mutableStateOf<List<PersonInsight>>(emptyList()) }
     var profileEvidence by remember { mutableStateOf<Map<String, List<PersonInsightEvidence>>>(emptyMap()) }
-    var profileEvidenceMessages by remember { mutableStateOf<Map<Long, SocialMessage>>(emptyMap()) }
+    var profileEvidenceMessages by remember { mutableStateOf<Map<Long, InsightHistoryMessagePreview>>(emptyMap()) }
     var pendingProfileUpdates by remember { mutableStateOf<List<PendingPersonInsightUpdate>>(emptyList()) }
     var pendingUpdateEvidence by remember { mutableStateOf<Map<String, List<PendingPersonInsightUpdateEvidence>>>(emptyMap()) }
-    var pendingUpdateMessages by remember { mutableStateOf<Map<Long, SocialMessage>>(emptyMap()) }
+    var pendingUpdateMessages by remember { mutableStateOf<Map<Long, InsightHistoryMessagePreview>>(emptyMap()) }
     var analysingProfile by remember { mutableStateOf(false) }
     var analysisStatus by remember { mutableStateOf("") }
     var editingInsight by remember { mutableStateOf<PersonInsight?>(null) }
@@ -247,17 +247,17 @@ internal fun ContactsManagerCard() {
         communicationPatternExamples = communicationData?.second.orEmpty()
         communicationPatternsLoading = false
         profileInsightsLoading = contactId != null
-        val insightData = if (contactId == null) Triple(emptyList<PersonInsight>(), emptyMap<String, List<PersonInsightEvidence>>(), emptyList<PendingPersonInsightUpdate>() to (emptyMap<String, List<PendingPersonInsightUpdateEvidence>>() to emptyMap<Long, SocialMessage>())) else runCatchingCancellable {
+        val insightData = if (contactId == null) Triple(emptyList<PersonInsight>(), emptyMap<String, List<PersonInsightEvidence>>(), emptyList<PendingPersonInsightUpdate>() to (emptyMap<String, List<PendingPersonInsightUpdateEvidence>>() to emptyMap<Long, InsightHistoryMessagePreview>())) else runCatchingCancellable {
             DatabaseAccess.scope.withAccess {
                 val dao = LocalDatabase.get(context).archiveDao()
                 val insights = dao.activePersonInsights(contactId)
                 val updates = dao.pendingUpdatesForContact(contactId)
                 val updateEvidence = updates.associate { update -> update.insightId to dao.pendingUpdateEvidence(update.insightId) }
                 val updateIds = updateEvidence.values.flatten().map { it.messageId }.distinct()
-                val updateMessages = if (updateIds.isEmpty()) emptyList() else LocalDatabase.get(context).messageDao().messagesByIds(updateIds)
+                val updateMessages = if (updateIds.isEmpty()) emptyList() else LocalDatabase.get(context).messageDao().historyMessagePreviewsByIds(updateIds)
                 Triple(insights, insights.associate { insight -> insight.insightId to dao.evidenceForInsight(insight.insightId) }, updates to (updateEvidence to updateMessages.associateBy { it.id }))
             }
-        }.getOrDefault(Triple(emptyList<PersonInsight>(), emptyMap<String, List<PersonInsightEvidence>>(), emptyList<PendingPersonInsightUpdate>() to (emptyMap<String, List<PendingPersonInsightUpdateEvidence>>() to emptyMap<Long, SocialMessage>())))
+        }.getOrDefault(Triple(emptyList<PersonInsight>(), emptyMap<String, List<PersonInsightEvidence>>(), emptyList<PendingPersonInsightUpdate>() to (emptyMap<String, List<PendingPersonInsightUpdateEvidence>>() to emptyMap<Long, InsightHistoryMessagePreview>())))
         profileInsights = insightData.first
         profileEvidence = insightData.second
         pendingProfileUpdates = insightData.third.first
@@ -560,11 +560,11 @@ internal fun ContactsManagerCard() {
                                         val saved = archive.activePersonInsights(person.contactId)
                                         val evidence = saved.associate { it.insightId to archive.evidenceForInsight(it.insightId) }
                                         val ids = evidence.values.flatten().map { it.messageId }.distinct()
-                                        val evidenceMessages = if (ids.isEmpty()) emptyList() else db.messageDao().messagesByIds(ids)
+                                        val evidenceMessages = if (ids.isEmpty()) emptyList() else db.messageDao().historyMessagePreviewsByIds(ids)
                                         val updates = archive.pendingUpdatesForContact(person.contactId)
                                         val updateEvidence = updates.associate { update -> update.insightId to archive.pendingUpdateEvidence(update.insightId) }
                                         val updateIds = updateEvidence.values.flatten().map { it.messageId }.distinct()
-                                        val updateMessages = if (updateIds.isEmpty()) emptyList() else db.messageDao().messagesByIds(updateIds)
+                                        val updateMessages = if (updateIds.isEmpty()) emptyList() else db.messageDao().historyMessagePreviewsByIds(updateIds)
                                         Triple(saved, evidence, Triple(evidenceMessages.associateBy { it.id }, updates, updateEvidence to updateMessages.associateBy { it.id }))
                                     }
                                 }
@@ -691,11 +691,11 @@ internal fun ContactsManagerCard() {
                                                                         val saved = dao.activePersonInsights(person.contactId)
                                                                         val evidence = saved.associate { it.insightId to dao.evidenceForInsight(it.insightId) }
                                                                         val ids = evidence.values.flatten().map { it.messageId }.distinct()
-                                                                        val messages = if (ids.isEmpty()) emptyList() else LocalDatabase.get(context).messageDao().messagesByIds(ids)
+                                                                        val messages = if (ids.isEmpty()) emptyList() else LocalDatabase.get(context).messageDao().historyMessagePreviewsByIds(ids)
                                                                         val updates = dao.pendingUpdatesForContact(person.contactId)
                                                                         val updateEvidence = updates.associate { it.insightId to dao.pendingUpdateEvidence(it.insightId) }
                                                                         val updateIds = updateEvidence.values.flatten().map { it.messageId }.distinct()
-                                                                        val updateMessages = if (updateIds.isEmpty()) emptyList() else LocalDatabase.get(context).messageDao().messagesByIds(updateIds)
+                                                                        val updateMessages = if (updateIds.isEmpty()) emptyList() else LocalDatabase.get(context).messageDao().historyMessagePreviewsByIds(updateIds)
                                                                         Triple(saved, evidence, Triple(messages, updates, updateEvidence to updateMessages))
                                                                     }
                                                                     if (result == null) {
@@ -1141,7 +1141,7 @@ internal fun ContactsManagerCard() {
                                                             val saved = dao.personInsight(insight.insightId)
                                                             val evidence = dao.evidenceForInsight(insight.insightId)
                                                             val ids = evidence.map { it.messageId }.distinct()
-                                                            val messages = if (ids.isEmpty()) emptyList() else db.messageDao().messagesByIds(ids)
+                                                            val messages = if (ids.isEmpty()) emptyList() else db.messageDao().historyMessagePreviewsByIds(ids)
                                                             Triple(saved, evidence, messages)
                                                         }
                                                     }
