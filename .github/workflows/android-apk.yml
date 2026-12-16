@@ -2,6 +2,7 @@ name: Build Android APK
 
 on:
   # Intentionally manual-only and disabled. The approved one-time device build is tracked separately in issue #137.
+  workflow_dispatch:
 
 permissions:
   contents: read
