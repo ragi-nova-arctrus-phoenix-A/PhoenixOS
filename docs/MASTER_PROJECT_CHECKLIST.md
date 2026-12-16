@@ -123,7 +123,7 @@
 - [x] Delete observations
 - [x] Protect user-confirmed observations from silent replacement
 - [x] Evidence refresh foundation
-- [~] Keep recurring-topic analysis deterministic, on-device and evidence-linked; current cycle adds bounded WhatsApp input/message parsing before import and retains evidence caps (PR #160 awaiting CI)
+- [~] Disclose when recurring-topic evidence is capped: the statement reports the full matching-message count and explicitly says how many recent evidence examples are retained (PR #160 adds regression coverage; test-only CI pending)
 - [ ] Actual local-model-generated summaries
 - [ ] Better communication-style and recurring-topic intelligence
 - [ ] Richer relationship context
