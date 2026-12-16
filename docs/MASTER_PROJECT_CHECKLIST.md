@@ -644,3 +644,4 @@ This is separate from ordinary reply generation.
 
 - [~] Filter a person's imported source-file history by platform (PR #143 adds All/platform chips, record counts and profile-switch reset; bounded source-history retrieval remains unchanged, CI/device verification pending).
 - [~] Search linked import-source details by file, conversation, sender or import ID (PR #144 adds local text search combined with platform filters; CI/device verification pending).
+- [~] Browse all linked import-source records beyond the initial 50 (PR #145 adds bounded 50-record pages and stable ordering; CI/device verification pending).
