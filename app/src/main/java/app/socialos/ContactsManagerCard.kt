@@ -218,6 +218,9 @@ internal fun ContactsManagerCard(
     var profileImportSourceSearchHasMore by remember { mutableStateOf(false) }
     var profileImportSourceSearchLoading by remember { mutableStateOf(false) }
     var profileImportSourceSearchLoadingMore by remember { mutableStateOf(false) }
+    var profileImportSourceSearchError by remember { mutableStateOf<String?>(null) }
+    var profileImportSourceSearchLoadMoreError by remember { mutableStateOf<String?>(null) }
+    var profileImportSourceSearchRetryToken by remember { mutableIntStateOf(0) }
     var profileImportPlatformFilter by remember { mutableStateOf<String?>(null) }
     var profileImportSourceQuery by remember { mutableStateOf("") }
     var profileMessagesLoading by remember { mutableStateOf(false) }
@@ -275,7 +278,7 @@ internal fun ContactsManagerCard(
         }
     }
 
-    LaunchedEffect(viewingProfile?.contactId, profileImportPlatformFilter, profileImportSourceQuery) {
+    LaunchedEffect(viewingProfile?.contactId, profileImportPlatformFilter, profileImportSourceQuery, profileImportSourceSearchRetryToken) {
         val requestedContactId = viewingProfile?.contactId ?: return@LaunchedEffect
         val query = profileImportSourceQuery.trim()
         val platform = profileImportPlatformFilter?.trim()?.takeIf { it.isNotBlank() }
@@ -285,10 +288,14 @@ internal fun ContactsManagerCard(
             profileImportSourceSearchHasMore = false
             profileImportSourceSearchLoading = false
             profileImportSourceSearchLoadingMore = false
+            profileImportSourceSearchError = null
+            profileImportSourceSearchLoadMoreError = null
             return@LaunchedEffect
         }
         profileImportSourceSearchLoading = true
         profileImportSourceSearchLoadingMore = false
+        profileImportSourceSearchError = null
+        profileImportSourceSearchLoadMoreError = null
         profileImportSourceSearchResultCount = 0
         profileImportSourceSearchResults = emptyList()
         profileImportSourceSearchHasMore = false
@@ -298,12 +305,12 @@ internal fun ContactsManagerCard(
                 val dao = LocalDatabase.get(context).archiveDao()
                 val rows = dao.searchContactImportSources(requestedContactId, platform, query, PROFILE_IMPORT_SOURCE_PAGE_SIZE + 1, 0)
                 val count = dao.countContactImportSources(requestedContactId, platform, query)
-                rows to count
+                Triple(rows, count, null as String?)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            emptyList<ContactSourceImport>() to 0
+            Triple(emptyList<ContactSourceImport>(), 0, "Couldn't search imported source records. Check local storage and try again.")
         }
         if (viewingProfile?.contactId == requestedContactId &&
             profileImportSourceQuery.trim() == query &&
@@ -312,6 +319,7 @@ internal fun ContactsManagerCard(
             profileImportSourceSearchResults = result.first.take(PROFILE_IMPORT_SOURCE_PAGE_SIZE)
             profileImportSourceSearchResultCount = result.second
             profileImportSourceSearchHasMore = result.first.size > PROFILE_IMPORT_SOURCE_PAGE_SIZE
+            profileImportSourceSearchError = result.third
             profileImportSourceSearchLoading = false
         }
     }
@@ -330,6 +338,8 @@ internal fun ContactsManagerCard(
         profileImportSourceSearchHasMore = false
         profileImportSourceSearchLoading = false
         profileImportSourceSearchLoadingMore = false
+        profileImportSourceSearchError = null
+        profileImportSourceSearchLoadMoreError = null
         profileMessageQuery = ""
         profileSearchGeneration += 1
         profileSearchResults = null
@@ -711,6 +721,12 @@ internal fun ContactsManagerCard(
                         if (profileImportSourceSearchLoading) {
                             Text("Searching all linked source records…", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                        profileImportSourceSearchError?.let { message ->
+                            Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                            TextButton(onClick = { profileImportSourceSearchRetryToken++ }) {
+                                Text("Retry source search")
+                            }
+                        }
                         Text(
                             if (profileImportSourceSearchResults != null) {
                                 "Showing ${visibleImportSources.size} of ${profileImportSourceSearchResultCount} matching source records"
@@ -720,7 +736,7 @@ internal fun ContactsManagerCard(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        if (visibleImportSources.isEmpty() && !profileImportSourceSearchLoading) {
+                        if (visibleImportSources.isEmpty() && !profileImportSourceSearchLoading && profileImportSourceSearchError == null) {
                             Text("No imported source files match this platform and search.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         visibleImportSources.forEach { source ->
@@ -742,7 +758,8 @@ internal fun ContactsManagerCard(
                                     val offset = profileImportSourceSearchResults.orEmpty().size
                                     if (!profileImportSourceSearchLoadingMore) scope.launch {
                                         profileImportSourceSearchLoadingMore = true
-                                        val nextPage = try {
+                                        profileImportSourceSearchLoadMoreError = null
+                                        val pageResult = try {
                                             DatabaseAccess.scope.withAccess {
                                                 LocalDatabase.get(context).archiveDao().searchContactImportSources(
                                                     requestedContactId, requestedPlatform, requestedQuery,
@@ -752,22 +769,33 @@ internal fun ContactsManagerCard(
                                         } catch (cancelled: CancellationException) {
                                             throw cancelled
                                         } catch (_: Exception) {
-                                            emptyList()
+                                            null
                                         }
                                         if (viewingProfile?.contactId == requestedContactId &&
                                             profileImportSourceQuery.trim() == requestedQuery &&
                                             profileImportPlatformFilter?.trim()?.takeIf { it.isNotBlank() } == requestedPlatform
                                         ) {
-                                            profileImportSourceSearchResults = profileImportSourceSearchResults.orEmpty() +
-                                                nextPage.take(PROFILE_IMPORT_SOURCE_PAGE_SIZE)
-                                            profileImportSourceSearchHasMore = nextPage.size > PROFILE_IMPORT_SOURCE_PAGE_SIZE
+                                            if (pageResult == null) {
+                                                profileImportSourceSearchLoadMoreError = "Couldn't load more matching records. Your current results are still available."
+                                            } else {
+                                                profileImportSourceSearchResults = profileImportSourceSearchResults.orEmpty() +
+                                                    pageResult.take(PROFILE_IMPORT_SOURCE_PAGE_SIZE)
+                                                profileImportSourceSearchHasMore = pageResult.size > PROFILE_IMPORT_SOURCE_PAGE_SIZE
+                                            }
                                             profileImportSourceSearchLoadingMore = false
                                         }
                                     }
                                 },
                                 enabled = !profileImportSourceSearchLoadingMore && !profileImportSourceSearchLoading
                             ) {
-                                Text(if (profileImportSourceSearchLoadingMore) "Loading more matches…" else "Load more matching source records")
+                                Text(when {
+                                    profileImportSourceSearchLoadingMore -> "Loading more matches…"
+                                    profileImportSourceSearchLoadMoreError != null -> "Retry loading matches"
+                                    else -> "Load more matching source records"
+                                })
+                            }
+                            profileImportSourceSearchLoadMoreError?.let { message ->
+                                Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                             }
                         } else if (profileImportSourceSearchResults == null && profileImportSourcesHasMore) {
                             TextButton(
