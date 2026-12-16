@@ -427,6 +427,16 @@ internal fun RelationshipMapCard(
                             Text(link.relationshipLabel, style = MaterialTheme.typography.bodyMedium)
                             if (link.note.isNotBlank()) Text(link.note, style = MaterialTheme.typography.bodySmall)
                             Text("Added manually · " + java.text.DateFormat.getDateInstance().format(java.util.Date(link.createdAt)), style = MaterialTheme.typography.labelSmall)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(
+                                    onClick = { a?.let { onOpenPerson(it.contactId) } },
+                                    enabled = a != null
+                                ) { Text("Open " + (a?.displayName ?: "first person")) }
+                                TextButton(
+                                    onClick = { b?.let { onOpenPerson(it.contactId) } },
+                                    enabled = b != null
+                                ) { Text("Open " + (b?.displayName ?: "second person")) }
+                            }
                             TextButton(onClick = { selectedLink = null }) { Text("Close details") }
                         }
                     }
