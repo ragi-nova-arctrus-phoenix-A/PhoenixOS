@@ -256,7 +256,7 @@ This is separate from ordinary reply generation.
 - [x] Do not claim unsupported RCS access or sending (SMS export UI explicitly excludes MMS/RCS, live updates and sending)
 
 ### Other platforms
-- [~] Import Instagram DM text from user-selected Meta messages JSON exports (PR #112 adds local thread import; device verification pending)
+- [~] Import Instagram and Messenger text from user-selected Meta messages JSON exports (PR #112 adds per-thread import; PR #113 adds multi-file selection with per-file failure isolation; device verification pending)
 - [ ] Instagram live API/account connection investigation
 - [ ] Discord capability investigation
 - [ ] Connector architecture for future supported platforms
@@ -600,3 +600,6 @@ This is separate from ordinary reply generation.
 - PR #111 (`work/relationship-map-pan-and-zoom`) adds pinch-to-zoom and drag-to-pan to the Relationship Map, plus visible zoom percentage, +/- controls and Reset. Tap hit-testing follows the transformed node and edge positions. Unit tests cover centered scaling, pan offsets and zoom bounds. Test-only CI passed on corrected head `8c15d54efafe02b0f4c6167d29963a385c4702ed` (run `49617062831`); unit tests and instrumentation test-source compilation succeeded. The first run failed only because the test expected the wrong pan offset; corrected test now passes. No APK or artifacts.
 
 - PR #112 (`work/meta-instagram-export-import`) adds user-selected Instagram and Facebook Messenger thread JSON imports to Conversations. It parses text messages only, preserves sender/timestamp provenance, supports optional self-sender marking, deduplicates messages, and explicitly skips unsent, attachment-only and malformed rows. Connector registry advertises snapshot import only; no account login, live sync, attachments or sending. Test-only CI passed on corrected head `21409611ca1b12d4d50e8b70268556d6c811e162` (run `49617071106`): unit tests and instrumentation test-source compilation succeeded. No APK or artifacts; device import/visual verification remains outstanding.
+
+
+- PR #113 (`work/meta-multi-thread-import`) extends the Meta export importer to accept multiple selected thread JSON files in one batch. Each file is independently bounded, parsed and saved, so malformed files do not prevent valid files from importing; the result summary reports new messages, duplicate files, skipped records and failures. The Conversations UI shows batch progress. Test-only CI pending; no APK or artifacts. Device import/visual verification remains outstanding.

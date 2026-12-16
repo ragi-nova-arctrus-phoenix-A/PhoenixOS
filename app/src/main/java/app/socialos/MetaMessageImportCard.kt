@@ -49,39 +49,60 @@ internal fun MetaMessageImportCard() {
     var platform by remember { mutableStateOf("Instagram") }
     var selfSender by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("Import a user-selected Instagram or Facebook Messenger message JSON export. Files stay on this device.") }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) scope.launch {
+    var status by remember { mutableStateOf("Import one or more user-selected Instagram or Facebook Messenger thread JSON files. Files stay on this device.") }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) scope.launch {
             busy = true
-            status = "Reading and validating the message export locally…"
+            var importedMessages = 0
+            var importedThreads = 0
+            var duplicateFiles = 0
+            var failedFiles = 0
+            var skippedRecords = 0
+            val failures = mutableListOf<String>()
             try {
-                val (filename, raw, parsed) = withContext(Dispatchers.IO) {
-                    val filename = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                        if (cursor.moveToFirst()) cursor.getString(0) else null
-                    } ?: "messages.json"
-                    val raw = context.contentResolver.openInputStream(uri)?.use { input ->
-                        val output = java.io.ByteArrayOutputStream()
-                        val buffer = ByteArray(8 * 1024)
-                        var total = 0
-                        while (true) {
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            total += count
-                            require(total <= MetaMessageExportParser.MAX_JSON_CHARACTERS) {
-                                "This JSON export exceeds the 20 MB import limit."
-                            }
-                            output.write(buffer, 0, count)
+                uris.forEachIndexed { index, uri ->
+                    status = "Importing file ${index + 1} of ${uris.size}…"
+                    try {
+                        val (filename, raw, parsed) = withContext(Dispatchers.IO) {
+                            val filename = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                                if (cursor.moveToFirst()) cursor.getString(0) else null
+                            } ?: "messages.json"
+                            val raw = context.contentResolver.openInputStream(uri)?.use { input ->
+                                val output = java.io.ByteArrayOutputStream()
+                                val buffer = ByteArray(8 * 1024)
+                                var total = 0
+                                while (true) {
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    total += count
+                                    require(total <= MetaMessageExportParser.MAX_JSON_CHARACTERS) {
+                                        "File $filename exceeds the 20 MB import limit."
+                                    }
+                                    output.write(buffer, 0, count)
+                                }
+                                output.toString(Charsets.UTF_8.name())
+                            } ?: error("PhoenixOS could not open $filename.")
+                            Triple(filename, raw, MetaMessageExportParser.parse(raw, filename.substringBeforeLast('.')))
                         }
-                        output.toString(Charsets.UTF_8.name())
-                    } ?: error("PhoenixOS could not open the selected JSON file.")
-                    Triple(filename, raw, MetaMessageExportParser.parse(raw, filename.substringBeforeLast('.')))
+                        val saved = saveMetaMessageExport(context, platform, filename, raw, parsed, selfSender.trim())
+                        importedMessages += saved.first
+                        importedThreads += saved.second
+                        if (saved.second == 0) duplicateFiles++
+                        skippedRecords += parsed.skippedRecordCount
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        failedFiles++
+                        failures += (error.message ?: "Could not import selected file").take(120)
+                    }
                 }
-                val saved = saveMetaMessageExport(context, platform, filename, raw, parsed, selfSender.trim())
-                status = "Imported ${saved.first} new text message(s) from ${parsed.title}. ${parsed.skippedRecordCount} unsupported or incomplete record(s) skipped. Attachments remain unimported."
+                val summary = "Imported $importedMessages new message(s) across $importedThreads thread(s)."
+                val duplicates = if (duplicateFiles > 0) " $duplicateFiles already-imported/duplicate file(s) ignored." else ""
+                val skipped = if (skippedRecords > 0) " $skippedRecords unsupported or incomplete record(s) skipped." else ""
+                val failed = if (failedFiles > 0) " $failedFiles file(s) could not be imported: ${failures.take(2).joinToString("; ")}" else ""
+                status = summary + duplicates + skipped + failed + " Attachments remain unimported."
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (error: Exception) {
-                status = error.message ?: "Could not import this message export."
             } finally {
                 busy = false
             }
@@ -90,8 +111,8 @@ internal fun MetaMessageImportCard() {
 
     ElevatedCard {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Import Instagram / Messenger export", style = MaterialTheme.typography.titleMedium)
-            Text("Select one thread's messages.json file from Meta's Download Your Information export. This imports text only; it does not connect to either account or sync live messages.", style = MaterialTheme.typography.bodySmall)
+            Text("Import Instagram / Messenger exports", style = MaterialTheme.typography.titleMedium)
+            Text("Select one or more thread JSON files from Meta's Download Your Information export. Each file is validated and imported separately, so one bad file will not block the others. Text only; no account connection or live sync.", style = MaterialTheme.typography.bodySmall)
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Export platform", style = MaterialTheme.typography.labelMedium)
                 androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -112,7 +133,7 @@ internal fun MetaMessageImportCard() {
                 onClick = { launcher.launch(arrayOf("application/json", "text/json", "application/octet-stream")) },
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth()
-            ) { Text(if (busy) "Importing…" else "Choose message JSON") }
+            ) { Text(if (busy) "Importing…" else "Choose thread JSON files") }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
