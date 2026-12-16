@@ -147,6 +147,7 @@
 
 This is separate from ordinary reply generation.
 - [x] Establish baseline from messages confirmed to have been written by the user (explicitly approved outgoing messages only)
+- [x] Persist Approve/Reject/Uncertain review decisions through a single-flight save path, refresh the trusted baseline from saved data, preserve the queue on failure, and provide safe Undo (PR #27 behavior; consolidated test-only run `49896232742` passed).
 - [x] Analyse vocabulary (per-message vocabulary variety)
 - [x] Analyse punctuation
 - [x] Analyse sentence structure
@@ -639,7 +640,7 @@ This is separate from ordinary reply generation.
 - PR #124 (`work/show-context-message-timestamps`) adds locale-aware timestamps and an accessible, bounded Local AI context review. Corrected-head test-only run `49823869993` passed; no artifacts.
 - PR #125 (`work/search-entire-person-message-history`) adds bounded Room search across all messages in a person's explicitly confirmed linked conversations, with All/Received/Sent filters and literal wildcard handling. Test-only run `49825077537` passed unit tests and instrumentation-source compilation; no artifacts. Device execution of the Room instrumentation regression remains pending.
 - PR #126 (`work/filter-local-ai-context-review`) adds sender/text search and received/sent filtering to the full prepared Local AI context; a non-empty search automatically includes messages outside the collapsed preview. Test-only run `49825500749` passed; no artifacts.
-- [~] Search prepared Local AI context by source platform and display the platform beside each included message; implementation and unit coverage added in the mainline integration cycle, pending consolidated test-only verification.
+- [~] Search prepared Local AI context by source platform and display the platform beside each included message; test-only run `49896232742` passed; physical-device verification pending.
 - PR #127 (`work/group-person-profile-message-timeline`) groups recent and full-history search results into device-local calendar-day sections while preserving newest-first order. Test-only run `49825801440` is running; no artifacts so far.
 
 - PR #128 (`work/paginate-full-history-person-search`) extends PR #125 with cursor-based paging beyond the newest 100 search matches. The Room query uses the receivedAt/messageId pair as a stable keyset cursor; instrumentation coverage now checks page boundaries and duplicate-free continuation. Test-only CI passed; physical-device verification pending.
@@ -662,3 +663,5 @@ This is separate from ordinary reply generation.
 - PR #150 (`work/resilient-import-source-search-errors`) distinguishes a genuine empty search from a Room/query failure, exposes retry for initial searches, preserves already loaded results when pagination fails, and provides a retry action for the failed next page. Test-only run `49890652272` passed; no APK or artifact.
 
 - PR #152 (`work/retry-full-history-platform-discovery-v3`) separates full-history platform discovery from the general profile load, exposes loading feedback, preserves a visible error when Room lookup fails, and provides an explicit retry. Test-only run `49891602203` passed; physical-device verification pending; no APK or artifact.
+
+- Mainline consolidation PR #157 merged into `main` as `9ab792e2926224089f4e1fbeb77b0c9fdde75b79` after test-only run `49896232742` passed unit tests and instrumentation-source compilation. It integrates the verified feature stack plus the source-removal impact preview, resilient writing-style review actions and platform-aware Local AI context review. No APK was packaged or artifact uploaded. Newly developed database backup/restore journal, rollback and recovery code/tests/docs were excluded; APK workflows remain unchanged.
