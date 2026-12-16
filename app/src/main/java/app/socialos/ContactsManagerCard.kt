@@ -38,7 +38,7 @@ import java.util.UUID
 internal const val PROFILE_MESSAGE_PAGE_SIZE = 20
 internal const val PROFILE_MESSAGE_SEARCH_LIMIT = 100
 
-internal fun escapeSqlLikeQuery(query: String): String = query
+internal fun escapeSqlLikeQuery(query: String): String = query.trim()
     .replace("\\", "\\\\")
     .replace("%", "\\%")
     .replace("_", "\\_")
