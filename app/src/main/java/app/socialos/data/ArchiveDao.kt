@@ -145,6 +145,16 @@ interface ArchiveDao {
  @Query("SELECT * FROM source_imports WHERE importId=:importId LIMIT 1")
  suspend fun sourceImport(importId:String):SourceImport?
 
+ @Query("""SELECT
+     (SELECT COUNT(*) FROM message_sources ms WHERE ms.importId=:importId
+       AND NOT EXISTS (SELECT 1 FROM message_sources other WHERE other.messageId=ms.messageId AND other.importId!=:importId)
+     ) AS uniqueMessageCount,
+     (SELECT COUNT(*) FROM message_sources ms WHERE ms.importId=:importId
+       AND EXISTS (SELECT 1 FROM message_sources other WHERE other.messageId=ms.messageId AND other.importId!=:importId)
+     ) AS sharedMessageCount
+     WHERE EXISTS (SELECT 1 FROM source_imports WHERE importId=:importId)""")
+ suspend fun sourceImportDeletionPreview(importId:String):SourceImportDeletionPreview?
+
  @Query("""SELECT COUNT(*) FROM message_sources ms
      WHERE ms.importId=:importId
        AND NOT EXISTS (SELECT 1 FROM message_sources other WHERE other.messageId=ms.messageId AND other.importId!=:importId)""")

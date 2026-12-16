@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import app.socialos.data.ArchivedConversation
 import app.socialos.data.SocialMessage
 import app.socialos.data.SourceImport
+import app.socialos.data.SourceImportDeletionPreview
 import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
 import java.text.DateFormat
@@ -53,6 +54,8 @@ fun ConversationArchiveCard() {
     var deletionInProgress by remember { mutableStateOf(false) }
     var deletingSource by remember { mutableStateOf<SourceImport?>(null) }
     var sourceDeletionInProgress by remember { mutableStateOf(false) }
+    var sourceDeletionPreview by remember { mutableStateOf<SourceImportDeletionPreview?>(null) }
+    var sourcePreviewLoading by remember { mutableStateOf(false) }
     var sourceRefreshToken by remember { mutableStateOf(0) }
     var status by remember { mutableStateOf("") }
 
@@ -65,6 +68,26 @@ fun ConversationArchiveCard() {
         }.getOrDefault(emptyList())
         loading = false
     }
+    LaunchedEffect(deletingSource?.importId) {
+        val importId = deletingSource?.importId
+        sourceDeletionPreview = null
+        if (importId != null) {
+            sourcePreviewLoading = true
+            try {
+                sourceDeletionPreview = DatabaseAccess.scope.withAccess {
+                    LocalDatabase.get(context).archiveDao().sourceImportDeletionPreview(importId)
+                }
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                sourceDeletionPreview = null
+            } finally {
+                sourcePreviewLoading = false
+            }
+        } else {
+            sourcePreviewLoading = false
+        }
+    }
+
     LaunchedEffect(selected?.conversationKey, sourceRefreshToken) {
         val key = selected?.conversationKey
         sourceImports = if (key == null) emptyList() else runCatching {
@@ -267,13 +290,25 @@ fun ConversationArchiveCard() {
             onDismissRequest = { if (!sourceDeletionInProgress) deletingSource = null },
             title = { Text("Remove imported source?") },
             text = {
-                Text(
-                    "This removes PhoenixOS’s local import record for ${source.sourceLabel}; the original file in your storage is not deleted. Messages also supplied by another imported file will be kept. Messages with no remaining source will be permanently deleted, along with their media references and message-derived evidence. The conversation and confirmed sender links are kept when other source files remain. This cannot be undone."
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "This removes PhoenixOS’s local import record for ${source.sourceLabel}; the original file in your storage is not deleted. Messages also supplied by another imported file will be kept. Messages with no remaining source will be permanently deleted, along with their media references and message-derived evidence. The conversation and confirmed sender links are kept when other source files remain. This cannot be undone."
+                    )
+                    when {
+                        sourcePreviewLoading -> Text("Calculating which messages are unique to this import…")
+                        sourceDeletionPreview == null -> Text(
+                            "The impact preview is unavailable. Close this dialog and try again before removing the import.",
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        else -> Text(
+                            "${sourceDeletionPreview!!.uniqueMessageCount} message(s) will be removed; ${sourceDeletionPreview!!.sharedMessageCount} shared message(s) will be retained. Counts are rechecked atomically when you confirm."
+                        )
+                    }
+                }
             },
             confirmButton = {
                 TextButton(
-                    enabled = !sourceDeletionInProgress && !deletionInProgress,
+                    enabled = !sourceDeletionInProgress && !deletionInProgress && !sourcePreviewLoading && sourceDeletionPreview != null,
                     onClick = {
                         if (sourceDeletionInProgress) return@TextButton
                         scope.launch {
@@ -314,7 +349,7 @@ fun ConversationArchiveCard() {
             dismissButton = {
                 TextButton(
                     enabled = !sourceDeletionInProgress,
-                    onClick = { deletingSource = null }
+                    onClick = { deletingSource = null; sourceDeletionPreview = null }
                 ) { Text("Cancel") }
             }
         )
