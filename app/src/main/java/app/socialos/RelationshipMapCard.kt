@@ -180,7 +180,11 @@ private fun mapNodes(people: List<ContactIdentity>, width: Float, height: Float)
 }
 
 @Composable
-internal fun RelationshipMapCard(onOpenPerson: (String) -> Unit = {}) {
+internal fun RelationshipMapCard(
+    onOpenPerson: (String) -> Unit = {},
+    initialContactId: String? = null,
+    onInitialContactConsumed: () -> Unit = {}
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var people by remember { mutableStateOf<List<ContactIdentity>>(emptyList()) }
@@ -197,6 +201,7 @@ internal fun RelationshipMapCard(onOpenPerson: (String) -> Unit = {}) {
     var mapPage by remember { mutableIntStateOf(0) }
     var selectedId by remember { mutableStateOf<String?>(null) }
     var selectedLink by remember { mutableStateOf<RelationshipLink?>(null) }
+    var peopleLoaded by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Connections are only added when you confirm them.") }
 
     suspend fun refresh() {
@@ -206,10 +211,30 @@ internal fun RelationshipMapCard(onOpenPerson: (String) -> Unit = {}) {
         }
         people = data.first
         links = data.second
+        peopleLoaded = true
         if (people.none { it.contactId == selectedId }) selectedId = null
     }
     LaunchedEffect(Unit) {
-        runCatching { refresh() }.onFailure { status = it.message ?: "Could not load relationship map." }
+        runCatching { refresh() }.onFailure {
+            peopleLoaded = true
+            status = it.message ?: "Could not load relationship map."
+        }
+    }
+    LaunchedEffect(initialContactId, people, peopleLoaded) {
+        val requestedId = initialContactId ?: return@LaunchedEffect
+        if (!peopleLoaded) return@LaunchedEffect
+        val index = people.indexOfFirst { it.contactId == requestedId }
+        if (index >= 0) {
+            searchQuery = ""
+            selectedRelationshipFilter = "All"
+            mapPage = index / 18
+            selectedId = requestedId
+            selectedLink = null
+            status = "Selected from the People profile. Confirmed connections are shown on the map."
+        } else {
+            status = "That person is not currently available on the relationship map."
+        }
+        onInitialContactConsumed()
     }
 
     val matchingPeople = if (searchQuery.isBlank()) people else people.filter {
