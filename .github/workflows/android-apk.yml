@@ -1,10 +1,7 @@
 name: Build Android APK
 
 on:
-  # Temporary safety stop: this no-op push run cancels the unintended APK build.
-  push:
-    branches: [ "main" ]
-  workflow_dispatch:
+  # Intentionally manual-only and disabled. The approved one-time device build is tracked separately in issue #137.
 
 permissions:
   contents: read
@@ -19,4 +16,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: APK packaging disabled
-        run: echo "Automatic APK packaging is disabled; use the separately approved one-time device build request."
+        run: echo "This workflow is disabled. Use the separately approved one-time device build request."
