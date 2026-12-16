@@ -1,6 +1,7 @@
 package app.socialos
 
 import android.graphics.Paint
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -341,7 +342,7 @@ internal fun RelationshipMapCard(
     val missingEndpointCount = relationshipMapMissingEndpointCount(people, links)
     val knownPersonIds = remember(people) { people.map { it.contactId }.toSet() }
 
-    ElevatedCard {
+    ElevatedCard(modifier = Modifier.animateContentSize()) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
