@@ -241,12 +241,10 @@ This is separate from ordinary reply generation.
 ## 6. Messaging platform integrations
 
 ### Telegram
-- [~] TDLib integration investigation (technical feasibility confirmed; Telegram API Terms section 1.5 blocks feeding Telegram data into PhoenixOS AI pending written clarification/permission)
-- [ ] Properly authorised account connection
-- [ ] Conversation history
-- [ ] Live updates
-- [ ] Optional explicitly enabled sending
-- [ ] Clear capability and permission disclosure
+- [x] Contacts-only Telegram Desktop JSON import for contact names and phone numbers (no messages; parser rejects exports containing chat collections; no AI/index/reply path)
+- [D] Telegram message import, account connection, live updates and sending — excluded from AI scope by current product decision and Telegram AI/data terms; revisit only after written clarification and policy review
+- [ ] Verify contacts-only export workflow against a real Telegram Desktop export on-device
+- [ ] Reassess the legal/privacy scope of exported contact records before expanding beyond the conservative contact-book use
 
 ### WhatsApp
 - [x] Export TXT parsing foundation
@@ -674,3 +672,6 @@ This is separate from ordinary reply generation.
 - Mainline follow-up PR #158 merged as `714004e751f172d7632a116c77d27a02a251f94b` after test-only run `49897695573` passed. It adds stale-profile pagination guards and lookahead-based has-more detection; no APK or artifact.
 
 - APK workflow safeguard: `android-apk.yml` now has no automatic push trigger and its job is disabled. An unintended main-push build was cancelled before artifact upload; the run produced no artifact. The separate one-time device APK request remains tracked in issue #137 and has not been executed.
+
+
+- Telegram scope decision: message content remains outside all PhoenixOS AI/intelligence pipelines. A bounded contacts-only JSON importer is implemented in PR work stream `work/telegram-contacts-only-import`; it rejects message-bearing exports, imports only names and phone numbers, and does not create conversation history or relationship evidence. Unit/device verification pending.
