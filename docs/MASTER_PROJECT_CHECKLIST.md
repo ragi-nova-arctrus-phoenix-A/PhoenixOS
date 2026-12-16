@@ -70,6 +70,7 @@
 - [~] Reset avatar (reset-to-default action added in PR #103; verification pending)
 - [ ] Individual relationship profiles
 - [~] Detailed per-person timelines (profile message history now groups entries by local calendar day; richer event-level timeline remains pending)
+- [~] Use a one-row lookahead for accurate profile-history has-more state and reject stale pagination results after profile switches (PRs #89/#90; implementation and unit coverage added in this follow-up, consolidated test-only verification pending).
 - [ ] Richer profile history
 - [~] Filter full linked-history search by imported platform (PR #131 adds platform chips and SQL-level filtering before pagination; test-only CI passed; physical-device verification pending)
 - [~] Show original platform alongside each message in the person timeline (PR #133 adds platform provenance to timeline previews; CI/device verification pending)
