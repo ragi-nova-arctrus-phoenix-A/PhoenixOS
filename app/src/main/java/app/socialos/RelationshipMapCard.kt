@@ -60,6 +60,21 @@ internal fun relationshipMapDisplayLinks(links: List<RelationshipLink>): List<Re
     }.distinctBy { it.first }.map { it.second }
 }
 
+internal fun relationshipMapOffPageConnectionCount(
+    visiblePeople: List<ContactIdentity>,
+    links: List<RelationshipLink>,
+    relationshipType: String = "All"
+): Int {
+    val visibleIds = visiblePeople.map { it.contactId }.toSet()
+    if (visibleIds.isEmpty()) return 0
+    val filteredLinks = if (relationshipType == "All") links else links.filter {
+        it.relationshipLabel.equals(relationshipType, ignoreCase = true)
+    }
+    return relationshipMapDisplayLinks(filteredLinks).count { link ->
+        (link.personAId in visibleIds) xor (link.personBId in visibleIds)
+    }
+}
+
 
 internal data class RelationshipMapProjection(
     val people: List<ContactIdentity>,
@@ -221,6 +236,11 @@ internal fun RelationshipMapCard(onOpenPerson: (String) -> Unit = {}) {
     val visiblePeople = projection.people
     val visibleLinks = projection.links
     val mapDisplayLinks = relationshipMapDisplayLinks(visibleLinks)
+    val offPageConnectionCount = relationshipMapOffPageConnectionCount(
+        visiblePeople,
+        links,
+        selectedRelationshipFilter
+    )
     val duplicateRelationshipCounts = relationshipPairDuplicateCounts(links)
     val invalidRelationshipCount = invalidRelationshipRecordCount(links)
 
@@ -286,6 +306,13 @@ internal fun RelationshipMapCard(onOpenPerson: (String) -> Unit = {}) {
                     Text("No people have a confirmed ${selectedRelationshipFilter.lowercase()} connection yet.", style = MaterialTheme.typography.bodySmall)
                 }
                 RelationshipNetwork(visiblePeople, mapDisplayLinks, selectedId, selectedLink, { selectedId = it; selectedLink = null }, { selectedLink = it; selectedId = null })
+                if (offPageConnectionCount > 0) {
+                    Text(
+                        "$offPageConnectionCount confirmed connection(s) continue to people on other map pages. Search for a connected person's name to bring them into view.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 if (unpagedProjection.people.size > 18) {
                     Row(
                         Modifier.fillMaxWidth(),
