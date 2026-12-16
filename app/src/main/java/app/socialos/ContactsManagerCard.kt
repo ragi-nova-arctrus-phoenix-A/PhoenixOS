@@ -288,6 +288,7 @@ internal fun ContactsManagerCard(
         }
         profileImportSourceSearchLoading = true
         profileImportSourceSearchLoadingMore = false
+        profileImportSourceSearchResultCount = 0
         profileImportSourceSearchResults = emptyList()
         profileImportSourceSearchHasMore = false
         delay(250)
@@ -693,7 +694,7 @@ internal fun ContactsManagerCard(
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             label = { Text("Search imported source files") },
-                            placeholder = { Text("Search loaded files, conversations, senders or IDs") }
+                            placeholder = { Text("Search all files, conversations, senders or IDs") }
                         )
                         Text("Search and platform filters cover all linked source records; results load in bounded pages.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         val visibleImportSources = profileImportSourceSearchResults ?: filterPersonImportSources(
@@ -713,7 +714,7 @@ internal fun ContactsManagerCard(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        if (visibleImportSources.isEmpty()) {
+                        if (visibleImportSources.isEmpty() && !profileImportSourceSearchLoading) {
                             Text("No imported source files match this platform and search.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         visibleImportSources.forEach { source ->
