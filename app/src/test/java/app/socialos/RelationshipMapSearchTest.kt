@@ -183,6 +183,19 @@ class RelationshipMapSearchTest {
     }
 
     @Test
+    fun accessibilityDescriptionExplainsVisibleNetworkAndSelection() {
+        val people = listOf(person("a", "Aarav"), person("b", "Mira"), person("c", "Kabir"))
+        val links = listOf(link("a", "b"), link("b", "a"), link("b", "c"), link("c", "c"))
+
+        val unselected = relationshipMapAccessibilityDescription(people, links, null)
+        assertTrue(unselected.contains("3 people and 2 confirmed connections"))
+        assertTrue(unselected.contains("No person is selected."))
+        assertTrue(unselected.contains("Select a person list below"))
+
+        val selected = relationshipMapAccessibilityDescription(people, links, "b")
+        assertTrue(selected.contains("Mira is selected."))
+    }
+    @Test
     fun searchReturnsEmptyForUnknownNameAndHonoursNodeLimit() {
         val people = listOf(person("a", "Aarav"), person("b", "Mira"), person("c", "Kabir"))
         assertTrue(relationshipMapVisiblePeople(people, listOf(link("a", "b")), "unknown").isEmpty())
