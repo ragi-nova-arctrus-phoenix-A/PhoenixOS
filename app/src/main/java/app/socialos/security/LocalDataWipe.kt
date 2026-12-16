@@ -13,6 +13,9 @@ object LocalDataWipe {
 
     suspend fun eraseAllConversationData(context: Context) {
         DatabaseAccess.scope.withMaintenance {
+            // Remove temporary copies first. If cache cleanup fails, the encrypted
+            // archive and its key remain intact.
+            TemporaryMediaCacheCleanup.deleteAllOwnedTemporaryFiles(context.cacheDir)
             LocalDatabase.closeForMaintenance()
             val databaseFile = context.getDatabasePath(DATABASE_NAME)
             context.deleteDatabase(DATABASE_NAME)
@@ -29,7 +32,6 @@ object LocalDataWipe {
             // Key deletion is deliberately after database/sidecar deletion. If file removal
             // fails, the archive remains recoverable with its existing key.
             DatabaseKeyStore.deleteAfterDatabaseRemoval(context)
-            TemporaryMediaCacheCleanup.deleteAllOwnedTemporaryFiles(context.cacheDir)
         }
     }
 }
