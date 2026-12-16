@@ -89,6 +89,7 @@
 - [~] Tap a person to open their profile (direct map-to-People profile navigation added in PR #105; CI pending)
 - [ ] Tap a connection to inspect details
 - [ ] Manual corrections and hiding
+- [~] Navigate larger networks in bounded 18-person pages (PR #130 adds paged map projections and Previous/Next controls; CI/device verification pending)
 - [ ] Larger-network layout and performance improvements
 - [ ] On-device relationship inference
 
