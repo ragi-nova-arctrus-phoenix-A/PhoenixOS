@@ -27,6 +27,19 @@ class TemporaryMediaCacheCleanupTest {
         }
     }
 
+    @Test fun ownedTemporaryBytesExcludeUnrelatedFilesAndDirectories() {
+        val directory = Files.createTempDirectory("phoenix-cache-size").toFile()
+        try {
+            directory.resolve("phoenix-media-a.tmp").writeBytes(ByteArray(7))
+            directory.resolve("phoenix-zip-import-b.tmp").writeBytes(ByteArray(11))
+            directory.resolve("other.tmp").writeBytes(ByteArray(13))
+            directory.resolve("phoenix-media-folder").mkdirs()
+            assertEquals(18L, TemporaryMediaCacheCleanup.ownedTemporaryBytes(directory))
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     @Test fun gifSamplingUsesAtMostThreeRepresentativeTimes() {
         assertEquals(listOf(0), LocalMediaImageAnalyzer.sampledGifFrameTimes(0))
         assertEquals(listOf(0), LocalMediaImageAnalyzer.sampledGifFrameTimes(1))

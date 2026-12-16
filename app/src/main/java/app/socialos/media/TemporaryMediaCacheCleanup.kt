@@ -11,6 +11,11 @@ object TemporaryMediaCacheCleanup {
     private val ownedPrefixes = listOf("phoenix-media-", "phoenix-zip-import-")
     private const val TEMP_SUFFIX = ".tmp"
 
+    fun ownedTemporaryBytes(cacheDirectory: File): Long = cacheDirectory.listFiles().orEmpty()
+        .asSequence()
+        .filter { file -> file.isFile && file.name.endsWith(TEMP_SUFFIX) && ownedPrefixes.any(file.name::startsWith) }
+        .sumOf(File::length)
+
     fun deleteStaleTemporaryFiles(cacheDirectory: File, nowMillis: Long = System.currentTimeMillis()): Int {
         val cutoff = nowMillis - STALE_AFTER_MILLIS
         return cacheDirectory.listFiles().orEmpty()
