@@ -74,7 +74,8 @@ object LocalPersonInsightAnalyzer {
                     id,
                     contactId,
                     "Recurring topic",
-                    "This person has discussed ${topic.label.lowercase(Locale.ROOT)} in ${matches.size} separate messages.",
+                    "This person has discussed ${topic.label.lowercase(Locale.ROOT)} in ${matches.size} separate messages" +
+                        if (matches.size > evidence.size) "; ${evidence.size} recent examples retained." else ".",
                     prevalence,
                     "observed",
                     "active",
