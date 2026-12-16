@@ -41,7 +41,7 @@ object WhatsAppExportParser {
 
     fun parse(exportText: String): List<ImportedChatMessage> {
         require(exportText.length <= MAX_EXPORT_CHARACTERS) {
-            "This WhatsApp text export exceeds the 20 MB import limit. Split it into smaller exports."
+            "This WhatsApp text export exceeds the 20-million-character import limit. Split it into smaller exports."
         }
         val normalised = exportText
             .replace('\u00A0', ' ')
@@ -68,8 +68,11 @@ object WhatsAppExportParser {
 
         fun flush() {
             val sender = currentSender ?: return
+            require(!currentBodyOverflow) {
+                "A WhatsApp message exceeds the 32,768-character safety limit. Split the export or shorten the message before importing."
+            }
             val body = currentBody.toString().trim()
-            if (!currentBodyOverflow && body.isNotEmpty()) {
+            if (body.isNotEmpty()) {
                 require(result.size < MAX_MESSAGES) {
                     "This WhatsApp export contains more than 100,000 messages. Split it into smaller exports."
                 }
