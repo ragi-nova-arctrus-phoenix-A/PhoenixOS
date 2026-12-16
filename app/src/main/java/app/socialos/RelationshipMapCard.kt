@@ -71,20 +71,22 @@ internal fun relationshipMapProjection(
     links: List<RelationshipLink>,
     query: String,
     relationshipType: String,
-    maxNodes: Int = 18
+    maxNodes: Int = 18,
+    startIndex: Int = 0
 ): RelationshipMapProjection {
     val filteredLinks = if (relationshipType == "All") links else links.filter {
         it.relationshipLabel.equals(relationshipType, ignoreCase = true)
     }
-    val visiblePeople = if (query.isBlank()) {
-        if (relationshipType == "All") people.take(maxNodes)
+    val candidatePeople = if (query.isBlank()) {
+        if (relationshipType == "All") people
         else {
             val connectedIds = filteredLinks.flatMap { listOf(it.personAId, it.personBId) }.toSet()
-            people.filter { it.contactId in connectedIds }.take(maxNodes)
+            people.filter { it.contactId in connectedIds }
         }
     } else {
-        relationshipMapVisiblePeople(people, filteredLinks, query, maxNodes)
+        relationshipMapVisiblePeople(people, filteredLinks, query, maxNodes = people.size.coerceAtLeast(1))
     }
+    val visiblePeople = candidatePeople.drop(startIndex.coerceAtLeast(0)).take(maxNodes)
     val visibleIds = visiblePeople.map { it.contactId }.toSet()
     return RelationshipMapProjection(
         visiblePeople,
@@ -177,6 +179,7 @@ internal fun RelationshipMapCard(onOpenPerson: (String) -> Unit = {}) {
     var note by remember { mutableStateOf("") }
     var searchQuery by remember { mutableStateOf("") }
     var selectedRelationshipFilter by remember { mutableStateOf("All") }
+    var mapPage by remember { mutableIntStateOf(0) }
     var selectedId by remember { mutableStateOf<String?>(null) }
     var selectedLink by remember { mutableStateOf<RelationshipLink?>(null) }
     var status by remember { mutableStateOf("Connections are only added when you confirm them.") }
@@ -198,7 +201,23 @@ internal fun RelationshipMapCard(onOpenPerson: (String) -> Unit = {}) {
         it.displayName.contains(searchQuery.trim(), ignoreCase = true)
     }
     val relationshipFilterOptions = links.map { it.relationshipLabel.trim() }.filter { it.isNotBlank() }.distinct().sorted()
-    val projection = relationshipMapProjection(people, links, searchQuery, selectedRelationshipFilter)
+    val unpagedProjection = relationshipMapProjection(
+        people,
+        links,
+        searchQuery,
+        selectedRelationshipFilter,
+        maxNodes = people.size.coerceAtLeast(1)
+    )
+    val mapPageCount = ((unpagedProjection.people.size + 17) / 18).coerceAtLeast(1)
+    val currentMapPage = mapPage.coerceIn(0, mapPageCount - 1)
+    val projection = relationshipMapProjection(
+        people,
+        links,
+        searchQuery,
+        selectedRelationshipFilter,
+        maxNodes = 18,
+        startIndex = currentMapPage * 18
+    )
     val visiblePeople = projection.people
     val visibleLinks = projection.links
     val mapDisplayLinks = relationshipMapDisplayLinks(visibleLinks)
@@ -220,21 +239,21 @@ internal fun RelationshipMapCard(onOpenPerson: (String) -> Unit = {}) {
                     item {
                         FilterChip(
                             selected = selectedRelationshipFilter == "All",
-                            onClick = { selectedRelationshipFilter = "All"; selectedId = null; selectedLink = null },
+                            onClick = { selectedRelationshipFilter = "All"; mapPage = 0; selectedId = null; selectedLink = null },
                             label = { Text("All") }
                         )
                     }
                     items(relationshipFilterOptions, key = { it }) { relationshipType ->
                         FilterChip(
                             selected = selectedRelationshipFilter.equals(relationshipType, ignoreCase = true),
-                            onClick = { selectedRelationshipFilter = relationshipType; selectedId = null; selectedLink = null },
+                            onClick = { selectedRelationshipFilter = relationshipType; mapPage = 0; selectedId = null; selectedLink = null },
                             label = { Text(relationshipType, maxLines = 1) }
                         )
                     }
                 }
                 OutlinedTextField(
                     value = searchQuery,
-                    onValueChange = { searchQuery = it; selectedId = null; selectedLink = null },
+                    onValueChange = { searchQuery = it; mapPage = 0; selectedId = null; selectedLink = null },
                     label = { Text("Search people") },
                     placeholder = { Text("Find a person by name") },
                     singleLine = true,
@@ -250,6 +269,7 @@ internal fun RelationshipMapCard(onOpenPerson: (String) -> Unit = {}) {
                         )
                         TextButton(onClick = {
                             searchQuery = ""
+                            mapPage = 0
                             selectedId = null
                             selectedLink = null
                         }) { Text("Clear search") }
@@ -266,6 +286,28 @@ internal fun RelationshipMapCard(onOpenPerson: (String) -> Unit = {}) {
                     Text("No people have a confirmed ${selectedRelationshipFilter.lowercase()} connection yet.", style = MaterialTheme.typography.bodySmall)
                 }
                 RelationshipNetwork(visiblePeople, mapDisplayLinks, selectedId, selectedLink, { selectedId = it; selectedLink = null }, { selectedLink = it; selectedId = null })
+                if (unpagedProjection.people.size > 18) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            "People ${currentMapPage * 18 + 1}–${minOf((currentMapPage + 1) * 18, unpagedProjection.people.size)} of ${unpagedProjection.people.size}",
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        TextButton(
+                            onClick = { mapPage = (currentMapPage - 1).coerceAtLeast(0); selectedId = null; selectedLink = null },
+                            enabled = currentMapPage > 0
+                        ) { Text("Previous") }
+                        TextButton(
+                            onClick = { mapPage = (currentMapPage + 1).coerceAtMost(mapPageCount - 1); selectedId = null; selectedLink = null },
+                            enabled = currentMapPage < mapPageCount - 1
+                        ) { Text("Next") }
+                    }
+                }
                 Text("Select a person", style = MaterialTheme.typography.labelLarge)
                 LazyRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -283,10 +325,10 @@ internal fun RelationshipMapCard(onOpenPerson: (String) -> Unit = {}) {
                         )
                     }
                 }
-                if (visiblePeople.size < people.size) {
+                if (unpagedProjection.people.size < people.size) {
                     Text(
-                        if (searchQuery.isBlank()) "Showing the first 18 of ${people.size} people. Search by name to find someone else and see their confirmed connections."
-                        else "Showing up to 18 matching people and their directly connected contacts.",
+                        if (searchQuery.isBlank()) "${unpagedProjection.people.size} people match this relationship filter."
+                        else "Showing matching people and their directly confirmed contacts.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
