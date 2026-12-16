@@ -209,6 +209,7 @@ internal fun ContactsManagerCard(
     var profileMessages by remember { mutableStateOf<List<app.socialos.data.ContactMessagePreview>>(emptyList()) }
     var profileImportSources by remember { mutableStateOf<List<ContactSourceImport>>(emptyList()) }
     var profileImportPlatformFilter by remember { mutableStateOf<String?>(null) }
+    var profileImportSourceQuery by remember { mutableStateOf("") }
     var profileMessagesLoading by remember { mutableStateOf(false) }
     var profileMessagesLoadingMore by remember { mutableStateOf(false) }
     var profileMessagesHasMore by remember { mutableStateOf(false) }
@@ -269,6 +270,7 @@ internal fun ContactsManagerCard(
         profileMessages = emptyList()
         profileImportSources = emptyList()
         profileImportPlatformFilter = null
+        profileImportSourceQuery = ""
         profileMessageQuery = ""
         profileSearchGeneration += 1
         profileSearchResults = null
@@ -623,12 +625,27 @@ internal fun ContactsManagerCard(
                                 )
                             }
                         }
-                        val visibleImportSources = filterPersonImportSources(profileImportSources, profileImportPlatformFilter)
+                        OutlinedTextField(
+                            value = profileImportSourceQuery,
+                            onValueChange = { profileImportSourceQuery = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text("Search imported source files") },
+                            placeholder = { Text("File, conversation, sender or import ID") }
+                        )
+                        val visibleImportSources = filterPersonImportSources(
+                            profileImportSources,
+                            profileImportPlatformFilter,
+                            profileImportSourceQuery
+                        )
                         Text(
                             "Showing ${visibleImportSources.size} of ${profileImportSources.size} source records",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (visibleImportSources.isEmpty()) {
+                            Text("No imported source files match this platform and search.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         visibleImportSources.forEach { source ->
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(source.sourceLabel, style = MaterialTheme.typography.bodyMedium)
