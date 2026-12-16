@@ -184,6 +184,7 @@ This is separate from ordinary reply generation.
 - [ ] Topic and ongoing-discussion tracking
 - [~] Open a selected People profile directly in Local AI context preparation (PR #136 adds a profile-to-Local-AI handoff with explicit person selection; CI/device verification pending)
 - [~] Jump from a People profile to the correct paged relationship-map node (PR #138 adds a profile-to-map handoff that clears filters, selects the person and opens their map page; CI/device verification pending)
+- [~] Show direct confirmed neighbours in the selected relationship-map node details (PR #139 adds a bounded, name-sorted neighbour preview with profile navigation; CI/device verification pending)
 - [~] Connect People intelligence to Local AI (cross-chat reply context now includes a bounded set of user-confirmed notes and active observations with surviving evidence; surfaced to the user and framed as fallible hints)
 - [~] Validate context relevance and prevent unrelated information leaking into prompts (Local AI allows inspection, search and direction filtering of every prepared message before generation; broader relevance evaluation remains pending)
 
