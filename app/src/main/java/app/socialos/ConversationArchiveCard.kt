@@ -213,7 +213,7 @@ fun ConversationArchiveCard() {
                                 TextButton(
                                     onClick = { deletingSource = source },
                                     enabled = !sourceDeletionInProgress && !deletionInProgress
-                                ) { Text("Delete this source file") }
+                                ) { Text("Remove this import") }
                             }
                         }
                     }
@@ -265,7 +265,7 @@ fun ConversationArchiveCard() {
     deletingSource?.let { source ->
         AlertDialog(
             onDismissRequest = { if (!sourceDeletionInProgress) deletingSource = null },
-            title = { Text("Delete imported source file?") },
+            title = { Text("Remove imported source?") },
             text = {
                 Text(
                     "This removes the local import record for ${source.sourceLabel}. Messages also supplied by another imported file will be kept. Messages with no remaining source will be permanently deleted, along with their media references and message-derived evidence. The conversation and confirmed sender links are kept when other source files remain. This cannot be undone."
@@ -309,7 +309,7 @@ fun ConversationArchiveCard() {
                             }
                         }
                     }
-                ) { Text(if (sourceDeletionInProgress) "Deleting…" else "Delete source permanently") }
+                ) { Text(if (sourceDeletionInProgress) "Removing…" else "Remove import permanently") }
             },
             dismissButton = {
                 TextButton(
