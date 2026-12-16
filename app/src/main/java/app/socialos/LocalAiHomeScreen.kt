@@ -28,6 +28,7 @@ import app.socialos.data.ArchivedConversation
 import app.socialos.data.ContactIdentity
 import app.socialos.intelligence.LocalContextBundle
 import app.socialos.intelligence.LocalContextEngine
+import app.socialos.intelligence.ContextPreviewWindow
 import app.socialos.intelligence.ConversationMemoryIndexer
 import app.socialos.intelligence.ConversationMemoryIndexStage
 import app.socialos.intelligence.MediaContextExcerpt
