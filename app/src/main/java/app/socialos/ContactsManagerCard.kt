@@ -569,6 +569,17 @@ internal fun ContactsManagerCard(initialContactId: String? = null, onProfileOpen
                         Text("No source files are currently linked to this person. Sources appear here after you confirm a sender-label link.", style = MaterialTheme.typography.bodySmall)
                     } else {
                         Text("Only imports from conversations where you explicitly linked this sender are shown. Latest 50 source records at most.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        val platformCoverage = summarizePersonPlatformCoverage(profileImportSources)
+                        if (platformCoverage.isNotEmpty()) {
+                            Text("Platform coverage", style = MaterialTheme.typography.labelLarge)
+                            platformCoverage.forEach { summary ->
+                                Text(
+                                    "${summary.platform} · ${summary.sourceFileCount} imported file(s)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
                         profileImportSources.forEach { source ->
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(source.sourceLabel, style = MaterialTheme.typography.bodyMedium)
