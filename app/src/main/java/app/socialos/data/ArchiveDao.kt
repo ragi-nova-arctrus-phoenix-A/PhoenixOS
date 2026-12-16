@@ -197,6 +197,9 @@ interface ArchiveDao {
      )""")
  suspend fun deleteOrphanedMessagesForImport(importId:String):Int
 
+ @Query("DELETE FROM message_sources WHERE importId=:importId")
+ suspend fun deleteMessageSourcesForImport(importId:String):Int
+
  @Query("DELETE FROM source_imports WHERE importId=:importId")
  suspend fun deleteSourceImport(importId:String):Int
 
