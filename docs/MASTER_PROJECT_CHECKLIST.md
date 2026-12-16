@@ -256,6 +256,7 @@ This is separate from ordinary reply generation.
 - [x] Duplicate-safe import foundation
 - [x] Participant identification
 - [x] ZIP media matching foundation
+- [~] Reuse previously confirmed self-sender aliases across imports only when exactly one incoming sender matches (PR #168; test expectation corrected, latest test-only CI pending)
 - [ ] More robust incremental import
 - [ ] Matching conversations despite changed export filenames
 - [ ] Ongoing personal-account sync investigation
@@ -272,6 +273,7 @@ This is separate from ordinary reply generation.
 
 ### Other platforms
 - [~] Import Instagram and Messenger text from user-selected Meta messages JSON exports (PR #112 adds per-thread import; PR #113 adds multi-file selection with per-file failure isolation; device verification pending)
+- [~] Preserve confirmed Meta self-sender aliases and allow an explicit correction to classify already-imported messages as outgoing without duplicating the source (PR #169; test-only CI pending)
 - [ ] Instagram live API/account connection investigation
 - [ ] Discord capability investigation
 - [ ] Connector architecture for future supported platforms
