@@ -1,0 +1,85 @@
+package app.socialos.data
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.socialos.security.DatabaseAccess
+import app.socialos.security.LocalDatabase
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.util.UUID
+
+@RunWith(AndroidJUnit4::class)
+class ContactImportSourcesDaoTest {
+    @Test
+    fun linkedImportSourcesUseStableBoundedPagesWithoutDuplicates() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val databaseName = "contact-import-sources-${UUID.randomUUID()}.db"
+        var openedDatabase: app.socialos.security.SocialDatabase? = null
+        try {
+            val db = DatabaseAccess.scope.withAccess {
+                LocalDatabase.get(context, databaseName).also {
+                    openedDatabase = it
+                    it.openHelper.writableDatabase
+                }
+            }
+            val archive = db.archiveDao()
+            DatabaseAccess.scope.withAccess {
+                archive.createContact(ContactIdentity("person-a", "Asha", 1L, 1L))
+                for (index in 1..55) {
+                    val conversationKey = "source-chat-$index"
+                    val importedAt = index.toLong()
+                    archive.upsertConversation(
+                        conversationKey,
+                        "WhatsApp",
+                        "Conversation $index",
+                        importedAt,
+                        importedAt
+                    )
+                    archive.insertImport(
+                        SourceImport(
+                            importId = "source-import-$index",
+                            platform = "WhatsApp",
+                            conversationKey = conversationKey,
+                            sourceLabel = "export-$index.txt",
+                            contentHash = "source-hash-$index",
+                            importedAt = importedAt,
+                            messageCount = index
+                        )
+                    )
+                    archive.confirmParticipantContactLink(
+                        ParticipantContactLink(conversationKey, "Asha $index", "person-a", importedAt)
+                    )
+                }
+            }
+
+            val firstPage = DatabaseAccess.scope.withAccess {
+                archive.contactImportSources("person-a", 11, 0)
+            }
+            assertEquals(11, firstPage.size)
+            assertEquals("source-import-55", firstPage.first().importId)
+            assertEquals("source-import-45", firstPage.last().importId)
+
+            val secondPage = DatabaseAccess.scope.withAccess {
+                archive.contactImportSources("person-a", 11, 10)
+            }
+            assertEquals(11, secondPage.size)
+            assertEquals("source-import-45", secondPage.first().importId)
+            assertTrue(firstPage.map { it.importId }.intersect(secondPage.map { it.importId }.toSet()).isEmpty())
+
+            val finalPage = DatabaseAccess.scope.withAccess {
+                archive.contactImportSources("person-a", 11, 50)
+            }
+            assertEquals(5, finalPage.size)
+            assertEquals("source-import-5", finalPage.last().importId)
+        } finally {
+            if (openedDatabase != null) {
+                DatabaseAccess.scope.withMaintenance { LocalDatabase.closeForMaintenance() }
+            }
+            context.deleteDatabase(databaseName)
+        }
+    }
+}
