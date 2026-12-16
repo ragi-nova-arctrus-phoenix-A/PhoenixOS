@@ -146,6 +146,49 @@ interface MessageDao {
     """)
     suspend fun contextMessagesForContact(contactId: String, limit: Int): List<SocialMessage>
 
+    /**
+     * Stable keyset pages for full linked-person communication statistics.
+     * The query returns each persisted message once and excludes unlinked group participants.
+     */
+    @Query("""
+        SELECT DISTINCT m.* FROM social_messages m
+        WHERE m.conversationKey IN (
+            SELECT l.conversationKey
+            FROM participant_contact_links l
+            LEFT JOIN participant_aliases a
+              ON a.conversationKey = l.conversationKey
+             AND a.senderLabel = l.senderLabel
+            WHERE l.contactId = :contactId
+              AND COALESCE(a.isSelf, 0) = 0
+        )
+        AND (
+            m.isOutgoing = 1
+            OR EXISTS (
+                SELECT 1 FROM participant_contact_links personLink
+                LEFT JOIN participant_aliases personAlias
+                  ON personAlias.conversationKey = personLink.conversationKey
+                 AND personAlias.senderLabel = personLink.senderLabel
+                WHERE personLink.conversationKey = m.conversationKey
+                  AND personLink.senderLabel = m.sender
+                  AND personLink.contactId = :contactId
+                  AND COALESCE(personAlias.isSelf, 0) = 0
+            )
+        )
+        AND (
+            :beforeReceivedAt IS NULL
+            OR m.receivedAt < :beforeReceivedAt
+            OR (m.receivedAt = :beforeReceivedAt AND m.id < :beforeMessageId)
+        )
+        ORDER BY m.receivedAt DESC, m.id DESC
+        LIMIT :limit
+    """)
+    suspend fun contextMessagesForContactPage(
+        contactId: String,
+        limit: Int,
+        beforeReceivedAt: Long?,
+        beforeMessageId: Long?
+    ): List<SocialMessage>
+
     /** Searches message bodies only inside the conversation the user opened; results are bounded. */
     @Query("""
         SELECT * FROM social_messages
