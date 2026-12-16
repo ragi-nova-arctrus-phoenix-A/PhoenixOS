@@ -57,6 +57,7 @@
 - [x] Unlink sender labels
 - [x] Prevent automatic identity merging
 - [x] Self-identity filtering foundation
+- [~] Reuse previously confirmed self-sender aliases across WhatsApp imports, only when exactly one incoming sender matches; ambiguous matches still require user selection (PR #168; test-only CI/device verification pending)
 - [ ] Verify self-exclusion across every relevant screen and analysis
 - [ ] More complete identity correction and management tools
 - [ ] Reliable identity matching across differently named exports
