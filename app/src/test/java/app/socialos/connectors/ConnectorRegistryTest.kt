@@ -6,15 +6,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ConnectorRegistryTest {
-    @Test fun telegramIsNotAdvertisedAsConnectedWhilePolicyGateIsUnresolved() {
+    @Test fun telegramAdvertisesOnlyNonAiContactsOnlyExport() {
         val telegram = ConnectorRegistry.connectors.single { it.platform == PlatformId.TELEGRAM }
 
-        assertEquals(ImplementationStatus.PLANNED, telegram.implementationStatus)
+        assertEquals(ImplementationStatus.PARTIAL, telegram.implementationStatus)
         assertFalse(telegram.capabilities.readHistory)
         assertFalse(telegram.capabilities.receiveLiveUpdates)
         assertFalse(telegram.capabilities.sendMessages)
         assertFalse(telegram.capabilities.supportsAttachments)
-        assertTrue(telegram.capabilities.limitations.contains("written clarification or permission"))
+        assertTrue(telegram.capabilities.accessMode.contains("contacts-only"))
+        assertTrue(telegram.capabilities.limitations.contains("chat-bearing exports are rejected"))
+        assertTrue(telegram.capabilities.limitations.contains("No account connection"))
     }
 
     @Test fun whatsappAdvertisesOnlySnapshotAndZipImportCapabilities() {
