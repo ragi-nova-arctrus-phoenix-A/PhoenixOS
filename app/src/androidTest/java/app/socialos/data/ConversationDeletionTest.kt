@@ -192,9 +192,9 @@ class ConversationDeletionTest {
             }
             val archive = db.archiveDao()
             val messages = db.messageDao()
-            lateinit var sharedId: Long
-            lateinit var uniqueFirstId: Long
-            lateinit var uniqueSecondId: Long
+            var sharedId = 0L
+            var uniqueFirstId = 0L
+            var uniqueSecondId = 0L
             DatabaseAccess.scope.withAccess {
                 archive.createContact(ContactIdentity("person-a", "Asha", 1L, 1L))
                 archive.createContact(ContactIdentity("person-b", "Ravi", 1L, 1L))
