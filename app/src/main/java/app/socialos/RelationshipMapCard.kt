@@ -256,9 +256,10 @@ private data class MapNode(val person: ContactIdentity, val point: Offset)
 
 private fun mapNodes(people: List<ContactIdentity>, width: Float, height: Float): List<MapNode> {
     val center = Offset(width / 2f, height / 2f)
-    val nodeRadius = 14.dp.value * (width / 350f).coerceIn(1f, 3f)
-    val horizontalRoom = (width / 2f - nodeRadius - 42.dp.value * (width / 350f).coerceIn(1f, 3f)).coerceAtLeast(1f)
-    val verticalRoom = (height / 2f - nodeRadius - 18.dp.value * (height / 420f).coerceIn(1f, 3f)).coerceAtLeast(1f)
+    // mapNodes receives pixel dimensions from Canvas; keep all spacing in pixels.
+    val nodeRadius = width * 0.04f
+    val horizontalRoom = (width / 2f - nodeRadius - width * 0.12f).coerceAtLeast(1f)
+    val verticalRoom = (height / 2f - nodeRadius - height * 0.043f).coerceAtLeast(1f)
     val spacing = min(horizontalRoom / 3.464102f, verticalRoom / 3f)
     return people.take(18).zip(relationshipHoneycombCoordinates()).map { (person, coordinate) ->
         val (q, r) = coordinate
