@@ -254,10 +254,9 @@ internal fun relationshipHoneycombCoordinates(maxNodes: Int = 18): List<Pair<Int
 
 private data class MapNode(val person: ContactIdentity, val point: Offset)
 
-private fun mapNodes(people: List<ContactIdentity>, width: Float, height: Float): List<MapNode> {
+private fun mapNodes(people: List<ContactIdentity>, width: Float, height: Float, nodeRadius: Float): List<MapNode> {
     val center = Offset(width / 2f, height / 2f)
     // mapNodes receives pixel dimensions from Canvas; keep all spacing in pixels.
-    val nodeRadius = width * 0.04f
     val horizontalRoom = (width / 2f - nodeRadius - width * 0.12f).coerceAtLeast(1f)
     val verticalRoom = (height / 2f - nodeRadius - height * 0.043f).coerceAtLeast(1f)
     val spacing = min(horizontalRoom / 3.464102f, verticalRoom / 3f)
@@ -809,7 +808,7 @@ private fun RelationshipNetwork(
                 .pointerInput(people, zoom, pan) {
                     detectTapGestures { tap ->
                         val center = Offset(size.width / 2f, size.height / 2f)
-                        val nodes = mapNodes(people, size.width.toFloat(), size.height.toFloat()).map { node ->
+                        val nodes = mapNodes(people, size.width.toFloat(), size.height.toFloat(), nodeRadius).map { node ->
                             node.copy(point = transformRelationshipMapPoint(node.point, center, zoom, pan))
                         }
                         val nearestNode = nodes.minByOrNull { (it.point - tap).getDistance() }
@@ -827,7 +826,7 @@ private fun RelationshipNetwork(
                 }
         ) {
             val center = Offset(size.width / 2f, size.height / 2f)
-            val nodes = mapNodes(people, size.width, size.height).map { node ->
+            val nodes = mapNodes(people, size.width, size.height, nodeRadius).map { node ->
                 node.copy(point = transformRelationshipMapPoint(node.point, center, zoom, pan))
             }
             nodes.forEach { drawLine(primary.copy(alpha = 0.22f), center, it.point, strokeWidth = 1.5.dp.toPx()) }
