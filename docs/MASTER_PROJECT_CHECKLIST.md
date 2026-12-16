@@ -71,7 +71,7 @@
 - [ ] Individual relationship profiles
 - [~] Detailed per-person timelines (profile message history now groups entries by local calendar day; richer event-level timeline remains pending)
 - [ ] Richer profile history
-- [~] Filter full linked-history search by imported platform (PR #131 adds platform chips and SQL-level filtering before pagination; CI/device verification pending)
+- [~] Filter full linked-history search by imported platform (PR #131 adds platform chips and SQL-level filtering before pagination; test-only CI passed; physical-device verification pending)
 - [~] Show original platform alongside each message in the person timeline (PR #133 adds platform provenance to timeline previews; CI/device verification pending)
 - [~] Summarize imported source-file coverage by platform on each People profile (PR #134 adds deduplicated platform coverage counts; CI/device verification pending)
 - [~] Show deduplicated exported-message totals and latest import date per platform in People profiles (PR #142 extends source coverage without presenting import dates as interaction activity; CI/device verification pending)
@@ -95,7 +95,7 @@
 - [~] Tap a person to open their profile (direct map-to-People profile navigation added in PR #105; CI pending)
 - [~] Tap a connection to inspect details (existing edge selection opens its confirmed label, note and creation date; PR #140 adds direct navigation to either endpoint profile; device verification pending)
 - [~] Manual corrections and hiding (existing relationship records can be edited; PR #146 adds a confirmation step before deleting a manually confirmed link and direct edit/remove actions from edge details; corrected-head test-only CI passed on run `49885692104`; physical-device verification remains pending)
-- [~] Navigate larger networks in bounded 18-person pages (PR #130 adds paged map projections and Previous/Next controls; CI/device verification pending)
+- [~] Navigate larger networks in bounded 18-person pages (PR #130 adds paged map projections and Previous/Next controls; test-only CI passed; physical-device verification pending)
 - [~] Indicate confirmed links that continue across map pages (PR #135 adds a deduplicated off-page connection notice; CI/device verification pending)
 - [ ] Larger-network layout and performance improvements
 - [ ] On-device relationship inference
@@ -639,23 +639,23 @@ This is separate from ordinary reply generation.
 - PR #126 (`work/filter-local-ai-context-review`) adds sender/text search and received/sent filtering to the full prepared Local AI context; a non-empty search automatically includes messages outside the collapsed preview. Test-only run `49825500749` passed; no artifacts.
 - PR #127 (`work/group-person-profile-message-timeline`) groups recent and full-history search results into device-local calendar-day sections while preserving newest-first order. Test-only run `49825801440` is running; no artifacts so far.
 
-- PR #128 (`work/paginate-full-history-person-search`) extends PR #125 with cursor-based paging beyond the newest 100 search matches. The Room query uses the receivedAt/messageId pair as a stable keyset cursor; instrumentation coverage now checks page boundaries and duplicate-free continuation. Test-only CI pending.
+- PR #128 (`work/paginate-full-history-person-search`) extends PR #125 with cursor-based paging beyond the newest 100 search matches. The Room query uses the receivedAt/messageId pair as a stable keyset cursor; instrumentation coverage now checks page boundaries and duplicate-free continuation. Test-only CI passed; physical-device verification pending.
 
-- PR #129 (`work/search-person-history-by-platform`) extends People profile history search to match platform names as well as conversation labels, senders and message text. Instrumentation coverage verifies platform matching remains scoped to the selected confirmed person. Test-only CI pending.
+- PR #129 (`work/search-person-history-by-platform`) extends People profile history search to match platform names as well as conversation labels, senders and message text. Instrumentation coverage verifies platform matching remains scoped to the selected confirmed person. Test-only CI passed; physical-device verification pending.
 
-- [~] Filter a person's imported source-file history by platform (PR #143 adds All/platform chips; PR #149 discovers available platforms across the full linked history, including older pages; PR #151 adds explicit loading/error/retry feedback for platform discovery; test-only CI and device verification pending).
-- [~] Search linked import-source details by file, conversation, sender or import ID (PR #144 adds local text search; PR #148 moves search and platform filtering into bounded Room queries across the complete linked source history, not only loaded pages; PR #150 adds visible initial-search and pagination errors with retry actions; test-only CI/device verification pending).
-- [~] Browse all linked import-source records beyond the initial 50 (PR #145 adds bounded 50-record pages and stable ordering; CI/device verification pending).
+- [~] Filter a person's imported source-file history by platform (PR #143 adds All/platform chips; PR #149 discovers available platforms across the full linked history, including older pages; PR #152 adds explicit loading/error/retry feedback for platform discovery; test-only run `49891602203` passed; physical-device verification pending. PR #151 was closed and replaced by #152.)
+- [~] Search linked import-source details by file, conversation, sender or import ID (PR #144 adds local text search; PR #148 moves search and platform filtering into bounded Room queries across the complete linked source history, not only loaded pages; PR #150 adds visible initial-search and pagination errors with retry actions; test-only CI passed; physical-device verification pending).
+- [~] Browse all linked import-source records beyond the initial 50 (PR #145 adds bounded 50-record pages and stable ordering; corrected-head test-only CI run `49885692104` passed; physical-device verification pending).
 
 
-- PR #147 (`work/relationship-map-accessibility-batch2`) adds TalkBack semantics to the interactive relationship canvas, announces visible people and unique confirmed connections plus the selected person, and gives zoom controls explicit accessible names. Unit coverage checks duplicate/invalid link exclusion and selected/unselected descriptions. Test-only CI pending; no APK or artifact. Full app-wide accessibility and physical-device verification remain outstanding.
+- PR #147 (`work/relationship-map-accessibility-batch2`) adds TalkBack semantics to the interactive relationship canvas, announces visible people and unique confirmed connections plus the selected person, and gives zoom controls explicit accessible names. Unit coverage checks duplicate/invalid link exclusion and selected/unselected descriptions. Test-only CI passed; no APK or artifact. Full app-wide accessibility and physical-device verification remain outstanding.
 
 - PR #146 corrected-head verification passed: test-only run `49885692104` completed unit tests and instrumentation-test source compilation successfully after updating two paginated DAO calls in the deletion instrumentation test. No APK or artifact. Physical-device verification remains outstanding.
 
-- PR #148 (`work/search-all-linked-import-sources`) moves People profile source search and platform filtering into local Room queries across the complete linked source history. Matching records are returned in bounded pages, with a matching-record count; literal substring matching treats `%` and `_` as ordinary characters. Search remains scoped to explicitly linked non-self participants. Instrumentation coverage includes matches older than the first 50 rows, counts, platform mismatch and wildcard literals. Test-only CI pending; no APK or artifact.
+- PR #148 (`work/search-all-linked-import-sources`) moves People profile source search and platform filtering into local Room queries across the complete linked source history. Matching records are returned in bounded pages, with a matching-record count; literal substring matching treats `%` and `_` as ordinary characters. Search remains scoped to explicitly linked non-self participants. Instrumentation coverage includes matches older than the first 50 rows, counts, platform mismatch and wildcard literals. Test-only CI passed; physical-device verification pending; no APK or artifact.
 
 
 - PR #149 (`work/complete-person-import-platform-filters`) loads the distinct, non-blank platforms from all explicitly linked non-self source records. People profile platform chips therefore include platforms found only in older pages; instrumentation coverage checks complete-history discovery and per-person scoping. Test-only run `49889520838` passed; no APK or artifact.
 - PR #150 (`work/resilient-import-source-search-errors`) distinguishes a genuine empty search from a Room/query failure, exposes retry for initial searches, preserves already loaded results when pagination fails, and provides a retry action for the failed next page. Test-only run `49890652272` passed; no APK or artifact.
 
-- PR #152 (`work/retry-full-history-platform-discovery-v3`) separates full-history platform discovery from the general profile load, exposes loading feedback, preserves a visible error when Room lookup fails, and provides an explicit retry. Test-only CI pending; no APK or artifact.
+- PR #152 (`work/retry-full-history-platform-discovery-v3`) separates full-history platform discovery from the general profile load, exposes loading feedback, preserves a visible error when Room lookup fails, and provides an explicit retry. Test-only run `49891602203` passed; physical-device verification pending; no APK or artifact.
