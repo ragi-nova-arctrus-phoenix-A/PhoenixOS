@@ -15,8 +15,11 @@ internal fun summarizePersonPlatformCoverage(
         .filter { it.platform.isNotBlank() }
         .groupBy { it.platform.trim().lowercase(Locale.ROOT) }
         .map { (_, records) ->
+            val displayPlatform = records.map { it.platform.trim() }
+                .firstOrNull { it.firstOrNull()?.isUpperCase() == true }
+                ?: records.first().platform.trim()
             PersonPlatformCoverage(
-                platform = records.first().platform.trim(),
+                platform = displayPlatform,
                 sourceFileCount = records.map { it.importId }.filter { it.isNotBlank() }.distinct().size
             )
         }
