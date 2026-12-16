@@ -99,6 +99,7 @@
 - [~] Navigate larger networks in bounded 18-person pages (PR #130 adds paged map projections and Previous/Next controls; test-only CI passed; physical-device verification pending)
 - [~] Indicate confirmed links that continue across map pages (PR #135 adds a deduplicated off-page connection notice; CI/device verification pending)
 - [ ] Larger-network layout and performance improvements
+- [~] Keep neighbour ordering deterministic across device locales (PR #160 adds Locale.ROOT sorting and regression coverage; test-only CI pending)
 - [ ] On-device relationship inference
 
 ### Conversation archive
