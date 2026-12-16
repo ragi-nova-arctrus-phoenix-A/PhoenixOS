@@ -268,7 +268,7 @@ fun ConversationArchiveCard() {
             title = { Text("Remove imported source?") },
             text = {
                 Text(
-                    "This removes the local import record for ${source.sourceLabel}. Messages also supplied by another imported file will be kept. Messages with no remaining source will be permanently deleted, along with their media references and message-derived evidence. The conversation and confirmed sender links are kept when other source files remain. This cannot be undone."
+                    "This removes PhoenixOS’s local import record for ${source.sourceLabel}; the original file in your storage is not deleted. Messages also supplied by another imported file will be kept. Messages with no remaining source will be permanently deleted, along with their media references and message-derived evidence. The conversation and confirmed sender links are kept when other source files remain. This cannot be undone."
                 )
             },
             confirmButton = {
