@@ -181,7 +181,7 @@ internal class DatabaseKeyStoreBackend(
             java.io.File(databaseFile.path + "-shm"),
             java.io.File(databaseFile.path + "-journal")
         )
-        check(databaseFiles.none(java.io.File::exists)) {
+        check(databaseFiles.none { it.exists() }) {
             "The encrypted database or a SQLite sidecar still exists; the database key was retained."
         }
 
