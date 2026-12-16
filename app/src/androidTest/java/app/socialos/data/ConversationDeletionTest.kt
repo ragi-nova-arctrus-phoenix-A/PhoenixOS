@@ -226,6 +226,8 @@ class ConversationDeletionTest {
                 archive.savePersonInsight(PersonInsight("source-insight", "person-a", "Plans", "Discusses plans", 0.8f, "observed", "active", 1L, 2L, 2L))
                 archive.addPersonInsightEvidence(PersonInsightEvidence("source-insight", sharedId, "shared-chat", 10L))
                 archive.addPersonInsightEvidence(PersonInsightEvidence("source-insight", uniqueFirstId, "shared-chat", 11L))
+                archive.savePersonInsight(PersonInsight("source-only-insight", "person-b", "Temporary topic", "Only supported by removed source", 0.7f, "observed", "active", 1L, 2L, 2L))
+                archive.addPersonInsightEvidence(PersonInsightEvidence("source-only-insight", uniqueFirstId, "shared-chat", 11L))
                 archive.savePendingPersonInsightUpdate(PendingPersonInsightUpdate("source-insight", "A new plan", 0.9f, uniqueFirstId.toString(), 12L, "pending"))
                 archive.savePendingPersonInsightUpdateEvidence(listOf(PendingPersonInsightUpdateEvidence("source-insight", uniqueFirstId, "shared-chat", 12L)))
                 archive.recordConversationMemoryBatch("shared-chat", listOf(
@@ -257,6 +259,8 @@ class ConversationDeletionTest {
                 assertEquals(0, count(sql, "SELECT COUNT(*) FROM participant_contact_links WHERE conversationKey='shared-chat' AND senderLabel='Temporary'"))
                 assertEquals(1, count(sql, "SELECT COUNT(*) FROM person_insight_evidence WHERE insightId='source-insight' AND messageId=$sharedId"))
                 assertEquals(0, count(sql, "SELECT COUNT(*) FROM person_insight_evidence WHERE insightId='source-insight' AND messageId=$uniqueFirstId"))
+                assertEquals(1, count(sql, "SELECT COUNT(*) FROM person_insights WHERE insightId='source-only-insight' AND status='evidence_unavailable'"))
+                assertEquals(0, count(sql, "SELECT COUNT(*) FROM person_insight_evidence WHERE insightId='source-only-insight'"))
                 assertEquals(1, count(sql, "SELECT COUNT(*) FROM pending_person_insight_updates WHERE insightId='source-insight' AND status='dismissed'"))
                 assertEquals(0, count(sql, "SELECT COUNT(*) FROM pending_person_insight_update_evidence WHERE insightId='source-insight'"))
                 assertEquals(2, count(sql, "SELECT indexedMessageCount FROM conversation_memory_index WHERE conversationKey='shared-chat'"))
