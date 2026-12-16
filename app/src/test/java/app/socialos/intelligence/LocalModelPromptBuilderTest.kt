@@ -129,6 +129,8 @@ class LocalModelPromptBuilderTest {
         assertTrue(prompt.contains("User-confirmed detail"))
         assertTrue(prompt.contains("\"source\":\"user_confirmed\""))
         assertTrue(prompt.contains("\"confidence\":1.0"))
+        assertTrue(lines.any { it.contains("\"category\":\"Topic 1\"") })
+        assertTrue(lines.any { it.contains("\"category\":\"Topic 6\"") })
         assertFalse(prompt.contains("Topic 7"))
         assertTrue(prompt.contains("fallible context hints"))
     }
