@@ -971,6 +971,7 @@ internal fun ContactsManagerCard(
                                         }
                                         accumulator.addNewestFirst(page)
                                         processedMessageCount += page.size
+                                        analysisStatus = "Analysed $processedMessageCount linked messages on this device…"
                                         page.lastOrNull()?.let { last ->
                                             beforeReceivedAt = last.receivedAt
                                             beforeMessageId = last.id
