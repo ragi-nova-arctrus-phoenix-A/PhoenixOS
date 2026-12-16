@@ -10,19 +10,7 @@ class WhatsAppSelfIdentityMatcherTest {
             "Alice",
             WhatsAppSelfIdentityMatcher.findConfirmedSelfSender(
                 incomingSenderLabels = listOf("Bob", "Alice"),
-                previouslyConfirmedSelfSenderLabels = listOf("Alice"),
-                preferredIdentityName = "Phoenix User"
-            )
-        )
-    }
-
-    @Test fun matchesPreferredIdentityNameWithUnicodeCompatibilityAndCaseDifferences() {
-        assertEquals(
-            "ＡＬＩＣＥ",
-            WhatsAppSelfIdentityMatcher.findConfirmedSelfSender(
-                incomingSenderLabels = listOf("Bob", "ＡＬＩＣＥ"),
-                previouslyConfirmedSelfSenderLabels = emptyList(),
-                preferredIdentityName = "alice"
+                previouslyConfirmedSelfSenderLabels = listOf("Alice")
             )
         )
     }
@@ -31,8 +19,7 @@ class WhatsAppSelfIdentityMatcherTest {
         assertNull(
             WhatsAppSelfIdentityMatcher.findConfirmedSelfSender(
                 incomingSenderLabels = listOf("Alice", "A. User"),
-                previouslyConfirmedSelfSenderLabels = listOf("Alice", "A. User"),
-                preferredIdentityName = null
+                previouslyConfirmedSelfSenderLabels = listOf("Alice", "A. User")
             )
         )
     }
@@ -41,8 +28,7 @@ class WhatsAppSelfIdentityMatcherTest {
         assertNull(
             WhatsAppSelfIdentityMatcher.findConfirmedSelfSender(
                 incomingSenderLabels = listOf("Bob", "Carol"),
-                previouslyConfirmedSelfSenderLabels = listOf("Alice"),
-                preferredIdentityName = "Phoenix User"
+                previouslyConfirmedSelfSenderLabels = listOf("Alice")
             )
         )
     }
@@ -52,8 +38,7 @@ class WhatsAppSelfIdentityMatcherTest {
             " Alice ",
             WhatsAppSelfIdentityMatcher.findConfirmedSelfSender(
                 incomingSenderLabels = listOf(" Bob ", "\u200BAlice "),
-                previouslyConfirmedSelfSenderLabels = listOf("Alice"),
-                preferredIdentityName = null
+                previouslyConfirmedSelfSenderLabels = listOf("Alice")
             )
         )
     }
