@@ -115,6 +115,7 @@ data class ParticipantCandidate(
 data class ContactMessagePreview(
     val messageId: Long,
     val conversationKey: String,
+    val platform: String,
     val conversationLabel: String,
     val sender: String,
     val body: String,

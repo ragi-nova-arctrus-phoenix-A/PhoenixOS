@@ -72,6 +72,7 @@
 - [~] Detailed per-person timelines (profile message history now groups entries by local calendar day; richer event-level timeline remains pending)
 - [ ] Richer profile history
 - [~] Filter full linked-history search by imported platform (PR #131 adds platform chips and SQL-level filtering before pagination; CI/device verification pending)
+- [~] Show original platform alongside each message in the person timeline (PR #133 adds platform provenance to timeline previews; CI/device verification pending)
 - [ ] Cross-conversation activity summaries
 
 ### Relationship intelligence

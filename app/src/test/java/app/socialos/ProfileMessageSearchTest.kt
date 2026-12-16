@@ -10,10 +10,12 @@ class ProfileMessageSearchTest {
         conversation: String,
         sender: String,
         body: String,
-        outgoing: Boolean = false
+        outgoing: Boolean = false,
+        platform: String = "WhatsApp"
     ) = ContactMessagePreview(
         messageId = id,
         conversationKey = "conversation-$id",
+        platform = platform,
         conversationLabel = conversation,
         sender = sender,
         body = body,

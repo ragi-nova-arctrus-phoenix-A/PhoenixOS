@@ -102,6 +102,7 @@ class ContactMessageSearchDaoTest {
             assertEquals(11, firstPage.size)
             assertEquals(1L, firstPage.map { it.receivedAt }.distinct().size.toLong())
             assertEquals(1000L, firstPage.first().receivedAt)
+            assertEquals("WhatsApp", firstPage.first().platform)
             val cursor = firstPage.last()
             val secondPage = DatabaseAccess.scope.withAccess {
                 archive.searchContactMessages("person-a", "", -1, 11, cursor.receivedAt, cursor.messageId, null)
@@ -139,6 +140,7 @@ class ContactMessageSearchDaoTest {
                 archive.searchContactMessages("person-a", "", -1, 100, null, null, "Instagram")
             }
             assertEquals(listOf("needle from Instagram"), instagramOnly.map { it.body })
+            assertEquals("Instagram", instagramOnly.single().platform)
 
             val instagramNeedle = DatabaseAccess.scope.withAccess {
                 archive.searchContactMessages("person-a", "needle", 0, 100, null, null, "Instagram")

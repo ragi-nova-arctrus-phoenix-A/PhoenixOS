@@ -1055,7 +1055,7 @@ internal fun ContactsManagerCard(initialContactId: String? = null, onProfileOpen
                                 Text(day, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                                 dayMessages.forEach { item ->
                                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Text(item.conversationLabel, style = MaterialTheme.typography.labelLarge)
+                                        Text("${item.platform} · ${item.conversationLabel}", style = MaterialTheme.typography.labelLarge)
                                         Text(
                                             if (item.isOutgoing) "You" else item.sender,
                                             style = MaterialTheme.typography.labelSmall,
