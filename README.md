@@ -22,7 +22,7 @@ Each connector declares its own history, live-update, attachment and sending cap
 
 ## Implemented foundation
 - Kotlin + Jetpack Compose Android shell.
-- Local AI home includes a state-driven setup guide for imported conversation history, linked people and a loaded local model; completed steps are reflected from on-device state. A People profile can hand off its selected identity directly to Local AI for focused cross-chat context preparation, or open that person on the correct relationship-map page. Selecting a map node shows a bounded preview of its directly confirmed neighbours and their relationship labels.
+- Local AI home includes a state-driven setup guide for imported conversation history, linked people and a loaded local model; completed steps are reflected from on-device state. A People profile can hand off its selected identity directly to Local AI for focused cross-chat context preparation, or open that person on the correct relationship-map page. Selecting a map node shows a bounded preview of its directly confirmed neighbours and their relationship labels. Selecting a confirmed connection shows its saved details and offers direct navigation to either person's profile.
 - SQLCipher-encrypted Room database with Android Keystore-wrapped key.
 - WhatsApp plain-text export picker and on-device parser.
 - Imported messages retain sender, timestamp, multiline body and outgoing/incoming classification.
