@@ -166,6 +166,25 @@ interface ArchiveDao {
      )""")
  suspend fun deletePendingUpdateEvidenceForImport(importId:String):Int
 
+ @Query("""UPDATE person_insights SET status='evidence_unavailable',updatedAt=:updatedAt
+     WHERE status='active' AND origin!='user_confirmed'
+       AND insightId IN (
+         SELECT DISTINCT e.insightId FROM person_insight_evidence e
+         WHERE e.messageId IN (
+           SELECT ms.messageId FROM message_sources ms WHERE ms.importId=:importId
+             AND NOT EXISTS (SELECT 1 FROM message_sources other WHERE other.messageId=ms.messageId AND other.importId!=:importId)
+         )
+       )
+       AND NOT EXISTS (
+         SELECT 1 FROM person_insight_evidence remaining
+         WHERE remaining.insightId=person_insights.insightId
+           AND remaining.messageId NOT IN (
+             SELECT ms.messageId FROM message_sources ms WHERE ms.importId=:importId
+               AND NOT EXISTS (SELECT 1 FROM message_sources other WHERE other.messageId=ms.messageId AND other.importId!=:importId)
+           )
+       )""")
+ suspend fun markInsightsWithoutRemainingEvidence(importId:String,updatedAt:Long):Int
+
  @Query("""DELETE FROM person_insight_evidence WHERE messageId IN (
        SELECT ms.messageId FROM message_sources ms WHERE ms.importId=:importId
          AND NOT EXISTS (SELECT 1 FROM message_sources other WHERE other.messageId=ms.messageId AND other.importId!=:importId)
@@ -212,6 +231,7 @@ interface ArchiveDao {
     if (orphanedCount > 0) {
         dismissPendingProposalsForImport(importId)
         deletePendingUpdateEvidenceForImport(importId)
+        markInsightsWithoutRemainingEvidence(importId,System.currentTimeMillis())
         deletePersonInsightEvidenceForImport(importId)
         // Message FKs cascade media, memory evidence/signals and writing-style review rows.
         deleteOrphanedMessagesForImport(importId)
