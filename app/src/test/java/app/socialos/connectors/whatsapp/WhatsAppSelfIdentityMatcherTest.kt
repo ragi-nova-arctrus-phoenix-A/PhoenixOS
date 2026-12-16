@@ -43,11 +43,12 @@ class WhatsAppSelfIdentityMatcherTest {
         )
     }
 
-    @Test fun ignoresZeroWidthFormattingCharactersAndWhitespaceDifferences() {
+    @Test fun normalizesForMatchingButPreservesOriginalIncomingLabel() {
+        val originalLabel = "\u200BAlice "
         assertEquals(
-            " Alice ",
+            originalLabel,
             WhatsAppSelfIdentityMatcher.findConfirmedSelfSender(
-                incomingSenderLabels = listOf(" Bob ", "\u200BAlice "),
+                incomingSenderLabels = listOf(" Bob ", originalLabel),
                 previouslyConfirmedSelfSenderLabels = listOf("Alice")
             )
         )
