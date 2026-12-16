@@ -952,6 +952,7 @@ internal fun ContactsManagerCard(
                             scope.launch {
                                 analysingProfile = true
                                 analysisStatus = "Analysing linked messages on this device…"
+                                var processedMessageCount = 0
                                 val result = runCatching {
                                     val now = System.currentTimeMillis()
                                     // Read the complete linked-person history in small keyset pages.
@@ -960,7 +961,6 @@ internal fun ContactsManagerCard(
                                     val accumulator = LocalPersonInsightAnalyzer.newAccumulator(person.contactId, now)
                                     var beforeReceivedAt: Long? = null
                                     var beforeMessageId: Long? = null
-                                    var processedMessageCount = 0
                                     var page: List<SocialMessage>
                                     do {
                                         page = DatabaseAccess.scope.withAccess {
