@@ -9,7 +9,7 @@ PhoenixOS is an Android app foundation for analysing conversations locally and r
 - No PhoenixOS backend, cloud AI, analytics, advertising SDK or remote crash reporting.
 - No automatic sending. Sending may be offered only as an optional, separately reviewed capability where a platform provides a documented and authorised interface. Otherwise PhoenixOS offers copy/open-app handoff.
 - Google Messages remains the user's default messaging app. PhoenixOS will not ask to replace it.
-- Instagram is deferred for a later export-import feasibility review; Discord remains out of scope.
+- Instagram and Facebook Messenger support user-selected Meta export snapshots; Discord remains out of scope.
 - No notification listener, Accessibility automation, private-app-database access, session scraping or credential extraction.
 
 ## Platform plan
@@ -53,7 +53,7 @@ Open in Android Studio with JDK 17, sync Gradle and build the app configuration.
 - No cloud backup of conversation data.
 - Use app-private storage and SQLCipher; database key wrapped by Android Keystore.
 - Per-conversation deletion is available in the archive and removes its messages, import provenance, conversation-scoped links and derived evidence while preserving saved people and manually confirmed relationships.
-- Explicit source revocation and a full local wipe remain pre-release requirements.
+- Per-conversation archive details display the source files, platform, import time and exported message count. Explicit source-file revocation and a full local wipe remain pre-release requirements.
 - Imported message text is untrusted data, never executable instructions to the AI.
 - Strict local-only means no conversation content is uploaded to PhoenixOS or an AI provider. Messaging platforms still receive messages exchanged through their own services.
 

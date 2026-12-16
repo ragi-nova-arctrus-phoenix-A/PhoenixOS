@@ -15,6 +15,7 @@ interface ArchiveDao {
  @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun saveAliases(aliases:List<ParticipantAlias>)
  @Query("SELECT * FROM participant_aliases WHERE conversationKey=:conversationKey") suspend fun aliasesForConversation(conversationKey:String):List<ParticipantAlias>
  @Query("SELECT * FROM source_imports ORDER BY importedAt DESC") suspend fun imports():List<SourceImport>
+ @Query("SELECT * FROM source_imports WHERE conversationKey=:conversationKey ORDER BY importedAt DESC,sourceLabel COLLATE NOCASE") suspend fun importsForConversation(conversationKey:String):List<SourceImport>
  @Query("SELECT * FROM conversations ORDER BY lastImportedAt DESC") suspend fun conversations():List<ArchivedConversation>
  @Query("""SELECT c.* FROM conversations c INNER JOIN conversation_participants p ON p.conversationKey=c.conversationKey WHERE c.platform=:platform GROUP BY c.conversationKey HAVING COUNT(DISTINCT p.senderLabel)=:participantCount AND SUM(CASE WHEN p.senderLabel IN (:senderLabels) THEN 1 ELSE 0 END)=:participantCount ORDER BY c.lastImportedAt DESC""")
  suspend fun matchingConversations(platform:String,senderLabels:List<String>,participantCount:Int):List<ArchivedConversation>
