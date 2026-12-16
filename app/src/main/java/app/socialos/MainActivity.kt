@@ -1455,6 +1455,7 @@ private fun PhoenixOSHome() {
             }
             if (selectedSection == "Conversations") item { ConversationArchiveCard() }
             if (selectedSection == "People") item { VCardImportCard() }
+            if (selectedSection == "People") item { TelegramContactsImportCard() }
             if (selectedSection == "People") item {
                 ContactsManagerCard(
                     initialContactId = requestedProfileId,
