@@ -257,7 +257,7 @@ This is separate from ordinary reply generation.
 - [x] Duplicate-safe import foundation
 - [x] Participant identification
 - [x] ZIP media matching foundation
-- [~] Match non-Latin WhatsApp attachment filenames and canonical Unicode variants (PR adds Unicode-aware extraction and NFC matching; test-only/device verification pending)
+- [~] Match non-Latin WhatsApp attachment filenames and canonical Unicode variants, with bounded per-message and total attachment references (PR #161 adds Unicode-aware extraction, NFC matching and 64-per-message / 10,000-total caps; test-only/device verification pending)
 - [ ] More robust incremental import
 - [ ] Matching conversations despite changed export filenames
 - [ ] Ongoing personal-account sync investigation
