@@ -145,26 +145,38 @@ interface ArchiveDao {
  @Query("SELECT * FROM source_imports WHERE importId=:importId LIMIT 1")
  suspend fun sourceImport(importId:String):SourceImport?
 
- @Query("SELECT messageId FROM message_sources WHERE importId=:importId")
- suspend fun messageIdsForImport(importId:String):List<Long>
+ @Query("""SELECT COUNT(*) FROM message_sources ms
+     WHERE ms.importId=:importId
+       AND NOT EXISTS (SELECT 1 FROM message_sources other WHERE other.messageId=ms.messageId AND other.importId!=:importId)""")
+ suspend fun orphanedMessageCountForImport(importId:String):Int
 
- @Query("DELETE FROM message_sources WHERE importId=:importId")
- suspend fun deleteMessageSourcesForImport(importId:String):Int
+ @Query("""UPDATE pending_person_insight_updates SET status='dismissed'
+     WHERE status='pending' AND insightId IN (
+       SELECT DISTINCT e.insightId FROM pending_person_insight_update_evidence e
+       WHERE e.messageId IN (
+         SELECT ms.messageId FROM message_sources ms WHERE ms.importId=:importId
+           AND NOT EXISTS (SELECT 1 FROM message_sources other WHERE other.messageId=ms.messageId AND other.importId!=:importId)
+       )
+     )""")
+ suspend fun dismissPendingProposalsForImport(importId:String):Int
 
- @Query("SELECT id FROM social_messages WHERE id IN (:messageIds) AND NOT EXISTS (SELECT 1 FROM message_sources s WHERE s.messageId=social_messages.id)")
- suspend fun orphanedMessagesAfterSourceRemoval(messageIds:List<Long>):List<Long>
+ @Query("""DELETE FROM pending_person_insight_update_evidence WHERE messageId IN (
+       SELECT ms.messageId FROM message_sources ms WHERE ms.importId=:importId
+         AND NOT EXISTS (SELECT 1 FROM message_sources other WHERE other.messageId=ms.messageId AND other.importId!=:importId)
+     )""")
+ suspend fun deletePendingUpdateEvidenceForImport(importId:String):Int
 
- @Query("UPDATE pending_person_insight_updates SET status='dismissed' WHERE status='pending' AND insightId IN (SELECT DISTINCT insightId FROM pending_person_insight_update_evidence WHERE messageId IN (:messageIds))")
- suspend fun dismissPendingProposalsForMessages(messageIds:List<Long>):Int
+ @Query("""DELETE FROM person_insight_evidence WHERE messageId IN (
+       SELECT ms.messageId FROM message_sources ms WHERE ms.importId=:importId
+         AND NOT EXISTS (SELECT 1 FROM message_sources other WHERE other.messageId=ms.messageId AND other.importId!=:importId)
+     )""")
+ suspend fun deletePersonInsightEvidenceForImport(importId:String):Int
 
- @Query("DELETE FROM pending_person_insight_update_evidence WHERE messageId IN (:messageIds)")
- suspend fun deletePendingUpdateEvidenceForMessages(messageIds:List<Long>):Int
-
- @Query("DELETE FROM person_insight_evidence WHERE messageId IN (:messageIds)")
- suspend fun deletePersonInsightEvidenceForMessages(messageIds:List<Long>):Int
-
- @Query("DELETE FROM social_messages WHERE id IN (:messageIds)")
- suspend fun deleteMessagesByIds(messageIds:List<Long>):Int
+ @Query("""DELETE FROM social_messages WHERE id IN (
+       SELECT ms.messageId FROM message_sources ms WHERE ms.importId=:importId
+         AND NOT EXISTS (SELECT 1 FROM message_sources other WHERE other.messageId=ms.messageId AND other.importId!=:importId)
+     )""")
+ suspend fun deleteOrphanedMessagesForImport(importId:String):Int
 
  @Query("DELETE FROM source_imports WHERE importId=:importId")
  suspend fun deleteSourceImport(importId:String):Int
@@ -194,24 +206,24 @@ interface ArchiveDao {
  suspend fun deleteSourceImportData(importId:String):SourceImportDeletionResult? {
     if (importId.isBlank()) return null
     val source = sourceImport(importId) ?: return null
-    val candidateMessageIds = messageIdsForImport(importId)
-    deleteMessageSourcesForImport(importId)
-    val orphanedIds = if (candidateMessageIds.isEmpty()) emptyList()
-        else orphanedMessagesAfterSourceRemoval(candidateMessageIds)
-    if (orphanedIds.isNotEmpty()) {
-        // Proposals that included deleted evidence are stale and cannot be accepted.
-        dismissPendingProposalsForMessages(orphanedIds)
-        deletePendingUpdateEvidenceForMessages(orphanedIds)
-        deletePersonInsightEvidenceForMessages(orphanedIds)
-        deleteMessagesByIds(orphanedIds)
+    // Keep this set-based: large exports can contain more message IDs than SQLite's
+    // bind-parameter limit, so do not materialize a giant IN (:ids) collection.
+    val orphanedCount = orphanedMessageCountForImport(importId)
+    if (orphanedCount > 0) {
+        dismissPendingProposalsForImport(importId)
+        deletePendingUpdateEvidenceForImport(importId)
+        deletePersonInsightEvidenceForImport(importId)
+        // Message FKs cascade media, memory evidence/signals and writing-style review rows.
+        deleteOrphanedMessagesForImport(importId)
     }
+    deleteMessageSourcesForImport(importId)
     deleteSourceImport(importId)
     val remainingSources = sourceImportCount(source.conversationKey)
     if (remainingSources == 0) {
         // Reuse full conversation cleanup for legacy/unlinked rows and aggregate state.
         val remainingMessages = deleteConversationData(source.conversationKey) ?: 0
         return SourceImportDeletionResult(
-            deletedMessageCount = orphanedIds.size + remainingMessages,
+            deletedMessageCount = orphanedCount + remainingMessages,
             remainingSourceCount = 0,
             conversationDeleted = true
         )
@@ -226,7 +238,7 @@ interface ArchiveDao {
     deleteContactLinksWithoutMessages(source.conversationKey)
     recomputeConversationImportRange(source.conversationKey)
     return SourceImportDeletionResult(
-        deletedMessageCount = orphanedIds.size,
+        deletedMessageCount = orphanedCount,
         remainingSourceCount = remainingSources,
         conversationDeleted = false
     )
