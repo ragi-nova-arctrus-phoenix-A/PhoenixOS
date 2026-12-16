@@ -56,6 +56,7 @@
 - [x] Rename people
 - [x] Unlink sender labels
 - [x] Prevent automatic identity merging
+- [~] Require an explicit tap to merge a WhatsApp import into a suggested existing conversation; a single high-confidence candidate is never preselected (PR #166; test-only CI and device verification pending)
 - [x] Self-identity filtering foundation
 - [ ] Verify self-exclusion across every relevant screen and analysis
 - [ ] More complete identity correction and management tools
