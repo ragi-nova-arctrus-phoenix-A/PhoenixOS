@@ -33,6 +33,7 @@ import app.socialos.intelligence.CommunicationPatternSummary
 import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -211,6 +212,11 @@ internal fun ContactsManagerCard(
     var profileImportSources by remember { mutableStateOf<List<ContactSourceImport>>(emptyList()) }
     var profileImportSourcesHasMore by remember { mutableStateOf(false) }
     var profileImportSourcesLoadingMore by remember { mutableStateOf(false) }
+    var profileImportSourceSearchResults by remember { mutableStateOf<List<ContactSourceImport>?>(null) }
+    var profileImportSourceSearchResultCount by remember { mutableIntStateOf(0) }
+    var profileImportSourceSearchHasMore by remember { mutableStateOf(false) }
+    var profileImportSourceSearchLoading by remember { mutableStateOf(false) }
+    var profileImportSourceSearchLoadingMore by remember { mutableStateOf(false) }
     var profileImportPlatformFilter by remember { mutableStateOf<String?>(null) }
     var profileImportSourceQuery by remember { mutableStateOf("") }
     var profileMessagesLoading by remember { mutableStateOf(false) }
@@ -268,6 +274,47 @@ internal fun ContactsManagerCard(
         }
     }
 
+    LaunchedEffect(viewingProfile?.contactId, profileImportPlatformFilter, profileImportSourceQuery) {
+        val requestedContactId = viewingProfile?.contactId ?: return@LaunchedEffect
+        val query = profileImportSourceQuery.trim()
+        val platform = profileImportPlatformFilter?.trim()?.takeIf { it.isNotBlank() }
+        if (query.isBlank() && platform == null) {
+            profileImportSourceSearchResults = null
+            profileImportSourceSearchResultCount = 0
+            profileImportSourceSearchHasMore = false
+            profileImportSourceSearchLoading = false
+            profileImportSourceSearchLoadingMore = false
+            return@LaunchedEffect
+        }
+        profileImportSourceSearchLoading = true
+        profileImportSourceSearchLoadingMore = false
+        profileImportSourceSearchResultCount = 0
+        profileImportSourceSearchResults = emptyList()
+        profileImportSourceSearchHasMore = false
+        delay(250)
+        val result = try {
+            DatabaseAccess.scope.withAccess {
+                val dao = LocalDatabase.get(context).archiveDao()
+                val rows = dao.searchContactImportSources(requestedContactId, platform, query, PROFILE_IMPORT_SOURCE_PAGE_SIZE + 1, 0)
+                val count = dao.countContactImportSources(requestedContactId, platform, query)
+                rows to count
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyList<ContactSourceImport>() to 0
+        }
+        if (viewingProfile?.contactId == requestedContactId &&
+            profileImportSourceQuery.trim() == query &&
+            profileImportPlatformFilter?.trim()?.takeIf { it.isNotBlank() } == platform
+        ) {
+            profileImportSourceSearchResults = result.first.take(PROFILE_IMPORT_SOURCE_PAGE_SIZE)
+            profileImportSourceSearchResultCount = result.second
+            profileImportSourceSearchHasMore = result.first.size > PROFILE_IMPORT_SOURCE_PAGE_SIZE
+            profileImportSourceSearchLoading = false
+        }
+    }
+
     LaunchedEffect(viewingProfile?.contactId) {
         val contactId = viewingProfile?.contactId
         profileMessages = emptyList()
@@ -276,6 +323,11 @@ internal fun ContactsManagerCard(
         profileImportSourcesLoadingMore = false
         profileImportPlatformFilter = null
         profileImportSourceQuery = ""
+        profileImportSourceSearchResults = null
+        profileImportSourceSearchResultCount = 0
+        profileImportSourceSearchHasMore = false
+        profileImportSourceSearchLoading = false
+        profileImportSourceSearchLoadingMore = false
         profileMessageQuery = ""
         profileSearchGeneration += 1
         profileSearchResults = null
@@ -642,20 +694,27 @@ internal fun ContactsManagerCard(
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             label = { Text("Search imported source files") },
-                            placeholder = { Text("Search loaded files, conversations, senders or IDs") }
+                            placeholder = { Text("Search all files, conversations, senders or IDs") }
                         )
-                        Text("Search applies to loaded records; load more to include older source files.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        val visibleImportSources = filterPersonImportSources(
+                        Text("Search and platform filters cover all linked source records; results load in bounded pages.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        val visibleImportSources = profileImportSourceSearchResults ?: filterPersonImportSources(
                             profileImportSources,
                             profileImportPlatformFilter,
                             profileImportSourceQuery
                         )
+                        if (profileImportSourceSearchLoading) {
+                            Text("Searching all linked source records…", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         Text(
-                            "Showing ${visibleImportSources.size} of ${profileImportSources.size} source records",
+                            if (profileImportSourceSearchResults != null) {
+                                "Showing ${visibleImportSources.size} of ${profileImportSourceSearchResultCount} matching source records"
+                            } else {
+                                "Showing ${visibleImportSources.size} of ${profileImportSources.size} loaded source records"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        if (visibleImportSources.isEmpty()) {
+                        if (visibleImportSources.isEmpty() && !profileImportSourceSearchLoading) {
                             Text("No imported source files match this platform and search.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         visibleImportSources.forEach { source ->
@@ -668,7 +727,43 @@ internal fun ContactsManagerCard(
                                 )
                             }
                         }
-                        if (profileImportSourcesHasMore) {
+                        if (profileImportSourceSearchResults != null && profileImportSourceSearchHasMore) {
+                            TextButton(
+                                onClick = {
+                                    val requestedContactId = person.contactId
+                                    val requestedQuery = profileImportSourceQuery.trim()
+                                    val requestedPlatform = profileImportPlatformFilter?.trim()?.takeIf { it.isNotBlank() }
+                                    val offset = profileImportSourceSearchResults.orEmpty().size
+                                    if (!profileImportSourceSearchLoadingMore) scope.launch {
+                                        profileImportSourceSearchLoadingMore = true
+                                        val nextPage = try {
+                                            DatabaseAccess.scope.withAccess {
+                                                LocalDatabase.get(context).archiveDao().searchContactImportSources(
+                                                    requestedContactId, requestedPlatform, requestedQuery,
+                                                    PROFILE_IMPORT_SOURCE_PAGE_SIZE + 1, offset
+                                                )
+                                            }
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (_: Exception) {
+                                            emptyList()
+                                        }
+                                        if (viewingProfile?.contactId == requestedContactId &&
+                                            profileImportSourceQuery.trim() == requestedQuery &&
+                                            profileImportPlatformFilter?.trim()?.takeIf { it.isNotBlank() } == requestedPlatform
+                                        ) {
+                                            profileImportSourceSearchResults = profileImportSourceSearchResults.orEmpty() +
+                                                nextPage.take(PROFILE_IMPORT_SOURCE_PAGE_SIZE)
+                                            profileImportSourceSearchHasMore = nextPage.size > PROFILE_IMPORT_SOURCE_PAGE_SIZE
+                                            profileImportSourceSearchLoadingMore = false
+                                        }
+                                    }
+                                },
+                                enabled = !profileImportSourceSearchLoadingMore && !profileImportSourceSearchLoading
+                            ) {
+                                Text(if (profileImportSourceSearchLoadingMore) "Loading more matches…" else "Load more matching source records")
+                            }
+                        } else if (profileImportSourceSearchResults == null && profileImportSourcesHasMore) {
                             TextButton(
                                 onClick = {
                                     val requestedContactId = person.contactId
