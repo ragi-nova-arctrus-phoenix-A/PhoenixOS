@@ -70,6 +70,7 @@
 - [ ] Individual relationship profiles
 - [~] Detailed per-person timelines (profile message history now groups entries by local calendar day; richer event-level timeline remains pending)
 - [ ] Richer profile history
+- [~] Filter full linked-history search by imported platform (PR #131 adds platform chips and SQL-level filtering before pagination; CI/device verification pending)
 - [ ] Cross-conversation activity summaries
 
 ### Relationship intelligence

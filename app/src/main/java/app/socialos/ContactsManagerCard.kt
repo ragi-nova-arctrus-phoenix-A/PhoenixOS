@@ -3,6 +3,7 @@ package app.socialos
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -212,6 +213,7 @@ internal fun ContactsManagerCard(initialContactId: String? = null, onProfileOpen
     var profileSearchHasMore by remember { mutableStateOf(false) }
     var profileSearchGeneration by remember { mutableIntStateOf(0) }
     var profileMessageDirection by remember { mutableStateOf(ProfileMessageDirection.ALL) }
+    var profilePlatformFilter by remember { mutableStateOf<String?>(null) }
     var communicationPatterns by remember { mutableStateOf<CommunicationPatternSummary?>(null) }
     var communicationPatternExamples by remember { mutableStateOf<List<SocialMessage>>(emptyList()) }
     var communicationPatternsLoading by remember { mutableStateOf(false) }
@@ -267,6 +269,7 @@ internal fun ContactsManagerCard(initialContactId: String? = null, onProfileOpen
         profileSearchLoadingMore = false
         profileSearchHasMore = false
         profileMessageDirection = ProfileMessageDirection.ALL
+        profilePlatformFilter = null
         profileMessagesLoadingMore = false
         profileMessagesHasMore = false
         communicationPatterns = null
@@ -935,8 +938,46 @@ internal fun ContactsManagerCard(initialContactId: String? = null, onProfileOpen
                             label = { Text("Sent") }
                         )
                     }
+                    val availablePlatforms = profileImportSources.map { it.platform.trim() }
+                        .filter { it.isNotEmpty() }
+                        .distinct()
+                        .sorted()
+                    if (availablePlatforms.isNotEmpty()) {
+                        Text("Filter by imported platform", style = MaterialTheme.typography.labelMedium)
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            FilterChip(
+                                selected = profilePlatformFilter == null,
+                                onClick = {
+                                    profilePlatformFilter = null
+                                    profileSearchGeneration += 1
+                                    profileSearchResults = null
+                                    profileSearchHasMore = false
+                                    profileSearchLoading = false
+                                    profileSearchLoadingMore = false
+                                },
+                                label = { Text("All platforms") }
+                            )
+                            availablePlatforms.forEach { platform ->
+                                FilterChip(
+                                    selected = profilePlatformFilter.equals(platform, ignoreCase = true),
+                                    onClick = {
+                                        profilePlatformFilter = platform
+                                        profileSearchGeneration += 1
+                                        profileSearchResults = null
+                                        profileSearchHasMore = false
+                                        profileSearchLoading = false
+                                        profileSearchLoadingMore = false
+                                    },
+                                    label = { Text(platform, maxLines = 1) }
+                                )
+                            }
+                        }
+                    }
                     Text(
-                        "Search checks the full confirmed linked history, not just the messages currently loaded in this preview. Results load in newest-first pages of 100.",
+                        "Search checks the full confirmed linked history, not just the messages currently loaded in this preview. Platform and direction filters apply before newest-first pagination.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -950,6 +991,7 @@ internal fun ContactsManagerCard(initialContactId: String? = null, onProfileOpen
                                     ProfileMessageDirection.INCOMING -> 0
                                     ProfileMessageDirection.OUTGOING -> 1
                                 }
+                                val requestedPlatform = profilePlatformFilter
                                 val requestedGeneration = profileSearchGeneration + 1
                                 profileSearchGeneration = requestedGeneration
                                 profileSearchLoading = true
@@ -963,7 +1005,8 @@ internal fun ContactsManagerCard(initialContactId: String? = null, onProfileOpen
                                             requestedDirection,
                                             PROFILE_MESSAGE_SEARCH_LIMIT + 1,
                                             null,
-                                            null
+                                            null,
+                                            requestedPlatform
                                         )
                                     }
                                 }
@@ -988,10 +1031,11 @@ internal fun ContactsManagerCard(initialContactId: String? = null, onProfileOpen
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.weight(1f)
                             )
-                            if (profileMessageQuery.isNotBlank() || profileMessageDirection != ProfileMessageDirection.ALL) {
+                            if (profileMessageQuery.isNotBlank() || profileMessageDirection != ProfileMessageDirection.ALL || profilePlatformFilter != null) {
                                 TextButton(onClick = {
                                     profileMessageQuery = ""
                                     profileMessageDirection = ProfileMessageDirection.ALL
+                                    profilePlatformFilter = null
                                     profileSearchGeneration += 1
                                     profileSearchResults = null
                                     profileSearchHasMore = false
@@ -1043,6 +1087,7 @@ internal fun ContactsManagerCard(initialContactId: String? = null, onProfileOpen
                                             ProfileMessageDirection.INCOMING -> 0
                                             ProfileMessageDirection.OUTGOING -> 1
                                         }
+                                        val requestedPlatform = profilePlatformFilter
                                         profileSearchLoadingMore = true
                                         val result = runCatchingCancellable {
                                             DatabaseAccess.scope.withAccess {
@@ -1052,7 +1097,8 @@ internal fun ContactsManagerCard(initialContactId: String? = null, onProfileOpen
                                                     requestedDirection,
                                                     PROFILE_MESSAGE_SEARCH_LIMIT + 1,
                                                     last.receivedAt,
-                                                    last.messageId
+                                                    last.messageId,
+                                                    requestedPlatform
                                                 )
                                             }
                                         }
