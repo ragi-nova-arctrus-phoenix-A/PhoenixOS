@@ -61,6 +61,18 @@ class ContactMessageSearchDaoTest {
                         conversationKey = "chat-a"
                     )
                 )
+
+                for (index in 1..25) {
+                    messages.insert(
+                        SocialMessage(
+                            platform = "WhatsApp",
+                            sender = "Asha",
+                            body = "same timestamp $index",
+                            receivedAt = 1000L,
+                            conversationKey = "chat-a"
+                        )
+                    )
+                }
                 messages.insert(
                     SocialMessage(
                         platform = "WhatsApp",
@@ -72,23 +84,43 @@ class ContactMessageSearchDaoTest {
                 )
             }
 
+
+            val firstPage = DatabaseAccess.scope.withAccess {
+                archive.searchContactMessages("person-a", "", -1, 11, null, null)
+            }
+            assertEquals(11, firstPage.size)
+            assertEquals(1L, firstPage.map { it.receivedAt }.distinct().size.toLong())
+            assertEquals(1000L, firstPage.first().receivedAt)
+            val cursor = firstPage.last()
+            val secondPage = DatabaseAccess.scope.withAccess {
+                archive.searchContactMessages("person-a", "", -1, 11, cursor.receivedAt, cursor.messageId)
+            }
+            assertEquals(11, secondPage.size)
+            assertEquals(1000L, secondPage.first().receivedAt)
+            assertEquals(
+                emptyList<Long>(),
+                firstPage.map { it.messageId }.intersect(secondPage.map { it.messageId }.toSet()).toList()
+            )
+            assertEquals(true, secondPage.last().receivedAt < cursor.receivedAt ||
+                (secondPage.last().receivedAt == cursor.receivedAt && secondPage.last().messageId < cursor.messageId))
+
             val incoming = DatabaseAccess.scope.withAccess {
-                archive.searchContactMessages("person-a", "needle", 0, 100)
+                archive.searchContactMessages("person-a", "needle", 0, 100, null, null)
             }
             assertEquals(listOf("needle oldest result"), incoming.map { it.body })
 
             val outgoing = DatabaseAccess.scope.withAccess {
-                archive.searchContactMessages("person-a", "needle", 1, 100)
+                archive.searchContactMessages("person-a", "needle", 1, 100, null, null)
             }
             assertEquals(listOf("needle newest result"), outgoing.map { it.body })
 
             val literalWildcard = DatabaseAccess.scope.withAccess {
-                archive.searchContactMessages("person-a", escapeSqlLikeQuery("100%_done"), -1, 100)
+                archive.searchContactMessages("person-a", escapeSqlLikeQuery("100%_done"), -1, 100, null, null)
             }
             assertEquals(listOf("literal 100%_done token"), literalWildcard.map { it.body })
 
             val isolatedPerson = DatabaseAccess.scope.withAccess {
-                archive.searchContactMessages("person-a", "another person", -1, 100)
+                archive.searchContactMessages("person-a", "another person", -1, 100, null, null)
             }
             assertEquals(emptyList<String>(), isolatedPerson.map { it.body })
         } finally {

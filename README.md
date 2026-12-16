@@ -52,6 +52,7 @@ Open in Android Studio with JDK 17, sync Gradle and build the app configuration.
 - No message content in logs.
 - No cloud backup of conversation data.
 - Use app-private storage and SQLCipher; database key wrapped by Android Keystore.
+- People profile history is grouped into device-local calendar days, with message times shown within each day. Full linked-history search is available separately from the recent-page preview.
 - Per-conversation deletion is available in the archive and removes its messages, import provenance, conversation-scoped links and derived evidence while preserving saved people and manually confirmed relationships.
 - Per-conversation archive details display the source files, platform, import time and exported message count. Person profiles also show the latest 50 source records from conversations where the user explicitly linked a non-self sender label. The archive now implements confirmed per-source deletion: messages shared with another import are retained, newly orphaned messages and message-derived evidence are removed, and machine insights with no surviving evidence are hidden. Test-only CI and device-level verification are pending.
 - Settings includes a bounded local-storage maintenance panel: it reports PhoenixOS-owned temporary processing cache size and lets users remove only stale PhoenixOS temporary files older than 24 hours. Imported archives, models, encrypted databases and unrelated cache files are never targeted.

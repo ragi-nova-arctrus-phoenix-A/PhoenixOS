@@ -35,6 +35,20 @@ class ProfileMessagePaginationTest {
     }
 
     @Test
+    fun groupsTimelineByLocalDateWithoutChangingMessageOrder() {
+        val sameDay = 1_700_000_000_000L
+        val messages = listOf(
+            preview(30, "newest same day", sameDay),
+            preview(29, "older same day", sameDay),
+            preview(20, "previous day", sameDay - 3L * 24L * 60L * 60L * 1000L)
+        )
+        val groups = groupContactMessagePreviewsByLocalDate(messages)
+        assertEquals(2, groups.size)
+        assertEquals(listOf(30L, 29L), groups[0].second.map { it.messageId })
+        assertEquals(listOf(20L), groups[1].second.map { it.messageId })
+    }
+
+    @Test
     fun emptyNextPageLeavesHistoryUnchanged() {
         val firstPage = listOf(preview(30, "newest"))
         assertEquals(firstPage, appendContactMessagePage(firstPage, emptyList()))
