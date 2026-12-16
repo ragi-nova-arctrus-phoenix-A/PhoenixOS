@@ -1,13 +1,17 @@
 package app.socialos
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -16,19 +20,26 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.socialos.data.ArchivedConversation
 import app.socialos.data.SocialMessage
+import app.socialos.data.SourceImport
+import app.socialos.data.SourceImportDeletionPreview
+import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
 import java.text.DateFormat
 import java.util.Date
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 @Composable
 fun ConversationArchiveCard() {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var conversations by remember { mutableStateOf<List<ArchivedConversation>>(emptyList()) }
     var search by remember { mutableStateOf("") }
     var messageSearch by remember { mutableStateOf("") }
@@ -37,23 +48,65 @@ fun ConversationArchiveCard() {
     var newestFirst by remember { mutableStateOf(true) }
     var selected by remember { mutableStateOf<ArchivedConversation?>(null) }
     var messages by remember { mutableStateOf<List<SocialMessage>>(emptyList()) }
+    var sourceImports by remember { mutableStateOf<List<SourceImport>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
+    var deletingConversation by remember { mutableStateOf<ArchivedConversation?>(null) }
+    var deletionInProgress by remember { mutableStateOf(false) }
+    var deletingSource by remember { mutableStateOf<SourceImport?>(null) }
+    var sourceDeletionInProgress by remember { mutableStateOf(false) }
+    var sourceDeletionPreview by remember { mutableStateOf<SourceImportDeletionPreview?>(null) }
+    var sourcePreviewLoading by remember { mutableStateOf(false) }
+    var sourceRefreshToken by remember { mutableStateOf(0) }
+    var status by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
         loading = true
         conversations = runCatching {
-            LocalDatabase.get(context).archiveDao().conversations()
+            DatabaseAccess.scope.withAccess {
+                LocalDatabase.get(context).archiveDao().conversations()
+            }
         }.getOrDefault(emptyList())
         loading = false
     }
-    LaunchedEffect(selected?.conversationKey, messageSearch) {
+    LaunchedEffect(deletingSource?.importId) {
+        val importId = deletingSource?.importId
+        sourceDeletionPreview = null
+        if (importId != null) {
+            sourcePreviewLoading = true
+            try {
+                sourceDeletionPreview = DatabaseAccess.scope.withAccess {
+                    LocalDatabase.get(context).archiveDao().sourceImportDeletionPreview(importId)
+                }
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                sourceDeletionPreview = null
+            } finally {
+                sourcePreviewLoading = false
+            }
+        } else {
+            sourcePreviewLoading = false
+        }
+    }
+
+    LaunchedEffect(selected?.conversationKey, sourceRefreshToken) {
+        val key = selected?.conversationKey
+        sourceImports = if (key == null) emptyList() else runCatching {
+            DatabaseAccess.scope.withAccess {
+                LocalDatabase.get(context).archiveDao().importsForConversation(key)
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    LaunchedEffect(selected?.conversationKey, messageSearch, sourceRefreshToken) {
         val key = selected?.conversationKey
         messages = if (key == null) emptyList() else runCatching {
-            val messageDao = LocalDatabase.get(context).messageDao()
-            if (messageSearch.isBlank()) {
-                messageDao.recentMessagesForConversation(key).asReversed()
-            } else {
-                messageDao.searchMessagesInConversation(key, messageSearch.trim()).asReversed()
+            DatabaseAccess.scope.withAccess {
+                val messageDao = LocalDatabase.get(context).messageDao()
+                if (messageSearch.isBlank()) {
+                    messageDao.recentMessagesForConversation(key).asReversed()
+                } else {
+                    messageDao.searchMessagesInConversation(key, messageSearch.trim()).asReversed()
+                }
             }
         }.getOrDefault(emptyList())
     }
@@ -86,6 +139,7 @@ fun ConversationArchiveCard() {
                 "Browse imported chats stored on this device.",
                 style = MaterialTheme.typography.bodySmall
             )
+            if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(
                 value = search,
                 onValueChange = { search = it },
@@ -93,8 +147,8 @@ fun ConversationArchiveCard() {
                 label = { Text("Search conversations") },
                 singleLine = true
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("All", "WhatsApp").forEach { platform ->
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(listOf("All", "WhatsApp", "Instagram", "Facebook Messenger", "Android SMS export"), key = { it }) { platform ->
                     FilterChip(
                         selected = platformFilter == platform,
                         onClick = { platformFilter = platform },
@@ -119,9 +173,20 @@ fun ConversationArchiveCard() {
             } else if (visible.isEmpty()) {
                 Text(
                     if (conversations.isEmpty()) "Your archive is empty. Import a conversation to get started."
-                    else "No conversations match this search.",
+                    else "No conversations match the current search and filters.",
                     style = MaterialTheme.typography.bodySmall
                 )
+                if (conversations.isNotEmpty()) {
+                    OutlinedButton(
+                        onClick = {
+                            search = ""
+                            platformFilter = "All"
+                            dateFilter = "All time"
+                            newestFirst = true
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Clear all filters") }
+                }
             } else {
                 Text("${visible.size} conversations", style = MaterialTheme.typography.labelMedium)
                 visible.forEach { conversation ->
@@ -148,6 +213,38 @@ fun ConversationArchiveCard() {
             selected?.let { conversation ->
                 androidx.compose.material3.HorizontalDivider()
                 Text(conversation.displayLabel, style = MaterialTheme.typography.titleSmall)
+                Card(Modifier.fillMaxWidth()) {
+                    Column(
+                        Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text("Import sources", style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            if (sourceImports.isEmpty()) "No source-file provenance is available for this conversation."
+                            else "${sourceImports.size} source file(s) recorded. These are local import records, not live account connections.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        sourceImports.forEach { source ->
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(source.sourceLabel, style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    "${source.platform} · ${source.messageCount} exported message(s) · Imported ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(source.importedAt))}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                TextButton(
+                                    onClick = { deletingSource = source },
+                                    enabled = !sourceDeletionInProgress && !deletionInProgress
+                                ) { Text("Remove this import") }
+                            }
+                        }
+                    }
+                }
+                TextButton(
+                    onClick = { deletingConversation = conversation },
+                    enabled = !deletionInProgress && !sourceDeletionInProgress
+                ) { Text("Delete this conversation") }
                 OutlinedTextField(
                     value = messageSearch,
                     onValueChange = { messageSearch = it },
@@ -186,5 +283,126 @@ fun ConversationArchiveCard() {
                 }
             }
         }
+    }
+
+    deletingSource?.let { source ->
+        AlertDialog(
+            onDismissRequest = { if (!sourceDeletionInProgress) deletingSource = null },
+            title = { Text("Remove imported source?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "This removes PhoenixOS’s local import record for ${source.sourceLabel}; the original file in your storage is not deleted. Messages also supplied by another imported file will be kept. Messages with no remaining source will be permanently deleted, along with their media references and message-derived evidence. The conversation and confirmed sender links are kept when other source files remain. This cannot be undone."
+                    )
+                    when {
+                        sourcePreviewLoading -> Text("Calculating which messages are unique to this import…")
+                        sourceDeletionPreview == null -> Text(
+                            "The impact preview is unavailable. Close this dialog and try again before removing the import.",
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        else -> Text(
+                            "${sourceDeletionPreview!!.uniqueMessageCount} message(s) will be removed; ${sourceDeletionPreview!!.sharedMessageCount} shared message(s) will be retained. Counts are rechecked atomically when you confirm."
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !sourceDeletionInProgress && !deletionInProgress && !sourcePreviewLoading && sourceDeletionPreview != null,
+                    onClick = {
+                        if (sourceDeletionInProgress) return@TextButton
+                        scope.launch {
+                            sourceDeletionInProgress = true
+                            try {
+                                val result = DatabaseAccess.scope.withAccess {
+                                    LocalDatabase.get(context).archiveDao().deleteSourceImportData(source.importId)
+                                }
+                                if (result == null) {
+                                    status = "This source file was already removed."
+                                } else if (result.conversationDeleted) {
+                                    conversations = conversations.filterNot { it.conversationKey == source.conversationKey }
+                                    if (selected?.conversationKey == source.conversationKey) {
+                                        selected = null
+                                        messages = emptyList()
+                                        sourceImports = emptyList()
+                                        messageSearch = ""
+                                    }
+                                    status = "Source deleted. Removed ${result.deletedMessageCount} message(s); the conversation is now empty."
+                                } else {
+                                    conversations = DatabaseAccess.scope.withAccess {
+                                        LocalDatabase.get(context).archiveDao().conversations()
+                                    }
+                                    sourceRefreshToken++
+                                    status = "Source deleted. Removed ${result.deletedMessageCount} message(s); ${result.remainingSourceCount} source file(s) remain."
+                                }
+                                deletingSource = null
+                            } catch (error: Exception) {
+                                if (error is CancellationException) throw error
+                                status = error.message ?: "Could not delete this source file."
+                            } finally {
+                                sourceDeletionInProgress = false
+                            }
+                        }
+                    }
+                ) { Text(if (sourceDeletionInProgress) "Removing…" else "Remove import permanently") }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !sourceDeletionInProgress,
+                    onClick = { deletingSource = null; sourceDeletionPreview = null }
+                ) { Text("Cancel") }
+            }
+        )
+    }
+
+    deletingConversation?.let { target ->
+        AlertDialog(
+            onDismissRequest = { if (!deletionInProgress) deletingConversation = null },
+            title = { Text("Delete imported conversation?") },
+            text = {
+                Text(
+                    "This permanently removes ${target.displayLabel} and its messages from this device, including source-import records, sender links, media references, and derived evidence. Saved person profiles and manually confirmed relationships remain. Older insight versions may show their source messages as unavailable. This cannot be undone."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !deletionInProgress,
+                    onClick = {
+                        if (deletionInProgress) return@TextButton
+                        scope.launch {
+                            deletionInProgress = true
+                            try {
+                                val deletedCount = DatabaseAccess.scope.withAccess {
+                                    LocalDatabase.get(context).archiveDao().deleteConversationData(target.conversationKey)
+                                }
+                                if (deletedCount == null) {
+                                    status = "This conversation was already removed."
+                                } else {
+                                    conversations = conversations.filterNot { it.conversationKey == target.conversationKey }
+                                    if (selected?.conversationKey == target.conversationKey) {
+                                        selected = null
+                                        messages = emptyList()
+                                        messageSearch = ""
+                                    }
+                                    status = "Conversation deleted. Removed $deletedCount message(s) from this device."
+                                }
+                                deletingConversation = null
+                            } catch (error: Exception) {
+                                if (error is CancellationException) throw error
+                                status = error.message ?: "Could not delete this conversation."
+                            } finally {
+                                deletionInProgress = false
+                            }
+                        }
+                    }
+                ) { Text(if (deletionInProgress) "Deleting…" else "Delete permanently") }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !deletionInProgress,
+                    onClick = { deletingConversation = null }
+                ) { Text("Cancel") }
+            }
+        )
     }
 }

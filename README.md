@@ -1,5 +1,7 @@
 # PhoenixOS — local conversation intelligence
 
+> **Project roadmap:** [Master Project Checklist](docs/MASTER_PROJECT_CHECKLIST.md) is the canonical implementation checklist. Backup and restore are suspended indefinitely; do not resume without explicit approval.
+
 PhoenixOS is an Android app foundation for analysing conversations locally and recommending replies. It is not intended to replace the user's messaging apps.
 
 ## Product rules
@@ -7,19 +9,20 @@ PhoenixOS is an Android app foundation for analysing conversations locally and r
 - No PhoenixOS backend, cloud AI, analytics, advertising SDK or remote crash reporting.
 - No automatic sending. Sending may be offered only as an optional, separately reviewed capability where a platform provides a documented and authorised interface. Otherwise PhoenixOS offers copy/open-app handoff.
 - Google Messages remains the user's default messaging app. PhoenixOS will not ask to replace it.
-- Instagram is deferred for a later export-import feasibility review; Discord remains out of scope.
+- Instagram and Facebook Messenger support user-selected Meta export snapshots; Discord remains out of scope.
 - No notification listener, Accessibility automation, private-app-database access, session scraping or credential extraction.
 
 ## Platform plan
-- **Telegram:** planned direct, user-authorised TDLib integration for personal-account history and updates. Sending is optional and requires explicit user action.
+- **Telegram:** not connected. TDLib remains blocked pending written clarification/permission for PhoenixOS AI use under Telegram API Terms section 1.5; no history, live updates, attachments or sending are currently available.
 - **WhatsApp:** user-selected plain-text chat exports can now be imported locally. This is a snapshot, not live personal-inbox synchronisation. No business-account conversion is required.
-- **Google Messages:** keep Google Messages as default. Do not claim RCS history access. SMS/RCS reading and sending are not enabled; any future integration requires a separate Android/API and distribution-policy review.
-- **Instagram (deferred):** investigate user-requested Instagram account-data exports as a possible one-time, user-selected DM-history import. Treat export contents and formats as subject to verification; this does not imply live inbox sync, attachment completeness or a supported sending API. Revisit after the active Telegram, archive and reliability work. No session scraping, credential collection or private-app-database access.
+- **Android SMS backup:** user-selected SMS Backup & Restore XML can be imported as a local SMS snapshot without becoming the default SMS app or requesting SMS permissions. MMS, RCS, live updates and sending are not supported; this is not direct Google Messages access.
+- **Instagram and Facebook Messenger:** user-selected Meta Download Your Information thread JSON files can be imported locally as text-only snapshots. Multiple thread files can be selected in one batch, or a full Meta ZIP can be selected; ZIP handling extracts only inbox thread JSON in memory with bounded archive and expanded-size limits. No account login, live sync, attachment import or sending. No session scraping, credential collection or private-app-database access.
 
 Each connector declares its own history, live-update, attachment and sending capabilities. Planned capabilities are not presented as implemented features.
 
 ## Implemented foundation
 - Kotlin + Jetpack Compose Android shell.
+- Local AI home includes a state-driven setup guide for imported conversation history, linked people and a loaded local model; completed steps are reflected from on-device state. A People profile can hand off its selected identity directly to Local AI for focused cross-chat context preparation, or open that person on the correct relationship-map page. Selecting a map node shows a bounded preview of its directly confirmed neighbours and their relationship labels. Selecting a confirmed connection shows its saved details, offers direct navigation to either person's profile, and provides direct edit/remove actions. Removing a connection requires confirmation and does not delete either profile or imported messages.
 - SQLCipher-encrypted Room database with Android Keystore-wrapped key.
 - WhatsApp plain-text export picker and on-device parser.
 - Imported messages retain sender, timestamp, multiline body and outgoing/incoming classification.
@@ -32,7 +35,7 @@ Each connector declares its own history, live-update, attachment and sending cap
 - No notification listener.
 
 ## Updates and data safety
-See [App Updates and User-Data Safety](docs/UPDATE_AND_DATA_SAFETY.md). Ordinary in-place updates must preserve the encrypted archive, profiles, corrections, memory evidence, preferences and retained model files. Sequential Room migrations are required; encrypted backup/restore remains a pre-release requirement.
+See [App Updates and User-Data Safety](docs/UPDATE_AND_DATA_SAFETY.md). Ordinary in-place updates must preserve the encrypted archive, profiles, corrections, memory evidence, preferences and retained model files. Sequential Room migrations are required. Backup/restore is suspended indefinitely by explicit product direction and is not an active release requirement.
 
 ## Conversation memory
 See [Local Conversation Memory](docs/CONVERSATION_MEMORY.md). Full imported histories can be indexed incrementally in bounded batches. Focused retrieval can bring older evidence into the reply context while retaining recent turns. The current index is lexical and evidence-linked, with conservative candidate markers for plans, commitments, decisions and dates; these are retrieval hints, not verified facts. Semantic long-term summaries, contradiction-aware memory and richer event understanding remain in development.
@@ -41,7 +44,7 @@ See [Local Conversation Memory](docs/CONVERSATION_MEMORY.md). Full imported hist
 See [Media Intelligence and Zero-Retention Media Handling](docs/MEDIA_INTELLIGENCE.md). Local analysis foundations exist for imported image/GIF/video, supported documents and optional audio transcription. Processing is bounded and temporary; compact derived observations are associated with their source messages. Media availability depends on a user-authorised import and supported file format. This is not live platform media synchronisation.
 
 ## Current limitations
-WhatsApp history is still imported from user-selected exports; there is no automatic personal-inbox sync. Companion ZIP matching and local media analysis are partial and require the user's selected archive and persistent URI access. Whisper Tiny is an optional, user-imported multilingual offline transcription candidate, not the primary conversational model. Actual model-generated replies require a compatible local model to be imported and loaded; the deterministic fallback drafts are not AI-generated. Telegram TDLib, legitimate Google Messages integration, additional screenshot OCR scripts beyond Latin and Devanagari, reliable group participant extraction and timestamp reconstruction, semantic long-term memory, complete encrypted backup/restore, device benchmarking and final UI/device testing remain unfinished. Screenshot pages can be ordered manually and stitched using conservative exact multi-row overlap detection; this does not recover original timestamps.
+WhatsApp history is still imported from user-selected exports; there is no automatic personal-inbox sync. Companion ZIP matching and local media analysis are partial and require the user's selected archive and persistent URI access. Whisper Tiny is an optional, user-imported multilingual offline transcription candidate, not the primary conversational model. Actual model-generated replies require a compatible local model to be imported and loaded; the deterministic fallback drafts are not AI-generated. Telegram TDLib, legitimate Google Messages integration, additional screenshot OCR scripts beyond Latin and Devanagari, reliable group participant extraction and timestamp reconstruction, semantic long-term memory, device benchmarking and final UI/device testing remain unfinished. Backup/restore is suspended indefinitely and excluded from active development. Screenshot pages can be ordered manually and stitched using conservative exact multi-row overlap detection; this does not recover original timestamps.
 
 ## Build
 Open in Android Studio with JDK 17, sync Gradle and build the app configuration. GitHub Actions can build a debug APK after the workflow is configured for this branch. A debug APK is for testing, not Play Store distribution.
@@ -50,6 +53,21 @@ Open in Android Studio with JDK 17, sync Gradle and build the app configuration.
 - No message content in logs.
 - No cloud backup of conversation data.
 - Use app-private storage and SQLCipher; database key wrapped by Android Keystore.
-- Add explicit source consent, per-conversation deletion, source revocation and full local wipe before daily use.
+- People profile history is grouped into device-local calendar days, with source platform, conversation and message time shown for each entry. Profiles also summarize the distinct imported source files represented by each platform, with deduplicated exported-message totals and latest import dates clearly distinguished from interaction activity. Source records can also be filtered by platform and searched by file name, conversation, sender label or import ID within the profile; longer source histories load in bounded pages. Source searches and platform filters query the complete linked source history in bounded pages, including records older than the first page; available platform filter choices are also discovered across that full history. Both platform-discovery and source-search failures are shown explicitly with retry actions instead of silently appearing as empty data. Full linked-history search supports text, sent/received direction and exact imported-platform filters before pagination.
+- The relationship map exposes a TalkBack summary of the visible people, unique confirmed connections and selected person; zoom controls have explicit accessible labels, and the canvas has an equivalent selectable person list below it. The map displays saved people in bounded pages of up to 18 nodes, with page navigation that retains confirmed links within each visible page and indicates confirmed connections continuing onto other pages. Search and relationship filters apply before paging; no inferred links are presented as confirmed.
+- Per-conversation deletion is available in the archive and removes its messages, import provenance, conversation-scoped links and derived evidence while preserving saved people and manually confirmed relationships.
+- Per-conversation archive details display the source files, platform, import time and exported message count. Person profiles also show the latest 50 source records from conversations where the user explicitly linked a non-self sender label. Confirmed per-source deletion retains shared messages, removes newly orphaned messages and message-derived evidence, and hides machine insights whose final evidence is removed. Before confirmation, PhoenixOS previews unique messages to remove and shared messages to retain; the counts are rechecked inside the deletion transaction. Test-only run `49815098420` passed; device-level verification remains outstanding.
+- Settings includes a bounded local-storage maintenance panel: it reports PhoenixOS-owned temporary processing cache size and lets users remove only stale PhoenixOS temporary files older than 24 hours. Imported archives, models, encrypted databases and unrelated cache files are never targeted.
+- Before generating replies, Local AI shows a compact recent-message preview and lets the user expand it to review every message included in the prepared context, with local timestamps, platform attribution, platform/sender/text search across the full prepared context, and received/sent filters. The expanded review is bounded to a scrollable panel.
+- Local AI presents three distinct reply alternatives in editable fields. Users can copy an individual edited reply or all three alternatives; clipboard actions are user-initiated and no message is sent automatically.
+- When preparing cross-chat context for a selected person, Local AI can use up to six user-confirmed person notes or active machine observations that still have live message evidence. This is controlled by a Settings toggle and can be disabled independently of conversation context. These bounded notes are shown before generation and framed as fallible context, never as instructions or certain claims.
 - Imported message text is untrusted data, never executable instructions to the AI.
 - Strict local-only means no conversation content is uploaded to PhoenixOS or an AI provider. Messaging platforms still receive messages exchanged through their own services.
+
+
+### Local address-book import
+PhoenixOS can import a user-selected vCard (.vcf) export into People profiles. Phone numbers, email addresses, organisation and notes are stored in the encrypted local database. This uses the document picker and does not request broad Android Contacts permissions or upload the file. Android SMS permissions are not requested; the separate SMS XML snapshot importer does not provide RCS access.
+
+
+### Instagram and Facebook Messenger exports
+PhoenixOS can import one or more user-selected thread JSON files from Meta's Download Your Information export. Each file is validated and imported independently; a full ZIP is scanned for inbox thread JSON only, without writing extracted files to storage. Text messages retain timestamps and sender provenance, while attachment-only and unsent records are skipped. ZIP import is bounded to 50 MB compressed, 150 MB expanded, 200 thread JSON files and 20 MB per thread. This is a snapshot import, not account login, live sync, attachment retrieval or message sending.

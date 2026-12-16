@@ -41,6 +41,52 @@ class ConversationMemoryIndexerTest {
         assertTrue(types.contains("date"))
     }
 
+    @Test fun querySignalMatchingDoesNotMatchInsideUnrelatedWords() {
+        val types = ConversationMemoryIndexer.signalTypesForQuery(
+            "William likes planets and planetary science."
+        )
+        assertTrue(types.isEmpty())
+    }
+
+    @Test fun querySignalMatchingSupportsWholeHindiPhrasesAndAvoidsLatinSubstrings() {
+        val hindi = ConversationMemoryIndexer.signalTypesForQuery("हमने कल मिलना तय किया था")
+        assertTrue(hindi.contains("plan"))
+        assertTrue(hindi.contains("date"))
+        val unrelated = ConversationMemoryIndexer.signalTypesForQuery("I williams-ed a calendar")
+        assertFalse(unrelated.contains("commitment"))
+    }
+
+    @Test fun countsEachSynonymFamilyOnceWhenRankingContext() {
+        val tripQuery = ConversationMemoryIndexer.expandQueryTerms("trip").toSet()
+
+        assertEquals(
+            1,
+            ConversationMemoryIndexer.countDistinctQueryConceptMatches(
+                tripQuery,
+                setOf("trip", "travel", "journey", "safar")
+            )
+        )
+        assertEquals(
+            1,
+            ConversationMemoryIndexer.countDistinctQueryConceptMatches(
+                tripQuery,
+                setOf("यात्रा")
+            )
+        )
+    }
+
+    @Test fun countsDifferentQueryConceptsIndependently() {
+        val query = ConversationMemoryIndexer.expandQueryTerms("trip plan").toSet()
+
+        assertEquals(
+            2,
+            ConversationMemoryIndexer.countDistinctQueryConceptMatches(
+                query,
+                setOf("travel", "journey", "schedule", "planning")
+            )
+        )
+    }
+
     @Test fun expandsEnglishHinglishAndHindiQueryTermsDeterministically() {
         val expanded = ConversationMemoryIndexer.expandQueryTerms("trip")
         assertTrue(expanded.containsAll(listOf("trip", "travel", "journey", "safar", "यात्रा")))
@@ -48,10 +94,82 @@ class ConversationMemoryIndexerTest {
         assertTrue(ConversationMemoryIndexer.expandQueryTerms("पैसा").contains("money"))
     }
 
+    @Test fun expandsAdditionalHindiAndHinglishSchoolHealthAndEventQueries() {
+        val health = ConversationMemoryIndexer.expandQueryTerms("doctor")
+        assertTrue(health.containsAll(listOf("doctor", "health", "hospital", "sehat", "डॉक्टर", "अस्पताल")))
+
+        val education = ConversationMemoryIndexer.expandQueryTerms("padhai")
+        assertTrue(education.containsAll(listOf("padhai", "school", "study", "पढ़ाई", "विद्यालय")))
+
+        val wedding = ConversationMemoryIndexer.expandQueryTerms("shaadi")
+        assertTrue(wedding.containsAll(listOf("shaadi", "wedding", "marriage", "विवाह")))
+    }
+
+    @Test fun queryExpansionPreservesAllBaseTermsBeforeSynonyms() {
+        val expanded = ConversationMemoryIndexer.expandQueryTerms(
+            "trip plan money doctor birthday",
+            maxTerms = 5
+        )
+
+        assertEquals(
+            listOf("trip", "plan", "money", "doctor", "birthday"),
+            expanded
+        )
+    }
+
+    @Test fun expandsShoppingAndTransportTermsAcrossScripts() {
+        val shopping = ConversationMemoryIndexer.expandQueryTerms("dukan")
+        assertTrue(shopping.containsAll(listOf("dukan", "shop", "market", "दुकान", "बाजार")))
+
+        val transport = ConversationMemoryIndexer.expandQueryTerms("railway")
+        assertTrue(transport.containsAll(listOf("railway", "train", "ticket", "स्टेशन", "ट्रेन")))
+    }
+
+    @Test fun ignoresCommonHinglishPronounsDuringQueryExpansion() {
+        val expanded = ConversationMemoryIndexer.expandQueryTerms("main tumhe trip ke baare mein bataunga")
+        assertTrue(expanded.contains("trip"))
+        assertFalse(expanded.contains("main"))
+        assertFalse(expanded.contains("tumhe"))
+        assertFalse(expanded.contains("mein"))
+    }
+
+    @Test fun expandsRelationshipAndFamilyTermsAcrossScripts() {
+        assertTrue(
+            ConversationMemoryIndexer.expandQueryTerms("dost").containsAll(
+                listOf("dost", "friend", "friends", "दोस्त", "मित्र")
+            )
+        )
+        assertTrue(
+            ConversationMemoryIndexer.expandQueryTerms("parivaar").containsAll(
+                listOf("parivaar", "family", "परिवार", "घरवाले")
+            )
+        )
+        assertTrue(
+            ConversationMemoryIndexer.expandQueryTerms("bhai").containsAll(
+                listOf("bhai", "brother", "भाई", "भैया")
+            )
+        )
+    }
+
     @Test fun extractsDevanagariWordsIncludingCombiningMarks() {
         val terms = ConversationMemoryIndexer.extractTerms("यात्रा के लिए पैसा जमा करें")
         assertTrue(terms.contains("यात्रा"))
         assertTrue(terms.contains("पैसा"))
+    }
+
+    @Test fun boundsMessageAndQueryTextBeforeLexicalAnalysis() {
+        val oversizedMessage = "x".repeat(20_000) + " we should meet tomorrow"
+        assertTrue(ConversationMemoryIndexer.extractTerms(oversizedMessage).isEmpty())
+        assertTrue(ConversationMemoryIndexer.extractSignals(oversizedMessage).isEmpty())
+
+        val oversizedQuery = "x ".repeat(2_001) + "trip"
+        assertTrue(ConversationMemoryIndexer.expandQueryTerms(oversizedQuery).isEmpty())
+        assertTrue(ConversationMemoryIndexer.signalTypesForQuery(oversizedQuery).isEmpty())
+    }
+
+    @Test fun ignoresOversizedSingleTokensInsteadOfIndexingThemAsTopics() {
+        assertTrue(ConversationMemoryIndexer.extractTerms("x".repeat(20_000)).isEmpty())
+        assertTrue(ConversationMemoryIndexer.expandQueryTerms("x".repeat(4_000)).isEmpty())
     }
 
     @Test fun ignoresNumericNoiseAndShortTokens() {

@@ -1,0 +1,40 @@
+package app.socialos
+
+import app.socialos.data.ContactIdentity
+import app.socialos.data.ParticipantCandidate
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class PeopleListSearchTest {
+    private fun person(id: String, name: String) = ContactIdentity(
+        contactId = id, displayName = name, createdAt = 1L, updatedAt = 1L
+    )
+
+    private fun candidate(sender: String, conversation: String, linked: String? = null) = ParticipantCandidate(
+        conversationKey = conversation, conversationLabel = conversation, senderLabel = sender,
+        messageCount = 4, linkedContactId = linked?.lowercase(), linkedContactName = linked
+    )
+
+    @Test
+    fun peopleSearchIsCaseInsensitiveAndTrimsWhitespace() {
+        val people = listOf(person("1", "Aarav Sharma"), person("2", "Mira Rao"))
+        assertEquals(listOf("1"), filterPeopleByName(people, "  AARAV ").map { it.contactId })
+        assertEquals(2, filterPeopleByName(people, " ").size)
+        assertEquals(emptyList<String>(), filterPeopleByName(people, "unknown").map { it.contactId })
+    }
+
+    @Test
+    fun participantSearchMatchesSenderConversationAndLinkedPerson() {
+        val candidates = listOf(
+            candidate("Aarav", "Family group"),
+            candidate("Unknown", "Project team", "Mira Rao"),
+            candidate("Kabir", "Weekend plan")
+        )
+        assertEquals(listOf("Aarav"), filterParticipantCandidates(candidates, "AARAV").map { it.senderLabel })
+        assertEquals(listOf("Unknown"), filterParticipantCandidates(candidates, "mira").map { it.senderLabel })
+        assertEquals(listOf("Aarav"), filterParticipantCandidates(candidates, "family").map { it.senderLabel })
+        assertEquals(3, filterParticipantCandidates(candidates, " ").size)
+        assertEquals(listOf("Aarav", "Kabir"), filterParticipantCandidates(candidates, " ", onlyUnlinked = true).map { it.senderLabel })
+        assertEquals(listOf("Aarav"), filterParticipantCandidates(candidates, "family", onlyUnlinked = true).map { it.senderLabel })
+    }
+}

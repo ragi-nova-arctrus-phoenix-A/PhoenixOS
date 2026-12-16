@@ -5,11 +5,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class CommunicationStyleAnalyzerTest {
-    private fun message(body: String, outgoing: Boolean = true) = SocialMessage(
+    private fun message(body: String, outgoing: Boolean = true, id: Long = 0L, receivedAt: Long = 1L) = SocialMessage(
+        id = id,
         platform = "WhatsApp",
         sender = "Contact A",
         body = body,
-        receivedAt = 1L,
+        receivedAt = receivedAt,
         conversationKey = "test",
         isOutgoing = outgoing
     )
@@ -27,6 +28,19 @@ class CommunicationStyleAnalyzerTest {
         assertEquals(0, profile.questionPercent)
     }
 
+    @Test fun greetingDetectionIncludesHindiAndHinglish() {
+        val profile = CommunicationStyleAnalyzer.analyze(
+            listOf(
+                message("नमस्ते, कैसे हो?"),
+                message("Salaam!"),
+                message("Kal milte hain."),
+                message("Hey there.", outgoing = false)
+            )
+        )
+        assertEquals(3, profile.messageCount)
+        assertEquals(67, profile.greetingPercent)
+    }
+
     @Test fun profileContainsExplainableAggregateSignals() {
         val profile = CommunicationStyleAnalyzer.analyze(
             listOf(message("hey 😊"), message("okay?"), message("this is a longer message"))
@@ -37,4 +51,18 @@ class CommunicationStyleAnalyzerTest {
         assertEquals(33, profile.questionPercent)
         assertEquals(33, profile.emojiMessagePercent)
     }
+    @Test fun newestPersistedOutgoingRowWinsWhenImportContainsDuplicateIds() {
+        val profile = CommunicationStyleAnalyzer.analyze(
+            listOf(
+                message("lowercase stale copy", id = 7L, receivedAt = 100L),
+                message("UPPERCASE latest copy", id = 7L, receivedAt = 200L),
+                message("hello there", id = 8L, receivedAt = 300L),
+                message("world today", id = 9L, receivedAt = 400L)
+            )
+        )
+
+        assertEquals(3, profile.messageCount)
+        assertEquals(67, profile.lowercaseStartPercent)
+    }
+
 }

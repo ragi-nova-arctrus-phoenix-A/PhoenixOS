@@ -71,7 +71,11 @@ data class ContactIdentity(
     val displayName: String,
     val createdAt: Long,
     val updatedAt: Long,
-    @ColumnInfo(defaultValue = "'phoenix'") val avatarKey: String = "phoenix"
+    @ColumnInfo(defaultValue = "'phoenix'") val avatarKey: String = "phoenix",
+    @ColumnInfo(defaultValue = "''") val phoneNumbers: String = "",
+    @ColumnInfo(defaultValue = "''") val emailAddresses: String = "",
+    @ColumnInfo(defaultValue = "''") val organization: String = "",
+    @ColumnInfo(defaultValue = "''") val notes: String = ""
 )
 
 /** Explicitly links one sender label in one conversation to a canonical contact. */
@@ -109,6 +113,9 @@ data class ParticipantCandidate(
 
 /** Bounded, local-only message preview for a person's confirmed linked conversations. */
 data class ContactMessagePreview(
+    val messageId: Long,
+    val conversationKey: String,
+    val platform: String,
     val conversationLabel: String,
     val sender: String,
     val body: String,
@@ -365,4 +372,38 @@ data class WritingStyleReview(
     /** One of approved, rejected, or uncertain. Only approved samples enter the baseline. */
     val decision: String,
     val reviewedAt: Long
+)
+
+
+/** Result of deleting one source file while retaining messages still supplied by other imports. */
+data class SourceImportDeletionResult(
+    val deletedMessageCount: Int,
+    val remainingSourceCount: Int,
+    val conversationDeleted: Boolean
+)
+
+/** Counts unique messages to remove and shared messages that will survive source removal. */
+data class SourceImportDeletionPreview(
+    val uniqueMessageCount: Int,
+    val sharedMessageCount: Int
+)
+
+/** A source file that contributes messages to a manually linked person's profile. */
+data class ContactSourceImport(
+    val importId: String,
+    val platform: String,
+    val sourceLabel: String,
+    val importedAt: Long,
+    val messageCount: Int,
+    val conversationLabel: String,
+    val senderLabel: String
+)
+
+
+/** Bounded, evidence-gated person context permitted in local reply prompts. */
+data class PersonInsightPromptContext(
+    val category: String,
+    val statement: String,
+    val confidence: Float,
+    val origin: String
 )
