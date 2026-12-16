@@ -214,6 +214,7 @@ private fun mapNodes(people: List<ContactIdentity>, width: Float, height: Float)
 @Composable
 internal fun RelationshipMapCard(
     onOpenPerson: (String) -> Unit = {},
+    onOpenLocalAiForPerson: (String) -> Unit = {},
     initialContactId: String? = null,
     onInitialContactConsumed: () -> Unit = {}
 ) {
@@ -438,8 +439,13 @@ internal fun RelationshipMapCard(
                             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(person.displayName, style = MaterialTheme.typography.titleSmall)
                                 Text("Confirmed connections: ${neighbours.size}", style = MaterialTheme.typography.bodySmall)
-                                TextButton(onClick = { onOpenPerson(person.contactId) }) {
-                                    Text("Open profile")
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TextButton(onClick = { onOpenPerson(person.contactId) }) {
+                                        Text("Open profile")
+                                    }
+                                    TextButton(onClick = { onOpenLocalAiForPerson(person.contactId) }) {
+                                        Text("Open in Local AI")
+                                    }
                                 }
                                 if (neighbours.isEmpty()) {
                                     Text("No confirmed connections have been added for this person yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
