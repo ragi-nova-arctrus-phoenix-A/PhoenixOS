@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.socialos.data.ArchivedConversation
 import app.socialos.data.SocialMessage
+import app.socialos.data.SourceImport
 import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
 import java.text.DateFormat
@@ -46,6 +47,7 @@ fun ConversationArchiveCard() {
     var newestFirst by remember { mutableStateOf(true) }
     var selected by remember { mutableStateOf<ArchivedConversation?>(null) }
     var messages by remember { mutableStateOf<List<SocialMessage>>(emptyList()) }
+    var sourceImports by remember { mutableStateOf<List<SourceImport>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var deletingConversation by remember { mutableStateOf<ArchivedConversation?>(null) }
     var deletionInProgress by remember { mutableStateOf(false) }
@@ -60,6 +62,15 @@ fun ConversationArchiveCard() {
         }.getOrDefault(emptyList())
         loading = false
     }
+    LaunchedEffect(selected?.conversationKey) {
+        val key = selected?.conversationKey
+        sourceImports = if (key == null) emptyList() else runCatching {
+            DatabaseAccess.scope.withAccess {
+                LocalDatabase.get(context).archiveDao().importsForConversation(key)
+            }
+        }.getOrDefault(emptyList())
+    }
+
     LaunchedEffect(selected?.conversationKey, messageSearch) {
         val key = selected?.conversationKey
         messages = if (key == null) emptyList() else runCatching {
@@ -176,6 +187,30 @@ fun ConversationArchiveCard() {
             selected?.let { conversation ->
                 androidx.compose.material3.HorizontalDivider()
                 Text(conversation.displayLabel, style = MaterialTheme.typography.titleSmall)
+                Card(Modifier.fillMaxWidth()) {
+                    Column(
+                        Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text("Import sources", style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            if (sourceImports.isEmpty()) "No source-file provenance is available for this conversation."
+                            else "${sourceImports.size} source file(s) recorded. These are local import records, not live account connections.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        sourceImports.forEach { source ->
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(source.sourceLabel, style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    "${source.platform} · ${source.messageCount} exported message(s) · Imported ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(source.importedAt))}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
                 TextButton(
                     onClick = { deletingConversation = conversation },
                     enabled = !deletionInProgress
