@@ -90,6 +90,7 @@ internal fun LocalAiHomeScreen(
     var contextPreparationJob by remember { mutableStateOf<Job?>(null) }
     var indexingProgress by remember { mutableStateOf("") }
     var replyDrafts by remember { mutableStateOf<List<ReplyDraft>>(emptyList()) }
+    var editedReplyTexts by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var replyStatus by remember { mutableStateOf("") }
     var replyGenerationJob by remember { mutableStateOf<Job?>(null) }
     var replyRequestInProgress by remember { mutableStateOf(false) }
@@ -612,6 +613,7 @@ internal fun LocalAiHomeScreen(
                             replyGenerationJob?.cancel()
                             val requestRevision = replyContextRevision
                             generatedForRevision = -1
+                            editedReplyTexts = emptyMap()
                             replyRequestInProgress = true
                             replyGenerationJob = scope.launch {
                                 replyStatus = ""
@@ -662,14 +664,28 @@ internal fun LocalAiHomeScreen(
                                 Text("LOCAL AI DRAFTS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                                 if (localAiDrafts.size == 3) {
                                     localAiDrafts.forEach { draft ->
-                                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        val editedText = editedReplyTexts[draft.style.name] ?: draft.text
+                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                             Text(draft.style.label.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                                            Text(draft.text, style = MaterialTheme.typography.bodyMedium)
-                                            TextButton(onClick = { clipboardManager.setText(AnnotatedString(draft.text)) }) {
-                                                Text("Copy reply")
+                                            OutlinedTextField(
+                                                value = editedText,
+                                                onValueChange = { value -> editedReplyTexts = editedReplyTexts + (draft.style.name to value) },
+                                                modifier = Modifier.fillMaxWidth(),
+                                                label = { Text("Edit this reply") },
+                                                minLines = 2,
+                                                maxLines = 6
+                                            )
+                                            TextButton(onClick = { clipboardManager.setText(AnnotatedString(editedText)) }, enabled = editedText.isNotBlank()) {
+                                                Text("Copy edited reply")
                                             }
                                         }
                                     }
+                                    TextButton(
+                                        onClick = {
+                                            clipboardManager.setText(AnnotatedString(ReplyDraftCopyFormatter.format(localAiDrafts, editedReplyTexts)))
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) { Text("Copy all three alternatives") }
                                 } else if (LocalReplyParser.containsDevanagari(localModelState.response)) {
                                     Text(
                                         "The model replied using Devanagari script. PhoenixOS expects English by default or Latin-script Hinglish. Generate the replies again.",
@@ -687,6 +703,7 @@ internal fun LocalAiHomeScreen(
                     Button(
                         onClick = {
                             replyDrafts = latestIncoming?.let { OfflineReplyDraftEngine.create(it.body, replyLanguage) }.orEmpty()
+                            editedReplyTexts = emptyMap()
                             replyStatus = if (replyDrafts.isEmpty()) "No incoming message is available in this context window." else "Starter drafts based on the latest incoming message."
                         },
                         enabled = latestIncoming != null,
@@ -697,11 +714,25 @@ internal fun LocalAiHomeScreen(
                     }
                     replyDrafts.forEach { draft ->
                         Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                val editedText = editedReplyTexts[draft.style.name] ?: draft.text
                                 Text(draft.style.label.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                                Text(draft.text, style = MaterialTheme.typography.bodyMedium)
+                                OutlinedTextField(
+                                    value = editedText,
+                                    onValueChange = { value -> editedReplyTexts = editedReplyTexts + (draft.style.name to value) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    label = { Text("Edit this reply") },
+                                    minLines = 2,
+                                    maxLines = 6
+                                )
+                                TextButton(onClick = { clipboardManager.setText(AnnotatedString(editedText)) }, enabled = editedText.isNotBlank()) { Text("Copy edited reply") }
                             }
                         }
+                    }
+                    if (replyDrafts.isNotEmpty()) {
+                        TextButton(onClick = {
+                            clipboardManager.setText(AnnotatedString(ReplyDraftCopyFormatter.format(replyDrafts, editedReplyTexts)))
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Copy all three alternatives") }
                     }
                     Text("Rule-based fallback drafts, not AI-generated. Edit before using; nothing is sent.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
