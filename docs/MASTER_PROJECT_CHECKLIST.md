@@ -226,7 +226,7 @@ This is separate from ordinary reply generation.
 - [ ] Verify real model loading on target devices
 - [ ] Speed and memory benchmarks
 - [ ] Reply-quality evaluation
-- [ ] Model selection UI
+- [~] Settings-based local-model import, replacement, load and removal controls (existing UI supports switching one stored model at a time; multi-model library/selection and target-device verification remain pending)
 - [ ] Additional runtime providers
 - [ ] Model conversion and compatibility validation
 - [ ] Model compatibility profiles
@@ -440,6 +440,9 @@ This is separate from ordinary reply generation.
 
 - PR #163 (work/telegram-contacts-only-import) adds a bounded Telegram Desktop contacts-only JSON import. It reads contact name/phone fields, rejects exports containing chat collections, deduplicates normalized phone numbers, and preserves user-edited contact notes on re-import. Telegram messages remain excluded from all AI, context, search-index, relationship and reply features. Test-only CI passed on source-equivalent head 38e6a70bae50768508b498d8066ae8bbdcda22a7 (run 49907432903); physical-device/real-export verification remains pending. No APK or artifact.
 - PR #164 (work/password-protected-full-database-wipe) adds a Settings wipe guarded by Android device-credential re-authentication and typed ERASE confirmation. It removes PhoenixOS-owned temporary media, closes Room under the exclusive maintenance gate, verifies removal of the encrypted database and SQLite sidecars, then deletes the wrapped key and Keystore alias. It preserves installed local models and appearance settings. Test-only run 49907980041 passed unit tests and instrumentation test-source compilation; device-level authentication/wipe verification remains pending. This uses the Android screen-lock credential, not a separate PhoenixOS password. No APK or artifact.
+
+- PR #167 (work/explicit-whatsapp-merge-mainline) removes automatic preselection of a single suggested WhatsApp conversation match. Imports now remain separate unless the user explicitly taps an existing conversation; the known self-sender hint is independent of the merge choice. Test-only run `49909960692` passed unit tests and instrumentation test-source compilation; physical-device verification pending. No APK or artifact.
+- PR #168 (work/remember-confirmed-whatsapp-self-aliases) reuses only previously user-confirmed WhatsApp self-sender aliases when exactly one incoming sender matches after Unicode/case/whitespace normalization. Ambiguous or unmatched cases still require user selection; unconfirmed contact names and fuzzy matching are not used. Test-only run `49910388478` was in progress at the latest check; device verification pending. No APK or artifact.
 
 ## Working rules
 
