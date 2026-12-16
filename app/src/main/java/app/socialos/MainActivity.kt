@@ -436,8 +436,10 @@ private fun PhoenixOSHome() {
                                 .thenByDescending { it.sharedParticipants }
                                 .thenByDescending { it.conversation.lastImportedAt })
                             .take(5)
-                        val matchedSelfSender = matches.singleOrNull()?.selfSender?.takeIf { savedLabel ->
-                            incomingLabels.any { normalizeParticipantLabel(it) == normalizeParticipantLabel(savedLabel) }
+                        val matchedSelfSender = matches.singleOrNull()?.selfSender?.let { savedLabel ->
+                            incomingLabels.singleOrNull {
+                                normalizeParticipantLabel(it) == normalizeParticipantLabel(savedLabel)
+                            }
                         }
                         parsed.copy(
                             matches = matches,
