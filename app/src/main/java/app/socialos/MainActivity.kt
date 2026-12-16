@@ -194,6 +194,7 @@ private fun PhoenixOSHome() {
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     var selectedSection by remember { mutableStateOf("Local AI") }
     var requestedProfileId by remember { mutableStateOf<String?>(null) }
+    var requestedAiContactId by remember { mutableStateOf<String?>(null) }
     val navigationItems = listOf("Local AI", "Conversations", "People", "Relationship Map", "Communication Profile", "Settings")
 
     SideEffect {
@@ -1087,7 +1088,9 @@ private fun PhoenixOSHome() {
                     localModelRuntime = localModelRuntime,
                     styleProfile = styleProfile,
                     onImportHistory = { selectedSection = "Conversations" },
-                    onNavigate = { destination -> selectedSection = destination }
+                    onNavigate = { destination -> selectedSection = destination },
+                    initialContactId = requestedAiContactId,
+                    onInitialContactConsumed = { requestedAiContactId = null }
                 )
             }
             if (selectedSection == "Communication Profile") item {
@@ -1473,7 +1476,16 @@ private fun PhoenixOSHome() {
             }
             if (selectedSection == "Conversations") item { ConversationArchiveCard() }
             if (selectedSection == "People") item { VCardImportCard() }
-            if (selectedSection == "People") item { ContactsManagerCard(initialContactId = requestedProfileId, onProfileOpened = { requestedProfileId = null }) }
+            if (selectedSection == "People") item {
+                ContactsManagerCard(
+                    initialContactId = requestedProfileId,
+                    onProfileOpened = { requestedProfileId = null },
+                    onOpenLocalAiForPerson = { contactId ->
+                        requestedAiContactId = contactId
+                        selectedSection = "Local AI"
+                    }
+                )
+            }
             if (selectedSection == "Relationship Map") item { RelationshipMapCard(onOpenPerson = { contactId -> requestedProfileId = contactId; selectedSection = "People" }) }
             if (selectedSection == "Settings") item {
                 LocalModelSettingsCard(localModelRuntime)

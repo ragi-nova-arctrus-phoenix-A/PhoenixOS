@@ -183,7 +183,11 @@ internal fun popProfileNavigationTarget(
 }
 
 @Composable
-internal fun ContactsManagerCard(initialContactId: String? = null, onProfileOpened: () -> Unit = {}) {
+internal fun ContactsManagerCard(
+    initialContactId: String? = null,
+    onProfileOpened: () -> Unit = {},
+    onOpenLocalAiForPerson: (String) -> Unit = {}
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var contacts by remember { mutableStateOf<List<ContactIdentity>>(emptyList()) }
@@ -496,6 +500,10 @@ internal fun ContactsManagerCard(initialContactId: String? = null, onProfileOpen
                         ProfileStat("Messages", totalMessages.toString(), Modifier.weight(1f))
                         ProfileStat("Labels", linked.size.toString(), Modifier.weight(1f))
                     }
+                    OutlinedButton(
+                        onClick = { onOpenLocalAiForPerson(person.contactId) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Open this person in Local AI") }
                     if (person.phoneNumbers.isNotBlank() || person.emailAddresses.isNotBlank() || person.organization.isNotBlank() || person.notes.isNotBlank()) {
                         Text("Address book details", style = MaterialTheme.typography.titleSmall)
                         if (person.organization.isNotBlank()) Text("Organisation: ${person.organization}", style = MaterialTheme.typography.bodySmall)
