@@ -198,7 +198,7 @@ internal fun relationshipMapAccessibilityDescription(
 ): String {
     val confirmedCount = relationshipMapDisplayLinks(links).size
     val selectedName = people.firstOrNull { it.contactId == selectedPersonId }?.displayName
-    val selection = selectedName?.let { "$" + "it is selected." } ?: "No person is selected."
+    val selection = selectedName?.let { name -> name + " is selected." } ?: "No person is selected."
     return "Relationship network. " + people.size + " people and " + confirmedCount + " confirmed connections. " + selection + " " +
         "Use the Select a person list below to choose someone and inspect their confirmed neighbours."
 }
