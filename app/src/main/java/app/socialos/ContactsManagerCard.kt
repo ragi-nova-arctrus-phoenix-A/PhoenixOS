@@ -949,6 +949,12 @@ internal fun ContactsManagerCard(
                     HorizontalDivider()
                     Text("Recurring topics and evidence", style = MaterialTheme.typography.titleSmall)
                     Text("Recurring-topic observations use transparent on-device matching and include exact source messages. No personality or feelings are inferred.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ProfileStat("Observations", profileInsights.size.toString(), Modifier.weight(1f))
+                        ProfileStat("Evidence", profileEvidence.values.sumOf { it.size }.toString(), Modifier.weight(1f))
+                        ProfileStat("Pending review", pendingProfileUpdates.size.toString(), Modifier.weight(1f))
+                    }
+                    Text("Evidence is kept separate from your corrections. Review each source message before relying on an observation.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Button(
                         onClick = {
                             scope.launch {
