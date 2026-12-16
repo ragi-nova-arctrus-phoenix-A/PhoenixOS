@@ -94,7 +94,7 @@
 - [~] Filter relationships by confirmed relationship label (PR #110 adds filter chips and filtered graph projection; CI pending)
 - [~] Tap a person to open their profile (direct map-to-People profile navigation added in PR #105; CI pending)
 - [~] Tap a connection to inspect details (existing edge selection opens its confirmed label, note and creation date; PR #140 adds direct navigation to either endpoint profile; device verification pending)
-- [~] Manual corrections and hiding (existing relationship records can be edited; PR #146 adds a confirmation step before deleting a manually confirmed link and direct edit/remove actions from edge details; device verification pending)
+- [~] Manual corrections and hiding (existing relationship records can be edited; PR #146 adds a confirmation step before deleting a manually confirmed link and direct edit/remove actions from edge details; corrected-head test-only CI passed on run `49885692104`; physical-device verification remains pending)
 - [~] Navigate larger networks in bounded 18-person pages (PR #130 adds paged map projections and Previous/Next controls; CI/device verification pending)
 - [~] Indicate confirmed links that continue across map pages (PR #135 adds a deduplicated off-page connection notice; CI/device verification pending)
 - [ ] Larger-network layout and performance improvements
@@ -649,3 +649,5 @@ This is separate from ordinary reply generation.
 
 
 - PR #147 (`work/relationship-map-accessibility-batch2`) adds TalkBack semantics to the interactive relationship canvas, announces visible people and unique confirmed connections plus the selected person, and gives zoom controls explicit accessible names. Unit coverage checks duplicate/invalid link exclusion and selected/unselected descriptions. Test-only CI pending; no APK or artifact. Full app-wide accessibility and physical-device verification remain outstanding.
+
+- PR #146 corrected-head verification passed: test-only run `49885692104` completed unit tests and instrumentation-test source compilation successfully after updating two paginated DAO calls in the deletion instrumentation test. No APK or artifact. Physical-device verification remains outstanding.
