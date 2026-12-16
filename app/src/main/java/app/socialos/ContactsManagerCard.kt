@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import app.socialos.data.ContactIdentity
+import app.socialos.data.ContactSourceImport
 import app.socialos.data.ParticipantCandidate
 import app.socialos.data.ParticipantContactLink
 import app.socialos.data.RelationshipLink
@@ -177,6 +178,7 @@ internal fun ContactsManagerCard(initialContactId: String? = null, onProfileOpen
     var viewingProfile by remember { mutableStateOf<ContactIdentity?>(null) }
     var profileNavigationStack by remember { mutableStateOf<List<String>>(emptyList()) }
     var profileMessages by remember { mutableStateOf<List<app.socialos.data.ContactMessagePreview>>(emptyList()) }
+    var profileImportSources by remember { mutableStateOf<List<ContactSourceImport>>(emptyList()) }
     var profileMessagesLoading by remember { mutableStateOf(false) }
     var profileMessagesLoadingMore by remember { mutableStateOf(false) }
     var profileMessagesHasMore by remember { mutableStateOf(false) }
@@ -229,6 +231,7 @@ internal fun ContactsManagerCard(initialContactId: String? = null, onProfileOpen
     LaunchedEffect(viewingProfile?.contactId) {
         val contactId = viewingProfile?.contactId
         profileMessages = emptyList()
+        profileImportSources = emptyList()
         profileMessageQuery = ""
         profileMessageDirection = ProfileMessageDirection.ALL
         profileMessagesLoadingMore = false
@@ -243,6 +246,11 @@ internal fun ContactsManagerCard(initialContactId: String? = null, onProfileOpen
         pendingUpdateMessages = emptyMap()
         analysisStatus = ""
         profileMessagesLoading = contactId != null
+        profileImportSources = if (contactId == null) emptyList() else runCatchingCancellable {
+            DatabaseAccess.scope.withAccess {
+                LocalDatabase.get(context).archiveDao().contactImportSources(contactId)
+            }
+        }.getOrDefault(emptyList())
         profileMessages = if (contactId == null) emptyList() else runCatchingCancellable {
             DatabaseAccess.scope.withAccess {
                 LocalDatabase.get(context).archiveDao().contactMessagesPage(contactId, PROFILE_MESSAGE_PAGE_SIZE, null, null)
@@ -516,6 +524,23 @@ internal fun ContactsManagerCard(initialContactId: String? = null, onProfileOpen
                                 entries.forEach { entry ->
                                     Text("${entry.senderLabel} · ${entry.messageCount} messages", style = MaterialTheme.typography.bodySmall)
                                 }
+                            }
+                        }
+                    }
+                    HorizontalDivider()
+                    Text("Source files behind this profile", style = MaterialTheme.typography.titleSmall)
+                    if (profileImportSources.isEmpty()) {
+                        Text("No source files are currently linked to this person. Sources appear here after you confirm a sender-label link.", style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        Text("Only imports from conversations where you explicitly linked this sender are shown. Latest 50 source records at most.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        profileImportSources.forEach { source ->
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(source.sourceLabel, style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    "${source.platform} · ${source.conversationLabel} · sender “${source.senderLabel}” · ${source.messageCount} exported messages · ${java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(source.importedAt))}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
                     }
