@@ -431,7 +431,11 @@ internal fun LocalAiHomeScreen(
                                 }
                                 if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
                                 val selected = LocalContextEngine.build(recent + historical, retrievalFocus, maxMessages = 32, maxCharacters = 8_000)
-                                val personContext = DatabaseAccess.scope.withAccess {
+                                val personPreferences = context.getSharedPreferences("phoenixos_ai", Context.MODE_PRIVATE)
+                                val includePersonContext = PersonContextPreference.decode(
+                                    if (personPreferences.contains(PersonContextPreference.STORAGE_KEY)) personPreferences.getBoolean(PersonContextPreference.STORAGE_KEY, true) else null
+                                )
+                                val personContext = if (!includePersonContext) emptyList() else DatabaseAccess.scope.withAccess {
                                     LocalDatabase.get(context).archiveDao().promptInsightsForContact(person.contactId)
                                 }
                                 val media = if (selected.messages.isEmpty()) emptyList() else DatabaseAccess.scope.withAccess {
