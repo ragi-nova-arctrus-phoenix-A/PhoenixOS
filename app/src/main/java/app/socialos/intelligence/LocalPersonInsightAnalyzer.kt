@@ -85,7 +85,7 @@ object LocalPersonInsightAnalyzer {
                         now,
                         latestObservedAt[index]
                     ),
-                    evidence[index].toList()
+                    evidence[index].sortedWith(compareBy<PersonInsightEvidence> { it.observedAt }.thenBy { it.messageId })
                 )
             }
         }
