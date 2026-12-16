@@ -77,4 +77,35 @@ class RelationshipMapDuplicateAuditTest {
         assertEquals(listOf(duplicate), relationshipMapDisplayLinks(listOf(duplicate, duplicate)))
         assertEquals(2, relationshipPairDuplicateCounts(listOf(duplicate, duplicate))["a" to "b"])
     }
+    @Test
+    fun confirmedConnectionCountExcludesDuplicatesMalformedAndMissingPeople() {
+        val people = listOf(
+            app.socialos.data.ContactIdentity("a", "Aarav", 1L, 1L),
+            app.socialos.data.ContactIdentity("b", "Mira", 1L, 1L),
+            app.socialos.data.ContactIdentity("c", "Kabir", 1L, 1L)
+        )
+        val links = listOf(
+            link("a", "b"),
+            link("b", "a"),
+            link("b", "c"),
+            link("a", "missing"),
+            link("", "c"),
+            link("c", "c")
+        )
+
+        assertEquals(2, relationshipMapConfirmedConnectionCount(people, links))
+        assertEquals(1, relationshipMapMissingEndpointCount(people, links))
+    }
+
+    @Test
+    fun missingEndpointCountDoesNotTreatMalformedOrDuplicateRowsAsMissingPeople() {
+        val people = listOf(
+            app.socialos.data.ContactIdentity("a", "Aarav", 1L, 1L),
+            app.socialos.data.ContactIdentity("b", "Mira", 1L, 1L)
+        )
+        val links = listOf(link("a", "b"), link("b", "a"), link("", "unknown"), link("x", "x"))
+
+        assertEquals(0, relationshipMapMissingEndpointCount(people, links))
+    }
+
 }
