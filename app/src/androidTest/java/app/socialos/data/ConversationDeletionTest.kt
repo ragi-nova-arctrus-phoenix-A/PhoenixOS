@@ -178,6 +178,114 @@ class ConversationDeletionTest {
         }
     }
 
+    @Test
+    fun deletingOneSourceKeepsSharedMessagesAndCleansOnlyOrphanedEvidence() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val databaseName = "source-delete-${UUID.randomUUID()}.db"
+        var openedDatabase: app.socialos.security.SocialDatabase? = null
+        try {
+            val db = DatabaseAccess.scope.withAccess {
+                LocalDatabase.get(context, databaseName).also {
+                    openedDatabase = it
+                    it.openHelper.writableDatabase
+                }
+            }
+            val archive = db.archiveDao()
+            val messages = db.messageDao()
+            lateinit var sharedId: Long
+            lateinit var uniqueFirstId: Long
+            lateinit var uniqueSecondId: Long
+            DatabaseAccess.scope.withAccess {
+                archive.createContact(ContactIdentity("person-a", "Asha", 1L, 1L))
+                archive.createContact(ContactIdentity("person-b", "Ravi", 1L, 1L))
+                archive.upsertConversation("shared-chat", "WhatsApp", "Shared conversation", 100L, 200L)
+                archive.insertImport(SourceImport("source-one", "WhatsApp", "shared-chat", "first.txt", "hash-one", 100L, 2))
+                archive.insertImport(SourceImport("source-two", "WhatsApp", "shared-chat", "second.txt", "hash-two", 200L, 2))
+                archive.saveAliases(listOf(
+                    ParticipantAlias("shared-chat", "Asha", false, 1L),
+                    ParticipantAlias("shared-chat", "Temporary", false, 1L),
+                    ParticipantAlias("shared-chat", "Ravi", false, 1L)
+                ))
+                archive.confirmParticipantContactLink(ParticipantContactLink("shared-chat", "Asha", "person-a", 1L))
+                archive.confirmParticipantContactLink(ParticipantContactLink("shared-chat", "Temporary", "person-b", 1L))
+                archive.saveRelationshipLink(RelationshipLink("person-a", "person-b", "Friend", "Manual link", 1L))
+
+                sharedId = messages.insert(SocialMessage(platform = "WhatsApp", sender = "Asha", body = "Shared meeting plan", receivedAt = 10L, conversationKey = "shared-chat"))
+                uniqueFirstId = messages.insert(SocialMessage(platform = "WhatsApp", sender = "Temporary", body = "Only in first source", receivedAt = 11L, conversationKey = "shared-chat"))
+                uniqueSecondId = messages.insert(SocialMessage(platform = "WhatsApp", sender = "Ravi", body = "Only in second source", receivedAt = 12L, conversationKey = "shared-chat"))
+                archive.linkMessageSource(MessageSource(sharedId, "source-one"))
+                archive.linkMessageSource(MessageSource(sharedId, "source-two"))
+                archive.linkMessageSource(MessageSource(uniqueFirstId, "source-one"))
+                archive.linkMessageSource(MessageSource(uniqueSecondId, "source-two"))
+                archive.upsertParticipants(listOf(
+                    ConversationParticipant("shared-chat", "Asha", 1),
+                    ConversationParticipant("shared-chat", "Temporary", 1),
+                    ConversationParticipant("shared-chat", "Ravi", 1)
+                ))
+
+                archive.savePersonInsight(PersonInsight("source-insight", "person-a", "Plans", "Discusses plans", 0.8f, "observed", "active", 1L, 2L, 2L))
+                archive.addPersonInsightEvidence(PersonInsightEvidence("source-insight", sharedId, "shared-chat", 10L))
+                archive.addPersonInsightEvidence(PersonInsightEvidence("source-insight", uniqueFirstId, "shared-chat", 11L))
+                archive.savePendingPersonInsightUpdate(PendingPersonInsightUpdate("source-insight", "A new plan", 0.9f, uniqueFirstId.toString(), 12L, "pending"))
+                archive.savePendingPersonInsightUpdateEvidence(listOf(PendingPersonInsightUpdateEvidence("source-insight", uniqueFirstId, "shared-chat", 12L)))
+                archive.recordConversationMemoryBatch("shared-chat", listOf(
+                    ConversationMemoryMessageTerms(sharedId, 10L, listOf("meeting")),
+                    ConversationMemoryMessageTerms(uniqueFirstId, 11L, listOf("meeting")),
+                    ConversationMemoryMessageTerms(uniqueSecondId, 12L, listOf("meeting"))
+                ))
+            }
+
+            val result = DatabaseAccess.scope.withAccess {
+                archive.deleteSourceImportData("source-one")
+            }
+            assertEquals(SourceImportDeletionResult(1, 1, false), result)
+
+            DatabaseAccess.scope.withAccess {
+                val sql = db.openHelper.readableDatabase
+                assertEquals(0, count(sql, "SELECT COUNT(*) FROM source_imports WHERE importId='source-one'"))
+                assertEquals(1, count(sql, "SELECT COUNT(*) FROM source_imports WHERE importId='source-two'"))
+                assertEquals(1, count(sql, "SELECT COUNT(*) FROM social_messages WHERE id=$sharedId"))
+                assertEquals(0, count(sql, "SELECT COUNT(*) FROM social_messages WHERE id=$uniqueFirstId"))
+                assertEquals(1, count(sql, "SELECT COUNT(*) FROM social_messages WHERE id=$uniqueSecondId"))
+                assertEquals(1, count(sql, "SELECT COUNT(*) FROM message_sources WHERE messageId=$sharedId AND importId='source-two'"))
+                assertEquals(0, count(sql, "SELECT COUNT(*) FROM message_sources WHERE importId='source-one'"))
+                assertEquals(1, count(sql, "SELECT COUNT(*) FROM conversation_participants WHERE conversationKey='shared-chat' AND senderLabel='Asha' AND messageCount=1"))
+                assertEquals(0, count(sql, "SELECT COUNT(*) FROM conversation_participants WHERE conversationKey='shared-chat' AND senderLabel='Temporary'"))
+                assertEquals(1, count(sql, "SELECT COUNT(*) FROM participant_aliases WHERE conversationKey='shared-chat' AND senderLabel='Asha'"))
+                assertEquals(0, count(sql, "SELECT COUNT(*) FROM participant_aliases WHERE conversationKey='shared-chat' AND senderLabel='Temporary'"))
+                assertEquals(1, count(sql, "SELECT COUNT(*) FROM participant_contact_links WHERE conversationKey='shared-chat' AND senderLabel='Asha'"))
+                assertEquals(0, count(sql, "SELECT COUNT(*) FROM participant_contact_links WHERE conversationKey='shared-chat' AND senderLabel='Temporary'"))
+                assertEquals(1, count(sql, "SELECT COUNT(*) FROM person_insight_evidence WHERE insightId='source-insight' AND messageId=$sharedId"))
+                assertEquals(0, count(sql, "SELECT COUNT(*) FROM person_insight_evidence WHERE insightId='source-insight' AND messageId=$uniqueFirstId"))
+                assertEquals(1, count(sql, "SELECT COUNT(*) FROM pending_person_insight_updates WHERE insightId='source-insight' AND status='dismissed'"))
+                assertEquals(0, count(sql, "SELECT COUNT(*) FROM pending_person_insight_update_evidence WHERE insightId='source-insight'"))
+                assertEquals(2, count(sql, "SELECT indexedMessageCount FROM conversation_memory_index WHERE conversationKey='shared-chat'"))
+                assertEquals(2, count(sql, "SELECT occurrenceCount FROM conversation_memory_terms WHERE conversationKey='shared-chat' AND term='meeting'"))
+                assertEquals(200, count(sql, "SELECT firstImportedAt FROM conversations WHERE conversationKey='shared-chat'"))
+                assertEquals(200, count(sql, "SELECT lastImportedAt FROM conversations WHERE conversationKey='shared-chat'"))
+                assertEquals(1, count(sql, "SELECT COUNT(*) FROM relationship_links WHERE personAId='person-a' AND personBId='person-b'"))
+                assertEquals(2, count(sql, "SELECT COUNT(*) FROM contact_identities"))
+            }
+
+            val finalResult = DatabaseAccess.scope.withAccess {
+                archive.deleteSourceImportData("source-two")
+            }
+            assertEquals(SourceImportDeletionResult(2, 0, true), finalResult)
+            DatabaseAccess.scope.withAccess {
+                val sql = db.openHelper.readableDatabase
+                assertEquals(0, count(sql, "SELECT COUNT(*) FROM conversations WHERE conversationKey='shared-chat'"))
+                assertEquals(0, count(sql, "SELECT COUNT(*) FROM social_messages WHERE conversationKey='shared-chat'"))
+                assertEquals(1, count(sql, "SELECT COUNT(*) FROM relationship_links"))
+                assertEquals(2, count(sql, "SELECT COUNT(*) FROM contact_identities"))
+            }
+        } finally {
+            if (openedDatabase != null) {
+                DatabaseAccess.scope.withMaintenance { LocalDatabase.closeForMaintenance() }
+            }
+            context.deleteDatabase(databaseName)
+        }
+    }
+
     private fun count(database: SupportSQLiteDatabase, query: String): Int =
         database.query(query).use { cursor ->
             assertTrue(cursor.moveToFirst())
