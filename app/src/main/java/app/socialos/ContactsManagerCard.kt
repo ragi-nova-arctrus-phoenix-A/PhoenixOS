@@ -291,10 +291,11 @@ internal fun ContactsManagerCard(
         }
         profileImportPlatformsLoading = true
         profileImportPlatformsError = null
-        val result = try {
-            DatabaseAccess.scope.withAccess {
+        val result: Pair<List<String>, String?> = try {
+            val platforms = DatabaseAccess.scope.withAccess {
                 LocalDatabase.get(context).archiveDao().contactImportPlatforms(requestedContactId)
-            } to null
+            }
+            platforms to null
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -359,7 +360,6 @@ internal fun ContactsManagerCard(
         profileImportSources = emptyList()
         profileImportPlatforms = emptyList()
         profileImportPlatformsError = null
-        profileImportPlatformsLoading = contactId != null
         profileImportSourcesHasMore = false
         profileImportSourcesLoadingMore = false
         profileImportPlatformFilter = null
