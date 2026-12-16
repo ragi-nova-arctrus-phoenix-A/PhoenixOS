@@ -1028,7 +1028,7 @@ internal fun ContactsManagerCard(
                         else -> profileInsights.forEach { insight ->
                             val evidence = profileEvidence[insight.insightId].orEmpty()
                             val sourceNames = evidence.mapNotNull { item -> candidates.firstOrNull { it.conversationKey == item.conversationKey }?.conversationLabel }.distinct()
-                            Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
+                            Surface(modifier = Modifier.fillMaxWidth().animateContentSize(), color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
                                 Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(insight.category, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
