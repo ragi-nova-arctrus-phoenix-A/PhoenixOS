@@ -29,7 +29,7 @@ class WhatsAppMediaZipReaderTest {
         val dir = Files.createTempDirectory("phoenix-zip-test").toFile()
         try {
             val zip = createZip(dir, "café.jpg" to "image-bytes")
-            val decomposedName = "cafe\\u0301.jpg"
+            val decomposedName = "cafe\u0301.jpg"
             val result = WhatsAppMediaZipReader.inspect(zip, listOf(decomposedName))
             assertEquals(MediaZipMatch.Available("café.jpg", 11L), result[decomposedName])
         } finally {
