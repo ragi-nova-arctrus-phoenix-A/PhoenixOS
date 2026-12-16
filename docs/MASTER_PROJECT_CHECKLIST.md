@@ -606,3 +606,6 @@ This is separate from ordinary reply generation.
 
 
 - PR #114 (`work/archive-import-provenance-panel`) adds a per-conversation Import sources panel showing each recorded source filename, platform, import timestamp and exported message count. The DAO query is scoped to the selected conversation and sorts newest imports first. Added an instrumentation regression test for conversation scoping, ordering and empty results. Also removes an outdated README statement that Instagram was deferred. Test-only CI pending; no APK or artifacts. Device visual verification remains outstanding.
+
+
+- PR #115 (`work/meta-full-export-zip-import`) adds bounded, in-memory extraction of Meta Download Your Information ZIP archives. Only `messages/inbox/**/message_*.json` thread files are selected; unrelated JSON, photos and other media are ignored. Limits: 50 MB compressed archive, 150 MB total expanded bytes, 5,000 inspected ZIP entries, 200 thread files and 20 MB per JSON. Extracted files are never written to disk. Each thread is parsed/imported independently; malformed thread JSON does not block other valid threads. Added ZIP reader unit tests for extraction scope, unrelated-file filtering, missing threads and archive size. Test-only CI pending; no APK or artifacts. Device testing with real Meta ZIP exports remains outstanding.
