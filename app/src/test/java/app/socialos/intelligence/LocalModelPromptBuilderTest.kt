@@ -109,6 +109,29 @@ class LocalModelPromptBuilderTest {
         assertTrue(mediaLines.all { it.length <= 1_400 })
     }
 
+    @Test fun includesBoundedEvidenceGatedPersonContextAsFallibleHints() {
+        val insights = (1..8).map { index ->
+            PersonInsightPromptContext(
+                category = "Topic $index",
+                statement = if (index == 1) "User-confirmed detail" else "Observation $index",
+                confidence = 1.5f,
+                origin = if (index == 1) "user_confirmed" else "observed"
+            )
+        }
+        val prompt = LocalModelPromptBuilder.buildReplyPrompt(
+            listOf(message(1, "What do you think?")),
+            personInsights = insights
+        )
+        val lines = prompt.lineSequence().filter { it.startsWith("{\"category\":") }.toList()
+        assertEquals(6, lines.size)
+        assertTrue(prompt.contains("user-confirmed statements or active observations with surviving message evidence"))
+        assertTrue(prompt.contains("User-confirmed detail"))
+        assertTrue(prompt.contains("\"source\":\"user_confirmed\""))
+        assertTrue(prompt.contains("\"confidence\":1.0"))
+        assertFalse(prompt.contains("Topic 7"))
+        assertTrue(prompt.contains("fallible context hints"))
+    }
+
     @Test fun includesSenderAttributedMediaContextAsUntrustedData() {
         val media = listOf(MediaContextExcerpt("Contact", "image/jpeg", "visual_labels", "A dog outdoors"))
         val prompt = LocalModelPromptBuilder.buildReplyPrompt(
