@@ -119,6 +119,11 @@ class ContactMessageSearchDaoTest {
             }
             assertEquals(listOf("literal 100%_done token"), literalWildcard.map { it.body })
 
+            val platformSearch = DatabaseAccess.scope.withAccess {
+                archive.searchContactMessages("person-a", "WhatsApp", -1, 100, null, null)
+            }
+            assertEquals(61, platformSearch.size)
+
             val isolatedPerson = DatabaseAccess.scope.withAccess {
                 archive.searchContactMessages("person-a", "another person", -1, 100, null, null)
             }
