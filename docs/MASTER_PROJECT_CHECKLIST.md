@@ -241,11 +241,13 @@ This is separate from ordinary reply generation.
 ## 6. Messaging platform integrations
 
 ### Telegram
+- [~] Contacts-only Telegram Desktop JSON import (PR #163 imports bounded contact name/phone fields only; rejects exports containing chat collections; does not add message content to any PhoenixOS AI/intelligence pipeline; test-only CI passed; real-export/device verification pending)
 - [~] TDLib integration investigation (technical feasibility confirmed; Telegram API Terms section 1.5 blocks feeding Telegram data into PhoenixOS AI pending written clarification/permission)
-- [ ] Properly authorised account connection
-- [ ] Conversation history
-- [ ] Live updates
-- [ ] Optional explicitly enabled sending
+- [D] Telegram message/history import, account connection, live sync, AI analysis, relationship evidence and reply generation (excluded from current scope; do not implement unless the user explicitly revisits the decision and the applicable policy gate is resolved)
+- [ ] Properly authorised account connection (not in active scope)
+- [ ] Conversation history (not in active scope)
+- [ ] Live updates (not in active scope)
+- [ ] Optional explicitly enabled sending (not in active scope)
 - [ ] Clear capability and permission disclosure
 
 ### WhatsApp
@@ -286,7 +288,7 @@ This is separate from ordinary reply generation.
 - [x] Import provenance foundation
 - [x] Temporary media safeguards
 - [ ] Secure database-key lifecycle
-- [ ] Password-protected complete data wipe
+- [~] Complete local-data wipe (PR #164 requires Android device-credential re-authentication plus typed ERASE confirmation; deletes the encrypted database/SQLite sidecars before the wrapped key and Keystore alias; clears only PhoenixOS-owned temporary media; test-only CI passed, device verification pending. This is Android screen-lock authentication, not a separate PhoenixOS password.)
 - [ ] Per-source consent
 - [~] Per-source revocation (PR #117 adds transactional deletion with shared-message retention, message-derived evidence cleanup, sender projection refresh and explicit confirmation; PR #118 adds a pre-confirmation unique/shared-message impact preview with atomic recheck; test-only run `49815098420` passed; device verification pending)
 - [~] Per-conversation deletion (implementation added in PR #102; latest test-only CI pending)
@@ -352,6 +354,64 @@ This is separate from ordinary reply generation.
 - [ ] Accessibility checks
 - [ ] Final release validation
 
+## Preserved user requirements and project guardrails
+
+> This section is a durable engineering handoff distilled from the user's important project instructions. It is intentionally not a transcript of private chats. These constraints take precedence over older exploratory ideas where the two conflict. Keep this section current when the user changes direction.
+
+### Product purpose and privacy boundary
+- The product is an Android-first, local social-conversation assistant. Its primary job is to understand authorised conversation history, build user-controlled people/relationship context, and suggest replies.
+- Preserve the user's explicit privacy requirement: **No outbound conversation data.** Conversation content, identities, imported media and derived private insights must remain on-device. Do not send them to PhoenixOS servers, cloud AI, remote storage, analytics, advertising systems or third-party services.
+- Do not introduce telemetry, ads, crash reporting, remote diagnostics or content uploads without an explicit product/privacy decision from the user.
+- Use documented, authorised platform interfaces and user-selected exports only. Never use private-database/key/backup extraction, cookie or session scraping, accessibility-service surveillance, self-bots, covert notification capture or business-account conversion as a shortcut.
+- Do not claim unsupported access. If a platform capability is unavailable or policy-blocked, label it unsupported/deferred instead of shipping a misleading partial connector.
+
+### Platform scope and hard exclusions
+- WhatsApp: support authorised TXT/ZIP exports and robust cumulative import. Do not assume personal-account live sync is available; keep it a separately investigated capability.
+- Instagram and Messenger: support user-selected Meta export JSON/ZIP files. Instagram was re-added for export-based support after the user confirmed export availability; do not require conversion to a business account. Live API access remains a separate feasibility question.
+- Telegram: the current decision is **contacts-only, non-AI import**. The bounded Telegram Desktop contacts JSON importer may read contact name/phone fields only. Reject chat/message collections. Telegram messages, chat history and message-derived data must not enter AI prompts, summaries, search/context indexes, writing-style analysis, relationship evidence, insight generation or reply suggestions. No TDLib account login, message sync, live updates or sending in the current scope. Revisit only after the user explicitly changes scope and the relevant Telegram policy question is resolved in writing/reviewed.
+- Discord: dropped from the product scope; do not revive without an explicit user decision.
+- Google Messages: preserve Google Messages as the user's default messaging app. Current supported direction is user-selected SMS Backup & Restore XML snapshot import only; do not claim direct Google Messages access, MMS/RCS history, RCS sending or a need to take over the SMS role.
+- Distinguish imported history, live sync, attachments/media access and message sending in every connector capability disclosure.
+
+### Import, identity and data integrity
+- Imports are cumulative: a new export must add/reconcile with existing history, not replace a person's prior imported conversations.
+- Make imports idempotent and duplicate-safe; preserve source provenance; handle renamed export files and matching conversations by content/identity rather than filename alone; bound archive sizes, entries, message counts and media processing.
+- Establish the user's own identity once from the names found in imported data, with explicit user selection. Persist that mapping; do not repeatedly prompt or show the user's own aliases as another contact.
+- Never automatically merge people. Require explicit user confirmation for identity/contact matching, preserve corrections and make self-exclusion consistent across profiles, maps, search and analysis.
+- Parse screenshots as conversations and merge them only when they can be matched to a known person; do not silently create duplicate identities from uncertain screenshots.
+- Associate media with the correct conversation/person using bounded metadata or temporary processing. Do not retain large media files unnecessarily; clean PhoenixOS-owned temporary cache safely and regularly.
+- App updates and database migrations must preserve existing user data. Backup/restore is suspended separately below and is not a workaround to implement.
+
+### Language, AI and intelligence behaviour
+- Keep the app UI and default AI responses in English. The local model should understand Hindi and Hinglish, but must not switch output to Hindi/Hinglish unless the user explicitly asks for a Hinglish reply or another language.
+- Local AI should analyse imported/current eligible conversations and recommend or draft replies. Do not silently send messages or add background/autonomous sending. Any future send capability must be separately supported, user-initiated and clearly confirmed.
+- Local AI/model processing must remain on-device. Models are user-selected/imported, stored privately, switchable from Settings, and excluded from the APK. Do not auto-download models.
+- Preserve model compatibility and memory constraints, including investigation of Qwen3 0.6B LiteRT-LM (.litertlm) and suitable speech/transcription processing. Do not claim a model works on a target phone until it has been tested there.
+- People Intelligence Cards should provide evidence-backed context: known facts, communication patterns, recurring topics, relationship context and links to relevant conversations. Clearly distinguish user-confirmed corrections from machine observations and surface genuinely new proposed updates for review.
+- **Invariant:** never silently overwrite a user-confirmed correction with a machine-generated observation. Keep evidence, provenance and uncertainty visible; a style mismatch is not proof that another person used the account.
+- The relationship map should evolve into an interactive honeycomb/network view showing the user's connections and confirmed relationships among other people. Tapping a person should open their People Intelligence profile.
+
+### Experience, accessibility and devices
+- Local AI is the primary home/workspace; supporting areas belong in clear navigation. Keep the approved phoenix artwork/branding and dark-mode direction.
+- A temporary functional UI is not the final design. The finished experience still needs a coordinated visual redesign, polished typography/components, smooth purposeful transitions/animations, accessible touch targets and reduced-motion support.
+- Target devices: Lava Blaze 5G (Android 14, 6 GB RAM, 128 GB storage) and Poco C75 (4 GB RAM, 64 GB storage). Treat the lower-memory Poco as an important compatibility floor; benchmark imports, model loading/inference, map rendering and cache growth on both.
+- Keep cache/storage growth controlled and provide safe cleanup. Do not bundle large model files into APKs.
+
+### Security and data lifecycle
+- Keep the encrypted local database and Android Keystore-backed key lifecycle central to the design. Destructive actions must be explicit, authenticated, accurately scoped and tested; never delete the database key before all database files and SQLite sidecars are confirmed removed.
+- The current full-wipe implementation uses Android device-credential re-authentication plus a typed ERASE confirmation. Do not describe this as a separate PhoenixOS password. Verify the actual wipe on devices before marking it complete.
+- **Backup and restore are suspended indefinitely by explicit user direction.** Do not implement, extend, expose, test, schedule or revive backup/restore, startup restore recovery, restore journals or rollback workflows unless the user explicitly reinstates them.
+- Do not lose existing archive data during ordinary app updates or migrations. This requirement does not authorise backup/restore work.
+
+### Development, repository and release workflow
+- Work in substantial, coherent implementation batches rather than only proposing plans. After meaningful batches, report what changed, what verification actually passed, known limitations and the next implementation lineup. Keep a full roadmap available.
+- This master checklist is the canonical source of truth. Preserve its full structure and historical implementation notes; do not replace it with a shortened summary. Update it alongside the work it tracks and use [x] only after required verification.
+- Multiple focused PRs are acceptable. Keep changes reviewable and verify the latest head SHA. **Never merge an important PR or push directly to main without the user's explicit approval.**
+- Avoid unnecessary GitHub Actions usage and any billing. Prefer test-only CI, batch verification after roughly 7–8 meaningful implementation batches, avoid duplicate/redundant runs, and never generate APK artifacts as a side effect.
+- Do not build or upload APKs unless the user explicitly asks. The separately requested one-time ARM64 debug APK remains tracked in issue #137; it is not permission for recurring APK builds.
+- The repository is public. Never commit personal identifiers, private conversations, credentials, tokens, account data or sensitive user details. This guardrail section must remain technical and non-sensitive.
+
+---
 ## Current implementation / verification notes
 
 - Google Messages / Android Messages feasibility: Android exposes SMS/MMS through the Telephony provider, but Google Play generally requires an app to be the default SMS handler for sensitive SMS access unless a documented exception applies. RCS access is restricted to privileged/system or authorized OEM/carrier integrations; ordinary third-party apps must not claim RCS history or sending. PhoenixOS remains an archive/intelligence companion and has not requested the SMS role or added SMS/RCS permissions. See `docs/GOOGLE_MESSAGES_INTEGRATION_FEASIBILITY.md` and the official Android default-handler, Telephony and AOSP IMS single-registration documentation.
@@ -377,6 +437,9 @@ This is separate from ordinary reply generation.
 - Backup/restore is suspended indefinitely by explicit product direction (2026-12-15). Do not implement, extend, test, schedule, or expose backup/restore, startup recovery coordination, or restore fault-injection work unless the user explicitly reinstates it. No restore UI, startup recovery barrier, or restore coordinator is enabled. Existing journal/key/fingerprint primitives are inert groundwork only and must not be presented as a working backup/restore system.
 
 - A repository-wide scan of all 55 production Kotlin files under `app/src/main/java` on PR #23's stacked head found database access only in the already-migrated caller set (Contacts Manager, Conversation Archive, Local AI, MainActivity, Relationship Map and ConversationMemoryIndexer). Every discovered `LocalDatabase.get` call was inside a `DatabaseAccess.scope.withAccess` block; the accessor itself still enforces the process-wide lease. This is a static call-site audit, not a proof that DAO references never escape their scope; the caller contract still forbids retaining DAOs or launching detached work that outlives the lease.
+
+- PR #163 (work/telegram-contacts-only-import) adds a bounded Telegram Desktop contacts-only JSON import. It reads contact name/phone fields, rejects exports containing chat collections, deduplicates normalized phone numbers, and preserves user-edited contact notes on re-import. Telegram messages remain excluded from all AI, context, search-index, relationship and reply features. Test-only CI passed on source-equivalent head 38e6a70bae50768508b498d8066ae8bbdcda22a7 (run 49907432903); physical-device/real-export verification remains pending. No APK or artifact.
+- PR #164 (work/password-protected-full-database-wipe) adds a Settings wipe guarded by Android device-credential re-authentication and typed ERASE confirmation. It removes PhoenixOS-owned temporary media, closes Room under the exclusive maintenance gate, verifies removal of the encrypted database and SQLite sidecars, then deletes the wrapped key and Keystore alias. It preserves installed local models and appearance settings. Test-only run 49907980041 passed unit tests and instrumentation test-source compilation; device-level authentication/wipe verification remains pending. This uses the Android screen-lock credential, not a separate PhoenixOS password. No APK or artifact.
 
 ## Working rules
 
