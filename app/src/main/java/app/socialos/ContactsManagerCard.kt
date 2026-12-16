@@ -186,7 +186,8 @@ internal fun popProfileNavigationTarget(
 internal fun ContactsManagerCard(
     initialContactId: String? = null,
     onProfileOpened: () -> Unit = {},
-    onOpenLocalAiForPerson: (String) -> Unit = {}
+    onOpenLocalAiForPerson: (String) -> Unit = {},
+    onOpenRelationshipMapForPerson: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -504,6 +505,10 @@ internal fun ContactsManagerCard(
                         onClick = { onOpenLocalAiForPerson(person.contactId) },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Open this person in Local AI") }
+                    OutlinedButton(
+                        onClick = { onOpenRelationshipMapForPerson(person.contactId) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Show this person on relationship map") }
                     if (person.phoneNumbers.isNotBlank() || person.emailAddresses.isNotBlank() || person.organization.isNotBlank() || person.notes.isNotBlank()) {
                         Text("Address book details", style = MaterialTheme.typography.titleSmall)
                         if (person.organization.isNotBlank()) Text("Organisation: ${person.organization}", style = MaterialTheme.typography.bodySmall)
