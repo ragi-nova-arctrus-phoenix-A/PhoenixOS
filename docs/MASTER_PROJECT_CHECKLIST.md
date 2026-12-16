@@ -94,6 +94,7 @@
 - [ ] Tap a connection to inspect details
 - [ ] Manual corrections and hiding
 - [~] Navigate larger networks in bounded 18-person pages (PR #130 adds paged map projections and Previous/Next controls; CI/device verification pending)
+- [~] Indicate confirmed links that continue across map pages (PR #135 adds a deduplicated off-page connection notice; CI/device verification pending)
 - [ ] Larger-network layout and performance improvements
 - [ ] On-device relationship inference
 
