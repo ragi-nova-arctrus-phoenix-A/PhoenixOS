@@ -76,6 +76,16 @@ internal fun relationshipMapOffPageConnectionCount(
 }
 
 
+internal fun relationshipMapPageForContact(
+    people: List<ContactIdentity>,
+    contactId: String,
+    pageSize: Int = 18
+): Int? {
+    if (contactId.isBlank() || pageSize <= 0) return null
+    val index = people.indexOfFirst { it.contactId == contactId }
+    return if (index >= 0) index / pageSize else null
+}
+
 internal data class RelationshipMapProjection(
     val people: List<ContactIdentity>,
     val links: List<RelationshipLink>
@@ -223,11 +233,11 @@ internal fun RelationshipMapCard(
     LaunchedEffect(initialContactId, people, peopleLoaded) {
         val requestedId = initialContactId ?: return@LaunchedEffect
         if (!peopleLoaded) return@LaunchedEffect
-        val index = people.indexOfFirst { it.contactId == requestedId }
-        if (index >= 0) {
+        val targetPage = relationshipMapPageForContact(people, requestedId)
+        if (targetPage != null) {
             searchQuery = ""
             selectedRelationshipFilter = "All"
-            mapPage = index / 18
+            mapPage = targetPage
             selectedId = requestedId
             selectedLink = null
             status = "Selected from the People profile. Confirmed connections are shown on the map."
