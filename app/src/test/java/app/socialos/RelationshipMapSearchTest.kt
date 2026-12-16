@@ -79,6 +79,43 @@ class RelationshipMapSearchTest {
     }
 
     @Test
+    fun relationshipMapPagesThroughEverySavedPersonWithoutRepeatingNodes() {
+        val people = (1..40).map { person("id-$it", "Person $it") }
+        val links = listOf(
+            link("id-18", "id-19"),
+            link("id-19", "id-20"),
+            link("id-37", "id-38")
+        )
+
+        val first = relationshipMapProjection(people, links, "", "All", maxNodes = 18, startIndex = 0)
+        val second = relationshipMapProjection(people, links, "", "All", maxNodes = 18, startIndex = 18)
+        val third = relationshipMapProjection(people, links, "", "All", maxNodes = 18, startIndex = 36)
+
+        assertEquals((1..18).map { "id-$it" }, first.people.map { it.contactId })
+        assertEquals((19..36).map { "id-$it" }, second.people.map { it.contactId })
+        assertEquals((37..40).map { "id-$it" }, third.people.map { it.contactId })
+        assertTrue(first.people.map { it.contactId }.intersect(second.people.map { it.contactId }.toSet()).isEmpty())
+        assertTrue(second.people.map { it.contactId }.intersect(third.people.map { it.contactId }.toSet()).isEmpty())
+        assertTrue(first.links.isEmpty())
+        assertEquals(listOf("id-19" to "id-20"), second.links.map { it.personAId to it.personBId })
+        assertEquals(listOf("id-37" to "id-38"), third.links.map { it.personAId to it.personBId })
+    }
+
+    @Test
+    fun relationshipMapPagingAlsoAppliesAfterSearchAndRelationshipFiltering() {
+        val people = (1..24).map { person("id-$it", "Alex $it") }
+        val links = (1..23).map { link("id-$it", "id-${it + 1}").copy(relationshipLabel = if (it % 2 == 0) "Family" else "Friend") }
+
+        val allMatches = relationshipMapProjection(people, links, "Alex", "Family", maxNodes = 24)
+        val secondPage = relationshipMapProjection(people, links, "Alex", "Family", maxNodes = 18, startIndex = 18)
+
+        assertEquals(24, allMatches.people.size)
+        assertEquals(6, secondPage.people.size)
+        assertEquals(listOf("id-19", "id-20", "id-21", "id-22", "id-23", "id-24"), secondPage.people.map { it.contactId })
+        assertTrue(secondPage.links.all { it.relationshipLabel == "Family" })
+    }
+
+    @Test
     fun mapPanAndZoomTransformIsCenteredAndClamped() {
         val center = Offset(100f, 100f)
         assertEquals(Offset(150f, 100f), transformRelationshipMapPoint(Offset(125f, 100f), center, 2f, Offset.Zero))
