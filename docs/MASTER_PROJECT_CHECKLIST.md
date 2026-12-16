@@ -184,7 +184,7 @@ This is separate from ordinary reply generation.
 - [x] Natural reply style
 - [x] Friendly reply style
 - [x] Thoughtful reply style
-- [ ] Complete three-alternative reply workflow
+- [~] Complete three-alternative reply workflow (three AI/fallback alternatives can be edited in place and copied individually or together; final device UX verification pending)
 - [ ] Improve response quality
 - [ ] Learn user's communication style
 - [ ] Use relationship context appropriately
