@@ -1,0 +1,61 @@
+package app.socialos.connectors.meta
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MetaSelfIdentityPolicyTest {
+    @Test fun preservesPreviouslyConfirmedSelfLabelWhenNoNewSelectionIsProvided() {
+        assertEquals(
+            setOf("Alice"),
+            MetaSelfIdentityPolicy.resolveSelfLabels(
+                participantLabels = listOf("Bob", "Alice"),
+                previouslyConfirmedSelfLabels = listOf("Alice"),
+                selectedSelfSender = ""
+            )
+        )
+    }
+
+    @Test fun appliesExplicitSelectionToMatchingParticipantOnly() {
+        assertEquals(
+            setOf("ＡＬＩＣＥ"),
+            MetaSelfIdentityPolicy.resolveSelfLabels(
+                participantLabels = listOf("Bob", "ＡＬＩＣＥ", "Carol"),
+                previouslyConfirmedSelfLabels = emptyList(),
+                selectedSelfSender = "alice"
+            )
+        )
+    }
+
+    @Test fun keepsMultiplePreviouslyConfirmedAliasesWithoutGuessingNewOnes() {
+        assertEquals(
+            setOf("Alice", "A. User"),
+            MetaSelfIdentityPolicy.resolveSelfLabels(
+                participantLabels = listOf("Alice", "A. User", "Bob"),
+                previouslyConfirmedSelfLabels = listOf("Alice", "A. User"),
+                selectedSelfSender = ""
+            )
+        )
+    }
+
+    @Test fun doesNotInferIdentityFromAnUnconfirmedParticipant() {
+        assertTrue(
+            MetaSelfIdentityPolicy.resolveSelfLabels(
+                participantLabels = listOf("Alice", "Bob"),
+                previouslyConfirmedSelfLabels = emptyList(),
+                selectedSelfSender = ""
+            ).isEmpty()
+        )
+    }
+
+    @Test fun normalizesWhitespaceAndZeroWidthFormattingForMatching() {
+        assertEquals(
+            setOf("\u200BAlice "),
+            MetaSelfIdentityPolicy.resolveSelfLabels(
+                participantLabels = listOf("Bob", "\u200BAlice "),
+                previouslyConfirmedSelfLabels = listOf("Alice"),
+                selectedSelfSender = ""
+            )
+        )
+    }
+}
