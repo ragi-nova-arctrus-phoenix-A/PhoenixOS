@@ -15,14 +15,14 @@ object LocalDataWipe {
         DatabaseAccess.scope.withMaintenance {
             LocalDatabase.closeForMaintenance()
             val databaseFile = context.getDatabasePath(DATABASE_NAME)
-            val deleted = context.deleteDatabase(DATABASE_NAME)
+            context.deleteDatabase(DATABASE_NAME)
             val databaseSidecars = listOf(
                 databaseFile,
                 File(databaseFile.path + "-wal"),
                 File(databaseFile.path + "-shm"),
                 File(databaseFile.path + "-journal")
             )
-            check((deleted || databaseSidecars.none(File::exists)) && databaseSidecars.none(File::exists)) {
+            check(databaseSidecars.none { it.exists() }) {
                 "PhoenixOS could not safely remove every encrypted database file. The database key was retained."
             }
 
