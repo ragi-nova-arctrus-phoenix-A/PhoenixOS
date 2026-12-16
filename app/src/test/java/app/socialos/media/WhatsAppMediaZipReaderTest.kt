@@ -25,6 +25,19 @@ class WhatsAppMediaZipReaderTest {
     }
 
     @Test
+    fun matchesUnicodeFilenamesAcrossCanonicalUnicodeForms() {
+        val dir = Files.createTempDirectory("phoenix-zip-test").toFile()
+        try {
+            val zip = createZip(dir, "café.jpg" to "image-bytes")
+            val decomposedName = "cafe\\u0301.jpg"
+            val result = WhatsAppMediaZipReader.inspect(zip, listOf(decomposedName))
+            assertEquals(MediaZipMatch.Available("café.jpg", 11L), result[decomposedName])
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun reportsDuplicateBasenamesAsAmbiguous() {
         val dir = Files.createTempDirectory("phoenix-zip-test").toFile()
         try {
