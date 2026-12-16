@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.room.withTransaction
 import app.socialos.connectors.meta.MetaMessageExportParser
+import app.socialos.connectors.meta.MetaConversationIdentityPolicy
 import app.socialos.connectors.meta.MetaExportZipReader
 import app.socialos.connectors.meta.MetaExportZipThread
 import app.socialos.connectors.meta.MetaExportParseResult
@@ -112,7 +113,8 @@ internal fun MetaMessageImportCard() {
                             val sourceLabel = if (filename.endsWith(".zip", ignoreCase = true)) {
                                 "$filename · ${threadFile.entryPath}"
                             } else filename
-                            val saved = saveMetaMessageExport(context, platform, sourceLabel, threadFile.json, parsed, selfSender.trim())
+                            val threadIdentity = uri.toString() + if (filename.endsWith(".zip", ignoreCase = true)) "|${threadFile.entryPath}" else ""
+                            val saved = saveMetaMessageExport(context, platform, sourceLabel, threadIdentity, threadFile.json, parsed, selfSender.trim())
                             importedMessages += saved.first
                             importedThreads += saved.second
                             if (saved.second == 0) duplicateFiles++
@@ -173,14 +175,21 @@ private suspend fun saveMetaMessageExport(
     context: Context,
     platform: String,
     filename: String,
+    threadIdentity: String,
     raw: String,
     parsed: MetaExportParseResult,
     selfSender: String
 ): Pair<Int, Int> {
     val sourcePlatform = if (platform == "Facebook Messenger") "Facebook Messenger" else "Instagram"
-    val sortedParticipants = parsed.participants.sortedBy { it.lowercase() }
-    val conversationKey = "${sourcePlatform.lowercase().replace(' ', '-') }:${sha256(parsed.title.lowercase() + "|" + sortedParticipants.joinToString("|"))}"
-    val contentHash = sha256(sourcePlatform + "|" + raw)
+    val conversationKey = MetaConversationIdentityPolicy.createConversationKey(
+        platform = sourcePlatform,
+        sourceIdentity = threadIdentity,
+        title = parsed.title,
+        participants = parsed.participants
+    )
+    // Scope identical file content to its own thread: identical exports in distinct threads
+    // must not collide on the globally unique source-import content hash.
+    val contentHash = sha256(sourcePlatform + "|" + conversationKey + "|" + raw)
     return DatabaseAccess.scope.withAccess {
         val db = LocalDatabase.get(context)
         val archive = db.archiveDao()
