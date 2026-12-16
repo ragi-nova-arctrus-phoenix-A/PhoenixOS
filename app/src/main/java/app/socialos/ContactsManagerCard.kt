@@ -211,6 +211,9 @@ internal fun ContactsManagerCard(
     var profileMessages by remember { mutableStateOf<List<app.socialos.data.ContactMessagePreview>>(emptyList()) }
     var profileImportSources by remember { mutableStateOf<List<ContactSourceImport>>(emptyList()) }
     var profileImportPlatforms by remember { mutableStateOf<List<String>>(emptyList()) }
+    var profileImportPlatformsLoading by remember { mutableStateOf(false) }
+    var profileImportPlatformsError by remember { mutableStateOf<String?>(null) }
+    var profileImportPlatformsRetryToken by remember { mutableIntStateOf(0) }
     var profileImportSourcesHasMore by remember { mutableStateOf(false) }
     var profileImportSourcesLoadingMore by remember { mutableStateOf(false) }
     var profileImportSourceSearchResults by remember { mutableStateOf<List<ContactSourceImport>?>(null) }
@@ -278,6 +281,33 @@ internal fun ContactsManagerCard(
         }
     }
 
+    LaunchedEffect(viewingProfile?.contactId, profileImportPlatformsRetryToken) {
+        val requestedContactId = viewingProfile?.contactId
+        if (requestedContactId == null) {
+            profileImportPlatforms = emptyList()
+            profileImportPlatformsError = null
+            profileImportPlatformsLoading = false
+            return@LaunchedEffect
+        }
+        profileImportPlatformsLoading = true
+        profileImportPlatformsError = null
+        val result: Pair<List<String>, String?> = try {
+            val platforms = DatabaseAccess.scope.withAccess {
+                LocalDatabase.get(context).archiveDao().contactImportPlatforms(requestedContactId)
+            }
+            platforms to null
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyList<String>() to "Couldn't load all source platforms. Retry to refresh the filters."
+        }
+        if (viewingProfile?.contactId == requestedContactId) {
+            profileImportPlatforms = result.first
+            profileImportPlatformsError = result.second
+            profileImportPlatformsLoading = false
+        }
+    }
+
     LaunchedEffect(viewingProfile?.contactId, profileImportPlatformFilter, profileImportSourceQuery, profileImportSourceSearchRetryToken) {
         val requestedContactId = viewingProfile?.contactId ?: return@LaunchedEffect
         val query = profileImportSourceQuery.trim()
@@ -329,6 +359,7 @@ internal fun ContactsManagerCard(
         profileMessages = emptyList()
         profileImportSources = emptyList()
         profileImportPlatforms = emptyList()
+        profileImportPlatformsError = null
         profileImportSourcesHasMore = false
         profileImportSourcesLoadingMore = false
         profileImportPlatformFilter = null
@@ -370,11 +401,6 @@ internal fun ContactsManagerCard(
             }
         }.getOrDefault(emptyList())
         profileImportSources = initialSourcePage.take(PROFILE_IMPORT_SOURCE_PAGE_SIZE)
-        profileImportPlatforms = if (contactId == null) emptyList() else runCatchingCancellable {
-            DatabaseAccess.scope.withAccess {
-                LocalDatabase.get(context).archiveDao().contactImportPlatforms(contactId)
-            }
-        }.getOrDefault(emptyList())
         profileImportSourcesHasMore = initialSourcePage.size > PROFILE_IMPORT_SOURCE_PAGE_SIZE
         profileMessages = if (contactId == null) emptyList() else runCatchingCancellable {
             DatabaseAccess.scope.withAccess {
@@ -687,6 +713,15 @@ internal fun ContactsManagerCard(
                             }
                         }
                         val sourcePlatforms = profileImportPlatforms
+                        if (profileImportPlatformsLoading) {
+                            Text("Loading all linked source platforms…", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        profileImportPlatformsError?.let { message ->
+                            Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                            TextButton(onClick = { profileImportPlatformsRetryToken++ }) {
+                                Text("Retry platform filters")
+                            }
+                        }
                         Row(
                             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
