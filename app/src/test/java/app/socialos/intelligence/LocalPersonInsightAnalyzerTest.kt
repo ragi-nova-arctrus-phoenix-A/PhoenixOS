@@ -89,11 +89,11 @@ class LocalPersonInsightAnalyzerTest {
   assertEquals(1_275, accumulator.processedMessageCount())
  }
 
- @Test fun streamingAnalysisDeduplicatesRepeatedIdsAndBoundsEvidenceToNewestFifty() {
-  val messages = (1L..80L).map { id -> msg(id, "trip planned") }
+ @Test fun streamingAnalysisBoundsEvidenceToNewestFiftyWithoutHistorySizedDedupState() {
+  val messages = (1L..80L).map { id -> msg(id, "trip planned") }.reversed()
   val accumulator = LocalPersonInsightAnalyzer.newAccumulator("contact-a", 99_000)
   accumulator.addNewestFirst(messages.take(40))
-  accumulator.addNewestFirst(messages.drop(20))
+  accumulator.addNewestFirst(messages.drop(40))
 
   val result = accumulator.finish().single()
   assertTrue(result.insight.statement.contains("80 separate messages"))
