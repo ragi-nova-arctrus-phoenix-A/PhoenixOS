@@ -67,6 +67,14 @@ class WhatsAppExportParserTest {
     }
 
     @Test
+    fun extractsUnicodeAttachmentFilenames() {
+        val messages = WhatsAppExportParser.parse(
+            "13/12/26, 9:41 pm - Contact A: फोटो-01.jpg (file attached)"
+        )
+        assertEquals(listOf("फोटो-01.jpg"), messages.single().attachmentFileNames)
+    }
+
+    @Test
     fun doesNotTreatOrdinaryTextAsAnAttachment() {
         val messages = WhatsAppExportParser.parse(
             "13/12/26, 9:41 pm - Contact A: I sent a photo yesterday"
