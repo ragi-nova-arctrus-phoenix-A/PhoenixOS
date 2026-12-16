@@ -107,6 +107,29 @@ internal fun filterContactMessagePreviews(
     }
 }
 
+internal fun isCurrentProfileMessagePageRequest(
+    currentGeneration: Int,
+    requestGeneration: Int,
+    currentContactId: String?,
+    requestedContactId: String
+): Boolean =
+    currentGeneration == requestGeneration &&
+        currentContactId != null &&
+        currentContactId == requestedContactId
+
+internal data class ContactMessagePageSlice(
+    val messages: List<app.socialos.data.ContactMessagePreview>,
+    val hasMore: Boolean
+)
+
+internal fun splitContactMessagePage(
+    rows: List<app.socialos.data.ContactMessagePreview>,
+    pageSize: Int
+): ContactMessagePageSlice {
+    require(pageSize > 0)
+    return ContactMessagePageSlice(rows.take(pageSize), rows.size > pageSize)
+}
+
 internal fun appendContactMessagePage(
     existing: List<app.socialos.data.ContactMessagePreview>,
     nextPage: List<app.socialos.data.ContactMessagePreview>
@@ -209,6 +232,7 @@ internal fun ContactsManagerCard(
     var viewingProfile by remember { mutableStateOf<ContactIdentity?>(null) }
     var profileNavigationStack by remember { mutableStateOf<List<String>>(emptyList()) }
     var profileMessages by remember { mutableStateOf<List<app.socialos.data.ContactMessagePreview>>(emptyList()) }
+    var profileMessagesLoadGeneration by remember { mutableIntStateOf(0) }
     var profileImportSources by remember { mutableStateOf<List<ContactSourceImport>>(emptyList()) }
     var profileImportPlatforms by remember { mutableStateOf<List<String>>(emptyList()) }
     var profileImportPlatformsLoading by remember { mutableStateOf(false) }
@@ -355,6 +379,7 @@ internal fun ContactsManagerCard(
     }
 
     LaunchedEffect(viewingProfile?.contactId) {
+        profileMessagesLoadGeneration += 1
         val contactId = viewingProfile?.contactId
         profileMessages = emptyList()
         profileImportSources = emptyList()
@@ -402,12 +427,14 @@ internal fun ContactsManagerCard(
         }.getOrDefault(emptyList())
         profileImportSources = initialSourcePage.take(PROFILE_IMPORT_SOURCE_PAGE_SIZE)
         profileImportSourcesHasMore = initialSourcePage.size > PROFILE_IMPORT_SOURCE_PAGE_SIZE
-        profileMessages = if (contactId == null) emptyList() else runCatchingCancellable {
+        val initialMessageRows = if (contactId == null) emptyList() else runCatchingCancellable {
             DatabaseAccess.scope.withAccess {
-                LocalDatabase.get(context).archiveDao().contactMessagesPage(contactId, PROFILE_MESSAGE_PAGE_SIZE, null, null)
+                LocalDatabase.get(context).archiveDao().contactMessagesPage(contactId, PROFILE_MESSAGE_PAGE_SIZE + 1, null, null)
             }
         }.getOrDefault(emptyList())
-        profileMessagesHasMore = profileMessages.size == PROFILE_MESSAGE_PAGE_SIZE
+        val initialMessagePage = splitContactMessagePage(initialMessageRows, PROFILE_MESSAGE_PAGE_SIZE)
+        profileMessages = initialMessagePage.messages
+        profileMessagesHasMore = initialMessagePage.hasMore
         profileMessagesLoading = false
         communicationPatternsLoading = contactId != null
         val communicationData = if (contactId == null) null else runCatchingCancellable {
@@ -1403,24 +1430,26 @@ internal fun ContactsManagerCard(
                             onClick = {
                                 if (!profileMessagesLoadingMore) scope.launch {
                                     val requestedContactId = person.contactId
+                                    val requestedGeneration = profileMessagesLoadGeneration
                                     profileMessagesLoadingMore = true
                                     val result = runCatchingCancellable {
                                         val last = profileMessages.lastOrNull()
                                         DatabaseAccess.scope.withAccess {
                                             LocalDatabase.get(context).archiveDao().contactMessagesPage(
                                                 requestedContactId,
-                                                PROFILE_MESSAGE_PAGE_SIZE,
+                                                PROFILE_MESSAGE_PAGE_SIZE + 1,
                                                 last?.receivedAt,
                                                 last?.messageId
                                             )
                                         }
                                     }
-                                    if (viewingProfile?.contactId == requestedContactId) {
-                                        result.onSuccess { nextPage ->
-                                            profileMessages = appendContactMessagePage(profileMessages, nextPage)
-                                            profileMessagesHasMore = nextPage.size == PROFILE_MESSAGE_PAGE_SIZE
-                                        }.onFailure { error ->
-                                            status = error.message ?: "Could not load older messages."
+                                    if (isCurrentProfileMessagePageRequest(profileMessagesLoadGeneration, requestedGeneration, viewingProfile?.contactId, requestedContactId)) {
+                                        result.onSuccess { nextRows ->
+                                            val page = splitContactMessagePage(nextRows, PROFILE_MESSAGE_PAGE_SIZE)
+                                            profileMessages = appendContactMessagePage(profileMessages, page.messages)
+                                            profileMessagesHasMore = page.hasMore
+                                        }.onFailure {
+                                            status = "Could not load older messages. Please try again."
                                         }
                                         profileMessagesLoadingMore = false
                                     }
