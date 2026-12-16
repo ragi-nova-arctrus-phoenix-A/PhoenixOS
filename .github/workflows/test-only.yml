@@ -75,6 +75,7 @@ on:
       - "app/src/test/java/app/socialos/ProfileMessageSearchTest.kt"
       - "app/src/test/java/app/socialos/ProfileMessagePaginationTest.kt"
       - "app/src/androidTest/java/app/socialos/data/ContactMessageSearchDaoTest.kt"
+      - "app/src/androidTest/java/app/socialos/data/ContactImportSourcesDaoTest.kt"
       - "app/src/main/java/app/socialos/ConversationArchiveCard.kt"
       - "docs/MASTER_PROJECT_CHECKLIST.md"
       - "app/src/androidTest/java/app/socialos/data/ConversationDeletionTest.kt"
