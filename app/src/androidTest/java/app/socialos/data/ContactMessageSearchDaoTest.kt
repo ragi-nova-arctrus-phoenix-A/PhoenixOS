@@ -163,4 +163,85 @@ class ContactMessageSearchDaoTest {
             context.deleteDatabase(databaseName)
         }
     }
+    @Test
+    fun fullHistoryAnalysisPagesAreStableAcrossEqualTimestampsAndExcludeUnlinkedRows() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val databaseName = "person-analysis-pages-${UUID.randomUUID()}.db"
+        var openedDatabase: app.socialos.security.SocialDatabase? = null
+        try {
+            val db = DatabaseAccess.scope.withAccess {
+                LocalDatabase.get(context, databaseName).also {
+                    openedDatabase = it
+                    it.openHelper.writableDatabase
+                }
+            }
+            val archive = db.archiveDao()
+            val messages = db.messageDao()
+            DatabaseAccess.scope.withAccess {
+                archive.createContact(ContactIdentity("person-pages", "Peer", 1L, 1L))
+                archive.upsertConversation("chat-pages", "WhatsApp", "Peer chat", 1L, 2L)
+                archive.confirmParticipantContactLink(ParticipantContactLink("chat-pages", "Peer", "person-pages", 2L))
+                for (index in 1..520) {
+                    messages.insert(
+                        SocialMessage(
+                            platform = "WhatsApp",
+                            sender = "Peer",
+                            body = "travel message $index",
+                            receivedAt = 1_000L,
+                            conversationKey = "chat-pages"
+                        )
+                    )
+                }
+                messages.insert(
+                    SocialMessage(
+                        platform = "WhatsApp",
+                        sender = "You",
+                        body = "outgoing must be excluded",
+                        receivedAt = 1_000L,
+                        conversationKey = "chat-pages",
+                        isOutgoing = true
+                    )
+                )
+                messages.insert(
+                    SocialMessage(
+                        platform = "WhatsApp",
+                        sender = "Unlinked participant",
+                        body = "unlinked must be excluded",
+                        receivedAt = 1_000L,
+                        conversationKey = "chat-pages"
+                    )
+                )
+            }
+
+            val collectedIds = mutableListOf<Long>()
+            var beforeReceivedAt: Long? = null
+            var beforeMessageId: Long? = null
+            var page: List<SocialMessage>
+            do {
+                page = DatabaseAccess.scope.withAccess {
+                    archive.incomingMessagesForContactAnalysisPage(
+                        "person-pages", 250, beforeReceivedAt, beforeMessageId
+                    )
+                }
+                collectedIds += page.map { it.id }
+                page.lastOrNull()?.let { last ->
+                    beforeReceivedAt = last.receivedAt
+                    beforeMessageId = last.id
+                }
+            } while (page.size == 250)
+
+            assertEquals(520, collectedIds.size)
+            assertEquals(520, collectedIds.distinct().size)
+            assertEquals(collectedIds.sortedDescending(), collectedIds)
+            assertEquals(520, DatabaseAccess.scope.withAccess {
+                archive.incomingMessagesForContactAnalysisPage("person-pages", 600, null, null).size
+            })
+        } finally {
+            if (openedDatabase != null) {
+                DatabaseAccess.scope.withMaintenance { LocalDatabase.closeForMaintenance() }
+            }
+            context.deleteDatabase(databaseName)
+        }
+    }
+
 }
