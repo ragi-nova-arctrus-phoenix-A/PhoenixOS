@@ -18,7 +18,7 @@ object MetaExportZipReader {
     const val MAX_TOTAL_UNCOMPRESSED_BYTES = 150 * 1024 * 1024
     const val MAX_THREAD_FILES = 200
     private const val MAX_ENTRIES = 5_000
-    private val threadPath = Regex("""(?:^|/)messages/inbox/.+/message_\\d+\\.json$""", RegexOption.IGNORE_CASE)
+    private val threadPath = Regex("""(?:^|/)messages/inbox/.+/message_\d+\.json$""", RegexOption.IGNORE_CASE)
 
     fun extractThreads(archive: ByteArray): List<MetaExportZipThread> {
         require(archive.isNotEmpty()) { "The selected ZIP archive is empty." }
