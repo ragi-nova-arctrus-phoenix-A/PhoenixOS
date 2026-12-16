@@ -656,6 +656,6 @@ This is separate from ordinary reply generation.
 
 
 - PR #149 (`work/complete-person-import-platform-filters`) loads the distinct, non-blank platforms from all explicitly linked non-self source records. People profile platform chips therefore include platforms found only in older pages; instrumentation coverage checks complete-history discovery and per-person scoping. Test-only run `49889520838` passed; no APK or artifact.
-- PR #150 (`work/resilient-import-source-search-errors`) distinguishes a genuine empty search from a Room/query failure, exposes retry for initial searches, preserves already loaded results when pagination fails, and provides a retry action for the failed next page. Test-only CI pending; no APK or artifact.
+- PR #150 (`work/resilient-import-source-search-errors`) distinguishes a genuine empty search from a Room/query failure, exposes retry for initial searches, preserves already loaded results when pagination fails, and provides a retry action for the failed next page. Test-only run `49890652272` passed; no APK or artifact.
 
 - PR #151 (`work/retry-full-history-platform-discovery`) separates full-history platform discovery from the general profile load, exposes loading feedback, preserves a visible error when Room lookup fails, and provides an explicit retry. Test-only CI pending; no APK or artifact.
