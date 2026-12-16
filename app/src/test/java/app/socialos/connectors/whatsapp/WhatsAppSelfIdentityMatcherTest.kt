@@ -15,6 +15,16 @@ class WhatsAppSelfIdentityMatcherTest {
         )
     }
 
+    @Test fun matchesUnicodeCompatibilityAndCaseVariantsOfConfirmedAlias() {
+        assertEquals(
+            "ＡＬＩＣＥ",
+            WhatsAppSelfIdentityMatcher.findConfirmedSelfSender(
+                incomingSenderLabels = listOf("Bob", "ＡＬＩＣＥ"),
+                previouslyConfirmedSelfSenderLabels = listOf("alice")
+            )
+        )
+    }
+
     @Test fun doesNotGuessWhenMultipleIncomingLabelsMatchKnownSelfAliases() {
         assertNull(
             WhatsAppSelfIdentityMatcher.findConfirmedSelfSender(
