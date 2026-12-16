@@ -763,6 +763,7 @@ internal fun ContactsManagerCard(
                                 Text(if (profileImportSourceSearchLoadingMore) "Loading more matches…" else "Load more matching source records")
                             }
                         } else if (profileImportSourceSearchResults == null && profileImportSourcesHasMore) {
+                            TextButton(
                                 onClick = {
                                     val requestedContactId = person.contactId
                                     val offset = profileImportSources.size
@@ -788,7 +789,6 @@ internal fun ContactsManagerCard(
                             ) {
                                 Text(if (profileImportSourcesLoadingMore) "Loading more sources…" else "Load more source records")
                             }
-                        }
                         }
                     }
                     HorizontalDivider()
