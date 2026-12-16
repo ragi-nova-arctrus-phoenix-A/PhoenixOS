@@ -164,6 +164,91 @@ class ContactMessageSearchDaoTest {
         }
     }
     @Test
+    fun linkedCommunicationPatternPagesIncludeOutgoingButExcludeOtherGroupParticipants() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val databaseName = "communication-pattern-pages-${UUID.randomUUID()}.db"
+        var openedDatabase: app.socialos.security.SocialDatabase? = null
+        try {
+            val db = DatabaseAccess.scope.withAccess {
+                LocalDatabase.get(context, databaseName).also {
+                    openedDatabase = it
+                    it.openHelper.writableDatabase
+                }
+            }
+            val archive = db.archiveDao()
+            val messages = db.messageDao()
+            DatabaseAccess.scope.withAccess {
+                archive.createContact(ContactIdentity("pattern-peer", "Peer", 1L, 1L))
+                archive.upsertConversation("pattern-chat", "WhatsApp", "Peer group", 1L, 2L)
+                archive.confirmParticipantContactLink(ParticipantContactLink("pattern-chat", "Peer", "pattern-peer", 2L))
+                for (index in 1..520) {
+                    messages.insert(
+                        SocialMessage(
+                            platform = "WhatsApp",
+                            sender = "Peer",
+                            body = "incoming message $index",
+                            receivedAt = 1_000L,
+                            conversationKey = "pattern-chat"
+                        )
+                    )
+                }
+                for (index in 1..20) {
+                    messages.insert(
+                        SocialMessage(
+                            platform = "WhatsApp",
+                            sender = "You",
+                            body = "outgoing message $index",
+                            receivedAt = 1_000L,
+                            conversationKey = "pattern-chat",
+                            isOutgoing = true
+                        )
+                    )
+                }
+                for (index in 1..30) {
+                    messages.insert(
+                        SocialMessage(
+                            platform = "WhatsApp",
+                            sender = "Unlinked participant",
+                            body = "unlinked message $index",
+                            receivedAt = 1_000L,
+                            conversationKey = "pattern-chat"
+                        )
+                    )
+                }
+            }
+
+            val collected = mutableListOf<SocialMessage>()
+            var beforeReceivedAt: Long? = null
+            var beforeMessageId: Long? = null
+            var page: List<SocialMessage>
+            do {
+                page = DatabaseAccess.scope.withAccess {
+                    messages.contextMessagesForContactPage(
+                        "pattern-peer", 250, beforeReceivedAt, beforeMessageId
+                    )
+                }
+                collected += page
+                page.lastOrNull()?.let { last ->
+                    beforeReceivedAt = last.receivedAt
+                    beforeMessageId = last.id
+                }
+            } while (page.size == 250)
+
+            assertEquals(540, collected.size)
+            assertEquals(540, collected.map { it.id }.distinct().size)
+            assertEquals(collected.map { it.id }.sortedDescending(), collected.map { it.id })
+            assertEquals(20, collected.count { it.isOutgoing })
+            assertEquals(520, collected.count { !it.isOutgoing && it.sender == "Peer" })
+            assertEquals(false, collected.any { it.sender == "Unlinked participant" })
+        } finally {
+            if (openedDatabase != null) {
+                DatabaseAccess.scope.withMaintenance { LocalDatabase.closeForMaintenance() }
+            }
+            context.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
     fun fullHistoryAnalysisPagesAreStableAcrossEqualTimestampsAndExcludeUnlinkedRows() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val databaseName = "person-analysis-pages-${UUID.randomUUID()}.db"
