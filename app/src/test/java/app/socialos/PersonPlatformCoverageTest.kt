@@ -62,7 +62,7 @@ class PersonPlatformCoverageTest {
             )
         )
 
-        assertEquals(listOf("Instagram", "whatsapp"), summaries.map { it.platform })
+        assertEquals(listOf("Instagram", "WhatsApp"), summaries.map { it.platform })
         assertEquals(2, summaries.last().sourceFileCount)
     }
 }
