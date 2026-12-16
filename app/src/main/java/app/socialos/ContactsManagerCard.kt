@@ -642,8 +642,9 @@ internal fun ContactsManagerCard(
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             label = { Text("Search imported source files") },
-                            placeholder = { Text("File, conversation, sender or import ID") }
+                            placeholder = { Text("Search loaded files, conversations, senders or IDs") }
                         )
+                        Text("Search applies to loaded records; load more to include older source files.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         val visibleImportSources = filterPersonImportSources(
                             profileImportSources,
                             profileImportPlatformFilter,
