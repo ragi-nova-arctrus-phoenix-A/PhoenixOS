@@ -1,6 +1,7 @@
 package app.socialos.media
 
 import java.io.File
+import java.text.Normalizer
 import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
@@ -124,7 +125,8 @@ object WhatsAppMediaZipReader {
     }
 
     private fun normaliseName(value: String): String =
-        value.substringAfterLast('/').trim().lowercase(Locale.ROOT)
+        Normalizer.normalize(value.substringAfterLast('/').trim(), Normalizer.Form.NFC)
+            .lowercase(Locale.ROOT)
 
     private fun isSafeEntryPath(path: String): Boolean {
         if (path.isBlank() || path.startsWith('/') || path.startsWith('\\')) return false
