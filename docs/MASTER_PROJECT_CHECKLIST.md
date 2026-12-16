@@ -40,7 +40,7 @@
 - [ ] Typography and spacing consistency
 - [ ] Correct image cropping and sharpness
 - [ ] Polished icons and component styling
-- [ ] Purposeful animations and transitions
+- [~] Purposeful animations and transitions (Relationship Map content changes now animate smoothly; app-wide coordinated transitions and reduced-motion verification remain pending)
 - [ ] Reduced-motion support
 - [~] Accessibility and touch-target checks (relationship map now exposes a screen-reader summary and labelled zoom controls; full app-wide audit remains pending)
 - [ ] Onboarding screens
