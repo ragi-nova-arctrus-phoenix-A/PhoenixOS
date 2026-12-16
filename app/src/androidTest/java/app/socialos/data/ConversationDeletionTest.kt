@@ -103,6 +103,39 @@ class ConversationDeletionTest {
         }
     }
 
+    @Test
+    fun importProvenanceIsScopedToConversationAndNewestFirst() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val databaseName = "conversation-provenance-${UUID.randomUUID()}.db"
+        var openedDatabase: app.socialos.security.SocialDatabase? = null
+        try {
+            val db = DatabaseAccess.scope.withAccess {
+                LocalDatabase.get(context, databaseName).also {
+                    openedDatabase = it
+                    it.openHelper.writableDatabase
+                }
+            }
+            val archive = db.archiveDao()
+            DatabaseAccess.scope.withAccess {
+                archive.upsertConversation("chat-a", "Instagram", "Asha", 1L, 3L)
+                archive.upsertConversation("chat-b", "Messenger", "Work", 1L, 3L)
+                archive.insertImport(SourceImport("old", "Instagram", "chat-a", "messages_old.json", "hash-old", 2L, 12))
+                archive.insertImport(SourceImport("new", "Instagram", "chat-a", "messages_new.json", "hash-new", 3L, 4))
+                archive.insertImport(SourceImport("other", "Messenger", "chat-b", "messages_other.json", "hash-other", 4L, 7))
+            }
+            val sources = DatabaseAccess.scope.withAccess { archive.importsForConversation("chat-a") }
+            assertEquals(listOf("messages_new.json", "messages_old.json"), sources.map { it.sourceLabel })
+            assertEquals(listOf(4, 12), sources.map { it.messageCount })
+            assertTrue(sources.all { it.conversationKey == "chat-a" })
+            assertTrue(DatabaseAccess.scope.withAccess { archive.importsForConversation("chat-missing") }.isEmpty())
+        } finally {
+            if (openedDatabase != null) {
+                DatabaseAccess.scope.withMaintenance { LocalDatabase.closeForMaintenance() }
+            }
+            context.deleteDatabase(databaseName)
+        }
+    }
+
     private fun count(database: SupportSQLiteDatabase, query: String): Int =
         database.query(query).use { cursor ->
             assertTrue(cursor.moveToFirst())
