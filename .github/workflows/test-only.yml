@@ -94,7 +94,7 @@ on:
     # Also run one test-only checkpoint for the follow-up inference guard.
   # Keep one PR verification run; avoid duplicate work for the matching branch push.
   pull_request:
-    branches: [ "main", "work/database-lease-child-coroutine-audit", "work/writing-style-identity-check", "work/relationship-map-search", "work/person-profile-navigation", "work/profile-history-pagination", "work/relationship-edit-integrity", "work/relationship-map-duplicate-audit", "work/relationship-map-accessibility", "work/open-person-in-local-ai" ]
+    branches: [ "work/database-lease-child-coroutine-audit", "work/writing-style-identity-check", "work/relationship-map-search", "work/person-profile-navigation", "work/profile-history-pagination", "work/relationship-edit-integrity", "work/relationship-map-duplicate-audit", "work/relationship-map-accessibility", "work/open-person-in-local-ai" ]
     types: [ opened, reopened ]
   workflow_dispatch:
 
