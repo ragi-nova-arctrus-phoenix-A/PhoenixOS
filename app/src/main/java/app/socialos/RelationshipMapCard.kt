@@ -26,9 +26,8 @@ import app.socialos.data.RelationshipLink
 import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
 import kotlinx.coroutines.launch
-import kotlin.math.cos
 import kotlin.math.min
-import kotlin.math.sin
+import kotlin.math.sqrt
 
 internal fun normalizedRelationshipPair(firstId: String, secondId: String): Pair<String, String>? {
     if (firstId.isBlank() || secondId.isBlank() || firstId == secondId) return null
@@ -227,23 +226,45 @@ internal fun relationshipMapAccessibilityDescription(
         "Use the Select a person list below to choose someone and inspect their confirmed neighbours."
 }
 
+/**
+ * Stable axial coordinates for a compact hexagonal honeycomb: one centre (YOU)
+ * plus two complete rings (6 + 12 people). The ordering is deterministic so
+ * paging/search does not randomly rearrange nodes.
+ */
+internal fun relationshipHoneycombCoordinates(maxNodes: Int = 18): List<Pair<Int, Int>> {
+    if (maxNodes <= 0) return emptyList()
+    val coordinates = mutableListOf<Pair<Int, Int>>()
+    val directions = listOf(
+        -1 to 1, -1 to 0, 0 to -1,
+        1 to -1, 1 to 0, 0 to 1
+    )
+    for (ring in 1..2) {
+        var q = ring
+        var r = 0
+        directions.forEach { (dq, dr) ->
+            repeat(ring) {
+                coordinates += q to r
+                q += dq
+                r += dr
+            }
+        }
+    }
+    return coordinates.take(maxNodes.coerceAtMost(18))
+}
+
 private data class MapNode(val person: ContactIdentity, val point: Offset)
 
 private fun mapNodes(people: List<ContactIdentity>, width: Float, height: Float): List<MapNode> {
     val center = Offset(width / 2f, height / 2f)
-    val unit = min(width, height)
-    return people.take(18).mapIndexed { index, person ->
-        val angle: Double
-        val radius: Float
-        if (index < 6) {
-            angle = (-90.0 + index * 60.0) * Math.PI / 180.0
-            radius = unit * 0.27f
-        } else {
-            val outerIndex = index - 6
-            angle = (-90.0 + outerIndex * 30.0) * Math.PI / 180.0
-            radius = unit * 0.41f
-        }
-        MapNode(person, Offset(center.x + cos(angle).toFloat() * radius, center.y + sin(angle).toFloat() * radius))
+    val nodeRadius = 14.dp.value * (width / 350f).coerceIn(1f, 3f)
+    val horizontalRoom = (width / 2f - nodeRadius - 42.dp.value * (width / 350f).coerceIn(1f, 3f)).coerceAtLeast(1f)
+    val verticalRoom = (height / 2f - nodeRadius - 18.dp.value * (height / 420f).coerceIn(1f, 3f)).coerceAtLeast(1f)
+    val spacing = min(horizontalRoom / 3.464102f, verticalRoom / 3f)
+    return people.take(18).zip(relationshipHoneycombCoordinates()).map { (person, coordinate) ->
+        val (q, r) = coordinate
+        val x = sqrt(3f) * (q + r / 2f) * spacing
+        val y = 1.5f * r * spacing
+        MapNode(person, Offset(center.x + x, center.y + y))
     }
 }
 
@@ -760,7 +781,7 @@ private fun RelationshipNetwork(
     val surface = MaterialTheme.colorScheme.surfaceVariant
     val textColor = MaterialTheme.colorScheme.onSurface
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val nodeRadius = with(density) { 25.dp.toPx() }
+    val nodeRadius = with(density) { 14.dp.toPx() }
     var zoom by remember(people) { mutableFloatStateOf(1f) }
     var pan by remember(people) { mutableStateOf(Offset.Zero) }
 
