@@ -59,6 +59,8 @@ on:
       - "app/src/main/java/app/socialos/ConversationArchiveCard.kt"
       - "docs/MASTER_PROJECT_CHECKLIST.md"
       - "app/src/androidTest/java/app/socialos/data/ConversationDeletionTest.kt"
+      - "app/src/main/java/app/socialos/StorageMaintenanceCard.kt"
+      - "app/src/test/java/app/socialos/media/TemporaryMediaCacheCleanupTest.kt"
       - "app/src/test/java/app/socialos/intelligence/CommunicationPatternAnalyzerTest.kt"
       - ".github/workflows/test-only.yml"
     # Also run one test-only checkpoint for the follow-up inference guard.
