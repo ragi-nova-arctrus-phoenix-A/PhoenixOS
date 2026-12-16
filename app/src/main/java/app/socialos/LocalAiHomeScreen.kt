@@ -459,6 +459,7 @@ internal fun LocalAiHomeScreen(
                                 )
                                 val bundle = withMedia
                                 if (contextPreparationGuard.isCurrent(operationToken)) {
+                                    showAllContextMessages = false
                                     contextBundle = bundle
                                     contextStatus = if (bundle.messages.isEmpty()) {
                                     "No messages found for this person. Check that their sender labels are linked in People."
@@ -536,6 +537,7 @@ internal fun LocalAiHomeScreen(
                                 )
                                 val bundle = withMedia
                                 if (contextPreparationGuard.isCurrent(operationToken)) {
+                                    showAllContextMessages = false
                                     contextBundle = bundle
                                     contextStatus = if (bundle.messages.isEmpty()) "No usable messages found in this conversation." else
                                         "Indexed ${memory.totalIndexed} messages across the full imported history; added ${memory.processedThisRun} new messages this pass. Prepared ${bundle.messages.size} relevant/recent messages from ${bundle.totalAvailable} candidates."
