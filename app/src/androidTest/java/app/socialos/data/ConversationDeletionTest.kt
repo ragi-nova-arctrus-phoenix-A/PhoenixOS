@@ -242,6 +242,11 @@ class ConversationDeletionTest {
                 ))
             }
 
+            val preview = DatabaseAccess.scope.withAccess {
+                archive.sourceImportDeletionPreview("source-one")
+            }
+            assertEquals(SourceImportDeletionPreview(1, 1), preview)
+
             val result = DatabaseAccess.scope.withAccess {
                 archive.deleteSourceImportData("source-one")
             }
@@ -280,6 +285,11 @@ class ConversationDeletionTest {
                 assertEquals(1, count(sql, "SELECT COUNT(*) FROM relationship_links WHERE personAId='person-a' AND personBId='person-b'"))
                 assertEquals(2, count(sql, "SELECT COUNT(*) FROM contact_identities"))
             }
+
+            val remainingPreview = DatabaseAccess.scope.withAccess {
+                archive.sourceImportDeletionPreview("source-two")
+            }
+            assertEquals(SourceImportDeletionPreview(2, 0), remainingPreview)
 
             val finalResult = DatabaseAccess.scope.withAccess {
                 archive.deleteSourceImportData("source-two")

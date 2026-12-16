@@ -382,6 +382,12 @@ data class SourceImportDeletionResult(
     val conversationDeleted: Boolean
 )
 
+/** Counts unique messages to remove and shared messages that will survive source removal. */
+data class SourceImportDeletionPreview(
+    val uniqueMessageCount: Int,
+    val sharedMessageCount: Int
+)
+
 /** A source file that contributes messages to a manually linked person's profile. */
 data class ContactSourceImport(
     val importId: String,

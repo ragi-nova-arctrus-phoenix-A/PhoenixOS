@@ -698,7 +698,7 @@ internal fun LocalAiHomeScreen(
                         value = contextMessageQuery,
                         onValueChange = { contextMessageQuery = it },
                         label = { Text("Search prepared messages") },
-                        placeholder = { Text("Search sender or message text") },
+                        placeholder = { Text("Search platform, sender or message text") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -746,7 +746,7 @@ internal fun LocalAiHomeScreen(
                             Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp)) {
                                 Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                        Text(if (message.isOutgoing) "You" else message.sender, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                        Text("${message.platform.ifBlank { "Unknown platform" }} · ${if (message.isOutgoing) "You" else message.sender}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                         Spacer(Modifier.weight(1f))
                                         Text(
                                             DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(message.receivedAt)),

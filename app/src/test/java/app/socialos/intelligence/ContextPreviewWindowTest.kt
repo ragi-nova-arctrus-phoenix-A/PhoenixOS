@@ -5,8 +5,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ContextPreviewWindowTest {
-    private fun message(id: Long, body: String = "Message $id", outgoing: Boolean = false) = SocialMessage(
-        id = id, platform = "Test", sender = if (outgoing) "Self" else "Contact",
+    private fun message(id: Long, body: String = "Message $id", outgoing: Boolean = false, platform: String = "Test") = SocialMessage(
+        id = id, platform = platform, sender = if (outgoing) "Self" else "Contact",
         body = body, receivedAt = id, conversationKey = "conversation", isOutgoing = outgoing
     )
 
@@ -29,6 +29,16 @@ class ContextPreviewWindowTest {
         val messages = listOf(message(1, "Needle in an older message"), message(2, "Recent update"))
         assertEquals(listOf(1L), ContextPreviewWindow.filter(messages, "NEEDLE").map { it.id })
         assertEquals(listOf(1L, 2L), ContextPreviewWindow.filter(messages, "contact").map { it.id })
+    }
+
+
+    @Test fun searchMatchesImportedPlatformCaseInsensitively() {
+        val messages = listOf(
+            message(1, platform = "WhatsApp"),
+            message(2, platform = "Instagram")
+        )
+        assertEquals(listOf(1L), ContextPreviewWindow.filter(messages, "WHATSAPP").map { it.id })
+        assertEquals(listOf(2L), ContextPreviewWindow.filter(messages, "insta").map { it.id })
     }
 
     @Test fun directionFiltersSeparateIncomingAndOutgoingMessages() {
