@@ -42,7 +42,7 @@
 - [ ] Polished icons and component styling
 - [ ] Purposeful animations and transitions
 - [ ] Reduced-motion support
-- [ ] Accessibility and touch-target checks
+- [~] Accessibility and touch-target checks (relationship map now exposes a screen-reader summary and labelled zoom controls; full app-wide audit remains pending)
 - [ ] Onboarding screens
 - [ ] Clear privacy and permission explanations
 
@@ -89,6 +89,7 @@
 - [ ] Evidence and confidence indicators
 - [ ] Explain why a relationship was suggested
 - [~] Zoom and drag (PR #111 adds pinch/drag pan, zoom controls, reset and transformed hit-testing; CI/device verification pending)
+- [~] Screen-reader access to relationship map (PR #147 adds a network summary with visible people, unique confirmed connections and current selection, plus explicit zoom-control labels; CI/device verification pending)
 - [~] Search people on map (name search and direct-neighbour expansion already present; verification pending)
 - [~] Filter relationships by confirmed relationship label (PR #110 adds filter chips and filtered graph projection; CI pending)
 - [~] Tap a person to open their profile (direct map-to-People profile navigation added in PR #105; CI pending)
@@ -645,3 +646,6 @@ This is separate from ordinary reply generation.
 - [~] Filter a person's imported source-file history by platform (PR #143 adds All/platform chips, record counts and profile-switch reset; bounded source-history retrieval remains unchanged, CI/device verification pending).
 - [~] Search linked import-source details by file, conversation, sender or import ID (PR #144 adds local text search combined with platform filters; CI/device verification pending).
 - [~] Browse all linked import-source records beyond the initial 50 (PR #145 adds bounded 50-record pages and stable ordering; CI/device verification pending).
+
+
+- PR #147 (`work/relationship-map-accessibility-batch2`) adds TalkBack semantics to the interactive relationship canvas, announces visible people and unique confirmed connections plus the selected person, and gives zoom controls explicit accessible names. Unit coverage checks duplicate/invalid link exclusion and selected/unselected descriptions. Test-only CI pending; no APK or artifact. Full app-wide accessibility and physical-device verification remain outstanding.
