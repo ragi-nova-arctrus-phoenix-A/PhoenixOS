@@ -36,6 +36,12 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 
 internal const val PROFILE_MESSAGE_PAGE_SIZE = 20
+internal const val PROFILE_MESSAGE_SEARCH_LIMIT = 100
+
+internal fun escapeSqlLikeQuery(query: String): String = query.trim()
+    .replace("\\", "\\\\")
+    .replace("%", "\\%")
+    .replace("_", "\\_")
 
 internal fun suggestPhoneMatches(
     phoneNumbers: List<String>,
@@ -183,6 +189,8 @@ internal fun ContactsManagerCard(initialContactId: String? = null, onProfileOpen
     var profileMessagesLoadingMore by remember { mutableStateOf(false) }
     var profileMessagesHasMore by remember { mutableStateOf(false) }
     var profileMessageQuery by remember { mutableStateOf("") }
+    var profileSearchResults by remember { mutableStateOf<List<app.socialos.data.ContactMessagePreview>?>(null) }
+    var profileSearchLoading by remember { mutableStateOf(false) }
     var profileMessageDirection by remember { mutableStateOf(ProfileMessageDirection.ALL) }
     var communicationPatterns by remember { mutableStateOf<CommunicationPatternSummary?>(null) }
     var communicationPatternExamples by remember { mutableStateOf<List<SocialMessage>>(emptyList()) }
@@ -233,6 +241,8 @@ internal fun ContactsManagerCard(initialContactId: String? = null, onProfileOpen
         profileMessages = emptyList()
         profileImportSources = emptyList()
         profileMessageQuery = ""
+        profileSearchResults = null
+        profileSearchLoading = false
         profileMessageDirection = ProfileMessageDirection.ALL
         profileMessagesLoadingMore = false
         profileMessagesHasMore = false
@@ -427,7 +437,7 @@ internal fun ContactsManagerCard(initialContactId: String? = null, onProfileOpen
         val totalMessages = linked.sumOf { it.messageCount }
         val conversationCount = linked.map { it.conversationKey }.distinct().size
         val connectedPeople = confirmedRelationshipProfiles(person.contactId, contacts, relationshipLinks)
-        val visibleProfileMessages = filterContactMessagePreviews(profileMessages, profileMessageQuery, profileMessageDirection)
+        val visibleProfileMessages = profileSearchResults ?: filterContactMessagePreviews(profileMessages, profileMessageQuery, profileMessageDirection)
         AlertDialog(
             onDismissRequest = {
                 viewingProfile = null
@@ -879,8 +889,8 @@ internal fun ContactsManagerCard(initialContactId: String? = null, onProfileOpen
                     Text("Recent conversation history", style = MaterialTheme.typography.titleSmall)
                     OutlinedTextField(
                         value = profileMessageQuery,
-                        onValueChange = { profileMessageQuery = it },
-                        label = { Text("Search loaded messages") },
+                        onValueChange = { profileMessageQuery = it; profileSearchResults = null },
+                        label = { Text("Search all linked history") },
                         placeholder = { Text("Conversation, sender, or message text") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
@@ -888,29 +898,61 @@ internal fun ContactsManagerCard(initialContactId: String? = null, onProfileOpen
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         FilterChip(
                             selected = profileMessageDirection == ProfileMessageDirection.ALL,
-                            onClick = { profileMessageDirection = ProfileMessageDirection.ALL },
+                            onClick = { profileMessageDirection = ProfileMessageDirection.ALL; profileSearchResults = null },
                             label = { Text("All") }
                         )
                         FilterChip(
                             selected = profileMessageDirection == ProfileMessageDirection.INCOMING,
-                            onClick = { profileMessageDirection = ProfileMessageDirection.INCOMING },
+                            onClick = { profileMessageDirection = ProfileMessageDirection.INCOMING; profileSearchResults = null },
                             label = { Text("Received") }
                         )
                         FilterChip(
                             selected = profileMessageDirection == ProfileMessageDirection.OUTGOING,
-                            onClick = { profileMessageDirection = ProfileMessageDirection.OUTGOING },
+                            onClick = { profileMessageDirection = ProfileMessageDirection.OUTGOING; profileSearchResults = null },
                             label = { Text("Sent") }
                         )
                     }
                     Text(
-                        "Search and direction filters apply to the messages currently loaded here. Load older messages to extend the searchable history.",
+                        "Search checks the full confirmed linked history, not just the messages currently loaded in this preview. Results are limited to the 100 newest matches.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Button(
+                        onClick = {
+                            if (!profileSearchLoading) scope.launch {
+                                val requestedContactId = person.contactId
+                                val requestedQuery = escapeSqlLikeQuery(profileMessageQuery.trim())
+                                val requestedDirection = when (profileMessageDirection) {
+                                    ProfileMessageDirection.ALL -> -1
+                                    ProfileMessageDirection.INCOMING -> 0
+                                    ProfileMessageDirection.OUTGOING -> 1
+                                }
+                                profileSearchLoading = true
+                                profileSearchResults = null
+                                val result = runCatchingCancellable {
+                                    DatabaseAccess.scope.withAccess {
+                                        LocalDatabase.get(context).archiveDao().searchContactMessages(
+                                            requestedContactId,
+                                            requestedQuery,
+                                            requestedDirection,
+                                            PROFILE_MESSAGE_SEARCH_LIMIT
+                                        )
+                                    }
+                                }
+                                if (viewingProfile?.contactId == requestedContactId) {
+                                    result.onSuccess { profileSearchResults = it }
+                                        .onFailure { status = it.message ?: "Could not search linked message history." }
+                                    profileSearchLoading = false
+                                }
+                            }
+                        },
+                        enabled = !profileSearchLoading,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (profileSearchLoading) "Searching all linked history…" else "Search entire history") }
                     if (profileMessages.isNotEmpty()) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                "${visibleProfileMessages.size} matches · ${profileMessages.size} loaded",
+                                if (profileSearchResults != null) "${visibleProfileMessages.size} matches across linked history" else "${visibleProfileMessages.size} matches · ${profileMessages.size} loaded",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.weight(1f)
@@ -919,14 +961,16 @@ internal fun ContactsManagerCard(initialContactId: String? = null, onProfileOpen
                                 TextButton(onClick = {
                                     profileMessageQuery = ""
                                     profileMessageDirection = ProfileMessageDirection.ALL
+                                    profileSearchResults = null
                                 }) { Text("Reset filters") }
                             }
                         }
                     }
                     when {
+                        profileSearchLoading -> Text("Searching all linked history…", style = MaterialTheme.typography.bodySmall)
                         profileMessagesLoading -> Text("Loading recent messages…", style = MaterialTheme.typography.bodySmall)
                         profileMessages.isEmpty() -> Text("No linked message history is available yet. Link sender labels from imported chats to populate this section.", style = MaterialTheme.typography.bodySmall)
-                        visibleProfileMessages.isEmpty() -> Text("No loaded messages match the current search and direction filter. Load older messages to search further back.", style = MaterialTheme.typography.bodySmall)
+                        visibleProfileMessages.isEmpty() -> Text(if (profileSearchResults != null) "No messages in the full linked history match this search and direction." else "No loaded messages match the current filters. Search the entire history to include older messages.", style = MaterialTheme.typography.bodySmall)
                         else -> visibleProfileMessages.forEach { item ->
                             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(item.conversationLabel, style = MaterialTheme.typography.labelLarge)
@@ -945,7 +989,7 @@ internal fun ContactsManagerCard(initialContactId: String? = null, onProfileOpen
                             }
                         }
                     }
-                    if (profileMessagesHasMore) {
+                    if (profileMessagesHasMore && profileSearchResults == null) {
                         TextButton(
                             onClick = {
                                 if (!profileMessagesLoadingMore) scope.launch {
