@@ -27,6 +27,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.room.withTransaction
 import app.socialos.connectors.meta.MetaMessageExportParser
+import app.socialos.connectors.meta.MetaExportZipReader
+import app.socialos.connectors.meta.MetaExportZipThread
 import app.socialos.connectors.meta.MetaExportParseResult
 import app.socialos.data.ConversationParticipant
 import app.socialos.data.MessageSource
@@ -49,7 +51,7 @@ internal fun MetaMessageImportCard() {
     var platform by remember { mutableStateOf("Instagram") }
     var selfSender by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("Import one or more user-selected Instagram or Facebook Messenger thread JSON files. Files stay on this device.") }
+    var status by remember { mutableStateOf("Import individual Instagram or Messenger thread JSON files, or a Meta export ZIP. ZIP processing extracts only inbox thread JSON in memory. Files stay on this device.") }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
         if (uris.isNotEmpty()) scope.launch {
             busy = true
@@ -63,11 +65,13 @@ internal fun MetaMessageImportCard() {
                 uris.forEachIndexed { index, uri ->
                     status = "Importing file ${index + 1} of ${uris.size}…"
                     try {
-                        val (filename, raw, parsed) = withContext(Dispatchers.IO) {
+                        val (filename, threadFiles) = withContext(Dispatchers.IO) {
                             val filename = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
                                 if (cursor.moveToFirst()) cursor.getString(0) else null
                             } ?: "messages.json"
-                            val raw = context.contentResolver.openInputStream(uri)?.use { input ->
+                            val isZip = filename.endsWith(".zip", ignoreCase = true)
+                            val limit = if (isZip) MetaExportZipReader.MAX_ARCHIVE_BYTES else MetaMessageExportParser.MAX_JSON_CHARACTERS
+                            val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
                                 val output = java.io.ByteArrayOutputStream()
                                 val buffer = ByteArray(8 * 1024)
                                 var total = 0
@@ -75,20 +79,45 @@ internal fun MetaMessageImportCard() {
                                     val count = input.read(buffer)
                                     if (count < 0) break
                                     total += count
-                                    require(total <= MetaMessageExportParser.MAX_JSON_CHARACTERS) {
-                                        "File $filename exceeds the 20 MB import limit."
+                                    require(total <= limit) {
+                                        if (isZip) "ZIP file $filename exceeds the 50 MB import limit."
+                                        else "File $filename exceeds the 20 MB import limit."
                                     }
                                     output.write(buffer, 0, count)
                                 }
-                                output.toString(Charsets.UTF_8.name())
+                                output.toByteArray()
                             } ?: error("PhoenixOS could not open $filename.")
-                            Triple(filename, raw, MetaMessageExportParser.parse(raw, filename.substringBeforeLast('.')))
+                            val threadFiles = if (isZip) {
+                                MetaExportZipReader.extractThreads(bytes)
+                            } else {
+                                listOf(MetaExportZipThread(filename, bytes.toString(Charsets.UTF_8)))
+                            }
+                            filename to threadFiles
                         }
-                        val saved = saveMetaMessageExport(context, platform, filename, raw, parsed, selfSender.trim())
-                        importedMessages += saved.first
-                        importedThreads += saved.second
-                        if (saved.second == 0) duplicateFiles++
-                        skippedRecords += parsed.skippedRecordCount
+                        threadFiles.forEach { threadFile ->
+                            status = "Importing ${threadFile.entryPath.substringAfterLast('/')} from $filename…"
+                            val fallbackTitle = if (filename.endsWith(".zip", ignoreCase = true)) {
+                                threadFile.entryPath.substringBeforeLast('/').substringAfterLast('/')
+                            } else {
+                                threadFile.entryPath.substringBeforeLast('.')
+                            }
+                            val parsedResult = runCatching {
+                                MetaMessageExportParser.parse(threadFile.json, fallbackTitle)
+                            }
+                            val parsed = parsedResult.getOrElse { error ->
+                                failedFiles++
+                                failures += (error.message ?: "Unsupported thread file").take(120)
+                                return@forEach
+                            }
+                            val sourceLabel = if (filename.endsWith(".zip", ignoreCase = true)) {
+                                "$filename · ${threadFile.entryPath}"
+                            } else filename
+                            val saved = saveMetaMessageExport(context, platform, sourceLabel, threadFile.json, parsed, selfSender.trim())
+                            importedMessages += saved.first
+                            importedThreads += saved.second
+                            if (saved.second == 0) duplicateFiles++
+                            skippedRecords += parsed.skippedRecordCount
+                        }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (error: Exception) {
@@ -112,7 +141,7 @@ internal fun MetaMessageImportCard() {
     ElevatedCard {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Import Instagram / Messenger exports", style = MaterialTheme.typography.titleMedium)
-            Text("Select one or more thread JSON files from Meta's Download Your Information export. Each file is validated and imported separately, so one bad file will not block the others. Text only; no account connection or live sync.", style = MaterialTheme.typography.bodySmall)
+            Text("Select individual thread JSON files or a Meta export ZIP. ZIP imports extract only messages/inbox thread JSON files in memory; each thread is validated separately. Text only; no account connection, live sync or media import.", style = MaterialTheme.typography.bodySmall)
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Export platform", style = MaterialTheme.typography.labelMedium)
                 androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -130,10 +159,10 @@ internal fun MetaMessageImportCard() {
                 singleLine = true
             )
             Button(
-                onClick = { launcher.launch(arrayOf("application/json", "text/json", "application/octet-stream")) },
+                onClick = { launcher.launch(arrayOf("application/json", "text/json", "application/zip", "application/x-zip-compressed", "application/x-zip", "application/octet-stream")) },
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth()
-            ) { Text(if (busy) "Importing…" else "Choose thread JSON files") }
+            ) { Text(if (busy) "Importing…" else "Choose JSON files or Meta ZIP") }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
