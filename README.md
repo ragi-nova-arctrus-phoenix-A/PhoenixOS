@@ -47,7 +47,7 @@ See [Media Intelligence and Zero-Retention Media Handling](docs/MEDIA_INTELLIGEN
 WhatsApp history is still imported from user-selected exports; there is no automatic personal-inbox sync. Companion ZIP matching and local media analysis are partial and require the user's selected archive and persistent URI access. Whisper Tiny is an optional, user-imported multilingual offline transcription candidate, not the primary conversational model. Actual model-generated replies require a compatible local model to be imported and loaded; the deterministic fallback drafts are not AI-generated. Telegram TDLib, legitimate Google Messages integration, additional screenshot OCR scripts beyond Latin and Devanagari, reliable group participant extraction and timestamp reconstruction, semantic long-term memory, device benchmarking and final UI/device testing remain unfinished. Backup/restore is suspended indefinitely and excluded from active development. Screenshot pages can be ordered manually and stitched using conservative exact multi-row overlap detection; this does not recover original timestamps.
 
 ## Build
-Open in Android Studio with JDK 17, sync Gradle and build the app configuration. GitHub Actions can build a debug APK after the workflow is configured for this branch. A debug APK is for testing, not Play Store distribution.
+Open in Android Studio with JDK 17, sync Gradle and build the app configuration. GitHub Actions APK packaging is intentionally disabled; the separately approved one-time ARM64 device debug build is tracked in issue #137 and will not run automatically. A debug APK is for testing, not Play Store distribution.
 
 ## Privacy and security
 - No message content in logs.
