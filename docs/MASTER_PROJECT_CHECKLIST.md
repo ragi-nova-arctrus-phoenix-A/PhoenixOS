@@ -11,6 +11,7 @@
 ### Main structure
 - [x] Collapsible navigation drawer foundation
 - [x] Local AI landing screen and initial workspace
+- [~] Guided Local AI setup checklist for imported history, linked people and loaded local model (PR #132 adds state-driven next steps; CI/device verification pending)
 - [x] Tile-based navigation between major sections
 - [x] Appearance settings foundation
 - [~] Final navigation structure and transitions (five primary destinations are now directly accessible from the bottom bar; final responsive/device verification remains pending)
