@@ -37,6 +37,7 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 
 internal const val PROFILE_MESSAGE_PAGE_SIZE = 20
+internal const val PROFILE_IMPORT_SOURCE_PAGE_SIZE = 50
 internal const val PROFILE_MESSAGE_SEARCH_LIMIT = 100
 
 internal fun splitContactMessageSearchPage(
@@ -208,6 +209,8 @@ internal fun ContactsManagerCard(
     var profileNavigationStack by remember { mutableStateOf<List<String>>(emptyList()) }
     var profileMessages by remember { mutableStateOf<List<app.socialos.data.ContactMessagePreview>>(emptyList()) }
     var profileImportSources by remember { mutableStateOf<List<ContactSourceImport>>(emptyList()) }
+    var profileImportSourcesHasMore by remember { mutableStateOf(false) }
+    var profileImportSourcesLoadingMore by remember { mutableStateOf(false) }
     var profileImportPlatformFilter by remember { mutableStateOf<String?>(null) }
     var profileImportSourceQuery by remember { mutableStateOf("") }
     var profileMessagesLoading by remember { mutableStateOf(false) }
@@ -269,6 +272,8 @@ internal fun ContactsManagerCard(
         val contactId = viewingProfile?.contactId
         profileMessages = emptyList()
         profileImportSources = emptyList()
+        profileImportSourcesHasMore = false
+        profileImportSourcesLoadingMore = false
         profileImportPlatformFilter = null
         profileImportSourceQuery = ""
         profileMessageQuery = ""
@@ -291,11 +296,17 @@ internal fun ContactsManagerCard(
         pendingUpdateMessages = emptyMap()
         analysisStatus = ""
         profileMessagesLoading = contactId != null
-        profileImportSources = if (contactId == null) emptyList() else runCatchingCancellable {
+        val initialSourcePage = if (contactId == null) emptyList() else runCatchingCancellable {
             DatabaseAccess.scope.withAccess {
-                LocalDatabase.get(context).archiveDao().contactImportSources(contactId)
+                LocalDatabase.get(context).archiveDao().contactImportSources(
+                    contactId,
+                    PROFILE_IMPORT_SOURCE_PAGE_SIZE + 1,
+                    0
+                )
             }
         }.getOrDefault(emptyList())
+        profileImportSources = initialSourcePage.take(PROFILE_IMPORT_SOURCE_PAGE_SIZE)
+        profileImportSourcesHasMore = initialSourcePage.size > PROFILE_IMPORT_SOURCE_PAGE_SIZE
         profileMessages = if (contactId == null) emptyList() else runCatchingCancellable {
             DatabaseAccess.scope.withAccess {
                 LocalDatabase.get(context).archiveDao().contactMessagesPage(contactId, PROFILE_MESSAGE_PAGE_SIZE, null, null)
@@ -585,7 +596,7 @@ internal fun ContactsManagerCard(
                     if (profileImportSources.isEmpty()) {
                         Text("No source files are currently linked to this person. Sources appear here after you confirm a sender-label link.", style = MaterialTheme.typography.bodySmall)
                     } else {
-                        Text("Only imports from conversations where you explicitly linked this sender are shown. Latest 50 source records at most.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Only imports from conversations where you explicitly linked this sender are shown. Load more to browse beyond the first 50 records.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         val platformCoverage = summarizePersonPlatformCoverage(profileImportSources)
                         if (platformCoverage.isNotEmpty()) {
                             Text("Platform coverage · latest 50 linked source records", style = MaterialTheme.typography.labelLarge)
@@ -654,6 +665,34 @@ internal fun ContactsManagerCard(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                            }
+                        }
+                        if (profileImportSourcesHasMore) {
+                            TextButton(
+                                onClick = {
+                                    val requestedContactId = person.contactId
+                                    val offset = profileImportSources.size
+                                    if (!profileImportSourcesLoadingMore) scope.launch {
+                                        profileImportSourcesLoadingMore = true
+                                        val nextPage = runCatchingCancellable {
+                                            DatabaseAccess.scope.withAccess {
+                                                LocalDatabase.get(context).archiveDao().contactImportSources(
+                                                    requestedContactId,
+                                                    PROFILE_IMPORT_SOURCE_PAGE_SIZE + 1,
+                                                    offset
+                                                )
+                                            }
+                                        }.getOrDefault(emptyList())
+                                        if (viewingProfile?.contactId == requestedContactId) {
+                                            profileImportSources = profileImportSources + nextPage.take(PROFILE_IMPORT_SOURCE_PAGE_SIZE)
+                                            profileImportSourcesHasMore = nextPage.size > PROFILE_IMPORT_SOURCE_PAGE_SIZE
+                                            profileImportSourcesLoadingMore = false
+                                        }
+                                    }
+                                },
+                                enabled = !profileImportSourcesLoadingMore
+                            ) {
+                                Text(if (profileImportSourcesLoadingMore) "Loading more sources…" else "Load more source records")
                             }
                         }
                     }
