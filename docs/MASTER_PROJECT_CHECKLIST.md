@@ -609,3 +609,6 @@ This is separate from ordinary reply generation.
 
 
 - PR #115 (`work/meta-full-export-zip-import`) adds bounded, in-memory extraction of Meta Download Your Information ZIP archives. Only `messages/inbox/**/message_*.json` thread files are selected; unrelated JSON, photos and other media are ignored. Limits: 50 MB compressed archive, 150 MB total expanded bytes, 5,000 inspected ZIP entries, 200 thread files and 20 MB per JSON. Extracted files are never written to disk. Each thread is parsed/imported independently; malformed thread JSON does not block other valid threads. Added ZIP reader unit tests for extraction scope, unrelated-file filtering, missing threads and archive size. Test-only CI pending; no APK or artifacts. Device testing with real Meta ZIP exports remains outstanding.
+
+
+- PR #116 (`work/person-profile-import-source-provenance`) adds a bounded (latest 50) source-file history section to each People profile. It only shows imports from conversations where the user explicitly linked a non-self sender label to that person; unlinked participants and self aliases are excluded. Added a DAO projection and instrumentation regression test for manual-link gating and self exclusion. Test-only CI pending; no APK or artifacts. Device visual verification remains outstanding.

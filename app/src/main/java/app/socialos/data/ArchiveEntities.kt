@@ -372,3 +372,15 @@ data class WritingStyleReview(
     val decision: String,
     val reviewedAt: Long
 )
+
+
+/** A source file that contributes messages to a manually linked person's profile. */
+data class ContactSourceImport(
+    val importId: String,
+    val platform: String,
+    val sourceLabel: String,
+    val importedAt: Long,
+    val messageCount: Int,
+    val conversationLabel: String,
+    val senderLabel: String
+)

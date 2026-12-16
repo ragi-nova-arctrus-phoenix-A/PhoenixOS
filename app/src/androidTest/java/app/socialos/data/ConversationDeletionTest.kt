@@ -136,6 +136,48 @@ class ConversationDeletionTest {
         }
     }
 
+    @Test
+    fun personProfileSourcesRequireConfirmedNonSelfSenderLinks() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val databaseName = "person-source-provenance-${UUID.randomUUID()}.db"
+        var openedDatabase: app.socialos.security.SocialDatabase? = null
+        try {
+            val db = DatabaseAccess.scope.withAccess {
+                LocalDatabase.get(context, databaseName).also {
+                    openedDatabase = it
+                    it.openHelper.writableDatabase
+                }
+            }
+            val archive = db.archiveDao()
+            DatabaseAccess.scope.withAccess {
+                archive.createContact(ContactIdentity("person-a", "Asha", 1L, 1L))
+                archive.createContact(ContactIdentity("person-b", "Ravi", 1L, 1L))
+                archive.upsertConversation("chat-a", "Instagram", "Family", 1L, 3L)
+                archive.upsertConversation("chat-b", "Messenger", "Self chat", 1L, 3L)
+                archive.insertImport(SourceImport("source-a", "Instagram", "chat-a", "message_1.json", "hash-a", 2L, 5))
+                archive.insertImport(SourceImport("source-b", "Messenger", "chat-b", "message_1.json", "hash-b", 3L, 8))
+                archive.saveAliases(listOf(
+                    ParticipantAlias("chat-a", "Asha", false, 2L),
+                    ParticipantAlias("chat-b", "Ravi", true, 3L)
+                ))
+                archive.confirmParticipantContactLink(ParticipantContactLink("chat-a", "Asha", "person-a", 2L))
+                archive.confirmParticipantContactLink(ParticipantContactLink("chat-b", "Ravi", "person-b", 3L))
+            }
+
+            val sources = DatabaseAccess.scope.withAccess { archive.contactImportSources("person-a") }
+            assertEquals(1, sources.size)
+            assertEquals("message_1.json", sources.single().sourceLabel)
+            assertEquals("Family", sources.single().conversationLabel)
+            assertEquals("Asha", sources.single().senderLabel)
+            assertTrue(DatabaseAccess.scope.withAccess { archive.contactImportSources("person-b") }.isEmpty())
+        } finally {
+            if (openedDatabase != null) {
+                DatabaseAccess.scope.withMaintenance { LocalDatabase.closeForMaintenance() }
+            }
+            context.deleteDatabase(databaseName)
+        }
+    }
+
     private fun count(database: SupportSQLiteDatabase, query: String): Int =
         database.query(query).use { cursor ->
             assertTrue(cursor.moveToFirst())
