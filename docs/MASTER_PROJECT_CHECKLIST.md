@@ -70,7 +70,7 @@
 - [~] Reset avatar (reset-to-default action added in PR #103; verification pending)
 - [ ] Individual relationship profiles
 - [~] Detailed per-person timelines (profile message history now groups entries by local calendar day; richer event-level timeline remains pending)
-- [~] Use a one-row lookahead for accurate profile-history has-more state and reject stale pagination results after profile switches (PRs #89/#90; implementation and unit coverage added in this follow-up, consolidated test-only verification pending).
+- [~] Use a one-row lookahead for accurate profile-history has-more state and reject stale pagination results after profile switches (PRs #89/#90; consolidated test-only run `49897695573` passed; physical-device verification pending).
 - [ ] Richer profile history
 - [~] Filter full linked-history search by imported platform (PR #131 adds platform chips and SQL-level filtering before pagination; test-only CI passed; physical-device verification pending)
 - [~] Show original platform alongside each message in the person timeline (PR #133 adds platform provenance to timeline previews; CI/device verification pending)
@@ -668,3 +668,9 @@ This is separate from ordinary reply generation.
 - Mainline consolidation PR #157 merged into `main` as `9ab792e2926224089f4e1fbeb77b0c9fdde75b79` after test-only run `49896232742` passed unit tests and instrumentation-source compilation. It integrates the verified feature stack plus the source-removal impact preview, resilient writing-style review actions and platform-aware Local AI context review. No APK was packaged or artifact uploaded. Newly developed database backup/restore journal, rollback and recovery code/tests/docs were excluded; APK workflows remain unchanged.
 
 - Post-merge scope audit: commit `a15c628dccf29b5557207109f638335fe599dded` removes six database backup/restore-specific source, test and design files that were caught in the consolidated tree. The final main tree contains no restore journal/envelope/recovery planner, rollback observer, restore-specific tests/docs, or one-time APK workflow. The pre-existing baseline key-store staging methods were not expanded and remain outside active use; do not extend or expose them.
+
+- PR #96 was closed as redundant: main already splits insight-history search on Unicode whitespace and separator characters (`isWhitespace` plus `Character.isSpaceChar`), and the existing unit suite includes Unicode-separator coverage.
+
+- Mainline follow-up PR #158 merged as `714004e751f172d7632a116c77d27a02a251f94b` after test-only run `49897695573` passed. It adds stale-profile pagination guards and lookahead-based has-more detection; no APK or artifact.
+
+- APK workflow safeguard: `android-apk.yml` now has no automatic push trigger and its job is disabled. An unintended main-push build was cancelled before artifact upload; the run produced no artifact. The separate one-time device APK request remains tracked in issue #137 and has not been executed.
