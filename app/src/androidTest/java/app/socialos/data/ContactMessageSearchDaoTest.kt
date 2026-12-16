@@ -61,6 +61,18 @@ class ContactMessageSearchDaoTest {
                         conversationKey = "chat-a"
                     )
                 )
+
+                for (index in 1..25) {
+                    messages.insert(
+                        SocialMessage(
+                            platform = "WhatsApp",
+                            sender = "Asha",
+                            body = "same timestamp $index",
+                            receivedAt = 1000L,
+                            conversationKey = "chat-a"
+                        )
+                    )
+                }
                 messages.insert(
                     SocialMessage(
                         platform = "WhatsApp",
@@ -77,11 +89,14 @@ class ContactMessageSearchDaoTest {
                 archive.searchContactMessages("person-a", "", -1, 11, null, null)
             }
             assertEquals(11, firstPage.size)
+            assertEquals(1L, firstPage.map { it.receivedAt }.distinct().size.toLong())
+            assertEquals(1000L, firstPage.first().receivedAt)
             val cursor = firstPage.last()
             val secondPage = DatabaseAccess.scope.withAccess {
                 archive.searchContactMessages("person-a", "", -1, 11, cursor.receivedAt, cursor.messageId)
             }
             assertEquals(11, secondPage.size)
+            assertEquals(1000L, secondPage.first().receivedAt)
             assertEquals(
                 emptyList<Long>(),
                 firstPage.map { it.messageId }.intersect(secondPage.map { it.messageId }.toSet()).toList()
