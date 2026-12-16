@@ -36,7 +36,7 @@ object CommunicationPatternAnalyzer {
                     userCount++
                 } else {
                     personCount++
-                    personWordTotal += wordCount(message.body)
+                    personWordTotal += CommunicationPatternAnalyzer.wordCount(message.body)
                     if (CommunicationTextSignals.containsQuestionMark(message.body)) questionCount++
                     if (CommunicationTextSignals.containsEmoji(message.body)) emojiCount++
                     sampleMessages += message
@@ -53,8 +53,8 @@ object CommunicationPatternAnalyzer {
             userMessageCount = userCount,
             averagePersonWords = if (personCount == 0) 0 else
                 (personWordTotal.toDouble() / personCount).roundToInt(),
-            personQuestionPercent = percent(questionCount, personCount),
-            personEmojiPercent = percent(emojiCount, personCount),
+            personQuestionPercent = CommunicationPatternAnalyzer.percent(questionCount, personCount),
+            personEmojiPercent = CommunicationPatternAnalyzer.percent(emojiCount, personCount),
             sampleMessageIds = sampleMessages.map { it.id }
         )
     }
