@@ -37,6 +37,7 @@ import app.socialos.connectors.ConnectorRegistry
 import app.socialos.connectors.ImplementationStatus
 import app.socialos.connectors.whatsapp.ImportedChatMessage
 import app.socialos.connectors.whatsapp.WhatsAppExportParser
+import app.socialos.connectors.whatsapp.WhatsAppSelfIdentityMatcher
 import app.socialos.data.ArchivedAttachment
 import app.socialos.data.ArchivedConversation
 import app.socialos.data.ConversationParticipant
@@ -411,8 +412,7 @@ private fun PhoenixOSHome() {
                         }
                         val inferredSelfSender = WhatsAppSelfIdentityMatcher.findConfirmedSelfSender(
                             incomingSenderLabels = incomingLabels,
-                            previouslyConfirmedSelfSenderLabels = confirmedSelfAliases,
-                            preferredIdentityName = identity?.preferredName
+                            previouslyConfirmedSelfSenderLabels = confirmedSelfAliases
                         )
                         val matches = existingConversations
                             .mapNotNull { conversation ->
