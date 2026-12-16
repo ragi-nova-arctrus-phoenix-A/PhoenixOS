@@ -135,6 +135,19 @@ class RelationshipMapSearchTest {
     }
 
     @Test
+    fun profileHandoffFindsCorrectMapPageForPeopleBeyondFirstPage() {
+        val people = (1..40).map { person("id-$it", "Person $it") }
+
+        assertEquals(0, relationshipMapPageForContact(people, "id-1"))
+        assertEquals(0, relationshipMapPageForContact(people, "id-18"))
+        assertEquals(1, relationshipMapPageForContact(people, "id-19"))
+        assertEquals(2, relationshipMapPageForContact(people, "id-40"))
+        assertEquals(null, relationshipMapPageForContact(people, "missing"))
+        assertEquals(null, relationshipMapPageForContact(people, ""))
+        assertEquals(null, relationshipMapPageForContact(people, "id-1", pageSize = 0))
+    }
+
+    @Test
     fun mapPanAndZoomTransformIsCenteredAndClamped() {
         val center = Offset(100f, 100f)
         assertEquals(Offset(150f, 100f), transformRelationshipMapPoint(Offset(125f, 100f), center, 2f, Offset.Zero))
