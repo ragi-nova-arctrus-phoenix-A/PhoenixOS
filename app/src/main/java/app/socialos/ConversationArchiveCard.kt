@@ -285,7 +285,7 @@ fun ConversationArchiveCard() {
                                 if (result == null) {
                                     status = "This source file was already removed."
                                 } else if (result.conversationDeleted) {
-                                    conversations = conversations.filterNot { it.conversationKey != source.conversationKey || it.conversationKey == source.conversationKey }
+                                    conversations = conversations.filterNot { it.conversationKey == source.conversationKey }
                                     if (selected?.conversationKey == source.conversationKey) {
                                         selected = null
                                         messages = emptyList()
