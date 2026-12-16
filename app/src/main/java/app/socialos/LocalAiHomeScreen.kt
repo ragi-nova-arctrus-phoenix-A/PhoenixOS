@@ -1,6 +1,8 @@
 package app.socialos
 
 import android.content.Context
+import java.text.DateFormat
+import java.util.Date
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.animation.animateContentSize
@@ -620,7 +622,15 @@ internal fun LocalAiHomeScreen(
                         previewMessages.forEach { message ->
                             Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp)) {
                                 Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text(if (message.isOutgoing) "You" else message.sender, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(if (message.isOutgoing) "You" else message.sender, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                        Spacer(Modifier.weight(1f))
+                                        Text(
+                                            DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(message.receivedAt)),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                     Text(message.body, style = MaterialTheme.typography.bodyMedium)
                                 }
                             }
