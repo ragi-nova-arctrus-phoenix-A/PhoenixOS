@@ -288,6 +288,7 @@ This is separate from ordinary reply generation.
 - [ ] Verify no analytics
 - [ ] Verify no cloud AI
 - [ ] Verify no remote conversation storage
+- [~] Scoped temporary cache maintenance (Settings reports PhoenixOS-owned temporary processing cache and can clean stale files; imported data, models and encrypted database are excluded)
 - [ ] Verify no ads
 - [ ] Verify no crash reporting without explicit product/privacy decision
 - [ ] Verify network behaviour and permissions
