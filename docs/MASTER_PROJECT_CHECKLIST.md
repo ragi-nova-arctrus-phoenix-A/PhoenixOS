@@ -177,7 +177,7 @@ This is separate from ordinary reply generation.
 - [ ] Better conversation-history understanding
 - [ ] Topic and ongoing-discussion tracking
 - [~] Connect People intelligence to Local AI (cross-chat reply context now includes a bounded set of user-confirmed notes and active observations with surviving evidence; surfaced to the user and framed as fallible hints)
-- [ ] Validate context relevance and prevent unrelated information leaking into prompts
+- [~] Validate context relevance and prevent unrelated information leaking into prompts (the Local AI context review now allows inspection of all prepared messages before generation; broader relevance evaluation remains pending)
 
 ### Reply generation
 - [x] Offline starter reply drafts
