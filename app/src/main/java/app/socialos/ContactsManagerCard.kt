@@ -208,6 +208,7 @@ internal fun ContactsManagerCard(
     var profileNavigationStack by remember { mutableStateOf<List<String>>(emptyList()) }
     var profileMessages by remember { mutableStateOf<List<app.socialos.data.ContactMessagePreview>>(emptyList()) }
     var profileImportSources by remember { mutableStateOf<List<ContactSourceImport>>(emptyList()) }
+    var profileImportPlatformFilter by remember { mutableStateOf<String?>(null) }
     var profileMessagesLoading by remember { mutableStateOf(false) }
     var profileMessagesLoadingMore by remember { mutableStateOf(false) }
     var profileMessagesHasMore by remember { mutableStateOf(false) }
@@ -267,6 +268,7 @@ internal fun ContactsManagerCard(
         val contactId = viewingProfile?.contactId
         profileMessages = emptyList()
         profileImportSources = emptyList()
+        profileImportPlatformFilter = null
         profileMessageQuery = ""
         profileSearchGeneration += 1
         profileSearchResults = null
@@ -602,7 +604,32 @@ internal fun ContactsManagerCard(
                                 }
                             }
                         }
-                        profileImportSources.forEach { source ->
+                        val sourcePlatforms = profileImportSources.map { it.platform.trim() }
+                            .filter { it.isNotBlank() }.distinctBy { it.lowercase() }.sortedBy { it.lowercase() }
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterChip(
+                                selected = profileImportPlatformFilter == null,
+                                onClick = { profileImportPlatformFilter = null },
+                                label = { Text("All sources") }
+                            )
+                            sourcePlatforms.forEach { platform ->
+                                FilterChip(
+                                    selected = profileImportPlatformFilter.equals(platform, ignoreCase = true),
+                                    onClick = { profileImportPlatformFilter = platform },
+                                    label = { Text(platform) }
+                                )
+                            }
+                        }
+                        val visibleImportSources = filterPersonImportSources(profileImportSources, profileImportPlatformFilter)
+                        Text(
+                            "Showing ${visibleImportSources.size} of ${profileImportSources.size} source records",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        visibleImportSources.forEach { source ->
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(source.sourceLabel, style = MaterialTheme.typography.bodyMedium)
                                 Text(

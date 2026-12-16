@@ -641,3 +641,5 @@ This is separate from ordinary reply generation.
 - PR #128 (`work/paginate-full-history-person-search`) extends PR #125 with cursor-based paging beyond the newest 100 search matches. The Room query uses the receivedAt/messageId pair as a stable keyset cursor; instrumentation coverage now checks page boundaries and duplicate-free continuation. Test-only CI pending.
 
 - PR #129 (`work/search-person-history-by-platform`) extends People profile history search to match platform names as well as conversation labels, senders and message text. Instrumentation coverage verifies platform matching remains scoped to the selected confirmed person. Test-only CI pending.
+
+- [~] Filter a person's imported source-file history by platform (PR #143 adds All/platform chips, record counts and profile-switch reset; bounded source-history retrieval remains unchanged, CI/device verification pending).
