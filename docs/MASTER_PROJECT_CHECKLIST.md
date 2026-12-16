@@ -91,7 +91,7 @@
 - [~] Search people on map (name search and direct-neighbour expansion already present; verification pending)
 - [~] Filter relationships by confirmed relationship label (PR #110 adds filter chips and filtered graph projection; CI pending)
 - [~] Tap a person to open their profile (direct map-to-People profile navigation added in PR #105; CI pending)
-- [ ] Tap a connection to inspect details
+- [~] Tap a connection to inspect details (existing edge selection opens its confirmed label, note and creation date; PR #140 adds direct navigation to either endpoint profile; device verification pending)
 - [ ] Manual corrections and hiding
 - [~] Navigate larger networks in bounded 18-person pages (PR #130 adds paged map projections and Previous/Next controls; CI/device verification pending)
 - [~] Indicate confirmed links that continue across map pages (PR #135 adds a deduplicated off-page connection notice; CI/device verification pending)
