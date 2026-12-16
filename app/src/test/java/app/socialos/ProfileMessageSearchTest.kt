@@ -95,6 +95,17 @@ class ProfileMessageSearchTest {
     }
 
     @Test
+    fun searchPageSplittingDetectsMoreResultsWithoutDroppingRows() {
+        val rows = (1L..4L).map { message(it, "Chat", "Mira", "Message $it") }
+        val (page, hasMore) = splitContactMessageSearchPage(rows, pageSize = 3)
+        assertEquals(listOf(1L, 2L, 3L), page.map { it.messageId })
+        assertEquals(true, hasMore)
+        val (lastPage, lastHasMore) = splitContactMessageSearchPage(rows.takeLast(1), pageSize = 3)
+        assertEquals(listOf(4L), lastPage.map { it.messageId })
+        assertEquals(false, lastHasMore)
+    }
+
+    @Test
     fun sqlLikeSearchEscapesWildcardsAndBackslashesAsLiteralText() {
         assertEquals("100\\%\\_\\\\done", escapeSqlLikeQuery("100%_\\done"))
         assertEquals("", escapeSqlLikeQuery("   "))
