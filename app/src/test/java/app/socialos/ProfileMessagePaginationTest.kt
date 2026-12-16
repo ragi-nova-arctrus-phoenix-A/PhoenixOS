@@ -5,9 +5,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ProfileMessagePaginationTest {
-    private fun preview(id: Long, body: String, receivedAt: Long = id) = ContactMessagePreview(
+    private fun preview(id: Long, body: String, receivedAt: Long = id, platform: String = "WhatsApp") = ContactMessagePreview(
         messageId = id,
         conversationKey = "conversation",
+        platform = platform,
         conversationLabel = "Conversation",
         sender = "Sender",
         body = body,
@@ -46,6 +47,16 @@ class ProfileMessagePaginationTest {
         assertEquals(2, groups.size)
         assertEquals(listOf(30L, 29L), groups[0].second.map { it.messageId })
         assertEquals(listOf(20L), groups[1].second.map { it.messageId })
+    }
+
+    @Test
+    fun timelinePreviewsRetainTheirOriginalPlatformLabels() {
+        val messages = listOf(
+            preview(2, "Instagram message", platform = "Instagram"),
+            preview(1, "WhatsApp message", platform = "WhatsApp")
+        )
+
+        assertEquals(listOf("Instagram", "WhatsApp"), messages.map { it.platform })
     }
 
     @Test
