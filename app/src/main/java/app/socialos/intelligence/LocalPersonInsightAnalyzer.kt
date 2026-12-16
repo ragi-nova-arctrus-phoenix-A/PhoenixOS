@@ -29,13 +29,12 @@ object LocalPersonInsightAnalyzer {
 
     /**
      * Incremental bounded-memory analyzer. Feed pages in newest-first order; only
-     * unique message IDs count, and only the newest 50 evidence IDs per topic are retained.
+     * unique database rows are counted, and only the newest 50 evidence IDs per topic are retained.
      */
     class Accumulator internal constructor(
         private val contactId: String,
         private val now: Long
     ) {
-        private val seenMessageIds = HashSet<Long>()
         private val matchCounts = IntArray(topics.size)
         private val evidence = Array(topics.size) { mutableListOf<PersonInsightEvidence>() }
         private val latestObservedAt = LongArray(topics.size)
@@ -44,7 +43,6 @@ object LocalPersonInsightAnalyzer {
         fun addNewestFirst(page: List<SocialMessage>) {
             page.forEach { message ->
                 if (message.isOutgoing || message.id <= 0L || message.body.isBlank()) return@forEach
-                if (!seenMessageIds.add(message.id)) return@forEach
                 authoredMessageCount++
                 val terms = message.body.lowercase(Locale.ROOT)
                     .split(wordSeparator)
