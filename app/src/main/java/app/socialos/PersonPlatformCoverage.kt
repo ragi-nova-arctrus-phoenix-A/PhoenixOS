@@ -12,10 +12,25 @@ internal data class PersonPlatformCoverage(
 
 internal fun filterPersonImportSources(
     sources: List<ContactSourceImport>,
-    platform: String?
+    platform: String?,
+    query: String = ""
 ): List<ContactSourceImport> {
-    if (platform.isNullOrBlank() || platform.equals("All", ignoreCase = true)) return sources
-    return sources.filter { it.platform.trim().equals(platform.trim(), ignoreCase = true) }
+    val platformFiltered = if (platform.isNullOrBlank() || platform.equals("All", ignoreCase = true)) {
+        sources
+    } else {
+        sources.filter { it.platform.trim().equals(platform.trim(), ignoreCase = true) }
+    }
+    val normalizedQuery = query.trim()
+    if (normalizedQuery.isEmpty()) return platformFiltered
+    return platformFiltered.filter { source ->
+        sequenceOf(
+            source.sourceLabel,
+            source.platform,
+            source.conversationLabel,
+            source.senderLabel,
+            source.importId
+        ).any { it.contains(normalizedQuery, ignoreCase = true) }
+    }
 }
 
 internal fun summarizePersonPlatformCoverage(
