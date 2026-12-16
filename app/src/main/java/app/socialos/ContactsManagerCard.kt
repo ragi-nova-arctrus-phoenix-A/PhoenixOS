@@ -208,6 +208,7 @@ internal fun ContactsManagerCard(
     var profileNavigationStack by remember { mutableStateOf<List<String>>(emptyList()) }
     var profileMessages by remember { mutableStateOf<List<app.socialos.data.ContactMessagePreview>>(emptyList()) }
     var profileImportSources by remember { mutableStateOf<List<ContactSourceImport>>(emptyList()) }
+    var profileImportPlatformFilter by remember { mutableStateOf<String?>(null) }
     var profileMessagesLoading by remember { mutableStateOf(false) }
     var profileMessagesLoadingMore by remember { mutableStateOf(false) }
     var profileMessagesHasMore by remember { mutableStateOf(false) }
@@ -267,6 +268,7 @@ internal fun ContactsManagerCard(
         val contactId = viewingProfile?.contactId
         profileMessages = emptyList()
         profileImportSources = emptyList()
+        profileImportPlatformFilter = null
         profileMessageQuery = ""
         profileSearchGeneration += 1
         profileSearchResults = null
@@ -584,16 +586,50 @@ internal fun ContactsManagerCard(
                         Text("Only imports from conversations where you explicitly linked this sender are shown. Latest 50 source records at most.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         val platformCoverage = summarizePersonPlatformCoverage(profileImportSources)
                         if (platformCoverage.isNotEmpty()) {
-                            Text("Platform coverage", style = MaterialTheme.typography.labelLarge)
+                            Text("Platform coverage · latest 50 linked source records", style = MaterialTheme.typography.labelLarge)
+                        Text("Message totals and dates describe imported export files, not the person's last interaction.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             platformCoverage.forEach { summary ->
-                                Text(
-                                    "${summary.platform} · ${summary.sourceFileCount} imported file(s)",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        "${summary.platform} · ${summary.sourceFileCount} imported file(s)",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        "${summary.exportedMessageCount} exported messages in these files · latest import " +
+                                            java.text.DateFormat.getDateInstance().format(java.util.Date(summary.latestImportAt)),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                        val sourcePlatforms = profileImportSources.map { it.platform.trim() }
+                            .filter { it.isNotBlank() }.distinctBy { it.lowercase() }.sortedBy { it.lowercase() }
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterChip(
+                                selected = profileImportPlatformFilter == null,
+                                onClick = { profileImportPlatformFilter = null },
+                                label = { Text("All sources") }
+                            )
+                            sourcePlatforms.forEach { platform ->
+                                FilterChip(
+                                    selected = profileImportPlatformFilter.equals(platform, ignoreCase = true),
+                                    onClick = { profileImportPlatformFilter = platform },
+                                    label = { Text(platform) }
                                 )
                             }
                         }
-                        profileImportSources.forEach { source ->
+                        val visibleImportSources = filterPersonImportSources(profileImportSources, profileImportPlatformFilter)
+                        Text(
+                            "Showing ${visibleImportSources.size} of ${profileImportSources.size} source records",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        visibleImportSources.forEach { source ->
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(source.sourceLabel, style = MaterialTheme.typography.bodyMedium)
                                 Text(

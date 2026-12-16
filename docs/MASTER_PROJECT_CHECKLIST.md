@@ -74,6 +74,7 @@
 - [~] Filter full linked-history search by imported platform (PR #131 adds platform chips and SQL-level filtering before pagination; CI/device verification pending)
 - [~] Show original platform alongside each message in the person timeline (PR #133 adds platform provenance to timeline previews; CI/device verification pending)
 - [~] Summarize imported source-file coverage by platform on each People profile (PR #134 adds deduplicated platform coverage counts; CI/device verification pending)
+- [~] Show deduplicated exported-message totals and latest import date per platform in People profiles (PR #142 extends source coverage without presenting import dates as interaction activity; CI/device verification pending)
 - [ ] Cross-conversation activity summaries
 
 ### Relationship intelligence
@@ -91,7 +92,7 @@
 - [~] Search people on map (name search and direct-neighbour expansion already present; verification pending)
 - [~] Filter relationships by confirmed relationship label (PR #110 adds filter chips and filtered graph projection; CI pending)
 - [~] Tap a person to open their profile (direct map-to-People profile navigation added in PR #105; CI pending)
-- [ ] Tap a connection to inspect details
+- [~] Tap a connection to inspect details (existing edge selection opens its confirmed label, note and creation date; PR #140 adds direct navigation to either endpoint profile; device verification pending)
 - [ ] Manual corrections and hiding
 - [~] Navigate larger networks in bounded 18-person pages (PR #130 adds paged map projections and Previous/Next controls; CI/device verification pending)
 - [~] Indicate confirmed links that continue across map pages (PR #135 adds a deduplicated off-page connection notice; CI/device verification pending)
@@ -640,3 +641,5 @@ This is separate from ordinary reply generation.
 - PR #128 (`work/paginate-full-history-person-search`) extends PR #125 with cursor-based paging beyond the newest 100 search matches. The Room query uses the receivedAt/messageId pair as a stable keyset cursor; instrumentation coverage now checks page boundaries and duplicate-free continuation. Test-only CI pending.
 
 - PR #129 (`work/search-person-history-by-platform`) extends People profile history search to match platform names as well as conversation labels, senders and message text. Instrumentation coverage verifies platform matching remains scoped to the selected confirmed person. Test-only CI pending.
+
+- [~] Filter a person's imported source-file history by platform (PR #143 adds All/platform chips, record counts and profile-switch reset; bounded source-history retrieval remains unchanged, CI/device verification pending).

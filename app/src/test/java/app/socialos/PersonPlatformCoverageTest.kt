@@ -14,11 +14,25 @@ class PersonPlatformCoverageTest {
         importId = importId,
         platform = platform,
         sourceLabel = "$importId.txt",
-        importedAt = 1L,
-        messageCount = 10,
+        importedAt = when (importId) { "wa-1" -> 100L; "wa-2" -> 200L; "ig-1" -> 150L; else -> 1L },
+        messageCount = when (importId) { "wa-1" -> 10; "wa-2" -> 20; "ig-1" -> 5; else -> 10 },
         conversationLabel = conversation,
         senderLabel = "Asha"
     )
+
+    @Test
+    fun sourceFilterIsCaseInsensitiveAndPreservesNewestFirstOrder() {
+        val sources = listOf(
+            source("wa-2", "WhatsApp", "Work"),
+            source("ig-1", "Instagram", "Asha Instagram"),
+            source("wa-1", "whatsapp", "Family")
+        )
+
+        assertEquals(sources, filterPersonImportSources(sources, null))
+        assertEquals(sources, filterPersonImportSources(sources, "All"))
+        assertEquals(listOf(sources[0], sources[2]), filterPersonImportSources(sources, "WHATSAPP"))
+        assertTrue(filterPersonImportSources(sources, "Telegram").isEmpty())
+    }
 
     @Test
     fun groupsSourceFilesByPlatformAndCountsEachImportOnce() {
@@ -33,8 +47,8 @@ class PersonPlatformCoverageTest {
 
         assertEquals(
             listOf(
-                PersonPlatformCoverage("Instagram", 1),
-                PersonPlatformCoverage("WhatsApp", 2)
+                PersonPlatformCoverage("Instagram", 1, 5, 150L),
+                PersonPlatformCoverage("WhatsApp", 2, 30, 200L)
             ),
             summaries
         )
@@ -64,5 +78,7 @@ class PersonPlatformCoverageTest {
 
         assertEquals(listOf("Instagram", "WhatsApp"), summaries.map { it.platform })
         assertEquals(2, summaries.last().sourceFileCount)
+        assertEquals(30, summaries.last().exportedMessageCount)
+        assertEquals(200L, summaries.last().latestImportAt)
     }
 }
