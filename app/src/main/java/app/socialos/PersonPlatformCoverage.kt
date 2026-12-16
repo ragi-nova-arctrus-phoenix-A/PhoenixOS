@@ -5,8 +5,18 @@ import java.util.Locale
 
 internal data class PersonPlatformCoverage(
     val platform: String,
-    val sourceFileCount: Int
+    val sourceFileCount: Int,
+    val exportedMessageCount: Int,
+    val latestImportAt: Long
 )
+
+internal fun filterPersonImportSources(
+    sources: List<ContactSourceImport>,
+    platform: String?
+): List<ContactSourceImport> {
+    if (platform.isNullOrBlank() || platform.equals("All", ignoreCase = true)) return sources
+    return sources.filter { it.platform.trim().equals(platform.trim(), ignoreCase = true) }
+}
 
 internal fun summarizePersonPlatformCoverage(
     sources: List<ContactSourceImport>
@@ -18,9 +28,12 @@ internal fun summarizePersonPlatformCoverage(
             val displayPlatform = records.map { it.platform.trim() }
                 .firstOrNull { it.firstOrNull()?.isUpperCase() == true }
                 ?: records.first().platform.trim()
+            val uniqueImports = records.filter { it.importId.isNotBlank() }.distinctBy { it.importId }
             PersonPlatformCoverage(
                 platform = displayPlatform,
-                sourceFileCount = records.map { it.importId }.filter { it.isNotBlank() }.distinct().size
+                sourceFileCount = uniqueImports.size,
+                exportedMessageCount = uniqueImports.sumOf { it.messageCount.coerceAtLeast(0) },
+                latestImportAt = uniqueImports.maxOfOrNull { it.importedAt } ?: 0L
             )
         }
         .filter { it.sourceFileCount > 0 }
