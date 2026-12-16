@@ -1,6 +1,7 @@
 package app.socialos
 
 import android.content.Context
+import android.animation.ValueAnimator
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -21,6 +22,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -30,6 +34,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.room.withTransaction
@@ -535,6 +540,12 @@ private fun PhoenixOSHome() {
                         selected = selected,
                         onClick = { selectedSection = destination },
                         icon = {
+                            val animationsEnabled = ValueAnimator.areAnimatorsEnabled()
+                            val iconScale by animateFloatAsState(
+                                targetValue = NavigationMotion.navigationIconScale(selected, animationsEnabled),
+                                animationSpec = if (animationsEnabled) tween(durationMillis = 180) else snap(),
+                                label = "navigation-icon-selection-scale"
+                            )
                             Text(
                                 when (destination) {
                                     "Local AI" -> "✦"
@@ -544,7 +555,11 @@ private fun PhoenixOSHome() {
                                     else -> "⚙"
                                 },
                                 color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.titleMedium
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.graphicsLayer {
+                                    scaleX = iconScale
+                                    scaleY = iconScale
+                                }
                             )
                         },
                         label = {
