@@ -27,64 +27,91 @@ object LocalPersonInsightAnalyzer {
 
     data class Draft(val insight: PersonInsight, val evidence: List<PersonInsightEvidence>)
 
+    /**
+     * Incremental bounded-memory analyzer. Feed pages in newest-first order; only
+     * unique message IDs count, and only the newest 50 evidence IDs per topic are retained.
+     */
+    class Accumulator internal constructor(
+        private val contactId: String,
+        private val now: Long
+    ) {
+        private val seenMessageIds = HashSet<Long>()
+        private val matchCounts = IntArray(topics.size)
+        private val evidence = Array(topics.size) { mutableListOf<PersonInsightEvidence>() }
+        private val latestObservedAt = LongArray(topics.size)
+        private var authoredMessageCount = 0
+
+        fun addNewestFirst(page: List<SocialMessage>) {
+            page.forEach { message ->
+                if (message.isOutgoing || message.id <= 0L || message.body.isBlank()) return@forEach
+                if (!seenMessageIds.add(message.id)) return@forEach
+                authoredMessageCount++
+                val terms = message.body.lowercase(Locale.ROOT)
+                    .split(wordSeparator)
+                    .filter(String::isNotBlank)
+                    .toSet()
+                topics.forEachIndexed { index, topic ->
+                    if (terms.any { it in topic.terms }) {
+                        matchCounts[index]++
+                        latestObservedAt[index] = maxOf(latestObservedAt[index], message.receivedAt)
+                        if (evidence[index].size < MAX_EVIDENCE_PER_INSIGHT) {
+                            val insightId = stableId(contactId, topic.key)
+                            evidence[index] += PersonInsightEvidence(
+                                insightId, message.id, message.conversationKey, message.receivedAt
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        fun finish(): List<Draft> {
+            if (authoredMessageCount < 3) return emptyList()
+            return topics.mapIndexedNotNull { index, topic ->
+                val matches = matchCounts[index]
+                if (matches < 3) return@mapIndexedNotNull null
+                val id = stableId(contactId, topic.key)
+                val prevalence = (matches.toFloat() / authoredMessageCount.toFloat()).coerceIn(0f, 1f)
+                Draft(
+                    PersonInsight(
+                        id,
+                        contactId,
+                        "Recurring topic",
+                        "This person has discussed ${topic.label.lowercase(Locale.ROOT)} in $matches separate messages.",
+                        prevalence,
+                        "observed",
+                        "active",
+                        now,
+                        now,
+                        latestObservedAt[index]
+                    ),
+                    evidence[index].toList()
+                )
+            }
+        }
+
+        fun processedMessageCount(): Int = authoredMessageCount
+    }
+
+    fun newAccumulator(contactId: String, now: Long): Accumulator {
+        require(contactId.isNotBlank())
+        return Accumulator(contactId, now)
+    }
+
+    /** One-shot compatibility API used by tests and small local callers. */
     fun analyse(contactId: String, messages: List<SocialMessage>, now: Long): List<Draft> {
         require(contactId.isNotBlank())
-
-        // Prefer the newest persisted row when duplicate IDs are present. Archive
-        // snapshots can contain stale duplicates during incremental import/update.
-        val authored = messages.withIndex()
-            .filter { indexed ->
-                val message = indexed.value
-                !message.isOutgoing && message.id > 0L && message.body.isNotBlank()
-            }
+        val accumulator = Accumulator(contactId, now)
+        val newestFirst = messages.withIndex()
+            .filter { !it.value.isOutgoing && it.value.id > 0L && it.value.body.isNotBlank() }
             .sortedWith(
                 compareByDescending<IndexedValue<SocialMessage>> { it.value.receivedAt }
                     .thenByDescending { it.index }
             )
             .distinctBy { it.value.id }
-            .sortedWith(
-                compareBy<IndexedValue<SocialMessage>> { it.value.receivedAt }
-                    .thenBy { it.index }
-            )
             .map { it.value }
-
-        if (authored.size < 3) return emptyList()
-
-        // Tokenize once using locale-independent casing; topic matching must not
-        // change when a device uses locale-specific rules such as Turkish dotted I.
-        val tokenized = authored.map { message ->
-            message to message.body.lowercase(Locale.ROOT)
-                .split(wordSeparator)
-                .filter(String::isNotBlank)
-                .toSet()
-        }
-
-        return topics.mapNotNull { topic ->
-            val matches = tokenized.filter { (_, terms) -> terms.any { it in topic.terms } }
-                .map { it.first }
-            if (matches.size < 3) return@mapNotNull null
-
-            val id = stableId(contactId, topic.key)
-            val evidence = matches.takeLast(MAX_EVIDENCE_PER_INSIGHT).map { message ->
-                PersonInsightEvidence(id, message.id, message.conversationKey, message.receivedAt)
-            }
-            val prevalence = (matches.size.toFloat() / authored.size.toFloat()).coerceIn(0f, 1f)
-            Draft(
-                PersonInsight(
-                    id,
-                    contactId,
-                    "Recurring topic",
-                    "This person has discussed ${topic.label.lowercase(Locale.ROOT)} in ${matches.size} separate messages.",
-                    prevalence,
-                    "observed",
-                    "active",
-                    now,
-                    now,
-                    matches.maxOf { it.receivedAt }
-                ),
-                evidence
-            )
-        }
+        accumulator.addNewestFirst(newestFirst)
+        return accumulator.finish()
     }
 
     private fun stableId(contactId: String, key: String): String =
