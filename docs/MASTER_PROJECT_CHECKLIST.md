@@ -90,7 +90,7 @@
 - [ ] Evidence and confidence indicators
 - [ ] Explain why a relationship was suggested
 - [~] Zoom and drag (PR #111 adds pinch/drag pan, zoom controls, reset and transformed hit-testing; CI/device verification pending)
-- [~] Screen-reader access to relationship map (PR #147 adds a network summary with visible people, unique confirmed connections and current selection, plus explicit zoom-control labels; CI/device verification pending)
+- [~] Screen-reader access to relationship map (summary and zoom labels implemented; confirmed-connection counts now exclude duplicate, malformed and missing-person records, with regression coverage; full app-wide accessibility and device verification pending)
 - [~] Search people on map (name search and direct-neighbour expansion already present; verification pending)
 - [~] Filter relationships by confirmed relationship label (PR #110 adds filter chips and filtered graph projection; CI pending)
 - [~] Tap a person to open their profile (direct map-to-People profile navigation added in PR #105; CI pending)
