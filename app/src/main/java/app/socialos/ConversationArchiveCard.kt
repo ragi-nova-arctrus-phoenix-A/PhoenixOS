@@ -220,7 +220,7 @@ fun ConversationArchiveCard() {
                 }
                 TextButton(
                     onClick = { deletingConversation = conversation },
-                    enabled = !deletionInProgress
+                    enabled = !deletionInProgress && !sourceDeletionInProgress
                 ) { Text("Delete this conversation") }
                 OutlinedTextField(
                     value = messageSearch,
