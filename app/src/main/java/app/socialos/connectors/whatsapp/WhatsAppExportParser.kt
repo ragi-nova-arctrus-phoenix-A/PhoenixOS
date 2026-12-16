@@ -18,6 +18,8 @@ object WhatsAppExportParser {
     const val MAX_EXPORT_CHARACTERS = 20 * 1024 * 1024
     const val MAX_MESSAGES = 100_000
     const val MAX_MESSAGE_BODY_CHARACTERS = 32_768
+    const val MAX_ATTACHMENTS_PER_MESSAGE = 64
+    const val MAX_TOTAL_ATTACHMENTS = 10_000
     private const val MAX_SENDER_CHARACTERS = 160
 
     private val messageStart = Regex(
@@ -108,8 +110,17 @@ object WhatsAppExportParser {
             }
         }
         flush()
+        var totalAttachments = 0
         return result.map { message ->
-            message.copy(attachmentFileNames = extractAttachmentFileNames(message.body))
+            val attachments = extractAttachmentFileNames(message.body)
+            require(attachments.size <= MAX_ATTACHMENTS_PER_MESSAGE) {
+                "A WhatsApp message references more than 64 attachments. Split the export before importing."
+            }
+            totalAttachments += attachments.size
+            require(totalAttachments <= MAX_TOTAL_ATTACHMENTS) {
+                "This WhatsApp export references more than 10,000 attachments. Split the export before importing."
+            }
+            message.copy(attachmentFileNames = attachments)
         }
     }
 
@@ -119,7 +130,11 @@ object WhatsAppExportParser {
     )
 
     private fun extractAttachmentFileNames(body: String): List<String> =
-        attachedFilePattern.findAll(body).map { it.groupValues[1].trim() }.distinct().toList()
+        attachedFilePattern.findAll(body)
+            .map { it.groupValues[1].trim() }
+            .distinct()
+            .take(MAX_ATTACHMENTS_PER_MESSAGE + 1)
+            .toList()
 
     private fun parseTimestamp(value: String): Long? {
         val cleaned = value.trim().replace(Regex("\\s+"), " ")
