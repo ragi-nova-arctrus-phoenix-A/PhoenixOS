@@ -93,7 +93,7 @@
 - [~] Filter relationships by confirmed relationship label (PR #110 adds filter chips and filtered graph projection; CI pending)
 - [~] Tap a person to open their profile (direct map-to-People profile navigation added in PR #105; CI pending)
 - [~] Tap a connection to inspect details (existing edge selection opens its confirmed label, note and creation date; PR #140 adds direct navigation to either endpoint profile; device verification pending)
-- [ ] Manual corrections and hiding
+- [~] Manual corrections and hiding (existing relationship records can be edited; PR #146 adds a confirmation step before deleting a manually confirmed link and direct edit/remove actions from edge details; device verification pending)
 - [~] Navigate larger networks in bounded 18-person pages (PR #130 adds paged map projections and Previous/Next controls; CI/device verification pending)
 - [~] Indicate confirmed links that continue across map pages (PR #135 adds a deduplicated off-page connection notice; CI/device verification pending)
 - [ ] Larger-network layout and performance improvements
