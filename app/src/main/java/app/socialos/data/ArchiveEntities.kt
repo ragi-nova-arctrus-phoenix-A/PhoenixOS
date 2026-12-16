@@ -391,3 +391,12 @@ data class ContactSourceImport(
     val conversationLabel: String,
     val senderLabel: String
 )
+
+
+/** Bounded, evidence-gated person context permitted in local reply prompts. */
+data class PersonInsightPromptContext(
+    val category: String,
+    val statement: String,
+    val confidence: Float,
+    val origin: String
+)
