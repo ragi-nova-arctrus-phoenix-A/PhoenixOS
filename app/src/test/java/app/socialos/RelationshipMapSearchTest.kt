@@ -116,6 +116,25 @@ class RelationshipMapSearchTest {
     }
 
     @Test
+    fun offPageConnectionCountIncludesOnlyUniqueValidFilteredLinks() {
+        val people = (1..20).map { person("id-$it", "Person $it") }
+        val visible = people.take(18)
+        val links = listOf(
+            link("id-1", "id-19"),
+            link("id-19", "id-1"),
+            link("id-2", "id-3"),
+            link("id-5", "id-20").copy(relationshipLabel = "Family"),
+            link("id-1", "id-1"),
+            link("", "id-20")
+        )
+
+        assertEquals(2, relationshipMapOffPageConnectionCount(visible, links))
+        assertEquals(1, relationshipMapOffPageConnectionCount(visible, links, "Family"))
+        assertEquals(0, relationshipMapOffPageConnectionCount(visible, links, "Colleague"))
+        assertEquals(0, relationshipMapOffPageConnectionCount(emptyList(), links))
+    }
+
+    @Test
     fun mapPanAndZoomTransformIsCenteredAndClamped() {
         val center = Offset(100f, 100f)
         assertEquals(Offset(150f, 100f), transformRelationshipMapPoint(Offset(125f, 100f), center, 2f, Offset.Zero))
