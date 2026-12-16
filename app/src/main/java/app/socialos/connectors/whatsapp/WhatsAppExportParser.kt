@@ -21,7 +21,7 @@ object WhatsAppExportParser {
     private const val MAX_SENDER_CHARACTERS = 160
 
     private val messageStart = Regex(
-        """^\\[?(\\d{1,2}[/-]\\d{1,2}[/-]\\d{2,4},\\s*\\d{1,2}:\\d{2}(?::\\d{2})?(?:\\s*[AaPp][Mm])?)\\]?\\s*(?:-\\s*|\\s+)(.*)$"""
+        """^\[?(\d{1,2}[/-]\d{1,2}[/-]\d{2,4},\s*\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AaPp][Mm])?)\]?\s*(?:-\s*|\s+)(.*)$"""
     )
 
     private val datePatterns = listOf(
@@ -44,11 +44,11 @@ object WhatsAppExportParser {
             "This WhatsApp text export exceeds the 20 MB import limit. Split it into smaller exports."
         }
         val normalised = exportText
-            .replace('\\u00A0', ' ')
-            .replace('\\u202F', ' ')
-            .replace('\\u2007', ' ')
-            .replace(Regex("[\\\\u200E\\\\u200F\\\\u202A-\\\\u202E\\\\u2066-\\\\u2069]"), "")
-            .removePrefix("\\uFEFF")
+            .replace('\u00A0', ' ')
+            .replace('\u202F', ' ')
+            .replace('\u2007', ' ')
+            .replace(Regex("[\\u200E\\u200F\\u202A-\\u202E\\u2066-\\u2069]"), "")
+            .removePrefix("\uFEFF")
 
         val result = mutableListOf<ImportedChatMessage>()
         var currentSender: String? = null
@@ -98,10 +98,10 @@ object WhatsAppExportParser {
                         }
                     }
                 } else if (currentSender != null) {
-                    appendBounded("\\n$line")
+                    appendBounded("\n$line")
                 }
             } else if (currentSender != null) {
-                appendBounded("\\n$line")
+                appendBounded("\n$line")
             }
         }
         flush()
