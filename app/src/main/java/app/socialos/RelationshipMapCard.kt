@@ -365,7 +365,7 @@ internal fun RelationshipMapCard(
                 }
                 Surface(Modifier.weight(1f), color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
                     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        val unlinkedCount = people.count { person -> links.none { it.personAId == person.contactId || it.personBId == person.contactId } }
+                        val unlinkedCount = people.count { person -> relationshipMapNeighbours(person.contactId, people, links).isEmpty() }
                         Text(unlinkedCount.toString(), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
                         Text("Unlinked", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
