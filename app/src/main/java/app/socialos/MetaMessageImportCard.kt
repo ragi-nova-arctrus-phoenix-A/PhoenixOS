@@ -159,7 +159,7 @@ internal fun MetaMessageImportCard() {
                 singleLine = true
             )
             Button(
-                onClick = { launcher.launch(arrayOf("application/json", "text/json", "application/zip", "application/octet-stream")) },
+                onClick = { launcher.launch(arrayOf("application/json", "text/json", "application/zip", "application/x-zip-compressed", "application/x-zip", "application/octet-stream")) },
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth()
             ) { Text(if (busy) "Importing…" else "Choose JSON files or Meta ZIP") }
