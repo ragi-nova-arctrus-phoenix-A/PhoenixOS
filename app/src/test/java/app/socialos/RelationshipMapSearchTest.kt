@@ -6,6 +6,7 @@ import androidx.compose.ui.geometry.Offset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 
 class RelationshipMapSearchTest {
     private fun person(id: String, name: String) = ContactIdentity(
