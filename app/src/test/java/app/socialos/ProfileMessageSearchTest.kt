@@ -95,6 +95,12 @@ class ProfileMessageSearchTest {
     }
 
     @Test
+    fun sqlLikeSearchEscapesWildcardsAndBackslashesAsLiteralText() {
+        assertEquals("100\\%\\_\\\\done", escapeSqlLikeQuery("100%_\\done"))
+        assertEquals("", escapeSqlLikeQuery("   "))
+    }
+
+    @Test
     fun unknownSearchReturnsNoMessages() {
         val messages = listOf(message(1, "Family", "Mira", "Hello"))
         assertEquals(emptyList<Long>(), filterContactMessagePreviews(messages, "not present").map { it.messageId })
