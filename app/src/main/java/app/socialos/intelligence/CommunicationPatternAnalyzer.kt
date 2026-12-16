@@ -68,6 +68,7 @@ object CommunicationPatternAnalyzer {
             .filter { it.value.id > 0L && it.value.body.isNotBlank() }
             .sortedWith(
                 compareByDescending<IndexedValue<SocialMessage>> { it.value.receivedAt }
+                    .thenBy { it.value.id }
                     .thenByDescending { it.index }
             )
             .distinctBy { it.value.id }
