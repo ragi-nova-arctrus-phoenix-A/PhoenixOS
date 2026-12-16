@@ -294,6 +294,9 @@ fun ConversationArchiveCard() {
                                     }
                                     status = "Source deleted. Removed ${result.deletedMessageCount} message(s); the conversation is now empty."
                                 } else {
+                                    conversations = DatabaseAccess.scope.withAccess {
+                                        LocalDatabase.get(context).archiveDao().conversations()
+                                    }
                                     sourceRefreshToken++
                                     status = "Source deleted. Removed ${result.deletedMessageCount} message(s); ${result.remainingSourceCount} source file(s) remain."
                                 }
