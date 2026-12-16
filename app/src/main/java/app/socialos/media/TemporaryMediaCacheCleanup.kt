@@ -16,6 +16,13 @@ object TemporaryMediaCacheCleanup {
         .filter { file -> file.isFile && file.name.endsWith(TEMP_SUFFIX) && ownedPrefixes.any(file.name::startsWith) }
         .sumOf(File::length)
 
+    fun deleteAllOwnedTemporaryFiles(cacheDirectory: File): Int =
+        cacheDirectory.listFiles().orEmpty()
+            .filter { file ->
+                file.isFile && file.name.endsWith(TEMP_SUFFIX) && ownedPrefixes.any(file.name::startsWith)
+            }
+            .count { it.delete() }
+
     fun deleteStaleTemporaryFiles(cacheDirectory: File, nowMillis: Long = System.currentTimeMillis()): Int {
         val cutoff = nowMillis - STALE_AFTER_MILLIS
         return cacheDirectory.listFiles().orEmpty()
