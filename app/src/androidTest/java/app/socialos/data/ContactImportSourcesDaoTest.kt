@@ -59,22 +59,24 @@ class ContactImportSourcesDaoTest {
             val firstPage = DatabaseAccess.scope.withAccess {
                 archive.contactImportSources("person-a", 11, 0)
             }
-            assertEquals(11, firstPage.size)
-            assertEquals("source-import-55", firstPage.first().importId)
-            assertEquals("source-import-45", firstPage.last().importId)
+            val visibleFirstPage = firstPage.take(10)
+            assertEquals(10, visibleFirstPage.size)
+            assertEquals("source-import-55", visibleFirstPage.first().importId)
+            assertEquals("source-import-46", visibleFirstPage.last().importId)
+            assertEquals(11, firstPage.size) // one lookahead row confirms another page exists
 
             val secondPage = DatabaseAccess.scope.withAccess {
-                archive.contactImportSources("person-a", 11, 10)
+                archive.contactImportSources("person-a", 11, visibleFirstPage.size)
             }
             assertEquals(11, secondPage.size)
             assertEquals("source-import-45", secondPage.first().importId)
-            assertTrue(firstPage.map { it.importId }.intersect(secondPage.map { it.importId }.toSet()).isEmpty())
+            assertTrue(visibleFirstPage.map { it.importId }.intersect(secondPage.take(10).map { it.importId }.toSet()).isEmpty())
 
             val finalPage = DatabaseAccess.scope.withAccess {
                 archive.contactImportSources("person-a", 11, 50)
             }
             assertEquals(5, finalPage.size)
-            assertEquals("source-import-5", finalPage.last().importId)
+            assertEquals("source-import-1", finalPage.last().importId)
         } finally {
             if (openedDatabase != null) {
                 DatabaseAccess.scope.withMaintenance { LocalDatabase.closeForMaintenance() }
