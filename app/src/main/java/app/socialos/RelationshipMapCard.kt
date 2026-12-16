@@ -338,6 +338,7 @@ internal fun RelationshipMapCard(
     val duplicateRelationshipCounts = relationshipPairDuplicateCounts(links)
     val invalidRelationshipCount = invalidRelationshipRecordCount(links)
     val missingEndpointCount = relationshipMapMissingEndpointCount(people, links)
+    val knownPersonIds = remember(people) { people.map { it.contactId }.toSet() }
 
     ElevatedCard {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -573,7 +574,7 @@ internal fun RelationshipMapCard(
                                         val normalizedPair = normalizedRelationshipPair(link.personAId, link.personBId)
                                         when {
                                             normalizedPair == null -> Text("Invalid record · repair or remove", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-                                            link.personAId !in people.map { it.contactId }.toSet() || link.personBId !in people.map { it.contactId }.toSet() -> Text("Missing person · repair or remove", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                                            link.personAId !in knownPersonIds || link.personBId !in knownPersonIds -> Text("Missing person · repair or remove", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                                             (duplicateRelationshipCounts[normalizedPair] ?: 0) > 1 -> Text("Duplicate pair · remove one record to resolve", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                                             else -> Text("Manually confirmed", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                         }
