@@ -603,3 +603,6 @@ This is separate from ordinary reply generation.
 
 
 - PR #113 (`work/meta-multi-thread-import`) extends the Meta export importer to accept multiple selected thread JSON files in one batch. Each file is independently bounded, parsed and saved, so malformed files do not prevent valid files from importing; the result summary reports new messages, duplicate files, skipped records and failures. The Conversations UI shows batch progress. Test-only CI pending; no APK or artifacts. Device import/visual verification remains outstanding.
+
+
+- PR #114 (`work/archive-import-provenance-panel`) adds a per-conversation Import sources panel showing each recorded source filename, platform, import timestamp and exported message count. The DAO query is scoped to the selected conversation and sorts newest imports first. Added an instrumentation regression test for conversation scoping, ordering and empty results. Also removes an outdated README statement that Instagram was deferred. Test-only CI pending; no APK or artifacts. Device visual verification remains outstanding.
