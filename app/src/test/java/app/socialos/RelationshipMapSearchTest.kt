@@ -6,6 +6,7 @@ import androidx.compose.ui.geometry.Offset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 
 class RelationshipMapSearchTest {
     private fun person(id: String, name: String) = ContactIdentity(
@@ -201,4 +202,26 @@ class RelationshipMapSearchTest {
         assertTrue(relationshipMapVisiblePeople(people, listOf(link("a", "b")), "unknown").isEmpty())
         assertEquals(1, relationshipMapVisiblePeople(people, listOf(link("a", "b")), "Aarav", maxNodes = 1).size)
     }
+
+    @Test
+    fun neighbourOrderingDoesNotDependOnDeviceLocale() {
+        val people = listOf(
+            person("a", "Iris"),
+            person("b", "Ada"),
+            person("c", "İpek")
+        )
+        val links = listOf(link("selected", "a"), link("selected", "b"), link("selected", "c"))
+        val previousLocale = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.ENGLISH)
+            val englishOrder = relationshipMapNeighbours("selected", people, links).map { it.person.contactId }
+            Locale.setDefault(Locale.forLanguageTag("tr-TR"))
+            val turkishOrder = relationshipMapNeighbours("selected", people, links).map { it.person.contactId }
+            assertEquals(listOf("b", "a", "c"), englishOrder)
+            assertEquals(englishOrder, turkishOrder)
+        } finally {
+            Locale.setDefault(previousLocale)
+        }
+    }
+
 }

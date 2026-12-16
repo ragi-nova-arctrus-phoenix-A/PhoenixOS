@@ -14,6 +14,12 @@ data class ImportedChatMessage(
 )
 
 object WhatsAppExportParser {
+    /** Bound parser work for user-selected exports before tokenisation and message allocation. */
+    const val MAX_EXPORT_CHARACTERS = 20 * 1024 * 1024
+    const val MAX_MESSAGES = 100_000
+    const val MAX_MESSAGE_BODY_CHARACTERS = 32_768
+    private const val MAX_SENDER_CHARACTERS = 160
+
     private val messageStart = Regex(
         """^\[?(\d{1,2}[/-]\d{1,2}[/-]\d{2,4},\s*\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AaPp][Mm])?)\]?\s*(?:-\s*|\s+)(.*)$"""
     )
@@ -34,6 +40,9 @@ object WhatsAppExportParser {
     )
 
     fun parse(exportText: String): List<ImportedChatMessage> {
+        require(exportText.length <= MAX_EXPORT_CHARACTERS) {
+            "This WhatsApp text export exceeds the 20-million-character import limit. Split it into smaller exports."
+        }
         val normalised = exportText
             .replace('\u00A0', ' ')
             .replace('\u202F', ' ')
@@ -44,14 +53,34 @@ object WhatsAppExportParser {
         val result = mutableListOf<ImportedChatMessage>()
         var currentSender: String? = null
         var currentTimestamp = 0L
+        var currentBodyOverflow = false
         val currentBody = StringBuilder()
+
+        fun appendBounded(value: String) {
+            if (currentBodyOverflow) return
+            if (value.length > MAX_MESSAGE_BODY_CHARACTERS - currentBody.length) {
+                currentBodyOverflow = true
+                currentBody.clear()
+            } else {
+                currentBody.append(value)
+            }
+        }
 
         fun flush() {
             val sender = currentSender ?: return
+            require(!currentBodyOverflow) {
+                "A WhatsApp message exceeds the 32,768-character safety limit. Split the export or shorten the message before importing."
+            }
             val body = currentBody.toString().trim()
-            if (body.isNotEmpty()) result += ImportedChatMessage(sender, body, currentTimestamp)
+            if (body.isNotEmpty()) {
+                require(result.size < MAX_MESSAGES) {
+                    "This WhatsApp export contains more than 100,000 messages. Split it into smaller exports."
+                }
+                result += ImportedChatMessage(sender, body, currentTimestamp)
+            }
             currentSender = null
             currentBody.clear()
+            currentBodyOverflow = false
         }
 
         normalised.lineSequence().forEach { line ->
@@ -65,17 +94,17 @@ object WhatsAppExportParser {
                     if (separator > 0) {
                         val sender = payload.substring(0, separator).trim()
                         val body = payload.substring(separator + 1).removePrefix(" ").trimEnd()
-                        if (sender.isNotBlank()) {
+                        if (sender.isNotBlank() && sender.length <= MAX_SENDER_CHARACTERS) {
                             currentSender = sender
                             currentTimestamp = timestamp
-                            currentBody.append(body)
+                            appendBounded(body)
                         }
                     }
                 } else if (currentSender != null) {
-                    currentBody.append('\n').append(line)
+                    appendBounded("\n$line")
                 }
             } else if (currentSender != null) {
-                currentBody.append('\n').append(line)
+                appendBounded("\n$line")
             }
         }
         flush()

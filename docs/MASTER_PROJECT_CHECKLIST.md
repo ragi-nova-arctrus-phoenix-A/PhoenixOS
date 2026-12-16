@@ -40,7 +40,7 @@
 - [ ] Typography and spacing consistency
 - [ ] Correct image cropping and sharpness
 - [ ] Polished icons and component styling
-- [ ] Purposeful animations and transitions
+- [~] Purposeful animations and transitions (Relationship Map content changes now animate smoothly; app-wide coordinated transitions and reduced-motion verification remain pending)
 - [ ] Reduced-motion support
 - [~] Accessibility and touch-target checks (relationship map now exposes a screen-reader summary and labelled zoom controls; full app-wide audit remains pending)
 - [ ] Onboarding screens
@@ -90,7 +90,7 @@
 - [ ] Evidence and confidence indicators
 - [ ] Explain why a relationship was suggested
 - [~] Zoom and drag (PR #111 adds pinch/drag pan, zoom controls, reset and transformed hit-testing; CI/device verification pending)
-- [~] Screen-reader access to relationship map (summary and zoom labels implemented; confirmed-connection counts now exclude duplicate, malformed and missing-person records, with regression coverage; full app-wide accessibility and device verification pending)
+- [~] Screen-reader access to relationship map (summary and zoom labels implemented; PR #159 merged into main so confirmed-connection counts exclude duplicate, malformed and missing-person records; regression coverage passed in test-only CI run #429; full app-wide accessibility and device verification pending)
 - [~] Search people on map (name search and direct-neighbour expansion already present; verification pending)
 - [~] Filter relationships by confirmed relationship label (PR #110 adds filter chips and filtered graph projection; CI pending)
 - [~] Tap a person to open their profile (direct map-to-People profile navigation added in PR #105; CI pending)
@@ -99,6 +99,7 @@
 - [~] Navigate larger networks in bounded 18-person pages (PR #130 adds paged map projections and Previous/Next controls; test-only CI passed; physical-device verification pending)
 - [~] Indicate confirmed links that continue across map pages (PR #135 adds a deduplicated off-page connection notice; CI/device verification pending)
 - [ ] Larger-network layout and performance improvements
+- [~] Keep neighbour ordering deterministic across device locales (PR #160 adds Locale.ROOT sorting and regression coverage; test-only CI pending)
 - [ ] On-device relationship inference
 
 ### Conversation archive
@@ -123,6 +124,7 @@
 - [x] Delete observations
 - [x] Protect user-confirmed observations from silent replacement
 - [x] Evidence refresh foundation
+- [~] Disclose when recurring-topic evidence is capped: the statement reports the full matching-message count and explicitly says how many recent evidence examples are retained (PR #160 adds regression coverage; test-only CI pending)
 - [ ] Actual local-model-generated summaries
 - [ ] Better communication-style and recurring-topic intelligence
 - [ ] Richer relationship context
@@ -250,6 +252,7 @@ This is separate from ordinary reply generation.
 
 ### WhatsApp
 - [x] Export TXT parsing foundation
+- [~] Bound WhatsApp TXT parser input, per-message body size and total message count; oversized messages fail clearly rather than being silently truncated (PR #160 implementation awaiting test-only CI)
 - [x] Snapshot import
 - [x] Duplicate-safe import foundation
 - [x] Participant identification
