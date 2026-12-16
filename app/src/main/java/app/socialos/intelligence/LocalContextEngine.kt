@@ -1,6 +1,7 @@
 package app.socialos.intelligence
 
 import app.socialos.data.SocialMessage
+import app.socialos.data.PersonInsightPromptContext
 import java.util.Locale
 import java.util.Collections
 import java.util.IdentityHashMap
@@ -14,7 +15,8 @@ data class LocalContextBundle(
     val characterCount: Int,
     val focusMatchedCount: Int = 0,
     val recentContinuityCount: Int = 0,
-    val mediaContext: List<MediaContextExcerpt> = emptyList()
+    val mediaContext: List<MediaContextExcerpt> = emptyList(),
+    val personInsights: List<PersonInsightPromptContext> = emptyList()
 )
 
 /** Compact, sender-attributed description derived from a locally analysed attachment. */
