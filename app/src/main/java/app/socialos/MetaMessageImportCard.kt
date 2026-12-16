@@ -96,8 +96,11 @@ internal fun MetaMessageImportCard() {
                         }
                         threadFiles.forEach { threadFile ->
                             status = "Importing ${threadFile.entryPath.substringAfterLast('/')} from $filename…"
-                            val fallbackTitle = threadFile.entryPath.substringBeforeLast('/').substringAfterLast('/')
-                                .ifBlank { threadFile.entryPath.substringBeforeLast('.') }
+                            val fallbackTitle = if (filename.endsWith(".zip", ignoreCase = true)) {
+                                threadFile.entryPath.substringBeforeLast('/').substringAfterLast('/')
+                            } else {
+                                threadFile.entryPath.substringBeforeLast('.')
+                            }
                             val parsedResult = runCatching {
                                 MetaMessageExportParser.parse(threadFile.json, fallbackTitle)
                             }
