@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.room.withTransaction
 import app.socialos.connectors.meta.MetaMessageExportParser
+import app.socialos.connectors.meta.MetaSelfIdentityPolicy
 import app.socialos.connectors.meta.MetaExportZipReader
 import app.socialos.connectors.meta.MetaExportZipThread
 import app.socialos.connectors.meta.MetaExportParseResult
@@ -190,6 +191,14 @@ private suspend fun saveMetaMessageExport(
         db.withTransaction {
             val now = System.currentTimeMillis()
             val importId = UUID.randomUUID().toString()
+            val previouslyConfirmedSelfLabels = archive.aliasesForConversation(conversationKey)
+                .filter { it.isSelf }
+                .map { it.senderLabel }
+            val effectiveSelfLabels = MetaSelfIdentityPolicy.resolveSelfLabels(
+                participantLabels = parsed.participants,
+                previouslyConfirmedSelfLabels = previouslyConfirmedSelfLabels,
+                selectedSelfSender = selfSender
+            )
             val insertedImport = archive.insertImport(
                 SourceImport(
                     importId = importId,
@@ -210,10 +219,10 @@ private suspend fun saveMetaMessageExport(
                     lastImportedAt = parsed.messages.maxOf { it.timestampMillis }
                 )
                 archive.saveAliases(parsed.participants.map { sender ->
-                    ParticipantAlias(conversationKey, sender, sender.equals(selfSender, ignoreCase = true), now)
+                    ParticipantAlias(conversationKey, sender, sender in effectiveSelfLabels, now)
                 })
                 parsed.messages.forEach { message ->
-                    val outgoing = selfSender.isNotBlank() && message.sender.equals(selfSender, ignoreCase = true)
+                    val outgoing = message.sender in effectiveSelfLabels
                     val row = SocialMessage(
                         platform = sourcePlatform,
                         sender = message.sender,
@@ -237,6 +246,17 @@ private suspend fun saveMetaMessageExport(
                     }
                 )
                 importedThreads++
+            } else {
+                // An identical export may be reselected after the user corrects their self identity.
+                // Apply that explicit correction without creating another import or duplicating messages.
+                if (selfSender.isNotBlank()) {
+                    archive.saveAliases(parsed.participants.map { sender ->
+                        ParticipantAlias(conversationKey, sender, sender in effectiveSelfLabels, now)
+                    })
+                    effectiveSelfLabels.forEach { sender ->
+                        messageDao.markSenderOutgoing(conversationKey, sender)
+                    }
+                }
             }
         }
         insertedCount to importedThreads
