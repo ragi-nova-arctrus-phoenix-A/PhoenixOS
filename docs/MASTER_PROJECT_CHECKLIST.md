@@ -68,7 +68,7 @@
 - [ ] Generate or choose an avatar and change it later
 - [~] Reset avatar (reset-to-default action added in PR #103; verification pending)
 - [ ] Individual relationship profiles
-- [ ] Detailed per-person timelines
+- [~] Detailed per-person timelines (profile message history now groups entries by local calendar day; richer event-level timeline remains pending)
 - [ ] Richer profile history
 - [ ] Cross-conversation activity summaries
 
