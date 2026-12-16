@@ -70,6 +70,7 @@ class LocalPersonInsightAnalyzerTest {
   val result = LocalPersonInsightAnalyzer.analyse("contact-a", messages, 100000).single()
 
   assertTrue(result.insight.statement.contains("75 separate messages"))
+  assertTrue(result.insight.statement.contains("50 recent examples retained"))
   assertEquals(50, result.evidence.size)
   assertEquals((26L..75L).toList(), result.evidence.map { it.messageId })
  }
