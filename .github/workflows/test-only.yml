@@ -62,6 +62,8 @@ on:
       - "app/src/androidTest/java/app/socialos/data/ConversationDeletionTest.kt"
       - "app/src/main/java/app/socialos/StorageMaintenanceCard.kt"
       - "app/src/main/java/app/socialos/PersonContextSettingsCard.kt"
+      - "app/src/main/java/app/socialos/intelligence/ReplyDraftCopyFormatter.kt"
+      - "app/src/test/java/app/socialos/intelligence/ReplyDraftCopyFormatterTest.kt"
       - "app/src/main/java/app/socialos/intelligence/PersonContextPreference.kt"
       - "app/src/test/java/app/socialos/intelligence/PersonContextPreferenceTest.kt"
       - "app/src/test/java/app/socialos/media/TemporaryMediaCacheCleanupTest.kt"
