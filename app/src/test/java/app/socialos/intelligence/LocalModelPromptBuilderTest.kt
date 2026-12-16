@@ -1,6 +1,7 @@
 package app.socialos.intelligence
 
 import app.socialos.data.SocialMessage
+import app.socialos.data.PersonInsightPromptContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
