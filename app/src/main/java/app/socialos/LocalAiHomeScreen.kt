@@ -1,6 +1,8 @@
 package app.socialos
 
 import android.content.Context
+import java.text.DateFormat
+import java.util.Date
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.animation.animateContentSize
@@ -50,6 +52,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
@@ -457,6 +461,7 @@ internal fun LocalAiHomeScreen(
                                 )
                                 val bundle = withMedia
                                 if (contextPreparationGuard.isCurrent(operationToken)) {
+                                    showAllContextMessages = false
                                     contextBundle = bundle
                                     contextStatus = if (bundle.messages.isEmpty()) {
                                     "No messages found for this person. Check that their sender labels are linked in People."
@@ -534,6 +539,7 @@ internal fun LocalAiHomeScreen(
                                 )
                                 val bundle = withMedia
                                 if (contextPreparationGuard.isCurrent(operationToken)) {
+                                    showAllContextMessages = false
                                     contextBundle = bundle
                                     contextStatus = if (bundle.messages.isEmpty()) "No usable messages found in this conversation." else
                                         "Indexed ${memory.totalIndexed} messages across the full imported history; added ${memory.processedThisRun} new messages this pass. Prepared ${bundle.messages.size} relevant/recent messages from ${bundle.totalAvailable} candidates."
@@ -614,13 +620,22 @@ internal fun LocalAiHomeScreen(
                         }
                     }
                     Column(
-                        Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                        Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState())
+                            .semantics { contentDescription = "Prepared conversation context messages" },
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         previewMessages.forEach { message ->
                             Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp)) {
                                 Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text(if (message.isOutgoing) "You" else message.sender, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(if (message.isOutgoing) "You" else message.sender, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                        Spacer(Modifier.weight(1f))
+                                        Text(
+                                            DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(message.receivedAt)),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                     Text(message.body, style = MaterialTheme.typography.bodyMedium)
                                 }
                             }
