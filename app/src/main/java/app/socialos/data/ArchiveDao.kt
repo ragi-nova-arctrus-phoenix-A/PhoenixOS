@@ -142,6 +142,131 @@ interface ArchiveDao {
  }
  @Query("DELETE FROM pending_person_insight_updates WHERE insightId=:insightId") suspend fun deletePendingUpdate(insightId:String)
 
+ @Query("SELECT * FROM source_imports WHERE importId=:importId LIMIT 1")
+ suspend fun sourceImport(importId:String):SourceImport?
+
+ @Query("""SELECT COUNT(*) FROM message_sources ms
+     WHERE ms.importId=:importId
+       AND NOT EXISTS (SELECT 1 FROM message_sources other WHERE other.messageId=ms.messageId AND other.importId!=:importId)""")
+ suspend fun orphanedMessageCountForImport(importId:String):Int
+
+ @Query("""UPDATE pending_person_insight_updates SET status='dismissed'
+     WHERE status='pending' AND insightId IN (
+       SELECT DISTINCT e.insightId FROM pending_person_insight_update_evidence e
+       WHERE e.messageId IN (
+         SELECT ms.messageId FROM message_sources ms WHERE ms.importId=:importId
+           AND NOT EXISTS (SELECT 1 FROM message_sources other WHERE other.messageId=ms.messageId AND other.importId!=:importId)
+       )
+     )""")
+ suspend fun dismissPendingProposalsForImport(importId:String):Int
+
+ @Query("""DELETE FROM pending_person_insight_update_evidence WHERE messageId IN (
+       SELECT ms.messageId FROM message_sources ms WHERE ms.importId=:importId
+         AND NOT EXISTS (SELECT 1 FROM message_sources other WHERE other.messageId=ms.messageId AND other.importId!=:importId)
+     )""")
+ suspend fun deletePendingUpdateEvidenceForImport(importId:String):Int
+
+ @Query("""UPDATE person_insights SET status='evidence_unavailable',updatedAt=:updatedAt
+     WHERE status='active' AND origin!='user_confirmed'
+       AND insightId IN (
+         SELECT DISTINCT e.insightId FROM person_insight_evidence e
+         WHERE e.messageId IN (
+           SELECT ms.messageId FROM message_sources ms WHERE ms.importId=:importId
+             AND NOT EXISTS (SELECT 1 FROM message_sources other WHERE other.messageId=ms.messageId AND other.importId!=:importId)
+         )
+       )
+       AND NOT EXISTS (
+         SELECT 1 FROM person_insight_evidence remaining
+         WHERE remaining.insightId=person_insights.insightId
+           AND remaining.messageId NOT IN (
+             SELECT ms.messageId FROM message_sources ms WHERE ms.importId=:importId
+               AND NOT EXISTS (SELECT 1 FROM message_sources other WHERE other.messageId=ms.messageId AND other.importId!=:importId)
+           )
+       )""")
+ suspend fun markInsightsWithoutRemainingEvidence(importId:String,updatedAt:Long):Int
+
+ @Query("""DELETE FROM person_insight_evidence WHERE messageId IN (
+       SELECT ms.messageId FROM message_sources ms WHERE ms.importId=:importId
+         AND NOT EXISTS (SELECT 1 FROM message_sources other WHERE other.messageId=ms.messageId AND other.importId!=:importId)
+     )""")
+ suspend fun deletePersonInsightEvidenceForImport(importId:String):Int
+
+ @Query("""DELETE FROM social_messages WHERE id IN (
+       SELECT ms.messageId FROM message_sources ms WHERE ms.importId=:importId
+         AND NOT EXISTS (SELECT 1 FROM message_sources other WHERE other.messageId=ms.messageId AND other.importId!=:importId)
+     )""")
+ suspend fun deleteOrphanedMessagesForImport(importId:String):Int
+
+ @Query("DELETE FROM message_sources WHERE importId=:importId")
+ suspend fun deleteMessageSourcesForImport(importId:String):Int
+
+ @Query("DELETE FROM source_imports WHERE importId=:importId")
+ suspend fun deleteSourceImport(importId:String):Int
+
+ @Query("SELECT COUNT(*) FROM source_imports WHERE conversationKey=:conversationKey")
+ suspend fun sourceImportCount(conversationKey:String):Int
+
+ @Query("UPDATE conversations SET firstImportedAt=(SELECT MIN(importedAt) FROM source_imports WHERE conversationKey=:conversationKey), lastImportedAt=(SELECT MAX(importedAt) FROM source_imports WHERE conversationKey=:conversationKey) WHERE conversationKey=:conversationKey")
+ suspend fun recomputeConversationImportRange(conversationKey:String):Int
+
+ @Query("SELECT sender AS senderLabel,COUNT(*) AS messageCount FROM social_messages WHERE conversationKey=:conversationKey GROUP BY sender")
+ suspend fun senderCountsForConversation(conversationKey:String):List<SenderMessageCount>
+
+ @Query("DELETE FROM participant_aliases WHERE conversationKey=:conversationKey AND NOT EXISTS (SELECT 1 FROM social_messages m WHERE m.conversationKey=participant_aliases.conversationKey AND m.sender=participant_aliases.senderLabel)")
+ suspend fun deleteAliasesWithoutMessages(conversationKey:String):Int
+
+ @Query("DELETE FROM participant_contact_links WHERE conversationKey=:conversationKey AND NOT EXISTS (SELECT 1 FROM social_messages m WHERE m.conversationKey=participant_contact_links.conversationKey AND m.sender=participant_contact_links.senderLabel)")
+ suspend fun deleteContactLinksWithoutMessages(conversationKey:String):Int
+
+ /**
+  * Removes one source file. Deduplicated messages remain whenever another import still
+  * references them. Only newly orphaned messages and their message-derived evidence are
+  * removed. Conversation-scoped memory aggregates are maintained by the existing
+  * message-delete triggers; manual person links remain when their sender still exists.
+  */
+ @Transaction
+ suspend fun deleteSourceImportData(importId:String):SourceImportDeletionResult? {
+    if (importId.isBlank()) return null
+    val source = sourceImport(importId) ?: return null
+    // Keep this set-based: large exports can contain more message IDs than SQLite's
+    // bind-parameter limit, so do not materialize a giant IN (:ids) collection.
+    val orphanedCount = orphanedMessageCountForImport(importId)
+    if (orphanedCount > 0) {
+        dismissPendingProposalsForImport(importId)
+        deletePendingUpdateEvidenceForImport(importId)
+        markInsightsWithoutRemainingEvidence(importId,System.currentTimeMillis())
+        deletePersonInsightEvidenceForImport(importId)
+        // Message FKs cascade media, memory evidence/signals and writing-style review rows.
+        deleteOrphanedMessagesForImport(importId)
+    }
+    deleteMessageSourcesForImport(importId)
+    deleteSourceImport(importId)
+    val remainingSources = sourceImportCount(source.conversationKey)
+    if (remainingSources == 0) {
+        // Reuse full conversation cleanup for legacy/unlinked rows and aggregate state.
+        val remainingMessages = deleteConversationData(source.conversationKey) ?: 0
+        return SourceImportDeletionResult(
+            deletedMessageCount = orphanedCount + remainingMessages,
+            remainingSourceCount = 0,
+            conversationDeleted = true
+        )
+    }
+    // Rebuild participant counts and prune only sender identities no longer in this chat.
+    deleteConversationParticipants(source.conversationKey)
+    val survivingParticipants = senderCountsForConversation(source.conversationKey).map { count ->
+        ConversationParticipant(source.conversationKey,count.senderLabel,count.messageCount)
+    }
+    if (survivingParticipants.isNotEmpty()) upsertParticipants(survivingParticipants)
+    deleteAliasesWithoutMessages(source.conversationKey)
+    deleteContactLinksWithoutMessages(source.conversationKey)
+    recomputeConversationImportRange(source.conversationKey)
+    return SourceImportDeletionResult(
+        deletedMessageCount = orphanedCount,
+        remainingSourceCount = remainingSources,
+        conversationDeleted = false
+    )
+ }
+
  @Query("SELECT COUNT(*) FROM conversations WHERE conversationKey=:conversationKey")
  suspend fun conversationExists(conversationKey:String):Int
  @Query("DELETE FROM message_sources WHERE messageId IN (SELECT id FROM social_messages WHERE conversationKey=:conversationKey)")

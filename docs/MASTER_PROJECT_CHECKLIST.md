@@ -275,7 +275,7 @@ This is separate from ordinary reply generation.
 - [ ] Secure database-key lifecycle
 - [ ] Password-protected complete data wipe
 - [ ] Per-source consent
-- [ ] Source revocation
+- [~] Per-source revocation (PR #117 adds transactional deletion with shared-message retention, message-derived evidence cleanup, sender projection refresh and explicit confirmation; test-only CI/device verification pending)
 - [~] Per-conversation deletion (implementation added in PR #102; latest test-only CI pending)
 - [ ] Per-conversation reset
 - [ ] Secure app lock and protection
@@ -612,3 +612,5 @@ This is separate from ordinary reply generation.
 
 
 - PR #116 (`work/person-profile-import-source-provenance`) adds a bounded (latest 50) source-file history section to each People profile. It only shows imports from conversations where the user explicitly linked a non-self sender label to that person; unlinked participants and self aliases are excluded. Added a DAO projection and instrumentation regression test for manual-link gating and self exclusion. Test-only CI pending; no APK or artifacts. Device visual verification remains outstanding.
+
+- PR #117 (`work/delete-individual-import-source`) adds transactional per-source deletion. It uses set-based SQL to avoid SQLite bind-parameter limits on large exports, preserves deduplicated messages still linked to another import, deletes only newly orphaned messages and their evidence, cascades media/memory/style records, dismisses proposals that lose evidence, hides machine insights whose final evidence is removed, refreshes participant counts and prunes only sender aliases/links with no remaining messages. Last-source deletion reuses the full conversation cleanup path while preserving saved people and manual relationships. Includes an instrumentation regression covering overlapping and unique messages, evidence/index maintenance, participant identity cleanup, and final-source deletion. Test-only CI pending; no APK/artifacts. Device verification remains outstanding.

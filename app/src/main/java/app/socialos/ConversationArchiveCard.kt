@@ -51,6 +51,9 @@ fun ConversationArchiveCard() {
     var loading by remember { mutableStateOf(true) }
     var deletingConversation by remember { mutableStateOf<ArchivedConversation?>(null) }
     var deletionInProgress by remember { mutableStateOf(false) }
+    var deletingSource by remember { mutableStateOf<SourceImport?>(null) }
+    var sourceDeletionInProgress by remember { mutableStateOf(false) }
+    var sourceRefreshToken by remember { mutableStateOf(0) }
     var status by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
@@ -62,7 +65,7 @@ fun ConversationArchiveCard() {
         }.getOrDefault(emptyList())
         loading = false
     }
-    LaunchedEffect(selected?.conversationKey) {
+    LaunchedEffect(selected?.conversationKey, sourceRefreshToken) {
         val key = selected?.conversationKey
         sourceImports = if (key == null) emptyList() else runCatching {
             DatabaseAccess.scope.withAccess {
@@ -71,7 +74,7 @@ fun ConversationArchiveCard() {
         }.getOrDefault(emptyList())
     }
 
-    LaunchedEffect(selected?.conversationKey, messageSearch) {
+    LaunchedEffect(selected?.conversationKey, messageSearch, sourceRefreshToken) {
         val key = selected?.conversationKey
         messages = if (key == null) emptyList() else runCatching {
             DatabaseAccess.scope.withAccess {
@@ -207,13 +210,17 @@ fun ConversationArchiveCard() {
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                TextButton(
+                                    onClick = { deletingSource = source },
+                                    enabled = !sourceDeletionInProgress && !deletionInProgress
+                                ) { Text("Remove this import") }
                             }
                         }
                     }
                 }
                 TextButton(
                     onClick = { deletingConversation = conversation },
-                    enabled = !deletionInProgress
+                    enabled = !deletionInProgress && !sourceDeletionInProgress
                 ) { Text("Delete this conversation") }
                 OutlinedTextField(
                     value = messageSearch,
@@ -253,6 +260,64 @@ fun ConversationArchiveCard() {
                 }
             }
         }
+    }
+
+    deletingSource?.let { source ->
+        AlertDialog(
+            onDismissRequest = { if (!sourceDeletionInProgress) deletingSource = null },
+            title = { Text("Remove imported source?") },
+            text = {
+                Text(
+                    "This removes PhoenixOS’s local import record for ${source.sourceLabel}; the original file in your storage is not deleted. Messages also supplied by another imported file will be kept. Messages with no remaining source will be permanently deleted, along with their media references and message-derived evidence. The conversation and confirmed sender links are kept when other source files remain. This cannot be undone."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !sourceDeletionInProgress && !deletionInProgress,
+                    onClick = {
+                        if (sourceDeletionInProgress) return@TextButton
+                        scope.launch {
+                            sourceDeletionInProgress = true
+                            try {
+                                val result = DatabaseAccess.scope.withAccess {
+                                    LocalDatabase.get(context).archiveDao().deleteSourceImportData(source.importId)
+                                }
+                                if (result == null) {
+                                    status = "This source file was already removed."
+                                } else if (result.conversationDeleted) {
+                                    conversations = conversations.filterNot { it.conversationKey == source.conversationKey }
+                                    if (selected?.conversationKey == source.conversationKey) {
+                                        selected = null
+                                        messages = emptyList()
+                                        sourceImports = emptyList()
+                                        messageSearch = ""
+                                    }
+                                    status = "Source deleted. Removed ${result.deletedMessageCount} message(s); the conversation is now empty."
+                                } else {
+                                    conversations = DatabaseAccess.scope.withAccess {
+                                        LocalDatabase.get(context).archiveDao().conversations()
+                                    }
+                                    sourceRefreshToken++
+                                    status = "Source deleted. Removed ${result.deletedMessageCount} message(s); ${result.remainingSourceCount} source file(s) remain."
+                                }
+                                deletingSource = null
+                            } catch (error: Exception) {
+                                if (error is CancellationException) throw error
+                                status = error.message ?: "Could not delete this source file."
+                            } finally {
+                                sourceDeletionInProgress = false
+                            }
+                        }
+                    }
+                ) { Text(if (sourceDeletionInProgress) "Removing…" else "Remove import permanently") }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !sourceDeletionInProgress,
+                    onClick = { deletingSource = null }
+                ) { Text("Cancel") }
+            }
+        )
     }
 
     deletingConversation?.let { target ->
