@@ -35,8 +35,8 @@ object LocalPersonInsightAnalyzer {
         private val contactId: String,
         private val now: Long
     ) {
-        private val matchCounts = IntArray(topics.size)
-        private val evidence = Array(topics.size) { mutableListOf<PersonInsightEvidence>() }
+        private val matchCounts = IntArray(LocalPersonInsightAnalyzer.topics.size)
+        private val evidence = Array(LocalPersonInsightAnalyzer.topics.size) { mutableListOf<PersonInsightEvidence>() }
         private val latestObservedAt = LongArray(topics.size)
         private var authoredMessageCount = 0
 
@@ -45,15 +45,15 @@ object LocalPersonInsightAnalyzer {
                 if (message.isOutgoing || message.id <= 0L || message.body.isBlank()) return@forEach
                 authoredMessageCount++
                 val terms = message.body.lowercase(Locale.ROOT)
-                    .split(wordSeparator)
+                    .split(LocalPersonInsightAnalyzer.wordSeparator)
                     .filter(String::isNotBlank)
                     .toSet()
-                topics.forEachIndexed { index, topic ->
+                LocalPersonInsightAnalyzer.topics.forEachIndexed { index, topic ->
                     if (terms.any { it in topic.terms }) {
                         matchCounts[index]++
                         latestObservedAt[index] = maxOf(latestObservedAt[index], message.receivedAt)
                         if (evidence[index].size < MAX_EVIDENCE_PER_INSIGHT) {
-                            val insightId = stableId(contactId, topic.key)
+                            val insightId = LocalPersonInsightAnalyzer.stableId(contactId, topic.key)
                             evidence[index] += PersonInsightEvidence(
                                 insightId, message.id, message.conversationKey, message.receivedAt
                             )
@@ -65,10 +65,10 @@ object LocalPersonInsightAnalyzer {
 
         fun finish(): List<Draft> {
             if (authoredMessageCount < 3) return emptyList()
-            return topics.mapIndexedNotNull { index, topic ->
+            return LocalPersonInsightAnalyzer.topics.mapIndexedNotNull { index, topic ->
                 val matches = matchCounts[index]
                 if (matches < 3) return@mapIndexedNotNull null
-                val id = stableId(contactId, topic.key)
+                val id = LocalPersonInsightAnalyzer.stableId(contactId, topic.key)
                 val prevalence = (matches.toFloat() / authoredMessageCount.toFloat()).coerceIn(0f, 1f)
                 Draft(
                     PersonInsight(
