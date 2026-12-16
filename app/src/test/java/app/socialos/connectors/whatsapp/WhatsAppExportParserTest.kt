@@ -67,6 +67,38 @@ class WhatsAppExportParserTest {
     }
 
     @Test
+    fun rejectsMessagesWithTooManyAttachmentReferences() {
+        val markers = (1..(WhatsAppExportParser.MAX_ATTACHMENTS_PER_MESSAGE + 1))
+            .joinToString(" ") { "photo-$it.jpg (file attached)" }
+        val error = runCatching {
+            WhatsAppExportParser.parse("13/12/26, 9:41 pm - Contact A: $markers")
+        }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+        assertTrue(error?.message.orEmpty().contains("more than 64 attachments"))
+    }
+
+    @Test
+    fun rejectsExportsWithTooManyTotalAttachmentReferences() {
+        val export = (1..157).joinToString("\n") { messageIndex ->
+            val markers = (1..64).joinToString(" ") { attachmentIndex ->
+                "photo-$messageIndex-$attachmentIndex.jpg (file attached)"
+            }
+            "13/12/26, 9:41 pm - Contact A: $markers"
+        }
+        val error = runCatching { WhatsAppExportParser.parse(export) }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+        assertTrue(error?.message.orEmpty().contains("more than 10,000 attachments"))
+    }
+
+    @Test
+    fun extractsUnicodeAttachmentFilenames() {
+        val messages = WhatsAppExportParser.parse(
+            "13/12/26, 9:41 pm - Contact A: फोटो-01.jpg (file attached)"
+        )
+        assertEquals(listOf("फोटो-01.jpg"), messages.single().attachmentFileNames)
+    }
+
+    @Test
     fun doesNotTreatOrdinaryTextAsAnAttachment() {
         val messages = WhatsAppExportParser.parse(
             "13/12/26, 9:41 pm - Contact A: I sent a photo yesterday"
