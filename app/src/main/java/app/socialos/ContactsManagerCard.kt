@@ -1,5 +1,6 @@
 package app.socialos
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -267,6 +268,7 @@ internal fun ContactsManagerCard(
     var profileInsights by remember { mutableStateOf<List<PersonInsight>>(emptyList()) }
     var profileEvidence by remember { mutableStateOf<Map<String, List<PersonInsightEvidence>>>(emptyMap()) }
     var profileEvidenceMessages by remember { mutableStateOf<Map<Long, InsightHistoryMessagePreview>>(emptyMap()) }
+    var expandedInsightEvidenceIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var pendingProfileUpdates by remember { mutableStateOf<List<PendingPersonInsightUpdate>>(emptyList()) }
     var pendingUpdateEvidence by remember { mutableStateOf<Map<String, List<PendingPersonInsightUpdateEvidence>>>(emptyMap()) }
     var pendingUpdateMessages by remember { mutableStateOf<Map<Long, InsightHistoryMessagePreview>>(emptyMap()) }
@@ -947,6 +949,12 @@ internal fun ContactsManagerCard(
                     HorizontalDivider()
                     Text("Recurring topics and evidence", style = MaterialTheme.typography.titleSmall)
                     Text("Recurring-topic observations use transparent on-device matching and include exact source messages. No personality or feelings are inferred.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ProfileStat("Observations", profileInsights.size.toString(), Modifier.weight(1f))
+                        ProfileStat("Evidence", profileEvidence.values.sumOf { it.size }.toString(), Modifier.weight(1f))
+                        ProfileStat("Pending review", pendingProfileUpdates.size.toString(), Modifier.weight(1f))
+                    }
+                    Text("Evidence is kept separate from your corrections. Review each source message before relying on an observation.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Button(
                         onClick = {
                             scope.launch {
@@ -1020,7 +1028,7 @@ internal fun ContactsManagerCard(
                         else -> profileInsights.forEach { insight ->
                             val evidence = profileEvidence[insight.insightId].orEmpty()
                             val sourceNames = evidence.mapNotNull { item -> candidates.firstOrNull { it.conversationKey == item.conversationKey }?.conversationLabel }.distinct()
-                            Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
+                            Surface(modifier = Modifier.fillMaxWidth().animateContentSize(), color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
                                 Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(insight.category, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
@@ -1032,13 +1040,29 @@ internal fun ContactsManagerCard(
                                         Text("The previous supporting messages remain in version history; they are not presented as evidence for your revised wording.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     if (sourceNames.isNotEmpty()) Text("Sources: ${sourceNames.joinToString()}", style = MaterialTheme.typography.bodySmall)
-                                    evidence.forEach { item ->
-                                        val source = candidates.firstOrNull { it.conversationKey == item.conversationKey }?.conversationLabel ?: "Imported conversation"
-                                        val excerpt = profileEvidenceMessages[item.messageId]?.displayBody
-                                        Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.small) {
-                                            Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                                Text(source + " · " + java.text.DateFormat.getDateInstance().format(java.util.Date(item.observedAt)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                Text(excerpt ?: "Supporting message is no longer available in the archive.", style = MaterialTheme.typography.bodySmall, maxLines = 4, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                    if (evidence.isNotEmpty()) {
+                                        TextButton(
+                                            onClick = {
+                                                expandedInsightEvidenceIds = if (insight.insightId in expandedInsightEvidenceIds) {
+                                                    expandedInsightEvidenceIds - insight.insightId
+                                                } else {
+                                                    expandedInsightEvidenceIds + insight.insightId
+                                                }
+                                            },
+                                            modifier = Modifier.align(Alignment.Start)
+                                        ) {
+                                            Text(if (insight.insightId in expandedInsightEvidenceIds) "Hide source messages" else "Review " + evidence.size + " source message(s)")
+                                        }
+                                        if (insight.insightId in expandedInsightEvidenceIds) {
+                                            evidence.forEach { item ->
+                                                val source = candidates.firstOrNull { it.conversationKey == item.conversationKey }?.conversationLabel ?: "Imported conversation"
+                                                val excerpt = profileEvidenceMessages[item.messageId]?.displayBody
+                                                Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.small) {
+                                                    Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                        Text(source + " · " + java.text.DateFormat.getDateInstance().format(java.util.Date(item.observedAt)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                        Text(excerpt ?: "Supporting message is no longer available in the archive.", style = MaterialTheme.typography.bodySmall, maxLines = 4, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                                    }
+                                                }
                                             }
                                         }
                                     }

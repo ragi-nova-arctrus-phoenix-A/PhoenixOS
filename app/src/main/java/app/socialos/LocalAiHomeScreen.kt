@@ -266,6 +266,22 @@ internal fun LocalAiHomeScreen(
                     }
                 }
                 Text("Counts reflect only information you have imported or added to PhoenixOS.", color = Color(0xFFABB6CB), style = MaterialTheme.typography.labelSmall)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { onNavigate("People") },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Text("Explore people", maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = { onNavigate("Relationship Map") },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Text("Open network", maxLines = 1)
+                    }
+                }
             }
         }
 
