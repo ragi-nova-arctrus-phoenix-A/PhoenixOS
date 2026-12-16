@@ -31,6 +31,7 @@ import app.socialos.data.ContactIdentity
 import app.socialos.intelligence.LocalContextBundle
 import app.socialos.intelligence.LocalContextEngine
 import app.socialos.intelligence.ContextPreviewWindow
+import app.socialos.intelligence.ContextMessageDirection
 import app.socialos.intelligence.ConversationMemoryIndexer
 import app.socialos.intelligence.ConversationMemoryIndexStage
 import app.socialos.intelligence.MediaContextExcerpt
@@ -93,6 +94,8 @@ internal fun LocalAiHomeScreen(
     var replyLanguageMenuOpen by remember { mutableStateOf(false) }
     var contextBundle by remember { mutableStateOf<LocalContextBundle?>(null) }
     var showAllContextMessages by rememberSaveable { mutableStateOf(false) }
+    var contextMessageQuery by rememberSaveable { mutableStateOf("") }
+    var contextMessageDirection by rememberSaveable { mutableStateOf(ContextMessageDirection.ALL) }
     var contextStatus by remember { mutableStateOf("Choose an archived conversation to prepare local context.") }
     var preparing by remember { mutableStateOf(false) }
     val contextPreparationGuard = remember { LatestOperationGuard() }
@@ -462,6 +465,8 @@ internal fun LocalAiHomeScreen(
                                 val bundle = withMedia
                                 if (contextPreparationGuard.isCurrent(operationToken)) {
                                     showAllContextMessages = false
+                                    contextMessageQuery = ""
+                                    contextMessageDirection = ContextMessageDirection.ALL
                                     contextBundle = bundle
                                     contextStatus = if (bundle.messages.isEmpty()) {
                                     "No messages found for this person. Check that their sender labels are linked in People."
@@ -610,8 +615,45 @@ internal fun LocalAiHomeScreen(
                             }
                         }
                     }
-                    val previewMessages = ContextPreviewWindow.visible(bundle.messages, showAllContextMessages)
-                    if (bundle.messages.size > 8) {
+                    val previewExpanded = showAllContextMessages || contextMessageQuery.isNotBlank()
+                    val previewMessages = ContextPreviewWindow.filter(
+                        ContextPreviewWindow.visible(bundle.messages, previewExpanded),
+                        contextMessageQuery,
+                        contextMessageDirection
+                    )
+                    OutlinedTextField(
+                        value = contextMessageQuery,
+                        onValueChange = { contextMessageQuery = it },
+                        label = { Text("Search prepared messages") },
+                        placeholder = { Text("Search sender or message text") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(
+                            selected = contextMessageDirection == ContextMessageDirection.ALL,
+                            onClick = { contextMessageDirection = ContextMessageDirection.ALL },
+                            label = { Text("All") }
+                        )
+                        FilterChip(
+                            selected = contextMessageDirection == ContextMessageDirection.INCOMING,
+                            onClick = { contextMessageDirection = ContextMessageDirection.INCOMING },
+                            label = { Text("Received") }
+                        )
+                        FilterChip(
+                            selected = contextMessageDirection == ContextMessageDirection.OUTGOING,
+                            onClick = { contextMessageDirection = ContextMessageDirection.OUTGOING },
+                            label = { Text("Sent") }
+                        )
+                    }
+                    if (contextMessageQuery.isNotBlank()) {
+                        Text(
+                            "Search checks every message prepared for this context, including older messages outside the collapsed preview.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (bundle.messages.size > 8 && contextMessageQuery.isBlank()) {
                         TextButton(
                             onClick = { showAllContextMessages = !showAllContextMessages },
                             modifier = Modifier.fillMaxWidth()
@@ -624,6 +666,9 @@ internal fun LocalAiHomeScreen(
                             .semantics { contentDescription = "Prepared conversation context messages" },
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        if (previewMessages.isEmpty()) {
+                            Text("No prepared messages match these filters.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         previewMessages.forEach { message ->
                             Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp)) {
                                 Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
