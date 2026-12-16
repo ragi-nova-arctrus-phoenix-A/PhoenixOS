@@ -241,7 +241,7 @@ This is separate from ordinary reply generation.
 ## 6. Messaging platform integrations
 
 ### Telegram
-- [x] Contacts-only Telegram Desktop JSON import for contact names and phone numbers (no messages; parser rejects exports containing chat collections; no AI/index/reply path)
+- [~] Contacts-only Telegram Desktop JSON import for contact names and phone numbers (no messages; parser rejects exports containing chat collections; no AI/index/reply path; test-only CI and device verification pending)
 - [D] Telegram message import, account connection, live updates and sending — excluded from AI scope by current product decision and Telegram AI/data terms; revisit only after written clarification and policy review
 - [ ] Verify contacts-only export workflow against a real Telegram Desktop export on-device
 - [ ] Reassess the legal/privacy scope of exported contact records before expanding beyond the conservative contact-book use
