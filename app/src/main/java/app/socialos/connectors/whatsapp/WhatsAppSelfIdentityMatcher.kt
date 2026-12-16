@@ -10,12 +10,10 @@ import java.util.Locale
 internal object WhatsAppSelfIdentityMatcher {
     fun findConfirmedSelfSender(
         incomingSenderLabels: Collection<String>,
-        previouslyConfirmedSelfSenderLabels: Collection<String>,
-        preferredIdentityName: String?
+        previouslyConfirmedSelfSenderLabels: Collection<String>
     ): String? {
         val knownSelfLabels = buildSet {
             previouslyConfirmedSelfSenderLabels.forEach { add(normalize(it)) }
-            preferredIdentityName?.takeIf { it.isNotBlank() }?.let { add(normalize(it)) }
         }.filter(String::isNotBlank).toSet()
         if (knownSelfLabels.isEmpty()) return null
 
