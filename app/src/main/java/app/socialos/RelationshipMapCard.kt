@@ -233,6 +233,8 @@ internal fun RelationshipMapCard(
     var mapPage by remember { mutableIntStateOf(0) }
     var selectedId by remember { mutableStateOf<String?>(null) }
     var selectedLink by remember { mutableStateOf<RelationshipLink?>(null) }
+    var pendingDeleteLink by remember { mutableStateOf<RelationshipLink?>(null) }
+    var removingLink by remember { mutableStateOf(false) }
     var peopleLoaded by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Connections are only added when you confirm them.") }
 
@@ -428,6 +430,18 @@ internal fun RelationshipMapCard(
                             if (link.note.isNotBlank()) Text(link.note, style = MaterialTheme.typography.bodySmall)
                             Text("Added manually · " + java.text.DateFormat.getDateInstance().format(java.util.Date(link.createdAt)), style = MaterialTheme.typography.labelSmall)
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(onClick = {
+                                    editingLink = link
+                                    firstId = link.personAId
+                                    secondId = link.personBId
+                                    relation = link.relationshipLabel
+                                    note = link.note
+                                    selectedLink = null
+                                    showAdd = true
+                                }) { Text("Edit details") }
+                                TextButton(onClick = { pendingDeleteLink = link }) { Text("Remove") }
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 TextButton(
                                     onClick = { a?.let { onOpenPerson(it.contactId) } },
                                     enabled = a != null
@@ -535,16 +549,7 @@ internal fun RelationshipMapCard(
                                             note = link.note
                                             showAdd = true
                                         }) { Text("Edit") }
-                                        TextButton(onClick = {
-                                            scope.launch {
-                                                DatabaseAccess.scope.withAccess {
-                                                    LocalDatabase.get(context).archiveDao().deleteRelationshipLink(link.personAId, link.personBId)
-                                                }
-                                                if (selectedLink?.personAId == link.personAId && selectedLink?.personBId == link.personBId) selectedLink = null
-                                                status = "Connection removed."
-                                                refresh()
-                                            }
-                                        }) { Text("Remove") }
+                                        TextButton(onClick = { pendingDeleteLink = link }) { Text("Remove") }
                                     }
                                 }
                             }
@@ -554,6 +559,46 @@ internal fun RelationshipMapCard(
             }
             Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+
+    pendingDeleteLink?.let { link ->
+        AlertDialog(
+            onDismissRequest = { if (!removingLink) pendingDeleteLink = null },
+            title = { Text("Remove confirmed connection?") },
+            text = {
+                val firstName = people.firstOrNull { it.contactId == link.personAId }?.displayName ?: "Unknown person"
+                val secondName = people.firstOrNull { it.contactId == link.personBId }?.displayName ?: "Unknown person"
+                Text("This removes the manually confirmed connection between $firstName and $secondName. It does not delete either person's profile or imported messages.")
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !removingLink,
+                    onClick = {
+                        if (!removingLink) scope.launch {
+                            removingLink = true
+                            runCatching {
+                                DatabaseAccess.scope.withAccess {
+                                    LocalDatabase.get(context).archiveDao().deleteRelationshipLink(link.personAId, link.personBId)
+                                }
+                                if (selectedLink?.personAId == link.personAId && selectedLink?.personBId == link.personBId) {
+                                    selectedLink = null
+                                }
+                                refresh()
+                            }.onSuccess {
+                                status = "Connection removed."
+                            }.onFailure {
+                                status = it.message ?: "Could not remove this connection."
+                            }
+                            removingLink = false
+                            pendingDeleteLink = null
+                        }
+                    }
+                ) { Text(if (removingLink) "Removing…" else "Remove connection") }
+            },
+            dismissButton = {
+                TextButton(enabled = !removingLink, onClick = { pendingDeleteLink = null }) { Text("Keep connection") }
+            }
+        )
     }
 
     if (showAdd) {
