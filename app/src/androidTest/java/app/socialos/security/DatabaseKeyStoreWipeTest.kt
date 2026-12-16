@@ -33,6 +33,8 @@ class DatabaseKeyStoreWipeTest {
 
             check(context.deleteDatabase(databaseName) || !database.exists())
             backend.deleteAfterDatabaseRemoval(context)
+            val keyStore = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            assertFalse(keyStore.containsAlias("wipe-key-$suffix"))
             val replacement = backend.getOrCreatePassphrase(context)
             assertNotEquals(first.toList(), replacement.toList())
             replacement.fill(0)
