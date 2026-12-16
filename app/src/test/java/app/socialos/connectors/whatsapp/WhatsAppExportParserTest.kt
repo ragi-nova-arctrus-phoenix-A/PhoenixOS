@@ -79,7 +79,7 @@ class WhatsAppExportParserTest {
 
     @Test
     fun rejectsExportsWithTooManyTotalAttachmentReferences() {
-        val export = (1..157).joinToString("\\n") { messageIndex ->
+        val export = (1..157).joinToString("\n") { messageIndex ->
             val markers = (1..64).joinToString(" ") { attachmentIndex ->
                 "photo-$messageIndex-$attachmentIndex.jpg (file attached)"
             }
