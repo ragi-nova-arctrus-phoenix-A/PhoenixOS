@@ -68,7 +68,9 @@ internal fun LocalAiHomeScreen(
     localModelRuntime: LocalModelRuntimeAdapter,
     styleProfile: CommunicationStyleProfile? = null,
     onImportHistory: () -> Unit,
-    onNavigate: (String) -> Unit
+    onNavigate: (String) -> Unit,
+    initialContactId: String? = null,
+    onInitialContactConsumed: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
@@ -142,6 +144,24 @@ internal fun LocalAiHomeScreen(
         }
         conversations = loaded.first
         contacts = loaded.second
+    }
+    LaunchedEffect(initialContactId, contacts) {
+        val target = initialContactId?.let { id -> contacts.firstOrNull { it.contactId == id } }
+        if (target != null) {
+            selectedContact = target
+            selectedConversation = null
+            invalidateReplyContext()
+            contextPreparationJob?.cancel()
+            contextPreparationJob = null
+            contextPreparationGuard.invalidate()
+            preparing = false
+            indexingProgress = ""
+            contextBundle = null
+            contextStatus = "Person selected from their profile. Prepare context to review their linked conversations."
+            replyDrafts = emptyList()
+            replyStatus = ""
+            onInitialContactConsumed()
+        }
     }
     Column(
         modifier = Modifier.fillMaxWidth(),
