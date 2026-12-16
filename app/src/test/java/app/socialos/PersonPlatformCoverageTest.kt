@@ -21,6 +21,20 @@ class PersonPlatformCoverageTest {
     )
 
     @Test
+    fun sourceFilterIsCaseInsensitiveAndPreservesNewestFirstOrder() {
+        val sources = listOf(
+            source("wa-2", "WhatsApp", "Work"),
+            source("ig-1", "Instagram", "Asha Instagram"),
+            source("wa-1", "whatsapp", "Family")
+        )
+
+        assertEquals(sources, filterPersonImportSources(sources, null))
+        assertEquals(sources, filterPersonImportSources(sources, "All"))
+        assertEquals(listOf(sources[0], sources[2]), filterPersonImportSources(sources, "WHATSAPP"))
+        assertTrue(filterPersonImportSources(sources, "Telegram").isEmpty())
+    }
+
+    @Test
     fun groupsSourceFilesByPlatformAndCountsEachImportOnce() {
         val summaries = summarizePersonPlatformCoverage(
             listOf(
