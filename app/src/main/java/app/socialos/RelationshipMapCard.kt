@@ -191,6 +191,18 @@ internal fun transformRelationshipMapPoint(point: Offset, center: Offset, zoom: 
     )
 }
 
+internal fun relationshipMapAccessibilityDescription(
+    people: List<ContactIdentity>,
+    links: List<RelationshipLink>,
+    selectedPersonId: String?
+): String {
+    val confirmedCount = relationshipMapDisplayLinks(links).size
+    val selectedName = people.firstOrNull { it.contactId == selectedPersonId }?.displayName
+    val selection = selectedName?.let { name -> name + " is selected." } ?: "No person is selected."
+    return "Relationship network. " + people.size + " people and " + confirmedCount + " confirmed connections. " + selection + " " +
+        "Use the Select a person list below to choose someone and inspect their confirmed neighbours."
+}
+
 private data class MapNode(val person: ContactIdentity, val point: Offset)
 
 private fun mapNodes(people: List<ContactIdentity>, width: Float, height: Float): List<MapNode> {
@@ -705,13 +717,14 @@ private fun RelationshipNetwork(
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Pinch or drag to explore", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-            TextButton(onClick = { zoom = (zoom / 1.2f).coerceAtLeast(0.65f) }) { Text("−") }
+            TextButton(onClick = { zoom = (zoom / 1.2f).coerceAtLeast(0.65f) }, modifier = Modifier.semantics { contentDescription = "Zoom out" }) { Text("−") }
             Text("${(zoom * 100).toInt()}%", style = MaterialTheme.typography.labelSmall)
-            TextButton(onClick = { zoom = (zoom * 1.2f).coerceAtMost(3f) }) { Text("+") }
+            TextButton(onClick = { zoom = (zoom * 1.2f).coerceAtMost(3f) }, modifier = Modifier.semantics { contentDescription = "Zoom in" }) { Text("+") }
             TextButton(onClick = { zoom = 1f; pan = Offset.Zero }) { Text("Reset") }
         }
         Canvas(
             Modifier.fillMaxWidth().height(420.dp)
+                .semantics { contentDescription = relationshipMapAccessibilityDescription(people, links, selectedId) }
                 .pointerInput(people) {
                     detectTransformGestures { _, panChange, zoomChange, _ ->
                         zoom = (zoom * zoomChange).coerceIn(0.65f, 3f)
