@@ -108,6 +108,11 @@ internal fun LocalAiHomeScreen(
     var replyRequestInProgress by remember { mutableStateOf(false) }
     var replyContextRevision by remember { mutableStateOf(0) }
     var generatedForRevision by remember { mutableStateOf(-1) }
+    val setupProgress = localAiSetupProgress(
+        conversationCount = conversations.size,
+        peopleCount = contacts.size,
+        modelReady = localModelState.ready
+    )
 
     fun invalidateReplyContext() {
         replyContextRevision += 1
@@ -241,6 +246,54 @@ internal fun LocalAiHomeScreen(
                     }
                 }
                 Text("Counts reflect only information you have imported or added to PhoenixOS.", color = Color(0xFFABB6CB), style = MaterialTheme.typography.labelSmall)
+            }
+        }
+
+        if (!setupProgress.isComplete) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().animateContentSize(),
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+            ) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("GETTING STARTED", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                            Text("Your private workspace", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        }
+                        Text(
+                            "${setupProgress.completedSteps} of ${setupProgress.totalSteps} ready",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Text(
+                        "A few quick steps make PhoenixOS more useful. You can complete them in any order.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    LocalAiSetupStepRow(
+                        title = "Import conversation history",
+                        detail = "Bring in a chat export stored on this device.",
+                        complete = setupProgress.conversationsImported,
+                        actionLabel = "Import",
+                        onClick = onImportHistory
+                    )
+                    LocalAiSetupStepRow(
+                        title = "Link people",
+                        detail = "Create profiles and confirm sender labels across chats.",
+                        complete = setupProgress.peopleLinked,
+                        actionLabel = "Open People",
+                        onClick = { onNavigate("People") }
+                    )
+                    LocalAiSetupStepRow(
+                        title = "Load your local model",
+                        detail = "Choose and load an on-device model from Settings.",
+                        complete = setupProgress.localModelReady,
+                        actionLabel = "Open Settings",
+                        onClick = { onNavigate("Settings") }
+                    )
+                }
             }
         }
 
@@ -1050,6 +1103,34 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
             }
             Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             modelState.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+        }
+    }
+}
+
+@Composable
+private fun LocalAiSetupStepRow(
+    title: String,
+    detail: String,
+    complete: Boolean,
+    actionLabel: String,
+    onClick: () -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(
+            if (complete) "✓" else "○",
+            style = MaterialTheme.typography.titleMedium,
+            color = if (complete) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        TextButton(onClick = onClick, enabled = !complete) {
+            Text(if (complete) "Ready" else actionLabel)
         }
     }
 }
