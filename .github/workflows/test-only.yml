@@ -102,7 +102,7 @@ on:
   # Keep one PR verification run; avoid duplicate work for the matching branch push.
   pull_request:
     branches: [ "main", "work/database-lease-child-coroutine-audit", "work/writing-style-identity-check", "work/relationship-map-search", "work/person-profile-navigation", "work/profile-history-pagination", "work/relationship-edit-integrity", "work/relationship-map-duplicate-audit", "work/relationship-map-accessibility", "work/open-person-in-local-ai" ]
-    types: [ opened, reopened ]
+    types: [ opened, reopened, synchronize ]
   workflow_dispatch:
 
 permissions:
