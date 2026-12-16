@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.socialos.media.TemporaryMediaCacheCleanup
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -77,6 +78,7 @@ fun StorageMaintenanceCard() {
                                 "Cleaned $removed stale temporary file(s)."
                             }
                         } catch (error: Exception) {
+                            if (error is CancellationException) throw error
                             status = error.message ?: "Could not clean temporary files."
                         } finally {
                             busy = false
