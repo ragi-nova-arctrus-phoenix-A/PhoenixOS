@@ -672,7 +672,7 @@ internal fun LocalAiHomeScreen(
                                                 value = editedText,
                                                 onValueChange = { value -> editedReplyTexts = editedReplyTexts + (draft.style.name to value) },
                                                 modifier = Modifier.fillMaxWidth(),
-                                                label = { Text("Edit this reply") },
+                                                label = { Text("Edit ${draft.style.label.lowercase()} reply") },
                                                 minLines = 2,
                                                 maxLines = 6
                                             )
