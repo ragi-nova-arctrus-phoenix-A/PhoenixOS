@@ -126,7 +126,7 @@ class ContactMessageSearchDaoTest {
             assertEquals(listOf("needle newest result"), outgoing.map { it.body })
 
             val literalWildcard = DatabaseAccess.scope.withAccess {
-                archive.searchContactMessages("person-a", escapeSqlLikeQuery("100%_done", null), -1, 100, null, null)
+                archive.searchContactMessages("person-a", escapeSqlLikeQuery("100%_done"), -1, 100, null, null, null)
             }
             assertEquals(listOf("literal 100%_done token"), literalWildcard.map { it.body })
 
