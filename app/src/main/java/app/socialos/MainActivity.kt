@@ -195,6 +195,7 @@ private fun PhoenixOSHome() {
     var selectedSection by remember { mutableStateOf("Local AI") }
     var requestedProfileId by remember { mutableStateOf<String?>(null) }
     var requestedAiContactId by remember { mutableStateOf<String?>(null) }
+    var requestedMapContactId by remember { mutableStateOf<String?>(null) }
     val navigationItems = listOf("Local AI", "Conversations", "People", "Relationship Map", "Communication Profile", "Settings")
 
     SideEffect {
@@ -1483,10 +1484,20 @@ private fun PhoenixOSHome() {
                     onOpenLocalAiForPerson = { contactId ->
                         requestedAiContactId = contactId
                         selectedSection = "Local AI"
+                    },
+                    onOpenRelationshipMapForPerson = { contactId ->
+                        requestedMapContactId = contactId
+                        selectedSection = "Relationship Map"
                     }
                 )
             }
-            if (selectedSection == "Relationship Map") item { RelationshipMapCard(onOpenPerson = { contactId -> requestedProfileId = contactId; selectedSection = "People" }) }
+            if (selectedSection == "Relationship Map") item {
+                RelationshipMapCard(
+                    onOpenPerson = { contactId -> requestedProfileId = contactId; selectedSection = "People" },
+                    initialContactId = requestedMapContactId,
+                    onInitialContactConsumed = { requestedMapContactId = null }
+                )
+            }
             if (selectedSection == "Settings") item {
                 LocalModelSettingsCard(localModelRuntime)
             }
