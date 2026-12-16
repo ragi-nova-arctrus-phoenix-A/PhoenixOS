@@ -67,6 +67,17 @@ class WhatsAppExportParserTest {
     }
 
     @Test
+    fun rejectsMessagesWithTooManyAttachmentReferences() {
+        val markers = (1..(WhatsAppExportParser.MAX_ATTACHMENTS_PER_MESSAGE + 1))
+            .joinToString(" ") { "photo-$it.jpg (file attached)" }
+        val error = runCatching {
+            WhatsAppExportParser.parse("13/12/26, 9:41 pm - Contact A: $markers")
+        }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+        assertTrue(error?.message.orEmpty().contains("more than 64 attachments"))
+    }
+
+    @Test
     fun extractsUnicodeAttachmentFilenames() {
         val messages = WhatsAppExportParser.parse(
             "13/12/26, 9:41 pm - Contact A: फोटो-01.jpg (file attached)"
