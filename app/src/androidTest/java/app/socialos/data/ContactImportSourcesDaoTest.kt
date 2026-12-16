@@ -77,6 +77,20 @@ class ContactImportSourcesDaoTest {
             }
             assertEquals(5, finalPage.size)
             assertEquals("source-import-1", finalPage.last().importId)
+
+            val olderSourceSearch = DatabaseAccess.scope.withAccess {
+                archive.searchContactImportSources("person-a", null, "export-1.txt", 11, 0)
+            }
+            assertEquals(listOf("source-import-1"), olderSourceSearch.map { it.importId })
+            assertEquals(1, DatabaseAccess.scope.withAccess {
+                archive.countContactImportSources("person-a", null, "export-1.txt")
+            })
+            assertTrue(DatabaseAccess.scope.withAccess {
+                archive.searchContactImportSources("person-a", null, "%", 11, 0)
+            }.isEmpty())
+            assertEquals(0, DatabaseAccess.scope.withAccess {
+                archive.countContactImportSources("person-a", "Telegram", "")
+            })
         } finally {
             if (openedDatabase != null) {
                 DatabaseAccess.scope.withMaintenance { LocalDatabase.closeForMaintenance() }
