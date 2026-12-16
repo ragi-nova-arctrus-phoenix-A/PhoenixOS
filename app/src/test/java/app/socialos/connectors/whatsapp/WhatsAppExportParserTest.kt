@@ -74,4 +74,30 @@ class WhatsAppExportParserTest {
         assertTrue(messages.single().attachmentFileNames.isEmpty())
     }
 
+
+    @Test
+    fun rejectsExportsAboveTheCharacterSafetyLimit() {
+        val oversized = "x".repeat(WhatsAppExportParser.MAX_EXPORT_CHARACTERS + 1)
+        val error = runCatching { WhatsAppExportParser.parse(oversized) }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+        assertTrue(error?.message.orEmpty().contains("20-million-character"))
+    }
+
+    @Test
+    fun rejectsAnOversizedMessageInsteadOfSilentlyTruncatingIt() {
+        val body = "x".repeat(WhatsAppExportParser.MAX_MESSAGE_BODY_CHARACTERS + 1)
+        val export = "13/12/26, 9:41 pm - Contact A: $body"
+        val error = runCatching { WhatsAppExportParser.parse(export) }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+        assertTrue(error?.message.orEmpty().contains("32,768-character"))
+    }
+
+    @Test
+    fun continuesAfterAWellFormedMessageWithinTheConfiguredLimits() {
+        val messages = WhatsAppExportParser.parse(
+            "13/12/26, 9:41 pm - Contact A: Hello\\n" +
+                "13/12/26, 9:42 pm - Contact B: Still readable"
+        )
+        assertEquals(listOf("Hello", "Still readable"), messages.map { it.body })
+    }
 }
