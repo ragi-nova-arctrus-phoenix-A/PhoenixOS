@@ -135,6 +135,32 @@ class RelationshipMapSearchTest {
     }
 
     @Test
+    fun selectedPersonShowsOnlyDistinctValidConfirmedNeighboursInNameOrder() {
+        val people = listOf(
+            person("a", "Aarav"),
+            person("b", "Mira"),
+            person("c", "Kabir"),
+            person("d", "Nisha")
+        )
+        val links = listOf(
+            link("a", "b"),
+            link("b", "a"),
+            link("b", "c").copy(relationshipLabel = "Family", note = "Cousin"),
+            link("c", "c"),
+            link("", "b"),
+            link("d", "a")
+        )
+
+        val neighbours = relationshipMapNeighbours("b", people, links)
+
+        assertEquals(listOf("Aarav", "Kabir"), neighbours.map { it.person.displayName })
+        assertEquals(listOf("Friend", "Family"), neighbours.map { it.relationship.relationshipLabel })
+        assertEquals("Cousin", neighbours.last().relationship.note)
+        assertTrue(relationshipMapNeighbours("missing", people, links).isEmpty())
+        assertTrue(relationshipMapNeighbours("", people, links).isEmpty())
+    }
+
+    @Test
     fun profileHandoffFindsCorrectMapPageForPeopleBeyondFirstPage() {
         val people = (1..40).map { person("id-$it", "Person $it") }
 

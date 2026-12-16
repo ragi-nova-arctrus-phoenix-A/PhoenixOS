@@ -1494,6 +1494,10 @@ private fun PhoenixOSHome() {
             if (selectedSection == "Relationship Map") item {
                 RelationshipMapCard(
                     onOpenPerson = { contactId -> requestedProfileId = contactId; selectedSection = "People" },
+                    onOpenLocalAiForPerson = { contactId ->
+                        requestedAiContactId = contactId
+                        selectedSection = "Local AI"
+                    },
                     initialContactId = requestedMapContactId,
                     onInitialContactConsumed = { requestedMapContactId = null }
                 )
