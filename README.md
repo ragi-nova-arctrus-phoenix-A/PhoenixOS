@@ -22,6 +22,7 @@ Each connector declares its own history, live-update, attachment and sending cap
 
 ## Implemented foundation
 - Kotlin + Jetpack Compose Android shell.
+- Local AI home includes a state-driven setup guide for imported conversation history, linked people and a loaded local model; completed steps are reflected from on-device state.
 - SQLCipher-encrypted Room database with Android Keystore-wrapped key.
 - WhatsApp plain-text export picker and on-device parser.
 - Imported messages retain sender, timestamp, multiline body and outgoing/incoming classification.
