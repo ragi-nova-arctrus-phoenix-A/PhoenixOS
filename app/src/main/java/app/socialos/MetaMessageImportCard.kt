@@ -51,7 +51,7 @@ internal fun MetaMessageImportCard() {
     var platform by remember { mutableStateOf("Instagram") }
     var selfSender by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("Import one or more user-selected Instagram or Facebook Messenger thread JSON files. Files stay on this device.") }
+    var status by remember { mutableStateOf("Import individual Instagram or Messenger thread JSON files, or a Meta export ZIP. ZIP processing extracts only inbox thread JSON in memory. Files stay on this device.") }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
         if (uris.isNotEmpty()) scope.launch {
             busy = true
@@ -115,7 +115,7 @@ internal fun MetaMessageImportCard() {
                             if (saved.second == 0) duplicateFiles++
                             skippedRecords += parsed.skippedRecordCount
                         }
-                    }                    } catch (cancelled: CancellationException) {
+                    } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (error: Exception) {
                         failedFiles++
