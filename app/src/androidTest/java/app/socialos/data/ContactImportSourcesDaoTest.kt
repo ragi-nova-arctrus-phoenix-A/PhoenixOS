@@ -29,12 +29,13 @@ class ContactImportSourcesDaoTest {
             val archive = db.archiveDao()
             DatabaseAccess.scope.withAccess {
                 archive.createContact(ContactIdentity("person-a", "Asha", 1L, 1L))
+                archive.createContact(ContactIdentity("person-b", "Ravi", 1L, 1L))
                 for (index in 1..55) {
                     val conversationKey = "source-chat-$index"
                     val importedAt = index.toLong()
                     archive.upsertConversation(
                         conversationKey,
-                        "WhatsApp",
+                        if (index == 1) "Instagram" else "WhatsApp",
                         "Conversation $index",
                         importedAt,
                         importedAt
@@ -42,7 +43,7 @@ class ContactImportSourcesDaoTest {
                     archive.insertImport(
                         SourceImport(
                             importId = "source-import-$index",
-                            platform = "WhatsApp",
+                            platform = if (index == 1) "Instagram" else "WhatsApp",
                             conversationKey = conversationKey,
                             sourceLabel = "export-$index.txt",
                             contentHash = "source-hash-$index",
@@ -54,7 +55,29 @@ class ContactImportSourcesDaoTest {
                         ParticipantContactLink(conversationKey, "Asha $index", "person-a", importedAt)
                     )
                 }
+                archive.upsertConversation("source-chat-telegram", "Telegram", "Telegram chat", 56L, 56L)
+                archive.insertImport(
+                    SourceImport(
+                        importId = "source-import-telegram",
+                        platform = "Telegram",
+                        conversationKey = "source-chat-telegram",
+                        sourceLabel = "telegram-export.json",
+                        contentHash = "source-hash-telegram",
+                        importedAt = 56L,
+                        messageCount = 1
+                    )
+                )
+                archive.confirmParticipantContactLink(
+                    ParticipantContactLink("source-chat-telegram", "Ravi", "person-b", 56L)
+                )
             }
+
+            assertEquals(listOf("Instagram", "WhatsApp"), DatabaseAccess.scope.withAccess {
+                archive.contactImportPlatforms("person-a")
+            })
+            assertEquals(listOf("Telegram"), DatabaseAccess.scope.withAccess {
+                archive.contactImportPlatforms("person-b")
+            })
 
             val firstPage = DatabaseAccess.scope.withAccess {
                 archive.contactImportSources("person-a", 11, 0)

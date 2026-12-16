@@ -643,7 +643,7 @@ This is separate from ordinary reply generation.
 
 - PR #129 (`work/search-person-history-by-platform`) extends People profile history search to match platform names as well as conversation labels, senders and message text. Instrumentation coverage verifies platform matching remains scoped to the selected confirmed person. Test-only CI pending.
 
-- [~] Filter a person's imported source-file history by platform (PR #143 adds All/platform chips, record counts and profile-switch reset; bounded source-history retrieval remains unchanged, CI/device verification pending).
+- [~] Filter a person's imported source-file history by platform (PR #143 adds All/platform chips; PR #149 discovers available platforms across the full linked history, including older pages; test-only CI and device verification pending).
 - [~] Search linked import-source details by file, conversation, sender or import ID (PR #144 adds local text search; PR #148 moves search and platform filtering into bounded Room queries across the complete linked source history, not only loaded pages; CI/device verification pending).
 - [~] Browse all linked import-source records beyond the initial 50 (PR #145 adds bounded 50-record pages and stable ordering; CI/device verification pending).
 
@@ -653,3 +653,6 @@ This is separate from ordinary reply generation.
 - PR #146 corrected-head verification passed: test-only run `49885692104` completed unit tests and instrumentation-test source compilation successfully after updating two paginated DAO calls in the deletion instrumentation test. No APK or artifact. Physical-device verification remains outstanding.
 
 - PR #148 (`work/search-all-linked-import-sources`) moves People profile source search and platform filtering into local Room queries across the complete linked source history. Matching records are returned in bounded pages, with a matching-record count; literal substring matching treats `%` and `_` as ordinary characters. Search remains scoped to explicitly linked non-self participants. Instrumentation coverage includes matches older than the first 50 rows, counts, platform mismatch and wildcard literals. Test-only CI pending; no APK or artifact.
+
+
+- PR #149 (`work/complete-person-import-platform-filters`) loads the distinct, non-blank platforms from all explicitly linked non-self source records. People profile platform chips therefore include platforms found only in older pages; instrumentation coverage checks complete-history discovery and per-person scoping. Test-only CI pending; no APK or artifact.

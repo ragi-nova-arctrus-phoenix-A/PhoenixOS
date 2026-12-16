@@ -210,6 +210,7 @@ internal fun ContactsManagerCard(
     var profileNavigationStack by remember { mutableStateOf<List<String>>(emptyList()) }
     var profileMessages by remember { mutableStateOf<List<app.socialos.data.ContactMessagePreview>>(emptyList()) }
     var profileImportSources by remember { mutableStateOf<List<ContactSourceImport>>(emptyList()) }
+    var profileImportPlatforms by remember { mutableStateOf<List<String>>(emptyList()) }
     var profileImportSourcesHasMore by remember { mutableStateOf(false) }
     var profileImportSourcesLoadingMore by remember { mutableStateOf(false) }
     var profileImportSourceSearchResults by remember { mutableStateOf<List<ContactSourceImport>?>(null) }
@@ -319,6 +320,7 @@ internal fun ContactsManagerCard(
         val contactId = viewingProfile?.contactId
         profileMessages = emptyList()
         profileImportSources = emptyList()
+        profileImportPlatforms = emptyList()
         profileImportSourcesHasMore = false
         profileImportSourcesLoadingMore = false
         profileImportPlatformFilter = null
@@ -358,6 +360,11 @@ internal fun ContactsManagerCard(
             }
         }.getOrDefault(emptyList())
         profileImportSources = initialSourcePage.take(PROFILE_IMPORT_SOURCE_PAGE_SIZE)
+        profileImportPlatforms = if (contactId == null) emptyList() else runCatchingCancellable {
+            DatabaseAccess.scope.withAccess {
+                LocalDatabase.get(context).archiveDao().contactImportPlatforms(contactId)
+            }
+        }.getOrDefault(emptyList())
         profileImportSourcesHasMore = initialSourcePage.size > PROFILE_IMPORT_SOURCE_PAGE_SIZE
         profileMessages = if (contactId == null) emptyList() else runCatchingCancellable {
             DatabaseAccess.scope.withAccess {
@@ -669,8 +676,7 @@ internal fun ContactsManagerCard(
                                 }
                             }
                         }
-                        val sourcePlatforms = profileImportSources.map { it.platform.trim() }
-                            .filter { it.isNotBlank() }.distinctBy { it.lowercase() }.sortedBy { it.lowercase() }
+                        val sourcePlatforms = profileImportPlatforms
                         Row(
                             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
