@@ -3,14 +3,18 @@ package app.socialos
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import app.socialos.data.ContactIdentity
+import app.socialos.data.ContactSourceImport
 import app.socialos.data.ParticipantCandidate
 import app.socialos.data.ParticipantContactLink
 import app.socialos.data.RelationshipLink
@@ -19,25 +23,183 @@ import app.socialos.data.PersonInsightEvidence
 import app.socialos.data.PendingPersonInsightUpdate
 import app.socialos.data.PendingPersonInsightUpdateEvidence
 import app.socialos.data.PersonInsightHistory
+import app.socialos.data.PersonInsightReviewPolicy
 import app.socialos.data.SocialMessage
+import app.socialos.data.InsightHistoryMessagePreview
 import app.socialos.intelligence.LocalPersonInsightAnalyzer
 import app.socialos.intelligence.PersonInsightUpdatePolicy
 import app.socialos.intelligence.CommunicationPatternAnalyzer
 import app.socialos.intelligence.CommunicationPatternSummary
+import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.util.UUID
 
+internal const val PROFILE_MESSAGE_PAGE_SIZE = 20
+internal const val PROFILE_IMPORT_SOURCE_PAGE_SIZE = 50
+internal const val PROFILE_MESSAGE_SEARCH_LIMIT = 100
+
+internal fun splitContactMessageSearchPage(
+    rows: List<app.socialos.data.ContactMessagePreview>,
+    pageSize: Int = PROFILE_MESSAGE_SEARCH_LIMIT
+): Pair<List<app.socialos.data.ContactMessagePreview>, Boolean> {
+    require(pageSize > 0)
+    return rows.take(pageSize) to (rows.size > pageSize)
+}
+
+internal fun escapeSqlLikeQuery(query: String): String = query.trim()
+    .replace("\\", "\\\\")
+    .replace("%", "\\%")
+    .replace("_", "\\_")
+
+internal fun suggestPhoneMatches(
+    phoneNumbers: List<String>,
+    candidates: List<ParticipantCandidate>
+): List<ParticipantCandidate> {
+    val numbers = phoneNumbers.map { it.filter(Char::isDigit) }.filter { it.length >= 7 }.toSet()
+    if (numbers.isEmpty()) return emptyList()
+    return candidates.filter { candidate ->
+        candidate.linkedContactId == null && candidate.senderLabel.filter(Char::isDigit).let { it.length >= 7 && it in numbers }
+    }.distinctBy { it.conversationKey to it.senderLabel }
+}
+
+
+internal fun chunkMessageIdsForLookup(messageIds: List<Long>, chunkSize: Int = 400): List<List<Long>> {
+    require(chunkSize in 1..900)
+    return messageIds.distinct().chunked(chunkSize)
+}
+
+internal fun isCurrentInsightHistoryRequest(
+    currentGeneration: Int,
+    requestGeneration: Int,
+    currentInsightId: String?,
+    requestedInsightId: String
+): Boolean =
+    currentGeneration == requestGeneration &&
+        currentInsightId != null &&
+        currentInsightId == requestedInsightId
+
+internal enum class ProfileMessageDirection {
+    ALL,
+    INCOMING,
+    OUTGOING
+}
+
+internal fun filterContactMessagePreviews(
+    messages: List<app.socialos.data.ContactMessagePreview>,
+    query: String,
+    direction: ProfileMessageDirection = ProfileMessageDirection.ALL
+): List<app.socialos.data.ContactMessagePreview> {
+    val normalized = query.trim()
+    return messages.filter { message ->
+        val directionMatches = when (direction) {
+            ProfileMessageDirection.ALL -> true
+            ProfileMessageDirection.INCOMING -> !message.isOutgoing
+            ProfileMessageDirection.OUTGOING -> message.isOutgoing
+        }
+        directionMatches && (normalized.isEmpty() ||
+            message.conversationLabel.contains(normalized, ignoreCase = true) ||
+            message.sender.contains(normalized, ignoreCase = true) ||
+            (message.isOutgoing && "You".contains(normalized, ignoreCase = true)) ||
+            message.body.contains(normalized, ignoreCase = true))
+    }
+}
+
+internal fun appendContactMessagePage(
+    existing: List<app.socialos.data.ContactMessagePreview>,
+    nextPage: List<app.socialos.data.ContactMessagePreview>
+): List<app.socialos.data.ContactMessagePreview> {
+    return (existing + nextPage).distinctBy { it.messageId }
+}
+
+/** Groups the already newest-first person timeline by the device-local calendar date. */
+internal fun groupContactMessagePreviewsByLocalDate(
+    messages: List<app.socialos.data.ContactMessagePreview>
+): List<Pair<String, List<app.socialos.data.ContactMessagePreview>>> {
+    val formatter = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM)
+    return messages.groupBy { formatter.format(java.util.Date(it.receivedAt)) }
+        .map { (date, entries) -> date to entries }
+}
+
+internal fun filterPeopleByName(people: List<ContactIdentity>, query: String): List<ContactIdentity> {
+    val normalized = query.trim()
+    return if (normalized.isEmpty()) people else people.filter {
+        it.displayName.contains(normalized, ignoreCase = true)
+    }
+}
+
+internal fun filterParticipantCandidates(
+    candidates: List<ParticipantCandidate>,
+    query: String,
+    onlyUnlinked: Boolean = false
+): List<ParticipantCandidate> {
+    val normalized = query.trim()
+    return candidates.filter { candidate ->
+        (!onlyUnlinked || candidate.linkedContactId == null) &&
+            (normalized.isEmpty() || candidate.senderLabel.contains(normalized, ignoreCase = true) ||
+                candidate.conversationLabel.contains(normalized, ignoreCase = true) ||
+                candidate.linkedContactName.orEmpty().contains(normalized, ignoreCase = true))
+    }
+}
+
+internal fun confirmedRelationshipProfiles(
+    personId: String,
+    people: List<ContactIdentity>,
+    links: List<RelationshipLink>
+): List<Pair<ContactIdentity, RelationshipLink>> {
+    if (personId.isBlank()) return emptyList()
+    return links.asSequence()
+        .filter { it.personAId == personId || it.personBId == personId }
+        .mapNotNull { link ->
+            val otherId = if (link.personAId == personId) link.personBId else link.personAId
+            if (otherId == personId) null
+            else people.firstOrNull { it.contactId == otherId }?.let { it to link }
+        }
+        .distinctBy { it.first.contactId }
+        .toList()
+}
+
+internal fun pushProfileNavigationTarget(
+    stack: List<String>,
+    currentProfileId: String,
+    maxDepth: Int = 12
+): List<String> {
+    if (maxDepth <= 0) return emptyList()
+    if (currentProfileId.isBlank()) return stack.takeLast(maxDepth)
+    if (stack.lastOrNull() == currentProfileId) return stack.takeLast(maxDepth)
+    return (stack + currentProfileId).takeLast(maxDepth)
+}
+
+internal fun popProfileNavigationTarget(
+    stack: List<String>,
+    people: List<ContactIdentity>
+): Pair<ContactIdentity?, List<String>> {
+    if (stack.isEmpty()) return null to stack
+    for (index in stack.lastIndex downTo 0) {
+        val previous = people.firstOrNull { it.contactId == stack[index] }
+        if (previous != null) return previous to stack.take(index)
+    }
+    return null to emptyList()
+}
+
 @Composable
-internal fun ContactsManagerCard() {
+internal fun ContactsManagerCard(
+    initialContactId: String? = null,
+    onProfileOpened: () -> Unit = {},
+    onOpenLocalAiForPerson: (String) -> Unit = {},
+    onOpenRelationshipMapForPerson: (String) -> Unit = {}
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var contacts by remember { mutableStateOf<List<ContactIdentity>>(emptyList()) }
     var candidates by remember { mutableStateOf<List<ParticipantCandidate>>(emptyList()) }
     var relationshipLinks by remember { mutableStateOf<List<RelationshipLink>>(emptyList()) }
     var newName by remember { mutableStateOf("") }
+    var peopleSearchQuery by remember { mutableStateOf("") }
+    var participantSearchQuery by remember { mutableStateOf("") }
+    var onlyShowUnlinked by remember { mutableStateOf(false) }
     var creating by remember { mutableStateOf(false) }
     var linking by remember { mutableStateOf<ParticipantCandidate?>(null) }
     var editing by remember { mutableStateOf<ContactIdentity?>(null) }
@@ -45,17 +207,45 @@ internal fun ContactsManagerCard() {
     var deleting by remember { mutableStateOf<ContactIdentity?>(null) }
     var avatarEditing by remember { mutableStateOf<ContactIdentity?>(null) }
     var viewingProfile by remember { mutableStateOf<ContactIdentity?>(null) }
+    var profileNavigationStack by remember { mutableStateOf<List<String>>(emptyList()) }
     var profileMessages by remember { mutableStateOf<List<app.socialos.data.ContactMessagePreview>>(emptyList()) }
+    var profileImportSources by remember { mutableStateOf<List<ContactSourceImport>>(emptyList()) }
+    var profileImportPlatforms by remember { mutableStateOf<List<String>>(emptyList()) }
+    var profileImportPlatformsLoading by remember { mutableStateOf(false) }
+    var profileImportPlatformsError by remember { mutableStateOf<String?>(null) }
+    var profileImportPlatformsRetryToken by remember { mutableIntStateOf(0) }
+    var profileImportSourcesHasMore by remember { mutableStateOf(false) }
+    var profileImportSourcesLoadingMore by remember { mutableStateOf(false) }
+    var profileImportSourceSearchResults by remember { mutableStateOf<List<ContactSourceImport>?>(null) }
+    var profileImportSourceSearchResultCount by remember { mutableIntStateOf(0) }
+    var profileImportSourceSearchHasMore by remember { mutableStateOf(false) }
+    var profileImportSourceSearchLoading by remember { mutableStateOf(false) }
+    var profileImportSourceSearchLoadingMore by remember { mutableStateOf(false) }
+    var profileImportSourceSearchError by remember { mutableStateOf<String?>(null) }
+    var profileImportSourceSearchLoadMoreError by remember { mutableStateOf<String?>(null) }
+    var profileImportSourceSearchRetryToken by remember { mutableIntStateOf(0) }
+    var profileImportPlatformFilter by remember { mutableStateOf<String?>(null) }
+    var profileImportSourceQuery by remember { mutableStateOf("") }
     var profileMessagesLoading by remember { mutableStateOf(false) }
+    var profileMessagesLoadingMore by remember { mutableStateOf(false) }
+    var profileMessagesHasMore by remember { mutableStateOf(false) }
+    var profileMessageQuery by remember { mutableStateOf("") }
+    var profileSearchResults by remember { mutableStateOf<List<app.socialos.data.ContactMessagePreview>?>(null) }
+    var profileSearchLoading by remember { mutableStateOf(false) }
+    var profileSearchLoadingMore by remember { mutableStateOf(false) }
+    var profileSearchHasMore by remember { mutableStateOf(false) }
+    var profileSearchGeneration by remember { mutableIntStateOf(0) }
+    var profileMessageDirection by remember { mutableStateOf(ProfileMessageDirection.ALL) }
+    var profilePlatformFilter by remember { mutableStateOf<String?>(null) }
     var communicationPatterns by remember { mutableStateOf<CommunicationPatternSummary?>(null) }
     var communicationPatternExamples by remember { mutableStateOf<List<SocialMessage>>(emptyList()) }
     var communicationPatternsLoading by remember { mutableStateOf(false) }
     var profileInsights by remember { mutableStateOf<List<PersonInsight>>(emptyList()) }
     var profileEvidence by remember { mutableStateOf<Map<String, List<PersonInsightEvidence>>>(emptyMap()) }
-    var profileEvidenceMessages by remember { mutableStateOf<Map<Long, SocialMessage>>(emptyMap()) }
+    var profileEvidenceMessages by remember { mutableStateOf<Map<Long, InsightHistoryMessagePreview>>(emptyMap()) }
     var pendingProfileUpdates by remember { mutableStateOf<List<PendingPersonInsightUpdate>>(emptyList()) }
     var pendingUpdateEvidence by remember { mutableStateOf<Map<String, List<PendingPersonInsightUpdateEvidence>>>(emptyMap()) }
-    var pendingUpdateMessages by remember { mutableStateOf<Map<Long, SocialMessage>>(emptyMap()) }
+    var pendingUpdateMessages by remember { mutableStateOf<Map<Long, InsightHistoryMessagePreview>>(emptyMap()) }
     var analysingProfile by remember { mutableStateOf(false) }
     var analysisStatus by remember { mutableStateOf("") }
     var editingInsight by remember { mutableStateOf<PersonInsight?>(null) }
@@ -63,11 +253,16 @@ internal fun ContactsManagerCard() {
     var profileInsightsLoading by remember { mutableStateOf(false) }
     var historyForInsight by remember { mutableStateOf<PersonInsight?>(null) }
     var insightHistory by remember { mutableStateOf<List<PersonInsightHistory>>(emptyList()) }
+    var insightHistoryQuery by remember { mutableStateOf("") }
+    var insightHistoryMessages by remember { mutableStateOf<Map<Long, InsightHistoryMessagePreview>>(emptyMap()) }
     var insightHistoryLoading by remember { mutableStateOf(false) }
+    var insightHistoryLoadGeneration by remember { mutableStateOf(0) }
+    var insightReviewBusyId by remember { mutableStateOf<String?>(null) }
+    var insightReviewStatus by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("People are linked only when you confirm the match.") }
 
     suspend fun refresh() {
-        val result = withContext(Dispatchers.IO) {
+        val result = DatabaseAccess.scope.withAccess {
             val dao = LocalDatabase.get(context).archiveDao()
             Triple(dao.contacts(), dao.participantCandidates(), dao.relationshipLinks())
         }
@@ -78,40 +273,170 @@ internal fun ContactsManagerCard() {
 
     LaunchedEffect(Unit) { runCatching { refresh() }.onFailure { status = it.message ?: "Could not load local contacts." } }
 
+    LaunchedEffect(initialContactId, contacts) {
+        val target = initialContactId?.let { id -> contacts.firstOrNull { it.contactId == id } }
+        if (target != null) {
+            viewingProfile = target
+            onProfileOpened()
+        }
+    }
+
+    LaunchedEffect(viewingProfile?.contactId, profileImportPlatformsRetryToken) {
+        val requestedContactId = viewingProfile?.contactId
+        if (requestedContactId == null) {
+            profileImportPlatforms = emptyList()
+            profileImportPlatformsError = null
+            profileImportPlatformsLoading = false
+            return@LaunchedEffect
+        }
+        profileImportPlatformsLoading = true
+        profileImportPlatformsError = null
+        val result: Pair<List<String>, String?> = try {
+            val platforms = DatabaseAccess.scope.withAccess {
+                LocalDatabase.get(context).archiveDao().contactImportPlatforms(requestedContactId)
+            }
+            platforms to null
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyList<String>() to "Couldn't load all source platforms. Retry to refresh the filters."
+        }
+        if (viewingProfile?.contactId == requestedContactId) {
+            profileImportPlatforms = result.first
+            profileImportPlatformsError = result.second
+            profileImportPlatformsLoading = false
+        }
+    }
+
+    LaunchedEffect(viewingProfile?.contactId, profileImportPlatformFilter, profileImportSourceQuery, profileImportSourceSearchRetryToken) {
+        val requestedContactId = viewingProfile?.contactId ?: return@LaunchedEffect
+        val query = profileImportSourceQuery.trim()
+        val platform = profileImportPlatformFilter?.trim()?.takeIf { it.isNotBlank() }
+        if (query.isBlank() && platform == null) {
+            profileImportSourceSearchResults = null
+            profileImportSourceSearchResultCount = 0
+            profileImportSourceSearchHasMore = false
+            profileImportSourceSearchLoading = false
+            profileImportSourceSearchLoadingMore = false
+            profileImportSourceSearchError = null
+            profileImportSourceSearchLoadMoreError = null
+            return@LaunchedEffect
+        }
+        profileImportSourceSearchLoading = true
+        profileImportSourceSearchLoadingMore = false
+        profileImportSourceSearchError = null
+        profileImportSourceSearchLoadMoreError = null
+        profileImportSourceSearchResultCount = 0
+        profileImportSourceSearchResults = emptyList()
+        profileImportSourceSearchHasMore = false
+        delay(250)
+        val result = try {
+            DatabaseAccess.scope.withAccess {
+                val dao = LocalDatabase.get(context).archiveDao()
+                val rows = dao.searchContactImportSources(requestedContactId, platform, query, PROFILE_IMPORT_SOURCE_PAGE_SIZE + 1, 0)
+                val count = dao.countContactImportSources(requestedContactId, platform, query)
+                Triple(rows, count, null as String?)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            Triple(emptyList<ContactSourceImport>(), 0, "Couldn't search imported source records. Check local storage and try again.")
+        }
+        if (viewingProfile?.contactId == requestedContactId &&
+            profileImportSourceQuery.trim() == query &&
+            profileImportPlatformFilter?.trim()?.takeIf { it.isNotBlank() } == platform
+        ) {
+            profileImportSourceSearchResults = result.first.take(PROFILE_IMPORT_SOURCE_PAGE_SIZE)
+            profileImportSourceSearchResultCount = result.second
+            profileImportSourceSearchHasMore = result.first.size > PROFILE_IMPORT_SOURCE_PAGE_SIZE
+            profileImportSourceSearchError = result.third
+            profileImportSourceSearchLoading = false
+        }
+    }
+
     LaunchedEffect(viewingProfile?.contactId) {
         val contactId = viewingProfile?.contactId
+        profileMessages = emptyList()
+        profileImportSources = emptyList()
+        profileImportPlatforms = emptyList()
+        profileImportPlatformsError = null
+        profileImportSourcesHasMore = false
+        profileImportSourcesLoadingMore = false
+        profileImportPlatformFilter = null
+        profileImportSourceQuery = ""
+        profileImportSourceSearchResults = null
+        profileImportSourceSearchResultCount = 0
+        profileImportSourceSearchHasMore = false
+        profileImportSourceSearchLoading = false
+        profileImportSourceSearchLoadingMore = false
+        profileImportSourceSearchError = null
+        profileImportSourceSearchLoadMoreError = null
+        profileMessageQuery = ""
+        profileSearchGeneration += 1
+        profileSearchResults = null
+        profileSearchLoading = false
+        profileSearchLoadingMore = false
+        profileSearchHasMore = false
+        profileMessageDirection = ProfileMessageDirection.ALL
+        profilePlatformFilter = null
+        profileMessagesLoadingMore = false
+        profileMessagesHasMore = false
+        communicationPatterns = null
+        communicationPatternExamples = emptyList()
+        profileInsights = emptyList()
+        profileEvidence = emptyMap()
+        profileEvidenceMessages = emptyMap()
+        pendingProfileUpdates = emptyList()
+        pendingUpdateEvidence = emptyMap()
+        pendingUpdateMessages = emptyMap()
+        analysisStatus = ""
         profileMessagesLoading = contactId != null
-        profileMessages = if (contactId == null) emptyList() else runCatching {
-            withContext(Dispatchers.IO) {
-                LocalDatabase.get(context).archiveDao().recentMessagesForContact(contactId)
+        val initialSourcePage = if (contactId == null) emptyList() else runCatchingCancellable {
+            DatabaseAccess.scope.withAccess {
+                LocalDatabase.get(context).archiveDao().contactImportSources(
+                    contactId,
+                    PROFILE_IMPORT_SOURCE_PAGE_SIZE + 1,
+                    0
+                )
             }
         }.getOrDefault(emptyList())
+        profileImportSources = initialSourcePage.take(PROFILE_IMPORT_SOURCE_PAGE_SIZE)
+        profileImportSourcesHasMore = initialSourcePage.size > PROFILE_IMPORT_SOURCE_PAGE_SIZE
+        profileMessages = if (contactId == null) emptyList() else runCatchingCancellable {
+            DatabaseAccess.scope.withAccess {
+                LocalDatabase.get(context).archiveDao().contactMessagesPage(contactId, PROFILE_MESSAGE_PAGE_SIZE, null, null)
+            }
+        }.getOrDefault(emptyList())
+        profileMessagesHasMore = profileMessages.size == PROFILE_MESSAGE_PAGE_SIZE
         profileMessagesLoading = false
         communicationPatternsLoading = contactId != null
-        val communicationData = if (contactId == null) null else runCatching {
-            withContext(Dispatchers.IO) {
-                val messageDao = LocalDatabase.get(context).messageDao()
-                val thread = messageDao.contextMessagesForContact(contactId, 500)
-                val summary = CommunicationPatternAnalyzer.analyse(thread)
-                val examples = if (summary.sampleMessageIds.isEmpty()) emptyList() else messageDao.messagesByIds(summary.sampleMessageIds)
-                summary to examples.sortedByDescending { it.receivedAt }
+        val communicationData = if (contactId == null) null else runCatchingCancellable {
+            val thread = DatabaseAccess.scope.withAccess {
+                LocalDatabase.get(context).messageDao().contextMessagesForContact(contactId, 500)
             }
+            val summary = CommunicationPatternAnalyzer.analyse(thread)
+            val examples = if (summary.sampleMessageIds.isEmpty()) emptyList() else {
+                DatabaseAccess.scope.withAccess {
+                    LocalDatabase.get(context).messageDao().messagesByIds(summary.sampleMessageIds)
+                }
+            }
+            summary to examples.sortedByDescending { it.receivedAt }
         }.getOrNull()
         communicationPatterns = communicationData?.first
         communicationPatternExamples = communicationData?.second.orEmpty()
         communicationPatternsLoading = false
         profileInsightsLoading = contactId != null
-        val insightData = if (contactId == null) Triple(emptyList<PersonInsight>(), emptyMap<String, List<PersonInsightEvidence>>(), emptyList<PendingPersonInsightUpdate>() to (emptyMap<String, List<PendingPersonInsightUpdateEvidence>>() to emptyMap<Long, SocialMessage>())) else runCatching {
-            withContext(Dispatchers.IO) {
+        val insightData = if (contactId == null) Triple(emptyList<PersonInsight>(), emptyMap<String, List<PersonInsightEvidence>>(), emptyList<PendingPersonInsightUpdate>() to (emptyMap<String, List<PendingPersonInsightUpdateEvidence>>() to emptyMap<Long, InsightHistoryMessagePreview>())) else runCatchingCancellable {
+            DatabaseAccess.scope.withAccess {
                 val dao = LocalDatabase.get(context).archiveDao()
                 val insights = dao.activePersonInsights(contactId)
                 val updates = dao.pendingUpdatesForContact(contactId)
                 val updateEvidence = updates.associate { update -> update.insightId to dao.pendingUpdateEvidence(update.insightId) }
                 val updateIds = updateEvidence.values.flatten().map { it.messageId }.distinct()
-                val updateMessages = if (updateIds.isEmpty()) emptyList() else LocalDatabase.get(context).messageDao().messagesByIds(updateIds)
+                val updateMessages = if (updateIds.isEmpty()) emptyList() else LocalDatabase.get(context).messageDao().historyMessagePreviewsByIds(updateIds)
                 Triple(insights, insights.associate { insight -> insight.insightId to dao.evidenceForInsight(insight.insightId) }, updates to (updateEvidence to updateMessages.associateBy { it.id }))
             }
-        }.getOrDefault(Triple(emptyList<PersonInsight>(), emptyMap<String, List<PersonInsightEvidence>>(), emptyList<PendingPersonInsightUpdate>() to (emptyMap<String, List<PendingPersonInsightUpdateEvidence>>() to emptyMap<Long, SocialMessage>())))
+        }.getOrDefault(Triple(emptyList<PersonInsight>(), emptyMap<String, List<PersonInsightEvidence>>(), emptyList<PendingPersonInsightUpdate>() to (emptyMap<String, List<PendingPersonInsightUpdateEvidence>>() to emptyMap<Long, InsightHistoryMessagePreview>())))
         profileInsights = insightData.first
         profileEvidence = insightData.second
         pendingProfileUpdates = insightData.third.first
@@ -131,7 +456,7 @@ internal fun ContactsManagerCard() {
                     if (label.isNotEmpty()) scope.launch {
                         creating = true
                         runCatching {
-                            withContext(Dispatchers.IO) {
+                            DatabaseAccess.scope.withAccess {
                                 val now = System.currentTimeMillis()
                                 LocalDatabase.get(context).archiveDao().createContact(ContactIdentity(UUID.randomUUID().toString(), label, now, now))
                             }
@@ -149,16 +474,39 @@ internal fun ContactsManagerCard() {
 
             if (contacts.isNotEmpty()) {
                 Text("Saved people · ${contacts.size}", style = MaterialTheme.typography.titleSmall)
-                contacts.forEach { person ->
+                OutlinedTextField(
+                    value = peopleSearchQuery,
+                    onValueChange = { peopleSearchQuery = it },
+                    label = { Text("Search saved people") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                val visibleContacts = filterPeopleByName(contacts, peopleSearchQuery)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "${visibleContacts.size} of ${contacts.size} people",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (peopleSearchQuery.isNotEmpty()) {
+                        TextButton(onClick = { peopleSearchQuery = "" }) { Text("Clear search") }
+                    }
+                }
+                if (visibleContacts.isEmpty()) {
+                    Text("No saved person matches this search.", style = MaterialTheme.typography.bodySmall)
+                }
+                visibleContacts.forEach { person ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Row(
                             Modifier.weight(1f).clickable { viewingProfile = person },
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            AvatarBadge(person.avatarKey)
+                            AvatarBadge(person.avatarKey, "${person.displayName} avatar")
                             Column {
                                 Text(person.displayName, style = MaterialTheme.typography.bodyLarge)
+                                if (person.organization.isNotBlank()) Text(person.organization, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text("${candidates.count { it.linkedContactId == person.contactId }} linked sender labels · View profile", style = MaterialTheme.typography.bodySmall)
                             }
                         }
@@ -172,7 +520,38 @@ internal fun ContactsManagerCard() {
             HorizontalDivider()
             Text("Sender labels from imported chats", style = MaterialTheme.typography.titleSmall)
             if (candidates.isEmpty()) Text("Import a conversation to see its participant labels here.", style = MaterialTheme.typography.bodySmall)
-            else candidates.forEach { candidate ->
+            else {
+                OutlinedTextField(
+                    value = participantSearchQuery,
+                    onValueChange = { participantSearchQuery = it },
+                    label = { Text("Search sender or conversation") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    FilterChip(
+                        selected = onlyShowUnlinked,
+                        onClick = { onlyShowUnlinked = !onlyShowUnlinked },
+                        label = { Text("Only unlinked") }
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "${filterParticipantCandidates(candidates, participantSearchQuery, onlyShowUnlinked).size} shown · ${candidates.count { it.linkedContactId == null }} unlinked total",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                val visibleCandidates = filterParticipantCandidates(candidates, participantSearchQuery, onlyShowUnlinked)
+                if (participantSearchQuery.isNotEmpty() || onlyShowUnlinked) {
+                    TextButton(onClick = {
+                        participantSearchQuery = ""
+                        onlyShowUnlinked = false
+                    }) { Text("Clear participant filters") }
+                }
+                if (visibleCandidates.isEmpty()) {
+                    Text("No sender labels match this search.", style = MaterialTheme.typography.bodySmall)
+                }
+                visibleCandidates.forEach { candidate ->
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(candidate.senderLabel, style = MaterialTheme.typography.bodyLarge)
                     Text("${candidate.conversationLabel} · ${candidate.messageCount} messages", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -181,12 +560,13 @@ internal fun ContactsManagerCard() {
                         TextButton(onClick = { linking = candidate }) { Text(if (candidate.linkedContactId == null) "Link" else "Change") }
                         if (candidate.linkedContactId != null) TextButton(onClick = {
                             scope.launch {
-                                withContext(Dispatchers.IO) { LocalDatabase.get(context).archiveDao().unlinkParticipant(candidate.conversationKey, candidate.senderLabel) }
+                                DatabaseAccess.scope.withAccess { LocalDatabase.get(context).archiveDao().unlinkParticipant(candidate.conversationKey, candidate.senderLabel) }
                                 refresh()
                             }
                         }) { Text("Unlink") }
                     }
                     HorizontalDivider()
+                }
                 }
             }
             Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -197,19 +577,27 @@ internal fun ContactsManagerCard() {
         val linked = candidates.filter { it.linkedContactId == person.contactId }
         val totalMessages = linked.sumOf { it.messageCount }
         val conversationCount = linked.map { it.conversationKey }.distinct().size
-        val confirmedLinks = relationshipLinks.filter { it.personAId == person.contactId || it.personBId == person.contactId }
-        val connectedPeople = confirmedLinks.mapNotNull { link ->
-            val otherId = if (link.personAId == person.contactId) link.personBId else link.personAId
-            contacts.firstOrNull { it.contactId == otherId }?.let { it to link }
-        }
+        val connectedPeople = confirmedRelationshipProfiles(person.contactId, contacts, relationshipLinks)
+        val visibleProfileMessages = profileSearchResults ?: filterContactMessagePreviews(profileMessages, profileMessageQuery, profileMessageDirection)
         AlertDialog(
-            onDismissRequest = { viewingProfile = null },
+            onDismissRequest = {
+                viewingProfile = null
+                profileNavigationStack = emptyList()
+            },
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    AvatarBadge(person.avatarKey)
-                    Column {
+                    AvatarBadge(person.avatarKey, "${person.displayName} avatar")
+                    Column(Modifier.weight(1f)) {
                         Text(person.displayName, style = MaterialTheme.typography.titleLarge)
                         Text("Local people profile", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (profileNavigationStack.isNotEmpty()) {
+                        TextButton(onClick = {
+                            val (previousProfile, remainingStack) =
+                                popProfileNavigationTarget(profileNavigationStack, contacts)
+                            profileNavigationStack = remainingStack
+                            viewingProfile = previousProfile
+                        }) { Text("Back") }
                     }
                 }
             },
@@ -223,6 +611,47 @@ internal fun ContactsManagerCard() {
                         ProfileStat("Messages", totalMessages.toString(), Modifier.weight(1f))
                         ProfileStat("Labels", linked.size.toString(), Modifier.weight(1f))
                     }
+                    OutlinedButton(
+                        onClick = { onOpenLocalAiForPerson(person.contactId) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Open this person in Local AI") }
+                    OutlinedButton(
+                        onClick = { onOpenRelationshipMapForPerson(person.contactId) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Show this person on relationship map") }
+                    if (person.phoneNumbers.isNotBlank() || person.emailAddresses.isNotBlank() || person.organization.isNotBlank() || person.notes.isNotBlank()) {
+                        Text("Address book details", style = MaterialTheme.typography.titleSmall)
+                        if (person.organization.isNotBlank()) Text("Organisation: ${person.organization}", style = MaterialTheme.typography.bodySmall)
+                        person.phoneNumbers.lines().filter { it.isNotBlank() }.forEach { Text("Phone: $it", style = MaterialTheme.typography.bodySmall) }
+                        person.emailAddresses.lines().filter { it.isNotBlank() }.forEach { Text("Email: $it", style = MaterialTheme.typography.bodySmall) }
+                        if (person.notes.isNotBlank()) Text("Notes: ${person.notes}", style = MaterialTheme.typography.bodySmall)
+                        HorizontalDivider()
+                    }
+                    val phoneMatches = suggestPhoneMatches(person.phoneNumbers.lines(), candidates)
+                    if (phoneMatches.isNotEmpty()) {
+                        Text("Possible chat matches", style = MaterialTheme.typography.titleSmall)
+                        Text("These sender labels contain a phone number from this address-book contact. Nothing is linked until you confirm each match.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        phoneMatches.forEach { match ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(match.senderLabel, style = MaterialTheme.typography.bodyMedium)
+                                    Text(match.conversationLabel, style = MaterialTheme.typography.bodySmall)
+                                }
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        DatabaseAccess.scope.withAccess {
+                                            LocalDatabase.get(context).archiveDao().confirmParticipantContactLink(
+                                                ParticipantContactLink(match.conversationKey, match.senderLabel, person.contactId, System.currentTimeMillis())
+                                            )
+                                        }
+                                        status = "Confirmed ${match.senderLabel} as ${person.displayName}."
+                                        refresh()
+                                    }
+                                }) { Text("Confirm link") }
+                            }
+                        }
+                        HorizontalDivider()
+                    }
                     HorizontalDivider()
                     Text("Confirmed relationships: " + connectedPeople.size, style = MaterialTheme.typography.titleSmall)
                     if (connectedPeople.isEmpty()) {
@@ -230,12 +659,16 @@ internal fun ContactsManagerCard() {
                     } else {
                         connectedPeople.forEach { (other, link) ->
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                AvatarBadge(other.avatarKey)
+                                AvatarBadge(other.avatarKey, "${other.displayName} avatar")
                                 Column(Modifier.weight(1f)) {
                                     Text(other.displayName, style = MaterialTheme.typography.bodyMedium)
                                     Text(link.relationshipLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                                     if (link.note.isNotBlank()) Text(link.note, style = MaterialTheme.typography.bodySmall)
                                 }
+                                TextButton(onClick = {
+                                    profileNavigationStack = pushProfileNavigationTarget(profileNavigationStack, person.contactId)
+                                    viewingProfile = other
+                                }) { Text("View profile") }
                             }
                         }
                     }
@@ -250,6 +683,181 @@ internal fun ContactsManagerCard() {
                                 entries.forEach { entry ->
                                     Text("${entry.senderLabel} · ${entry.messageCount} messages", style = MaterialTheme.typography.bodySmall)
                                 }
+                            }
+                        }
+                    }
+                    HorizontalDivider()
+                    Text("Source files behind this profile", style = MaterialTheme.typography.titleSmall)
+                    if (profileImportSources.isEmpty()) {
+                        Text("No source files are currently linked to this person. Sources appear here after you confirm a sender-label link.", style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        Text("Only imports from conversations where you explicitly linked this sender are shown. Load more to browse beyond the first 50 records.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        val platformCoverage = summarizePersonPlatformCoverage(profileImportSources)
+                        if (platformCoverage.isNotEmpty()) {
+                            Text("Platform coverage · latest 50 linked source records", style = MaterialTheme.typography.labelLarge)
+                        Text("Message totals and dates describe imported export files, not the person's last interaction.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            platformCoverage.forEach { summary ->
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        "${summary.platform} · ${summary.sourceFileCount} imported file(s)",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        "${summary.exportedMessageCount} exported messages in these files · latest import " +
+                                            java.text.DateFormat.getDateInstance().format(java.util.Date(summary.latestImportAt)),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                        val sourcePlatforms = profileImportPlatforms
+                        if (profileImportPlatformsLoading) {
+                            Text("Loading all linked source platforms…", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        profileImportPlatformsError?.let { message ->
+                            Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                            TextButton(onClick = { profileImportPlatformsRetryToken++ }) {
+                                Text("Retry platform filters")
+                            }
+                        }
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterChip(
+                                selected = profileImportPlatformFilter == null,
+                                onClick = { profileImportPlatformFilter = null },
+                                label = { Text("All sources") }
+                            )
+                            sourcePlatforms.forEach { platform ->
+                                FilterChip(
+                                    selected = profileImportPlatformFilter.equals(platform, ignoreCase = true),
+                                    onClick = { profileImportPlatformFilter = platform },
+                                    label = { Text(platform) }
+                                )
+                            }
+                        }
+                        OutlinedTextField(
+                            value = profileImportSourceQuery,
+                            onValueChange = { profileImportSourceQuery = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text("Search imported source files") },
+                            placeholder = { Text("Search all files, conversations, senders or IDs") }
+                        )
+                        Text("Search and platform filters cover all linked source records; results load in bounded pages.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        val visibleImportSources = profileImportSourceSearchResults ?: filterPersonImportSources(
+                            profileImportSources,
+                            profileImportPlatformFilter,
+                            profileImportSourceQuery
+                        )
+                        if (profileImportSourceSearchLoading) {
+                            Text("Searching all linked source records…", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        profileImportSourceSearchError?.let { message ->
+                            Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                            TextButton(onClick = { profileImportSourceSearchRetryToken++ }) {
+                                Text("Retry source search")
+                            }
+                        }
+                        Text(
+                            if (profileImportSourceSearchResults != null) {
+                                "Showing ${visibleImportSources.size} of ${profileImportSourceSearchResultCount} matching source records"
+                            } else {
+                                "Showing ${visibleImportSources.size} of ${profileImportSources.size} loaded source records"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (visibleImportSources.isEmpty() && !profileImportSourceSearchLoading && profileImportSourceSearchError == null) {
+                            Text("No imported source files match this platform and search.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        visibleImportSources.forEach { source ->
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(source.sourceLabel, style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    "${source.platform} · ${source.conversationLabel} · sender “${source.senderLabel}” · ${source.messageCount} exported messages · ${java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(source.importedAt))}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        if (profileImportSourceSearchResults != null && profileImportSourceSearchHasMore) {
+                            TextButton(
+                                onClick = {
+                                    val requestedContactId = person.contactId
+                                    val requestedQuery = profileImportSourceQuery.trim()
+                                    val requestedPlatform = profileImportPlatformFilter?.trim()?.takeIf { it.isNotBlank() }
+                                    val offset = profileImportSourceSearchResults.orEmpty().size
+                                    if (!profileImportSourceSearchLoadingMore) scope.launch {
+                                        profileImportSourceSearchLoadingMore = true
+                                        profileImportSourceSearchLoadMoreError = null
+                                        val pageResult = try {
+                                            DatabaseAccess.scope.withAccess {
+                                                LocalDatabase.get(context).archiveDao().searchContactImportSources(
+                                                    requestedContactId, requestedPlatform, requestedQuery,
+                                                    PROFILE_IMPORT_SOURCE_PAGE_SIZE + 1, offset
+                                                )
+                                            }
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (_: Exception) {
+                                            null
+                                        }
+                                        if (viewingProfile?.contactId == requestedContactId &&
+                                            profileImportSourceQuery.trim() == requestedQuery &&
+                                            profileImportPlatformFilter?.trim()?.takeIf { it.isNotBlank() } == requestedPlatform
+                                        ) {
+                                            if (pageResult == null) {
+                                                profileImportSourceSearchLoadMoreError = "Couldn't load more matching records. Your current results are still available."
+                                            } else {
+                                                profileImportSourceSearchResults = profileImportSourceSearchResults.orEmpty() +
+                                                    pageResult.take(PROFILE_IMPORT_SOURCE_PAGE_SIZE)
+                                                profileImportSourceSearchHasMore = pageResult.size > PROFILE_IMPORT_SOURCE_PAGE_SIZE
+                                            }
+                                            profileImportSourceSearchLoadingMore = false
+                                        }
+                                    }
+                                },
+                                enabled = !profileImportSourceSearchLoadingMore && !profileImportSourceSearchLoading
+                            ) {
+                                Text(when {
+                                    profileImportSourceSearchLoadingMore -> "Loading more matches…"
+                                    profileImportSourceSearchLoadMoreError != null -> "Retry loading matches"
+                                    else -> "Load more matching source records"
+                                })
+                            }
+                            profileImportSourceSearchLoadMoreError?.let { message ->
+                                Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                            }
+                        } else if (profileImportSourceSearchResults == null && profileImportSourcesHasMore) {
+                            TextButton(
+                                onClick = {
+                                    val requestedContactId = person.contactId
+                                    val offset = profileImportSources.size
+                                    if (!profileImportSourcesLoadingMore) scope.launch {
+                                        profileImportSourcesLoadingMore = true
+                                        val nextPage = runCatchingCancellable {
+                                            DatabaseAccess.scope.withAccess {
+                                                LocalDatabase.get(context).archiveDao().contactImportSources(
+                                                    requestedContactId,
+                                                    PROFILE_IMPORT_SOURCE_PAGE_SIZE + 1,
+                                                    offset
+                                                )
+                                            }
+                                        }.getOrDefault(emptyList())
+                                        if (viewingProfile?.contactId == requestedContactId) {
+                                            profileImportSources = profileImportSources + nextPage.take(PROFILE_IMPORT_SOURCE_PAGE_SIZE)
+                                            profileImportSourcesHasMore = nextPage.size > PROFILE_IMPORT_SOURCE_PAGE_SIZE
+                                            profileImportSourcesLoadingMore = false
+                                        }
+                                    }
+                                },
+                                enabled = !profileImportSourcesLoadingMore
+                            ) {
+                                Text(if (profileImportSourcesLoadingMore) "Loading more sources…" else "Load more source records")
                             }
                         }
                     }
@@ -291,6 +899,13 @@ internal fun ContactsManagerCard() {
                             Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.small) {
                                 Column(Modifier.fillMaxWidth().padding(9.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Text("${person.displayName} ↔ ${other.displayName}", style = MaterialTheme.typography.labelLarge)
+                                    TextButton(
+                                        onClick = {
+                                            profileNavigationStack = pushProfileNavigationTarget(profileNavigationStack, person.contactId)
+                                            viewingProfile = other
+                                        },
+                                        modifier = Modifier.align(Alignment.Start)
+                                    ) { Text("Open ${other.displayName}'s profile") }
                                     Text("User-confirmed: ${link.relationshipLabel}", style = MaterialTheme.typography.bodySmall)
                                     if (link.note.isNotBlank()) Text("Your note: ${link.note}", style = MaterialTheme.typography.bodySmall)
                                     if (sharedConversations.isNotEmpty()) {
@@ -311,12 +926,16 @@ internal fun ContactsManagerCard() {
                                 analysingProfile = true
                                 analysisStatus = "Analysing linked messages on this device…"
                                 val result = runCatching {
-                                    withContext(Dispatchers.IO) {
+                                    val now = System.currentTimeMillis()
+                                    val messages = DatabaseAccess.scope.withAccess {
+                                        LocalDatabase.get(context).archiveDao()
+                                            .incomingMessagesForContactAnalysis(person.contactId, 500)
+                                    }
+                                    // CPU-bound analysis runs after releasing the database lease.
+                                    val drafts = LocalPersonInsightAnalyzer.analyse(person.contactId, messages, now)
+                                    DatabaseAccess.scope.withAccess {
                                         val db = LocalDatabase.get(context)
                                         val archive = db.archiveDao()
-                                        val now = System.currentTimeMillis()
-                                        val messages = archive.incomingMessagesForContactAnalysis(person.contactId, 500)
-                                        val drafts = LocalPersonInsightAnalyzer.analyse(person.contactId, messages, now)
                                         drafts.forEach { draft ->
                                             val existing = archive.personInsight(draft.insight.insightId)
                                             if (existing == null || (existing.status == "active" && existing.origin != "user_confirmed")) {
@@ -337,11 +956,11 @@ internal fun ContactsManagerCard() {
                                         val saved = archive.activePersonInsights(person.contactId)
                                         val evidence = saved.associate { it.insightId to archive.evidenceForInsight(it.insightId) }
                                         val ids = evidence.values.flatten().map { it.messageId }.distinct()
-                                        val evidenceMessages = if (ids.isEmpty()) emptyList() else db.messageDao().messagesByIds(ids)
+                                        val evidenceMessages = if (ids.isEmpty()) emptyList() else db.messageDao().historyMessagePreviewsByIds(ids)
                                         val updates = archive.pendingUpdatesForContact(person.contactId)
                                         val updateEvidence = updates.associate { update -> update.insightId to archive.pendingUpdateEvidence(update.insightId) }
                                         val updateIds = updateEvidence.values.flatten().map { it.messageId }.distinct()
-                                        val updateMessages = if (updateIds.isEmpty()) emptyList() else db.messageDao().messagesByIds(updateIds)
+                                        val updateMessages = if (updateIds.isEmpty()) emptyList() else db.messageDao().historyMessagePreviewsByIds(updateIds)
                                         Triple(saved, evidence, Triple(evidenceMessages.associateBy { it.id }, updates, updateEvidence to updateMessages.associateBy { it.id }))
                                     }
                                 }
@@ -364,6 +983,7 @@ internal fun ContactsManagerCard() {
                         modifier = Modifier.fillMaxWidth()
                     ) { Text(if (analysingProfile) "Analysing…" else "Analyse linked messages on this device") }
                     if (analysisStatus.isNotBlank()) Text(analysisStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (insightReviewStatus.isNotBlank()) Text(insightReviewStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     when {
                         profileInsightsLoading -> Text("Loading saved local insights…", style = MaterialTheme.typography.bodySmall)
                         profileInsights.isEmpty() -> Text(
@@ -377,22 +997,31 @@ internal fun ContactsManagerCard() {
                                 Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(insight.category, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-                                        Text("${(insight.confidence.coerceIn(0f, 1f) * 100).toInt()}% of linked messages", style = MaterialTheme.typography.labelSmall)
+                                        Text(PersonInsightReviewPolicy.evidenceFrequencyLabel(insight.origin, insight.confidence), style = MaterialTheme.typography.labelSmall)
                                     }
                                     Text(insight.statement, style = MaterialTheme.typography.bodyMedium)
                                     Text((if (insight.origin == "user_confirmed") "You confirmed" else if (insight.origin == "observed") "Observed pattern" else "AI hypothesis") + " · ${evidence.size} evidence item(s)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    if (insight.origin == "user_confirmed" && evidence.isEmpty()) {
+                                        Text("The previous supporting messages remain in version history; they are not presented as evidence for your revised wording.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
                                     if (sourceNames.isNotEmpty()) Text("Sources: ${sourceNames.joinToString()}", style = MaterialTheme.typography.bodySmall)
                                     evidence.forEach { item ->
                                         val source = candidates.firstOrNull { it.conversationKey == item.conversationKey }?.conversationLabel ?: "Imported conversation"
-                                        val excerpt = profileEvidenceMessages[item.messageId]?.body
+                                        val excerpt = profileEvidenceMessages[item.messageId]?.displayBody
                                         Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.small) {
                                             Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                                 Text(source + " · " + java.text.DateFormat.getDateInstance().format(java.util.Date(item.observedAt)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                Text(excerpt ?: "Supporting message is no longer available in the archive.", style = MaterialTheme.typography.bodySmall, maxLines = 4)
+                                                Text(excerpt ?: "Supporting message is no longer available in the archive.", style = MaterialTheme.typography.bodySmall, maxLines = 4, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                             }
                                         }
                                     }
                                     pendingProfileUpdates.firstOrNull { it.insightId == insight.insightId }?.let { update ->
+                                        val proposalEvidence = pendingUpdateEvidence[update.insightId].orEmpty()
+                                        val proposalEvidenceIds = proposalEvidence.map { it.messageId }.sorted()
+                                        val proposalContentValid = update.proposedStatement.isNotBlank() && update.confidence.isFinite() && update.confidence in 0f..1f
+                                        val proposalEvidenceComplete = proposalContentValid && proposalEvidenceIds.isNotEmpty() &&
+                                            proposalEvidenceIds.all { pendingUpdateMessages.containsKey(it) } &&
+                                            proposalEvidenceIds.joinToString(",") == update.fingerprint
                                         Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.medium) {
                                             Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                                 Text("NEW UPDATE AVAILABLE", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -400,39 +1029,90 @@ internal fun ContactsManagerCard() {
                                                 Text(insight.statement, style = MaterialTheme.typography.bodyMedium)
                                                 Text("New machine observation", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                 Text(update.proposedStatement, style = MaterialTheme.typography.bodyMedium)
-                                                Text("New supporting messages · ${pendingUpdateEvidence[update.insightId].orEmpty().size}", style = MaterialTheme.typography.labelSmall)
-                                                pendingUpdateEvidence[update.insightId].orEmpty().take(4).forEach { item ->
+                                                Text("New supporting messages · ${proposalEvidence.size}", style = MaterialTheme.typography.labelSmall)
+                                                if (!proposalEvidenceComplete) {
+                                                    Text(
+                                                        "The proposal data or supporting messages are invalid or unavailable. It cannot be accepted; keep your current version or re-import the missing source messages.",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.error
+                                                    )
+                                                }
+                                                proposalEvidence.take(4).forEach { item ->
                                                     Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.small) {
                                                         Column(Modifier.fillMaxWidth().padding(7.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                                             Text(candidates.firstOrNull { it.conversationKey == item.conversationKey }?.conversationLabel ?: "Imported conversation", style = MaterialTheme.typography.labelSmall)
-                                                            Text(pendingUpdateMessages[item.messageId]?.body ?: "Supporting message is no longer available.", style = MaterialTheme.typography.bodySmall, maxLines = 3)
+                                                            Text(pendingUpdateMessages[item.messageId]?.displayBody ?: "Supporting message is no longer available.", style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                                         }
                                                     }
                                                 }
                                                 Text("This is a machine-generated proposal, not a verified fact. Your correction stays in place unless you accept it.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                                    TextButton(onClick = {
-                                                        scope.launch {
-                                                            withContext(Dispatchers.IO) { LocalDatabase.get(context).archiveDao().keepCurrentInsight(update.insightId) }
-                                                            pendingProfileUpdates = pendingProfileUpdates.filterNot { it.insightId == update.insightId }
+                                                    TextButton(
+                                                        enabled = insightReviewBusyId == null,
+                                                        onClick = {
+                                                            if (insightReviewBusyId != null) return@TextButton
+                                                            scope.launch {
+                                                                insightReviewBusyId = update.insightId
+                                                                insightReviewStatus = ""
+                                                                try {
+                                                                    val kept = DatabaseAccess.scope.withAccess {
+                                                                        LocalDatabase.get(context).archiveDao().keepCurrentInsight(update.insightId)
+                                                                    }
+                                                                    if (kept) {
+                                                                        pendingProfileUpdates = pendingProfileUpdates.filterNot { it.insightId == update.insightId }
+                                                                    } else {
+                                                                        insightReviewStatus = "This proposal is no longer pending. Refresh the profile to load its current state."
+                                                                    }
+                                                                } catch (error: Exception) {
+                                                                    if (error is CancellationException) throw error
+                                                                    insightReviewStatus = error.message ?: "Could not save your review decision."
+                                                                } finally {
+                                                                    insightReviewBusyId = null
+                                                                }
+                                                            }
                                                         }
-                                                    }) { Text("Keep current") }
-                                                    TextButton(onClick = {
-                                                        scope.launch {
-                                                            withContext(Dispatchers.IO) { LocalDatabase.get(context).archiveDao().acceptPendingPersonInsightUpdate(update.insightId, UUID.randomUUID().toString(), System.currentTimeMillis()) }
-                                                            val dao = LocalDatabase.get(context).archiveDao()
-                                                            val saved = withContext(Dispatchers.IO) { dao.activePersonInsights(person.contactId) }
-                                                            val evidence = withContext(Dispatchers.IO) { saved.associate { it.insightId to dao.evidenceForInsight(it.insightId) } }
-                                                            val ids = evidence.values.flatten().map { it.messageId }.distinct()
-                                                            val messages = if (ids.isEmpty()) emptyList() else withContext(Dispatchers.IO) { LocalDatabase.get(context).messageDao().messagesByIds(ids) }
-                                                            profileInsights = saved
-                                                            profileEvidence = evidence
-                                                            profileEvidenceMessages = messages.associateBy { it.id }
-                                                            pendingProfileUpdates = withContext(Dispatchers.IO) { dao.pendingUpdatesForContact(person.contactId) }
-                                                            pendingUpdateEvidence = withContext(Dispatchers.IO) { pendingProfileUpdates.associate { it.insightId to dao.pendingUpdateEvidence(it.insightId) } }
-                                                            pendingUpdateMessages = emptyMap()
+                                                    ) { Text(if (insightReviewBusyId == update.insightId) "Saving…" else "Keep current") }
+                                                    TextButton(
+                                                        enabled = insightReviewBusyId == null && proposalEvidenceComplete,
+                                                        onClick = {
+                                                            if (insightReviewBusyId != null || !proposalEvidenceComplete) return@TextButton
+                                                            scope.launch {
+                                                                insightReviewBusyId = update.insightId
+                                                                insightReviewStatus = ""
+                                                                try {
+                                                                    val result = DatabaseAccess.scope.withAccess {
+                                                                        val dao = LocalDatabase.get(context).archiveDao()
+                                                                        val accepted = dao.acceptPendingPersonInsightUpdate(update.insightId, UUID.randomUUID().toString(), System.currentTimeMillis())
+                                                                        if (!accepted) return@withAccess null
+                                                                        val saved = dao.activePersonInsights(person.contactId)
+                                                                        val evidence = saved.associate { it.insightId to dao.evidenceForInsight(it.insightId) }
+                                                                        val ids = evidence.values.flatten().map { it.messageId }.distinct()
+                                                                        val messages = if (ids.isEmpty()) emptyList() else LocalDatabase.get(context).messageDao().historyMessagePreviewsByIds(ids)
+                                                                        val updates = dao.pendingUpdatesForContact(person.contactId)
+                                                                        val updateEvidence = updates.associate { it.insightId to dao.pendingUpdateEvidence(it.insightId) }
+                                                                        val updateIds = updateEvidence.values.flatten().map { it.messageId }.distinct()
+                                                                        val updateMessages = if (updateIds.isEmpty()) emptyList() else LocalDatabase.get(context).messageDao().historyMessagePreviewsByIds(updateIds)
+                                                                        Triple(saved, evidence, Triple(messages, updates, updateEvidence to updateMessages))
+                                                                    }
+                                                                    if (result == null) {
+                                                                        insightReviewStatus = "This proposal is no longer valid. Refresh the profile before reviewing it again."
+                                                                    } else {
+                                                                        profileInsights = result.first
+                                                                        profileEvidence = result.second
+                                                                        profileEvidenceMessages = result.third.first.associateBy { it.id }
+                                                                        pendingProfileUpdates = result.third.second
+                                                                        pendingUpdateEvidence = result.third.third.first
+                                                                        pendingUpdateMessages = result.third.third.second.associateBy { it.id }
+                                                                    }
+                                                                } catch (error: Exception) {
+                                                                    if (error is CancellationException) throw error
+                                                                    insightReviewStatus = error.message ?: "Could not accept this update."
+                                                                } finally {
+                                                                    insightReviewBusyId = null
+                                                                }
+                                                            }
                                                         }
-                                                    }) { Text("Accept update") }
+                                                    ) { Text(if (insightReviewBusyId == update.insightId) "Saving…" else "Accept update") }
                                                 }
                                             }
                                         }
@@ -440,28 +1120,69 @@ internal fun ContactsManagerCard() {
                                     TextButton(
                                         onClick = {
                                             historyForInsight = insight
+                                            insightHistory = emptyList()
+                                            insightHistoryQuery = ""
+                                            insightHistoryMessages = emptyMap()
                                             insightHistoryLoading = true
+                                            insightHistoryLoadGeneration += 1
+                                            val requestGeneration = insightHistoryLoadGeneration
                                             scope.launch {
-                                                insightHistory = withContext(Dispatchers.IO) {
-                                                    LocalDatabase.get(context).archiveDao().personInsightHistory(insight.insightId)
+                                                try {
+                                                    val loaded = DatabaseAccess.scope.withAccess {
+                                                        val db = LocalDatabase.get(context)
+                                                        val history = db.archiveDao().personInsightHistory(insight.insightId)
+                                                        val ids = history.flatMap { version ->
+                                                            version.evidenceMessageIds.split(",").mapNotNull { it.toLongOrNull() }.filter { it > 0L }
+                                                        }.distinct()
+                                                        val messages = chunkMessageIdsForLookup(ids).flatMap { batch ->
+                                                            db.messageDao().historyMessagePreviewsByIds(batch)
+                                                        }
+                                                        history to messages.associateBy { it.id }
+                                                    }
+                                                    if (isCurrentInsightHistoryRequest(insightHistoryLoadGeneration, requestGeneration, historyForInsight?.insightId, insight.insightId)) {
+                                                        insightHistory = loaded.first
+                                                        insightHistoryMessages = loaded.second
+                                                    }
+                                                } catch (error: Exception) {
+                                                    if (error is CancellationException) throw error
+                                                    if (isCurrentInsightHistoryRequest(insightHistoryLoadGeneration, requestGeneration, historyForInsight?.insightId, insight.insightId)) {
+                                                        insightReviewStatus = error.message ?: "Could not load this insight's version history."
+                                                    }
+                                                } finally {
+                                                    if (isCurrentInsightHistoryRequest(insightHistoryLoadGeneration, requestGeneration, historyForInsight?.insightId, insight.insightId)) insightHistoryLoading = false
                                                 }
-                                                insightHistoryLoading = false
                                             }
                                         },
                                         modifier = Modifier.fillMaxWidth()
                                     ) { Text("View previous versions") }
                                     Text("Last observed · " + java.text.DateFormat.getDateInstance().format(java.util.Date(insight.lastObservedAt)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                    TextButton(onClick = { editingInsight = insight; editedInsightStatement = insight.statement }) { Text("Correct") }
-                                    TextButton(onClick = {
-                                        scope.launch {
-                                            withContext(Dispatchers.IO) { LocalDatabase.get(context).archiveDao().reviewPersonInsight(insight.insightId, "dismissed", insight.statement, System.currentTimeMillis()) }
-                                            profileInsights = profileInsights.filterNot { it.insightId == insight.insightId }
+                                    TextButton(enabled = insightReviewBusyId == null, onClick = { editingInsight = insight; editedInsightStatement = insight.statement }) { Text("Correct") }
+                                    TextButton(
+                                        enabled = insightReviewBusyId == null,
+                                        onClick = {
+                                            if (insightReviewBusyId != null) return@TextButton
+                                            scope.launch {
+                                                insightReviewBusyId = insight.insightId
+                                                insightReviewStatus = ""
+                                                try {
+                                                    val dismissed = DatabaseAccess.scope.withAccess {
+                                                        LocalDatabase.get(context).archiveDao().reviewPersonInsight(insight.insightId, "dismissed", insight.statement, System.currentTimeMillis())
+                                                    }
+                                                    if (dismissed) profileInsights = profileInsights.filterNot { it.insightId == insight.insightId }
+                                                    else insightReviewStatus = "This observation has already changed. Refresh the profile to load its current state."
+                                                } catch (error: Exception) {
+                                                    if (error is CancellationException) throw error
+                                                    insightReviewStatus = error.message ?: "Could not dismiss this observation."
+                                                } finally {
+                                                    insightReviewBusyId = null
+                                                }
+                                            }
                                         }
-                                    }) { Text("Dismiss") }
+                                    ) { Text(if (insightReviewBusyId == insight.insightId) "Saving…" else "Dismiss") }
                                     TextButton(onClick = {
                                         scope.launch {
-                                            withContext(Dispatchers.IO) { LocalDatabase.get(context).archiveDao().deletePersonInsight(insight.insightId) }
+                                            DatabaseAccess.scope.withAccess { LocalDatabase.get(context).archiveDao().deletePersonInsight(insight.insightId) }
                                             profileInsights = profileInsights.filterNot { it.insightId == insight.insightId }
                                             profileEvidence = profileEvidence - insight.insightId
                                         }
@@ -473,34 +1194,255 @@ internal fun ContactsManagerCard() {
                     }
                     HorizontalDivider()
                     Text("Recent conversation history", style = MaterialTheme.typography.titleSmall)
-                    when {
-                        profileMessagesLoading -> Text("Loading recent messages…", style = MaterialTheme.typography.bodySmall)
-                        profileMessages.isEmpty() -> Text("No linked message history is available yet. Link sender labels from imported chats to populate this section.", style = MaterialTheme.typography.bodySmall)
-                        else -> profileMessages.forEach { item ->
-                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(item.conversationLabel, style = MaterialTheme.typography.labelLarge)
-                                Text(
-                                    if (item.isOutgoing) "You" else item.sender,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Text(item.body, style = MaterialTheme.typography.bodyMedium, maxLines = 3)
-                                Text(
-                                    java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
-                                        .format(java.util.Date(item.receivedAt)),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    OutlinedTextField(
+                        value = profileMessageQuery,
+                        onValueChange = { profileMessageQuery = it; profileSearchGeneration += 1; profileSearchResults = null; profileSearchHasMore = false; profileSearchLoading = false; profileSearchLoadingMore = false },
+                        label = { Text("Search all linked history") },
+                        placeholder = { Text("Conversation, sender, or message text") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(
+                            selected = profileMessageDirection == ProfileMessageDirection.ALL,
+                            onClick = { profileMessageDirection = ProfileMessageDirection.ALL; profileSearchGeneration += 1; profileSearchResults = null; profileSearchHasMore = false; profileSearchLoading = false; profileSearchLoadingMore = false },
+                            label = { Text("All") }
+                        )
+                        FilterChip(
+                            selected = profileMessageDirection == ProfileMessageDirection.INCOMING,
+                            onClick = { profileMessageDirection = ProfileMessageDirection.INCOMING; profileSearchGeneration += 1; profileSearchResults = null; profileSearchHasMore = false; profileSearchLoading = false; profileSearchLoadingMore = false },
+                            label = { Text("Received") }
+                        )
+                        FilterChip(
+                            selected = profileMessageDirection == ProfileMessageDirection.OUTGOING,
+                            onClick = { profileMessageDirection = ProfileMessageDirection.OUTGOING; profileSearchGeneration += 1; profileSearchResults = null; profileSearchHasMore = false; profileSearchLoading = false; profileSearchLoadingMore = false },
+                            label = { Text("Sent") }
+                        )
+                    }
+                    val availablePlatforms = profileImportSources.map { it.platform.trim() }
+                        .filter { it.isNotEmpty() }
+                        .distinct()
+                        .sorted()
+                    if (availablePlatforms.isNotEmpty()) {
+                        Text("Filter by imported platform", style = MaterialTheme.typography.labelMedium)
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            FilterChip(
+                                selected = profilePlatformFilter == null,
+                                onClick = {
+                                    profilePlatformFilter = null
+                                    profileSearchGeneration += 1
+                                    profileSearchResults = null
+                                    profileSearchHasMore = false
+                                    profileSearchLoading = false
+                                    profileSearchLoadingMore = false
+                                },
+                                label = { Text("All platforms") }
+                            )
+                            availablePlatforms.forEach { platform ->
+                                FilterChip(
+                                    selected = profilePlatformFilter.equals(platform, ignoreCase = true),
+                                    onClick = {
+                                        profilePlatformFilter = platform
+                                        profileSearchGeneration += 1
+                                        profileSearchResults = null
+                                        profileSearchHasMore = false
+                                        profileSearchLoading = false
+                                        profileSearchLoadingMore = false
+                                    },
+                                    label = { Text(platform, maxLines = 1) }
                                 )
                             }
                         }
+                    }
+                    Text(
+                        "Search checks the full confirmed linked history, not just the messages currently loaded in this preview. Platform and direction filters apply before newest-first pagination.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Button(
+                        onClick = {
+                            if (!profileSearchLoading) scope.launch {
+                                val requestedContactId = person.contactId
+                                val requestedQuery = escapeSqlLikeQuery(profileMessageQuery)
+                                val requestedDirection = when (profileMessageDirection) {
+                                    ProfileMessageDirection.ALL -> -1
+                                    ProfileMessageDirection.INCOMING -> 0
+                                    ProfileMessageDirection.OUTGOING -> 1
+                                }
+                                val requestedPlatform = profilePlatformFilter
+                                val requestedGeneration = profileSearchGeneration + 1
+                                profileSearchGeneration = requestedGeneration
+                                profileSearchLoading = true
+                                profileSearchResults = null
+                                profileSearchHasMore = false
+                                val result = runCatchingCancellable {
+                                    DatabaseAccess.scope.withAccess {
+                                        LocalDatabase.get(context).archiveDao().searchContactMessages(
+                                            requestedContactId,
+                                            requestedQuery,
+                                            requestedDirection,
+                                            PROFILE_MESSAGE_SEARCH_LIMIT + 1,
+                                            null,
+                                            null,
+                                            requestedPlatform
+                                        )
+                                    }
+                                }
+                                if (viewingProfile?.contactId == requestedContactId && profileSearchGeneration == requestedGeneration) {
+                                    result.onSuccess { rows ->
+                                        val (page, hasMore) = splitContactMessageSearchPage(rows)
+                                        profileSearchResults = page
+                                        profileSearchHasMore = hasMore
+                                    }.onFailure { status = it.message ?: "Could not search linked message history." }
+                                    profileSearchLoading = false
+                                }
+                            }
+                        },
+                        enabled = !profileSearchLoading,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (profileSearchLoading) "Searching all linked history…" else "Search entire history") }
+                    if (profileMessages.isNotEmpty()) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                if (profileSearchResults != null) "${visibleProfileMessages.size} matches across linked history" else "${visibleProfileMessages.size} matches · ${profileMessages.size} loaded",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (profileMessageQuery.isNotBlank() || profileMessageDirection != ProfileMessageDirection.ALL || profilePlatformFilter != null) {
+                                TextButton(onClick = {
+                                    profileMessageQuery = ""
+                                    profileMessageDirection = ProfileMessageDirection.ALL
+                                    profilePlatformFilter = null
+                                    profileSearchGeneration += 1
+                                    profileSearchResults = null
+                                    profileSearchHasMore = false
+                                    profileSearchLoading = false
+                                    profileSearchLoadingMore = false
+                                }) { Text("Reset filters") }
+                            }
+                        }
+                    }
+                    when {
+                        profileSearchLoading -> Text("Searching all linked history…", style = MaterialTheme.typography.bodySmall)
+                        profileMessagesLoading -> Text("Loading recent messages…", style = MaterialTheme.typography.bodySmall)
+                        profileMessages.isEmpty() -> Text("No linked message history is available yet. Link sender labels from imported chats to populate this section.", style = MaterialTheme.typography.bodySmall)
+                        visibleProfileMessages.isEmpty() -> Text(if (profileSearchResults != null) "No messages in the full linked history match this search and direction." else "No loaded messages match the current filters. Search the entire history to include older messages.", style = MaterialTheme.typography.bodySmall)
+                        else -> groupContactMessagePreviewsByLocalDate(visibleProfileMessages).forEach { (day, dayMessages) ->
+                            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Text(day, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                                dayMessages.forEach { item ->
+                                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text("${item.platform} · ${item.conversationLabel}", style = MaterialTheme.typography.labelLarge)
+                                        Text(
+                                            if (item.isOutgoing) "You" else item.sender,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Text(item.body, style = MaterialTheme.typography.bodyMedium, maxLines = 3)
+                                        Text(
+                                            java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT)
+                                                .format(java.util.Date(item.receivedAt)),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (profileSearchResults != null && profileSearchHasMore) {
+                        TextButton(
+                            onClick = {
+                                if (!profileSearchLoadingMore) scope.launch {
+                                    val requestedContactId = person.contactId
+                                    val requestedGeneration = profileSearchGeneration
+                                    val last = profileSearchResults?.lastOrNull()
+                                    if (last != null) {
+                                        val requestedQuery = escapeSqlLikeQuery(profileMessageQuery)
+                                        val requestedDirection = when (profileMessageDirection) {
+                                            ProfileMessageDirection.ALL -> -1
+                                            ProfileMessageDirection.INCOMING -> 0
+                                            ProfileMessageDirection.OUTGOING -> 1
+                                        }
+                                        val requestedPlatform = profilePlatformFilter
+                                        profileSearchLoadingMore = true
+                                        val result = runCatchingCancellable {
+                                            DatabaseAccess.scope.withAccess {
+                                                LocalDatabase.get(context).archiveDao().searchContactMessages(
+                                                    requestedContactId,
+                                                    requestedQuery,
+                                                    requestedDirection,
+                                                    PROFILE_MESSAGE_SEARCH_LIMIT + 1,
+                                                    last.receivedAt,
+                                                    last.messageId,
+                                                    requestedPlatform
+                                                )
+                                            }
+                                        }
+                                        if (viewingProfile?.contactId == requestedContactId && profileSearchGeneration == requestedGeneration) {
+                                            result.onSuccess { rows ->
+                                                val (page, hasMore) = splitContactMessageSearchPage(rows)
+                                                profileSearchResults = appendContactMessagePage(profileSearchResults.orEmpty(), page)
+                                                profileSearchHasMore = hasMore
+                                            }.onFailure { status = it.message ?: "Could not load more search results." }
+                                            profileSearchLoadingMore = false
+                                        }
+                                    }
+                                }
+                            },
+                            enabled = !profileSearchLoadingMore,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (profileSearchLoadingMore) "Loading more matches…" else "Load more matches") }
+                    }
+                    if (profileMessagesHasMore && profileSearchResults == null) {
+                        TextButton(
+                            onClick = {
+                                if (!profileMessagesLoadingMore) scope.launch {
+                                    val requestedContactId = person.contactId
+                                    profileMessagesLoadingMore = true
+                                    val result = runCatchingCancellable {
+                                        val last = profileMessages.lastOrNull()
+                                        DatabaseAccess.scope.withAccess {
+                                            LocalDatabase.get(context).archiveDao().contactMessagesPage(
+                                                requestedContactId,
+                                                PROFILE_MESSAGE_PAGE_SIZE,
+                                                last?.receivedAt,
+                                                last?.messageId
+                                            )
+                                        }
+                                    }
+                                    if (viewingProfile?.contactId == requestedContactId) {
+                                        result.onSuccess { nextPage ->
+                                            profileMessages = appendContactMessagePage(profileMessages, nextPage)
+                                            profileMessagesHasMore = nextPage.size == PROFILE_MESSAGE_PAGE_SIZE
+                                        }.onFailure { error ->
+                                            status = error.message ?: "Could not load older messages."
+                                        }
+                                        profileMessagesLoadingMore = false
+                                    }
+                                }
+                            },
+                            enabled = !profileMessagesLoadingMore,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (profileMessagesLoadingMore) "Loading older messages…" else "Load older messages") }
                     }
                     HorizontalDivider()
                     Text("Identity is based only on sender labels you explicitly linked. Message totals are from imported archives; they do not indicate relationship strength.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },
-            confirmButton = { TextButton(onClick = { viewingProfile = null }) { Text("Done") } },
+            confirmButton = {
+                TextButton(onClick = { viewingProfile = null; profileNavigationStack = emptyList() }) { Text("Done") }
+            },
             dismissButton = {
-                TextButton(onClick = { viewingProfile = null; avatarEditing = person }) { Text("Change avatar") }
+                TextButton(onClick = {
+                    viewingProfile = null
+                    profileNavigationStack = emptyList()
+                    avatarEditing = person
+                }) { Text("Change avatar") }
             }
         )
     }
@@ -516,7 +1458,7 @@ internal fun ContactsManagerCard() {
                     contacts.forEach { person ->
                         TextButton(onClick = {
                             scope.launch {
-                                withContext(Dispatchers.IO) {
+                                DatabaseAccess.scope.withAccess {
                                     LocalDatabase.get(context).archiveDao().confirmParticipantContactLink(ParticipantContactLink(candidate.conversationKey, candidate.senderLabel, person.contactId, System.currentTimeMillis()))
                                 }
                                 linking = null
@@ -538,7 +1480,7 @@ internal fun ContactsManagerCard() {
             text = { OutlinedTextField(value = editName, onValueChange = { editName = it }, singleLine = true, label = { Text("Display name") }) },
             confirmButton = { TextButton(enabled = editName.isNotBlank(), onClick = {
                 scope.launch {
-                    withContext(Dispatchers.IO) { LocalDatabase.get(context).archiveDao().renameContact(person.contactId, editName.trim(), System.currentTimeMillis()) }
+                    DatabaseAccess.scope.withAccess { LocalDatabase.get(context).archiveDao().renameContact(person.contactId, editName.trim(), System.currentTimeMillis()) }
                     editing = null
                     refresh()
                 }
@@ -549,36 +1491,71 @@ internal fun ContactsManagerCard() {
 
 
     avatarEditing?.let { person ->
-        val choices = listOf("phoenix" to "🪽", "sun" to "☀️", "moon" to "🌙", "star" to "⭐", "leaf" to "🌿", "wave" to "🌊", "fox" to "🦊", "cat" to "🐈", "owl" to "🦉", "bear" to "🐻", "flower" to "🌸", "comet" to "☄️")
+        val choices = listOf(
+            "phoenix" to "🪽", "sun" to "☀️", "moon" to "🌙",
+            "star" to "⭐", "leaf" to "🌿", "wave" to "🌊",
+            "fox" to "🦊", "cat" to "🐈", "owl" to "🦉",
+            "bear" to "🐻", "flower" to "🌸", "comet" to "☄️"
+        )
         AlertDialog(
             onDismissRequest = { avatarEditing = null },
             title = { Text("Choose an avatar") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Built-in placeholders work offline. Photo upload can be added later.")
-                    choices.chunked(4).forEach { row ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Choose an offline placeholder. Your selection is stored only in the encrypted local profile.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    choices.chunked(3).forEach { row ->
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
                             row.forEach { (key, glyph) ->
-                                TextButton(onClick = {
-                                    scope.launch {
-                                        withContext(Dispatchers.IO) {
-                                            LocalDatabase.get(context).archiveDao().updateContactAvatar(person.contactId, key, System.currentTimeMillis())
+                                FilterChip(
+                                    selected = person.avatarKey == key,
+                                    onClick = {
+                                        scope.launch {
+                                            DatabaseAccess.scope.withAccess {
+                                                LocalDatabase.get(context).archiveDao()
+                                                    .updateContactAvatar(person.contactId, key, System.currentTimeMillis())
+                                            }
+                                            avatarEditing = null
+                                            status = "Avatar updated."
+                                            refresh()
                                         }
-                                        avatarEditing = null
-                                        refresh()
-                                    }
-                                }) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text(glyph, style = MaterialTheme.typography.headlineMedium)
-                                        if (person.avatarKey == key) Text("Selected", style = MaterialTheme.typography.labelSmall)
-                                    }
-                                }
+                                    },
+                                    label = {
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Text(glyph, style = MaterialTheme.typography.titleLarge)
+                                            Text(key.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelSmall)
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
                             }
                         }
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { avatarEditing = null }) { Text("Close") } }
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (person.avatarKey != "phoenix") {
+                        TextButton(onClick = {
+                            scope.launch {
+                                DatabaseAccess.scope.withAccess {
+                                    LocalDatabase.get(context).archiveDao()
+                                        .updateContactAvatar(person.contactId, "phoenix", System.currentTimeMillis())
+                                }
+                                avatarEditing = null
+                                status = "Avatar reset to the default phoenix."
+                                refresh()
+                            }
+                        }) { Text("Reset to default") }
+                    }
+                    TextButton(onClick = { avatarEditing = null }) { Text("Close") }
+                }
+            }
         )
     }
 
@@ -600,17 +1577,39 @@ internal fun ContactsManagerCard() {
             },
             confirmButton = {
                 TextButton(
-                    enabled = editedInsightStatement.isNotBlank(),
+                    enabled = editedInsightStatement.isNotBlank() && editedInsightStatement.trim() != insight.statement.trim() && insightReviewBusyId == null,
                     onClick = {
                         val corrected = editedInsightStatement.trim()
                         scope.launch {
-                            withContext(Dispatchers.IO) {
-                                LocalDatabase.get(context).archiveDao().confirmPersonInsight(insight.insightId, corrected, System.currentTimeMillis())
+                            if (insightReviewBusyId != null) return@launch
+                            insightReviewBusyId = insight.insightId
+                            insightReviewStatus = ""
+                            try {
+                                val confirmed = DatabaseAccess.scope.withAccess {
+                                    LocalDatabase.get(context).archiveDao().confirmPersonInsight(insight.insightId, corrected, UUID.randomUUID().toString(), System.currentTimeMillis())
+                                }
+                                if (confirmed) {
+                                    profileInsights = profileInsights.map {
+                                        if (it.insightId == insight.insightId) it.copy(statement = corrected, origin = "user_confirmed", updatedAt = System.currentTimeMillis()) else it
+                                    }
+                                    pendingProfileUpdates = pendingProfileUpdates.filterNot { it.insightId == insight.insightId }
+                                    pendingUpdateEvidence = pendingUpdateEvidence - insight.insightId
+                                    pendingUpdateMessages = pendingUpdateMessages.filterKeys { messageId ->
+                                        profileInsights.filter { it.insightId != insight.insightId }.any { profileEvidence[it.insightId].orEmpty().any { evidence -> evidence.messageId == messageId } }
+                                    }
+                                    val remainingEvidenceIds = profileEvidence.filterKeys { it != insight.insightId }.values.flatten().map { it.messageId }.toSet()
+                                    profileEvidence = profileEvidence + (insight.insightId to emptyList())
+                                    profileEvidenceMessages = profileEvidenceMessages.filterKeys { it in remainingEvidenceIds }
+                                    editingInsight = null
+                                } else {
+                                    insightReviewStatus = "This observation is no longer active. Refresh the profile before correcting it."
+                                }
+                            } catch (error: Exception) {
+                                if (error is CancellationException) throw error
+                                insightReviewStatus = error.message ?: "Could not save this correction."
+                            } finally {
+                                insightReviewBusyId = null
                             }
-                            profileInsights = profileInsights.map {
-                                if (it.insightId == insight.insightId) it.copy(statement = corrected, origin = "user_confirmed", updatedAt = System.currentTimeMillis()) else it
-                            }
-                            editingInsight = null
                         }
                     }
                 ) { Text("Save correction") }
@@ -621,30 +1620,128 @@ internal fun ContactsManagerCard() {
 
     historyForInsight?.let { insight ->
         AlertDialog(
-            onDismissRequest = { historyForInsight = null; insightHistory = emptyList() },
+            onDismissRequest = { insightHistoryLoadGeneration += 1; insightHistoryLoading = false; historyForInsight = null; insightHistory = emptyList(); insightHistoryQuery = ""; insightHistoryMessages = emptyMap() },
             title = { Text("Previous versions · ${insight.category}") },
             text = {
                 Column(
                     Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    if (!insightHistoryLoading && insightHistory.isNotEmpty()) {
+                        val matchingVersionCount = PersonInsightReviewPolicy.filterHistoryVersions(insightHistory, insightHistoryQuery, insightHistoryMessages).size
+                        OutlinedTextField(
+                            value = insightHistoryQuery,
+                            onValueChange = { insightHistoryQuery = it },
+                            label = { Text("Search wording, source text, sender, chat, source ID, confidence, origin, or status") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "$matchingVersionCount of ${insightHistory.size} versions",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (insightHistoryQuery.isNotEmpty()) {
+                                TextButton(onClick = { insightHistoryQuery = "" }) { Text("Clear search") }
+                            }
+                        }
+                    }
                     when {
                         insightHistoryLoading -> Text("Loading local version history…", style = MaterialTheme.typography.bodySmall)
-                        insightHistory.isEmpty() -> Text("No earlier accepted versions have been archived yet. A version is saved here when you accept a machine-generated update.", style = MaterialTheme.typography.bodySmall)
-                        else -> insightHistory.forEach { version ->
+                        insightHistory.isEmpty() -> Text("No earlier accepted versions have been archived yet. A version is saved here when you accept a machine-generated update or save a correction.", style = MaterialTheme.typography.bodySmall)
+                        else -> {
+                            val visibleHistory = PersonInsightReviewPolicy.filterHistoryVersions(insightHistory, insightHistoryQuery)
+                            if (visibleHistory.isEmpty()) Text("No previous version matches this search.", style = MaterialTheme.typography.bodySmall)
+                            visibleHistory.forEach { version ->
+                            val rawEvidenceIds = version.evidenceMessageIds.split(",").filter { it.isNotBlank() }
+                            val evidenceIds = rawEvidenceIds.mapNotNull { it.toLongOrNull() }
+                            val evidenceValid = rawEvidenceIds.isNotEmpty() &&
+                                evidenceIds.size == rawEvidenceIds.size &&
+                                evidenceIds.all { it > 0L } &&
+                                evidenceIds.distinct().size == evidenceIds.size
+                            val historyContentValid = version.status == "active" && version.statement.isNotBlank() &&
+                                version.confidence.isFinite() && version.confidence in 0f..1f
+                            val availableEvidenceCount = evidenceIds.count { insightHistoryMessages.containsKey(it) }
+                            val missingEvidenceCount = if (evidenceValid) evidenceIds.size - availableEvidenceCount else rawEvidenceIds.size
                             Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
                                 Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text("Archived · " + java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(version.archivedAt)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text(version.statement, style = MaterialTheme.typography.bodyMedium)
-                                    Text("Previous status: ${version.status} · ${version.evidenceMessageIds.split(",").filter { it.isNotBlank() }.size} evidence message(s)", style = MaterialTheme.typography.labelSmall)
+                                    Text("Previous status: ${version.status}", style = MaterialTheme.typography.labelSmall)
+                                    Text(PersonInsightReviewPolicy.evidenceFrequencyLabel(version.origin, version.confidence), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        if (evidenceValid) "Evidence · $availableEvidenceCount available · $missingEvidenceCount unavailable" else "Evidence references are missing or malformed",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (evidenceValid && missingEvidenceCount == 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
+                                    )
+                                    if (evidenceValid) {
+                                        evidenceIds.take(2).forEach { messageId ->
+                                            insightHistoryMessages[messageId]?.let { message ->
+                                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text(
+                                                        "Source · " + java.text.DateFormat.getDateInstance().format(java.util.Date(message.receivedAt)) + " · " + message.sender + " · " + (message.conversationLabel?.takeIf { it.isNotBlank() } ?: message.conversationKey),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                    Text(message.displayBody, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                                }
+                                            }
+                                        }
+                                    }
+                                    TextButton(
+                                        enabled = insightReviewBusyId == null && !insightHistoryLoading && historyContentValid && evidenceValid && missingEvidenceCount == 0,
+                                        onClick = {
+                                            if (insightReviewBusyId != null) return@TextButton
+                                            scope.launch {
+                                                insightReviewBusyId = insight.insightId
+                                                insightReviewStatus = ""
+                                                try {
+                                                    val restored = DatabaseAccess.scope.withAccess {
+                                                        val db = LocalDatabase.get(context)
+                                                        val dao = db.archiveDao()
+                                                        val changed = dao.restorePersonInsightHistory(
+                                                            insight.insightId, version.historyId, UUID.randomUUID().toString(), System.currentTimeMillis()
+                                                        )
+                                                        if (!changed) null else {
+                                                            val saved = dao.personInsight(insight.insightId)
+                                                            val evidence = dao.evidenceForInsight(insight.insightId)
+                                                            val ids = evidence.map { it.messageId }.distinct()
+                                                            val messages = if (ids.isEmpty()) emptyList() else db.messageDao().historyMessagePreviewsByIds(ids)
+                                                            Triple(saved, evidence, messages)
+                                                        }
+                                                    }
+                                                    if (restored == null || restored.first == null) {
+                                                        insightReviewStatus = "This version cannot be restored because one or more original supporting messages are no longer available."
+                                                    } else {
+                                                        profileInsights = profileInsights.map { if (it.insightId == insight.insightId) restored.first!! else it }
+                                                        profileEvidence = profileEvidence + (insight.insightId to restored.second)
+                                                        profileEvidenceMessages = profileEvidenceMessages + restored.third.associateBy { it.id }
+                                                        pendingProfileUpdates = pendingProfileUpdates.filterNot { it.insightId == insight.insightId }
+                                                        pendingUpdateEvidence = pendingUpdateEvidence - insight.insightId
+                                                        historyForInsight = null
+                                                        insightHistory = emptyList()
+                                                        insightReviewStatus = "Previous version restored. The version it replaced was saved in history."
+                                                    }
+                                                } catch (error: Exception) {
+                                                    if (error is CancellationException) throw error
+                                                    insightReviewStatus = error.message ?: "Could not restore this version."
+                                                } finally {
+                                                    insightReviewBusyId = null
+                                                }
+                                            }
+                                        }
+                                    ) { Text("Restore this version") }
                                 }
                             }
+                        }
                         }
                     }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { historyForInsight = null; insightHistory = emptyList() }) { Text("Done") }
+                TextButton(onClick = { insightHistoryLoadGeneration += 1; insightHistoryLoading = false; historyForInsight = null; insightHistory = emptyList(); insightHistoryQuery = ""; insightHistoryMessages = emptyMap() }) { Text("Done") }
             }
         )
     }
@@ -656,7 +1753,7 @@ internal fun ContactsManagerCard() {
             text = { Text("This removes this person and all confirmed sender-label links. Imported conversations and messages remain untouched.") },
             confirmButton = { TextButton(onClick = {
                 scope.launch {
-                    withContext(Dispatchers.IO) {
+                    DatabaseAccess.scope.withAccess {
                         val dao = LocalDatabase.get(context).archiveDao()
                         dao.deleteLinksForContact(person.contactId)
                         dao.deleteContact(person.contactId)
@@ -671,14 +1768,18 @@ internal fun ContactsManagerCard() {
 }
 
 @Composable
-private fun AvatarBadge(key: String) {
+private fun AvatarBadge(key: String, description: String = "Person avatar") {
     val glyph = when (key) {
         "sun" -> "☀️"; "moon" -> "🌙"; "star" -> "⭐"; "leaf" -> "🌿"
         "wave" -> "🌊"; "fox" -> "🦊"; "cat" -> "🐈"; "owl" -> "🦉"
         "bear" -> "🐻"; "flower" -> "🌸"; "comet" -> "☄️"; else -> "🪽"
     }
     Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.large) {
-        Text(glyph, modifier = Modifier.padding(8.dp), style = MaterialTheme.typography.headlineSmall)
+        Text(
+            glyph,
+            modifier = Modifier.padding(8.dp).semantics { contentDescription = description },
+            style = MaterialTheme.typography.headlineSmall
+        )
     }
 }
 

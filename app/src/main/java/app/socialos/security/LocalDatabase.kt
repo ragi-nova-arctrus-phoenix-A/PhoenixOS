@@ -58,7 +58,7 @@ import net.sqlcipher.database.SupportFactory
         ConversationMemorySignal::class,
         WritingStyleReview::class
     ],
-    version = 14,
+    version = 15,
     exportSchema = false
 )
 abstract class SocialDatabase : RoomDatabase() {
@@ -389,17 +389,70 @@ object LocalDatabase {
         }
     }
 
-    @Volatile private var instance: SocialDatabase? = null
 
-    fun get(context: Context): SocialDatabase = instance ?: synchronized(this) {
-        instance ?: run {
-            val passphrase = DatabaseKeyStore.getOrCreatePassphrase(context)
-            val factory = SupportFactory(passphrase)
-            Room.databaseBuilder(context.applicationContext, SocialDatabase::class.java, "phoenixos.db")
-                .openHelperFactory(factory)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
-                .build()
-                .also { instance = it }
+
+    /** Adds imported address-book fields without changing existing local identities. */
+    internal val MIGRATION_14_15 = object : Migration(14, 15) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            database.execSQL("ALTER TABLE contact_identities ADD COLUMN phoneNumbers TEXT NOT NULL DEFAULT ''")
+            database.execSQL("ALTER TABLE contact_identities ADD COLUMN emailAddresses TEXT NOT NULL DEFAULT ''")
+            database.execSQL("ALTER TABLE contact_identities ADD COLUMN organization TEXT NOT NULL DEFAULT ''")
+            database.execSQL("ALTER TABLE contact_identities ADD COLUMN notes TEXT NOT NULL DEFAULT ''")
+        }
+    }
+
+    @Volatile private var instance: SocialDatabase? = null
+    @Volatile private var instanceDatabaseName: String? = null
+
+    private const val DATABASE_NAME = "phoenixos.db"
+
+    /**
+     * Closes the process-wide Room instance while the exclusive process-wide maintenance
+     * lease is held. The next access lease lazily opens a fresh instance after maintenance.
+     *
+     * This cannot revoke escaped DAO references and is not, by itself, a safe file-swap
+     * or restore coordinator.
+     */
+    internal fun closeForMaintenance() {
+        DatabaseAccess.requireMaintenance()
+        synchronized(this) {
+            val current = instance ?: return
+            current.close()
+            instance = null
+            instanceDatabaseName = null
+        }
+    }
+
+    fun get(context: Context): SocialDatabase = get(context, DATABASE_NAME)
+
+    /**
+     * Internal named overload for instrumentation. It isolates the lifecycle test from
+     * the production database while retaining the same process-wide admission gate.
+     */
+    internal fun get(context: Context, databaseName: String): SocialDatabase {
+        require(databaseName.isNotBlank()) { "Database name must not be blank." }
+        DatabaseAccess.requireAccess()
+        return instance?.also {
+            check(instanceDatabaseName == databaseName) {
+                "A different process-wide Room database is already open."
+            }
+        } ?: synchronized(this) {
+            instance?.also {
+                check(instanceDatabaseName == databaseName) {
+                    "A different process-wide Room database is already open."
+                }
+            } ?: run {
+                val passphrase = DatabaseKeyStore.getOrCreatePassphrase(context)
+                val factory = SupportFactory(passphrase)
+                Room.databaseBuilder(context.applicationContext, SocialDatabase::class.java, databaseName)
+                    .openHelperFactory(factory)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15)
+                    .build()
+                    .also {
+                        instanceDatabaseName = databaseName
+                        instance = it
+                    }
+            }
         }
     }
 }

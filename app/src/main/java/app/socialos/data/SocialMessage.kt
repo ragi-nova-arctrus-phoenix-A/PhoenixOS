@@ -15,3 +15,20 @@ data class SocialMessage(
     val conversationKey: String,
     @ColumnInfo(defaultValue = "0") val isOutgoing: Boolean = false
 )
+
+/** Small projection for history evidence previews; never loads the full message row. */
+data class InsightHistoryMessagePreview(
+    val id: Long,
+    val body: String,
+    val receivedAt: Long,
+    val bodyLength: Int,
+    val sender: String,
+    val conversationKey: String,
+    val conversationLabel: String?
+) {
+    val isTruncated: Boolean
+        get() = bodyLength > body.codePointCount(0, body.length)
+
+    val displayBody: String
+        get() = if (isTruncated) "$body… (excerpt)" else body
+}

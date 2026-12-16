@@ -27,6 +27,23 @@ class ScreenshotChatParserTest {
         assertTrue(result.warnings.any { it.contains("suggestions only") })
     }
 
+    @Test fun preservesDevanagariOcrTextWithoutRewritingIt() {
+        val original = "नमस्ते, क्या आप कल मिल सकते हैं?"
+        val result = ScreenshotChatParser.parse(
+            listOf(
+                ScreenshotOcrLine("चैट संपर्क", 420, 20, 650, 58),
+                ScreenshotOcrLine(original, 30, 180, 300, 225),
+                ScreenshotOcrLine("हाँ, बिल्कुल।", 610, 260, 950, 305),
+                ScreenshotOcrLine("धन्यवाद", 40, 340, 180, 385)
+            ),
+            imageWidth = 1_000,
+            imageHeight = 1_600
+        )
+        assertTrue(result.isLikelyChat)
+        assertEquals(original, result.messages.first().text)
+        assertEquals("हाँ, बिल्कुल।", result.messages[1].text)
+    }
+
     @Test fun keepsCenteredRowsUncertain() {
         val result = ScreenshotChatParser.parse(
             listOf(
@@ -192,6 +209,64 @@ class ScreenshotChatParserTest {
         org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
             ScreenshotPageOrderEditor.move(listOf("first", "second"), 0, 2)
         }
+    }
+
+    @Test fun keepsSideBySideBubblesAsSeparateRowsWhenTheirVerticalBoundsOverlap() {
+        val result = ScreenshotChatParser.parse(
+            listOf(
+                ScreenshotOcrLine("Chat name", 420, 10, 580, 50),
+                ScreenshotOcrLine("Incoming bubble", 30, 180, 300, 225),
+                ScreenshotOcrLine("Outgoing bubble", 610, 195, 950, 240),
+                ScreenshotOcrLine("Next incoming bubble", 40, 260, 260, 305)
+            ),
+            imageWidth = 1_000,
+            imageHeight = 1_600
+        )
+
+        assertTrue(result.isLikelyChat)
+        assertEquals(3, result.messages.size)
+        assertEquals(ScreenshotMessageSide.INCOMING, result.messages[0].side)
+        assertEquals(ScreenshotMessageSide.OUTGOING, result.messages[1].side)
+        assertEquals(ScreenshotMessageSide.INCOMING, result.messages[2].side)
+    }
+
+    @Test fun stitchDoesNotTreatPunctuationDifferencesAsExactOverlap() {
+        val result = ScreenshotChatSequenceStitcher.stitch(
+            listOf(
+                listOf(
+                    ScreenshotReviewedMessage("Earlier", ScreenshotMessageSide.OUTGOING),
+                    ScreenshotReviewedMessage("No!", ScreenshotMessageSide.INCOMING)
+                ),
+                listOf(
+                    ScreenshotReviewedMessage("No?", ScreenshotMessageSide.INCOMING),
+                    ScreenshotReviewedMessage("Next", ScreenshotMessageSide.OUTGOING)
+                )
+            )
+        )
+
+        assertEquals(4, result.messages.size)
+        assertEquals(0, result.removedOverlapRows)
+        assertEquals(listOf("Earlier", "No!", "No?", "Next"), result.messages.map { it.text })
+    }
+
+    @Test fun keepsWrappedLinesInOneBubbleWhenTheirHorizontalSpansOverlap() {
+        val result = ScreenshotChatParser.parse(
+            listOf(
+                ScreenshotOcrLine("Chat name", 420, 10, 580, 50),
+                ScreenshotOcrLine("A longer incoming message", 30, 180, 300, 210),
+                ScreenshotOcrLine("continued here", 30, 212, 180, 242),
+                ScreenshotOcrLine("Outgoing reply", 610, 280, 950, 310),
+                ScreenshotOcrLine("Another incoming", 40, 350, 250, 380)
+            ),
+            imageWidth = 1_000,
+            imageHeight = 1_600
+        )
+
+        assertTrue(result.isLikelyChat)
+        assertEquals(3, result.messages.size)
+        assertEquals("A longer incoming message continued here", result.messages[0].text)
+        assertEquals(ScreenshotMessageSide.INCOMING, result.messages[0].side)
+        assertEquals(ScreenshotMessageSide.OUTGOING, result.messages[1].side)
     }
 
 }

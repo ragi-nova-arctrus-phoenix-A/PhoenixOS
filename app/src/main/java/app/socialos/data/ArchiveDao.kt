@@ -3,6 +3,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 @Dao
 interface ArchiveDao {
  @Insert(onConflict=OnConflictStrategy.IGNORE) suspend fun insertImport(record:SourceImport):Long
@@ -14,6 +15,15 @@ interface ArchiveDao {
  @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun saveAliases(aliases:List<ParticipantAlias>)
  @Query("SELECT * FROM participant_aliases WHERE conversationKey=:conversationKey") suspend fun aliasesForConversation(conversationKey:String):List<ParticipantAlias>
  @Query("SELECT * FROM source_imports ORDER BY importedAt DESC") suspend fun imports():List<SourceImport>
+ @Query("SELECT * FROM source_imports WHERE conversationKey=:conversationKey ORDER BY importedAt DESC,sourceLabel COLLATE NOCASE") suspend fun importsForConversation(conversationKey:String):List<SourceImport>
+ @Query("""SELECT s.importId AS importId,s.platform AS platform,s.sourceLabel AS sourceLabel,s.importedAt AS importedAt,s.messageCount AS messageCount,c.displayLabel AS conversationLabel,l.senderLabel AS senderLabel FROM source_imports s INNER JOIN participant_contact_links l ON l.conversationKey=s.conversationKey INNER JOIN conversations c ON c.conversationKey=s.conversationKey LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE l.contactId=:contactId AND COALESCE(a.isSelf,0)=0 ORDER BY s.importedAt DESC,s.sourceLabel COLLATE NOCASE,s.importId COLLATE NOCASE,l.senderLabel COLLATE NOCASE LIMIT :limit OFFSET :offset""")
+ suspend fun contactImportSources(contactId:String,limit:Int,offset:Int):List<ContactSourceImport>
+ @Query("""SELECT s.importId AS importId,s.platform AS platform,s.sourceLabel AS sourceLabel,s.importedAt AS importedAt,s.messageCount AS messageCount,c.displayLabel AS conversationLabel,l.senderLabel AS senderLabel FROM source_imports s INNER JOIN participant_contact_links l ON l.conversationKey=s.conversationKey INNER JOIN conversations c ON c.conversationKey=s.conversationKey LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE l.contactId=:contactId AND COALESCE(a.isSelf,0)=0 AND (:platform IS NULL OR TRIM(s.platform)=TRIM(:platform) COLLATE NOCASE) AND (:query='' OR INSTR(LOWER(s.sourceLabel),LOWER(:query))>0 OR INSTR(LOWER(s.platform),LOWER(:query))>0 OR INSTR(LOWER(c.displayLabel),LOWER(:query))>0 OR INSTR(LOWER(l.senderLabel),LOWER(:query))>0 OR INSTR(LOWER(s.importId),LOWER(:query))>0) ORDER BY s.importedAt DESC,s.sourceLabel COLLATE NOCASE,s.importId COLLATE NOCASE,l.senderLabel COLLATE NOCASE LIMIT :limit OFFSET :offset""")
+ suspend fun searchContactImportSources(contactId:String,platform:String?,query:String,limit:Int,offset:Int):List<ContactSourceImport>
+ @Query("""SELECT COUNT(*) FROM source_imports s INNER JOIN participant_contact_links l ON l.conversationKey=s.conversationKey INNER JOIN conversations c ON c.conversationKey=s.conversationKey LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE l.contactId=:contactId AND COALESCE(a.isSelf,0)=0 AND (:platform IS NULL OR TRIM(s.platform)=TRIM(:platform) COLLATE NOCASE) AND (:query='' OR INSTR(LOWER(s.sourceLabel),LOWER(:query))>0 OR INSTR(LOWER(s.platform),LOWER(:query))>0 OR INSTR(LOWER(c.displayLabel),LOWER(:query))>0 OR INSTR(LOWER(l.senderLabel),LOWER(:query))>0 OR INSTR(LOWER(s.importId),LOWER(:query))>0)""")
+ suspend fun countContactImportSources(contactId:String,platform:String?,query:String):Int
+ @Query("""SELECT DISTINCT TRIM(s.platform) FROM source_imports s INNER JOIN participant_contact_links l ON l.conversationKey=s.conversationKey INNER JOIN conversations c ON c.conversationKey=s.conversationKey LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE l.contactId=:contactId AND COALESCE(a.isSelf,0)=0 AND TRIM(s.platform)<>'' ORDER BY TRIM(s.platform) COLLATE NOCASE""")
+ suspend fun contactImportPlatforms(contactId:String):List<String>
  @Query("SELECT * FROM conversations ORDER BY lastImportedAt DESC") suspend fun conversations():List<ArchivedConversation>
  @Query("""SELECT c.* FROM conversations c INNER JOIN conversation_participants p ON p.conversationKey=c.conversationKey WHERE c.platform=:platform GROUP BY c.conversationKey HAVING COUNT(DISTINCT p.senderLabel)=:participantCount AND SUM(CASE WHEN p.senderLabel IN (:senderLabels) THEN 1 ELSE 0 END)=:participantCount ORDER BY c.lastImportedAt DESC""")
  suspend fun matchingConversations(platform:String,senderLabels:List<String>,participantCount:Int):List<ArchivedConversation>
@@ -21,6 +31,8 @@ interface ArchiveDao {
  @Insert(onConflict=OnConflictStrategy.IGNORE) suspend fun linkMessageSource(link:MessageSource)
  @Query("SELECT COUNT(*) FROM source_imports WHERE contentHash=:hash") suspend fun hasImport(hash:String):Int
  @Insert(onConflict=OnConflictStrategy.IGNORE) suspend fun createContact(contact:ContactIdentity):Long
+ @Query("""INSERT INTO contact_identities (contactId,displayName,createdAt,updatedAt,avatarKey,phoneNumbers,emailAddresses,organization,notes) VALUES (:contactId,:displayName,:createdAt,:updatedAt,:avatarKey,:phoneNumbers,:emailAddresses,:organization,:notes) ON CONFLICT(contactId) DO UPDATE SET displayName=excluded.displayName,updatedAt=excluded.updatedAt,phoneNumbers=excluded.phoneNumbers,emailAddresses=excluded.emailAddresses,organization=excluded.organization,notes=excluded.notes""")
+ suspend fun saveImportedContact(contactId:String,displayName:String,createdAt:Long,updatedAt:Long,avatarKey:String,phoneNumbers:String,emailAddresses:String,organization:String,notes:String)
  @Query("""SELECT * FROM contact_identities WHERE contactId NOT IN (SELECT l.contactId FROM participant_contact_links l INNER JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE a.isSelf=1) ORDER BY displayName COLLATE NOCASE""")
  suspend fun contacts():List<ContactIdentity>
  @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun confirmParticipantContactLink(link:ParticipantContactLink)
@@ -34,8 +46,11 @@ interface ArchiveDao {
  @Query("DELETE FROM contact_identities WHERE contactId=:contactId") suspend fun deleteContact(contactId:String)
  @Query("""SELECT p.conversationKey AS conversationKey,c.displayLabel AS conversationLabel,p.senderLabel AS senderLabel,p.messageCount AS messageCount,l.contactId AS linkedContactId,ci.displayName AS linkedContactName FROM conversation_participants p INNER JOIN conversations c ON c.conversationKey=p.conversationKey LEFT JOIN participant_contact_links l ON l.conversationKey=p.conversationKey AND l.senderLabel=p.senderLabel LEFT JOIN contact_identities ci ON ci.contactId=l.contactId LEFT JOIN participant_aliases a ON a.conversationKey=p.conversationKey AND a.senderLabel=p.senderLabel WHERE COALESCE(a.isSelf,0)=0 ORDER BY c.displayLabel COLLATE NOCASE,p.senderLabel COLLATE NOCASE""")
  suspend fun participantCandidates():List<ParticipantCandidate>
- @Query("""SELECT c.displayLabel AS conversationLabel,m.sender AS sender,m.body AS body,m.receivedAt AS receivedAt,m.isOutgoing AS isOutgoing FROM social_messages m INNER JOIN participant_contact_links l ON l.conversationKey=m.conversationKey AND l.senderLabel=m.sender INNER JOIN conversations c ON c.conversationKey=m.conversationKey LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE l.contactId=:contactId AND COALESCE(a.isSelf,0)=0 ORDER BY m.receivedAt DESC LIMIT 20""")
- suspend fun recentMessagesForContact(contactId:String):List<ContactMessagePreview>
+ @Query("""SELECT m.id AS messageId,m.conversationKey AS conversationKey,m.platform AS platform,c.displayLabel AS conversationLabel,m.sender AS sender,m.body AS body,m.receivedAt AS receivedAt,m.isOutgoing AS isOutgoing FROM social_messages m INNER JOIN participant_contact_links l ON l.conversationKey=m.conversationKey AND l.senderLabel=m.sender INNER JOIN conversations c ON c.conversationKey=m.conversationKey LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE l.contactId=:contactId AND COALESCE(a.isSelf,0)=0 AND (:beforeReceivedAt IS NULL OR m.receivedAt < :beforeReceivedAt OR (m.receivedAt = :beforeReceivedAt AND m.id < :beforeMessageId)) ORDER BY m.receivedAt DESC,m.id DESC LIMIT :limit""")
+ suspend fun contactMessagesPage(contactId:String,limit:Int,beforeReceivedAt:Long?,beforeMessageId:Long?):List<ContactMessagePreview>
+ @Query("""SELECT m.id AS messageId,m.conversationKey AS conversationKey,m.platform AS platform,c.displayLabel AS conversationLabel,m.sender AS sender,m.body AS body,m.receivedAt AS receivedAt,m.isOutgoing AS isOutgoing FROM social_messages m INNER JOIN participant_contact_links l ON l.conversationKey=m.conversationKey AND l.senderLabel=m.sender INNER JOIN conversations c ON c.conversationKey=m.conversationKey LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE l.contactId=:contactId AND COALESCE(a.isSelf,0)=0 AND (:direction=-1 OR m.isOutgoing=:direction) AND (:platformFilter IS NULL OR m.platform=:platformFilter COLLATE NOCASE) AND (:beforeReceivedAt IS NULL OR m.receivedAt < :beforeReceivedAt OR (m.receivedAt=:beforeReceivedAt AND m.id < :beforeMessageId)) AND (:query='' OR c.displayLabel LIKE '%' || :query || '%' ESCAPE '\' OR m.platform LIKE '%' || :query || '%' ESCAPE '\' OR m.sender LIKE '%' || :query || '%' ESCAPE '\' OR m.body LIKE '%' || :query || '%' ESCAPE '\' OR (m.isOutgoing=1 AND 'You' LIKE '%' || :query || '%' ESCAPE '\')) ORDER BY m.receivedAt DESC,m.id DESC LIMIT :limit""")
+ suspend fun searchContactMessages(contactId:String,query:String,direction:Int,limit:Int,beforeReceivedAt:Long?,beforeMessageId:Long?,platformFilter:String?):List<ContactMessagePreview>
+
  /** Only messages authored by the explicitly linked person; excludes self aliases and all other group participants. */
  @Query("""SELECT DISTINCT m.* FROM social_messages m INNER JOIN participant_contact_links l ON l.conversationKey=m.conversationKey AND l.senderLabel=m.sender LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE l.contactId=:contactId AND COALESCE(a.isSelf,0)=0 AND m.isOutgoing=0 ORDER BY m.receivedAt DESC LIMIT :limit""")
  suspend fun incomingMessagesForContactAnalysis(contactId:String,limit:Int):List<SocialMessage>
@@ -45,11 +60,39 @@ interface ArchiveDao {
  @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun savePersonInsight(insight:PersonInsight)
  @Insert(onConflict=OnConflictStrategy.IGNORE) suspend fun addPersonInsightEvidence(evidence:PersonInsightEvidence)
  @Query("SELECT * FROM person_insights WHERE contactId=:contactId AND status='active' ORDER BY updatedAt DESC") suspend fun activePersonInsights(contactId:String):List<PersonInsight>
+ @Query("""SELECT i.category AS category,i.statement AS statement,i.confidence AS confidence,i.origin AS origin FROM person_insights i WHERE i.contactId=:contactId AND i.status='active' AND (i.origin='user_confirmed' OR EXISTS (SELECT 1 FROM person_insight_evidence e INNER JOIN social_messages m ON m.id=e.messageId AND m.conversationKey=e.conversationKey WHERE e.insightId=i.insightId AND e.messageId>0)) ORDER BY CASE WHEN i.origin='user_confirmed' THEN 0 ELSE 1 END,i.updatedAt DESC LIMIT 6""")
+ suspend fun promptInsightsForContact(contactId:String):List<PersonInsightPromptContext>
  @Query("SELECT * FROM person_insights WHERE insightId=:insightId LIMIT 1") suspend fun personInsight(insightId:String):PersonInsight?
  @Query("SELECT * FROM person_insight_evidence WHERE insightId=:insightId ORDER BY observedAt DESC") suspend fun evidenceForInsight(insightId:String):List<PersonInsightEvidence>
  @Query("DELETE FROM person_insight_evidence WHERE insightId=:insightId") suspend fun deleteEvidenceForInsight(insightId:String)
- @Query("UPDATE person_insights SET status=:status,statement=:statement,updatedAt=:updatedAt WHERE insightId=:insightId") suspend fun reviewPersonInsight(insightId:String,status:String,statement:String,updatedAt:Long)
- @Query("UPDATE person_insights SET status='active',origin='user_confirmed',statement=:statement,updatedAt=:updatedAt WHERE insightId=:insightId") suspend fun confirmPersonInsight(insightId:String,statement:String,updatedAt:Long)
+ @Query("UPDATE person_insights SET status=:status,statement=:statement,updatedAt=:updatedAt WHERE insightId=:insightId AND status='active'") suspend fun updateActivePersonInsightReview(insightId:String,status:String,statement:String,updatedAt:Long):Int
+ @Transaction suspend fun reviewPersonInsight(insightId:String,status:String,statement:String,updatedAt:Long):Boolean {
+    if (!PersonInsightReviewPolicy.canDismiss(status, statement)) return false
+    val updated = updateActivePersonInsightReview(insightId,status,statement.trim(),updatedAt) == 1
+    if (PersonInsightReviewPolicy.shouldDismissPendingProposal(updated,status)) {
+        dismissPendingInsightProposal(insightId)
+    }
+    return updated
+ }
+ @Query("UPDATE pending_person_insight_updates SET status='dismissed' WHERE insightId=:insightId AND status='pending'") suspend fun dismissPendingInsightProposal(insightId:String):Int
+ @Query("UPDATE person_insights SET status='active',origin='user_confirmed',statement=:statement,updatedAt=:updatedAt WHERE insightId=:insightId AND status='active'") suspend fun updateActivePersonInsightConfirmation(insightId:String,statement:String,updatedAt:Long):Int
+ @Transaction suspend fun confirmPersonInsight(insightId:String,statement:String,historyId:String,updatedAt:Long):Boolean {
+    if (!PersonInsightReviewPolicy.canConfirm(statement) || historyId.isBlank()) return false
+    val current = personInsight(insightId) ?: return false
+    if (current.status != "active" || !PersonInsightReviewPolicy.isMeaningfulCorrection(current.statement,statement)) return false
+    val evidenceIds = evidenceForInsight(insightId).map { it.messageId }
+    val history = PersonInsightHistorySnapshot.create(historyId,current,evidenceIds,updatedAt) ?: return false
+    val updated = updateActivePersonInsightConfirmation(insightId,statement.trim(),updatedAt) == 1
+    if (!updated) return false
+    savePersonInsightHistory(history)
+    prunePersonInsightHistory(insightId,MAX_PERSON_INSIGHT_HISTORY_PER_INSIGHT)
+    // Prior machine evidence is archived with the previous wording; it must not be shown as proof for a user rewrite.
+    deleteEvidenceForInsight(insightId)
+    if (PersonInsightReviewPolicy.shouldDismissPendingProposal(updated,"corrected")) {
+        dismissPendingInsightProposal(insightId)
+    }
+    return true
+ }
  @Query("DELETE FROM person_insights WHERE insightId=:insightId") suspend fun deletePersonInsight(insightId:String)
  @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun savePendingPersonInsightUpdate(update:PendingPersonInsightUpdate)
  @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun savePendingPersonInsightUpdateEvidence(evidence:List<PendingPersonInsightUpdateEvidence>)
@@ -57,23 +100,236 @@ interface ArchiveDao {
  @Query("SELECT * FROM pending_person_insight_updates WHERE insightId=:insightId AND status='pending' LIMIT 1") suspend fun pendingUpdate(insightId:String):PendingPersonInsightUpdate?
  @Query("SELECT u.* FROM pending_person_insight_updates u INNER JOIN person_insights i ON i.insightId=u.insightId WHERE i.contactId=:contactId AND u.status='pending' ORDER BY u.observedAt DESC") suspend fun pendingUpdatesForContact(contactId:String):List<PendingPersonInsightUpdate>
  @Query("SELECT * FROM pending_person_insight_update_evidence WHERE insightId=:insightId ORDER BY observedAt DESC") suspend fun pendingUpdateEvidence(insightId:String):List<PendingPersonInsightUpdateEvidence>
+ @Query("SELECT COUNT(*) FROM pending_person_insight_update_evidence e INNER JOIN social_messages m ON m.id=e.messageId AND m.conversationKey=e.conversationKey WHERE e.insightId=:insightId AND e.messageId>0")
+ suspend fun countLivePendingUpdateEvidence(insightId:String):Int
  @Query("DELETE FROM pending_person_insight_update_evidence WHERE insightId=:insightId") suspend fun deletePendingUpdateEvidence(insightId:String)
- @Query("UPDATE pending_person_insight_updates SET status='kept' WHERE insightId=:insightId AND status='pending'") suspend fun keepCurrentInsight(insightId:String)
+ @Query("UPDATE pending_person_insight_updates SET status='kept' WHERE insightId=:insightId AND status='pending' AND EXISTS (SELECT 1 FROM person_insights WHERE person_insights.insightId=:insightId AND person_insights.status='active')") suspend fun markPendingInsightKept(insightId:String):Int
+ @Transaction suspend fun keepCurrentInsight(insightId:String):Boolean =
+    markPendingInsightKept(insightId) == 1
  @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun savePersonInsightHistory(history:PersonInsightHistory)
- @Query("SELECT * FROM person_insight_history WHERE insightId=:insightId ORDER BY archivedAt DESC") suspend fun personInsightHistory(insightId:String):List<PersonInsightHistory>
+ @Query("SELECT * FROM person_insight_history WHERE insightId=:insightId AND historyId=:historyId LIMIT 1") suspend fun personInsightHistoryVersion(insightId:String,historyId:String):PersonInsightHistory?
+ @Query("SELECT * FROM social_messages WHERE id IN (:messageIds)") suspend fun messagesForInsightHistory(messageIds:List<Long>):List<SocialMessage>
+ @Query("UPDATE person_insights SET statement=:statement,confidence=:confidence,origin='user_confirmed',updatedAt=:updatedAt,lastObservedAt=:lastObservedAt WHERE insightId=:insightId AND status='active'") suspend fun updateActivePersonInsightFromHistory(insightId:String,statement:String,confidence:Float,updatedAt:Long,lastObservedAt:Long):Int
+ @Transaction suspend fun restorePersonInsightHistory(insightId:String,historyId:String,newHistoryId:String,now:Long):Boolean {
+    if (historyId.isBlank() || newHistoryId.isBlank()) return false
+    val current = personInsight(insightId) ?: return false
+    val version = personInsightHistoryVersion(insightId,historyId) ?: return false
+    val historicalIds = PersonInsightReviewPolicy.parseHistoryEvidenceIds(version.evidenceMessageIds) ?: return false
+    val historicalMessages = messagesForInsightHistory(historicalIds)
+    if (!PersonInsightReviewPolicy.canRestoreHistory(current.insightId,current.status,version.insightId,version.status,version.statement,version.confidence,historicalIds,historicalMessages.map { it.id })) return false
+    val currentEvidence = evidenceForInsight(insightId)
+    val currentMessages = if (currentEvidence.isEmpty()) emptyList() else messagesForInsightHistory(currentEvidence.map { it.messageId }.distinct())
+    val currentLiveIds = currentEvidence.map { it.messageId }.filter { id -> currentMessages.any { it.id == id } }
+    val snapshot = PersonInsightHistorySnapshot.create(newHistoryId,current,currentLiveIds,now) ?: return false
+    if (updateActivePersonInsightFromHistory(insightId,version.statement,version.confidence,now,version.lastObservedAt) != 1) return false
+    savePersonInsightHistory(snapshot)
+    prunePersonInsightHistory(insightId,MAX_PERSON_INSIGHT_HISTORY_PER_INSIGHT)
+    deleteEvidenceForInsight(insightId)
+    historicalMessages.sortedBy { it.id }.forEach { message ->
+        addPersonInsightEvidence(PersonInsightEvidence(insightId,message.id,message.conversationKey,message.receivedAt))
+    }
+    dismissPendingInsightProposal(insightId)
+    return true
+ }
+ @Query("DELETE FROM person_insight_history WHERE insightId=:insightId AND historyId NOT IN (SELECT historyId FROM person_insight_history WHERE insightId=:insightId ORDER BY archivedAt DESC, historyId DESC LIMIT :limit)") suspend fun prunePersonInsightHistory(insightId:String,limit:Int):Int
+ @Query("SELECT * FROM person_insight_history WHERE insightId=:insightId ORDER BY archivedAt DESC, historyId DESC") suspend fun personInsightHistory(insightId:String):List<PersonInsightHistory>
  @androidx.room.Transaction
- suspend fun acceptPendingPersonInsightUpdate(insightId:String,historyId:String,now:Long) {
-    val current = personInsight(insightId) ?: return
-    val proposal = pendingUpdate(insightId) ?: return
+ suspend fun acceptPendingPersonInsightUpdate(insightId:String,historyId:String,now:Long):Boolean {
+    val current = personInsight(insightId) ?: return false
+    val proposal = pendingUpdate(insightId) ?: return false
+    val proposedEvidence = pendingUpdateEvidence(insightId)
+    if (!PersonInsightReviewPolicy.isValidPendingProposal(proposal.proposedStatement,proposal.confidence)) return false
+    if (!PersonInsightReviewPolicy.canAcceptPendingUpdate(current.status,proposal.status,proposal.fingerprint,proposedEvidence.map { it.messageId },countLivePendingUpdateEvidence(insightId))) return false
+    if (historyId.isBlank()) return false
     val previousEvidence = evidenceForInsight(insightId)
     savePersonInsightHistory(PersonInsightHistory(historyId,current.insightId,current.statement,current.confidence,current.origin,current.status,current.createdAt,current.updatedAt,current.lastObservedAt,previousEvidence.joinToString(",") { it.messageId.toString() },now))
+    prunePersonInsightHistory(insightId,MAX_PERSON_INSIGHT_HISTORY_PER_INSIGHT)
     savePersonInsight(current.copy(statement=proposal.proposedStatement,confidence=proposal.confidence,origin="observed",status="active",updatedAt=now,lastObservedAt=proposal.observedAt))
     deleteEvidenceForInsight(insightId)
     pendingUpdateEvidence(insightId).forEach { item -> addPersonInsightEvidence(PersonInsightEvidence(insightId,item.messageId,item.conversationKey,item.observedAt)) }
     deletePendingUpdateEvidence(insightId)
     deletePendingUpdate(insightId)
+    return true
  }
  @Query("DELETE FROM pending_person_insight_updates WHERE insightId=:insightId") suspend fun deletePendingUpdate(insightId:String)
+
+ @Query("SELECT * FROM source_imports WHERE importId=:importId LIMIT 1")
+ suspend fun sourceImport(importId:String):SourceImport?
+
+ @Query("""SELECT COUNT(*) FROM message_sources ms
+     WHERE ms.importId=:importId
+       AND NOT EXISTS (SELECT 1 FROM message_sources other WHERE other.messageId=ms.messageId AND other.importId!=:importId)""")
+ suspend fun orphanedMessageCountForImport(importId:String):Int
+
+ @Query("""UPDATE pending_person_insight_updates SET status='dismissed'
+     WHERE status='pending' AND insightId IN (
+       SELECT DISTINCT e.insightId FROM pending_person_insight_update_evidence e
+       WHERE e.messageId IN (
+         SELECT ms.messageId FROM message_sources ms WHERE ms.importId=:importId
+           AND NOT EXISTS (SELECT 1 FROM message_sources other WHERE other.messageId=ms.messageId AND other.importId!=:importId)
+       )
+     )""")
+ suspend fun dismissPendingProposalsForImport(importId:String):Int
+
+ @Query("""DELETE FROM pending_person_insight_update_evidence WHERE messageId IN (
+       SELECT ms.messageId FROM message_sources ms WHERE ms.importId=:importId
+         AND NOT EXISTS (SELECT 1 FROM message_sources other WHERE other.messageId=ms.messageId AND other.importId!=:importId)
+     )""")
+ suspend fun deletePendingUpdateEvidenceForImport(importId:String):Int
+
+ @Query("""UPDATE person_insights SET status='evidence_unavailable',updatedAt=:updatedAt
+     WHERE status='active' AND origin!='user_confirmed'
+       AND insightId IN (
+         SELECT DISTINCT e.insightId FROM person_insight_evidence e
+         WHERE e.messageId IN (
+           SELECT ms.messageId FROM message_sources ms WHERE ms.importId=:importId
+             AND NOT EXISTS (SELECT 1 FROM message_sources other WHERE other.messageId=ms.messageId AND other.importId!=:importId)
+         )
+       )
+       AND NOT EXISTS (
+         SELECT 1 FROM person_insight_evidence remaining
+         WHERE remaining.insightId=person_insights.insightId
+           AND remaining.messageId NOT IN (
+             SELECT ms.messageId FROM message_sources ms WHERE ms.importId=:importId
+               AND NOT EXISTS (SELECT 1 FROM message_sources other WHERE other.messageId=ms.messageId AND other.importId!=:importId)
+           )
+       )""")
+ suspend fun markInsightsWithoutRemainingEvidence(importId:String,updatedAt:Long):Int
+
+ @Query("""DELETE FROM person_insight_evidence WHERE messageId IN (
+       SELECT ms.messageId FROM message_sources ms WHERE ms.importId=:importId
+         AND NOT EXISTS (SELECT 1 FROM message_sources other WHERE other.messageId=ms.messageId AND other.importId!=:importId)
+     )""")
+ suspend fun deletePersonInsightEvidenceForImport(importId:String):Int
+
+ @Query("""DELETE FROM social_messages WHERE id IN (
+       SELECT ms.messageId FROM message_sources ms WHERE ms.importId=:importId
+         AND NOT EXISTS (SELECT 1 FROM message_sources other WHERE other.messageId=ms.messageId AND other.importId!=:importId)
+     )""")
+ suspend fun deleteOrphanedMessagesForImport(importId:String):Int
+
+ @Query("DELETE FROM message_sources WHERE importId=:importId")
+ suspend fun deleteMessageSourcesForImport(importId:String):Int
+
+ @Query("DELETE FROM source_imports WHERE importId=:importId")
+ suspend fun deleteSourceImport(importId:String):Int
+
+ @Query("SELECT COUNT(*) FROM source_imports WHERE conversationKey=:conversationKey")
+ suspend fun sourceImportCount(conversationKey:String):Int
+
+ @Query("UPDATE conversations SET firstImportedAt=(SELECT MIN(importedAt) FROM source_imports WHERE conversationKey=:conversationKey), lastImportedAt=(SELECT MAX(importedAt) FROM source_imports WHERE conversationKey=:conversationKey) WHERE conversationKey=:conversationKey")
+ suspend fun recomputeConversationImportRange(conversationKey:String):Int
+
+ @Query("SELECT sender AS senderLabel,COUNT(*) AS messageCount FROM social_messages WHERE conversationKey=:conversationKey GROUP BY sender")
+ suspend fun senderCountsForConversation(conversationKey:String):List<SenderMessageCount>
+
+ @Query("DELETE FROM participant_aliases WHERE conversationKey=:conversationKey AND NOT EXISTS (SELECT 1 FROM social_messages m WHERE m.conversationKey=participant_aliases.conversationKey AND m.sender=participant_aliases.senderLabel)")
+ suspend fun deleteAliasesWithoutMessages(conversationKey:String):Int
+
+ @Query("DELETE FROM participant_contact_links WHERE conversationKey=:conversationKey AND NOT EXISTS (SELECT 1 FROM social_messages m WHERE m.conversationKey=participant_contact_links.conversationKey AND m.sender=participant_contact_links.senderLabel)")
+ suspend fun deleteContactLinksWithoutMessages(conversationKey:String):Int
+
+ /**
+  * Removes one source file. Deduplicated messages remain whenever another import still
+  * references them. Only newly orphaned messages and their message-derived evidence are
+  * removed. Conversation-scoped memory aggregates are maintained by the existing
+  * message-delete triggers; manual person links remain when their sender still exists.
+  */
+ @Transaction
+ suspend fun deleteSourceImportData(importId:String):SourceImportDeletionResult? {
+    if (importId.isBlank()) return null
+    val source = sourceImport(importId) ?: return null
+    // Keep this set-based: large exports can contain more message IDs than SQLite's
+    // bind-parameter limit, so do not materialize a giant IN (:ids) collection.
+    val orphanedCount = orphanedMessageCountForImport(importId)
+    if (orphanedCount > 0) {
+        dismissPendingProposalsForImport(importId)
+        deletePendingUpdateEvidenceForImport(importId)
+        markInsightsWithoutRemainingEvidence(importId,System.currentTimeMillis())
+        deletePersonInsightEvidenceForImport(importId)
+        // Message FKs cascade media, memory evidence/signals and writing-style review rows.
+        deleteOrphanedMessagesForImport(importId)
+    }
+    deleteMessageSourcesForImport(importId)
+    deleteSourceImport(importId)
+    val remainingSources = sourceImportCount(source.conversationKey)
+    if (remainingSources == 0) {
+        // Reuse full conversation cleanup for legacy/unlinked rows and aggregate state.
+        val remainingMessages = deleteConversationData(source.conversationKey) ?: 0
+        return SourceImportDeletionResult(
+            deletedMessageCount = orphanedCount + remainingMessages,
+            remainingSourceCount = 0,
+            conversationDeleted = true
+        )
+    }
+    // Rebuild participant counts and prune only sender identities no longer in this chat.
+    deleteConversationParticipants(source.conversationKey)
+    val survivingParticipants = senderCountsForConversation(source.conversationKey).map { count ->
+        ConversationParticipant(source.conversationKey,count.senderLabel,count.messageCount)
+    }
+    if (survivingParticipants.isNotEmpty()) upsertParticipants(survivingParticipants)
+    deleteAliasesWithoutMessages(source.conversationKey)
+    deleteContactLinksWithoutMessages(source.conversationKey)
+    recomputeConversationImportRange(source.conversationKey)
+    return SourceImportDeletionResult(
+        deletedMessageCount = orphanedCount,
+        remainingSourceCount = remainingSources,
+        conversationDeleted = false
+    )
+ }
+
+ @Query("SELECT COUNT(*) FROM conversations WHERE conversationKey=:conversationKey")
+ suspend fun conversationExists(conversationKey:String):Int
+ @Query("DELETE FROM message_sources WHERE messageId IN (SELECT id FROM social_messages WHERE conversationKey=:conversationKey)")
+ suspend fun deleteMessageSourcesForConversation(conversationKey:String):Int
+ @Query("UPDATE pending_person_insight_updates SET status='dismissed' WHERE status='pending' AND insightId IN (SELECT DISTINCT insightId FROM pending_person_insight_update_evidence WHERE conversationKey=:conversationKey)")
+ suspend fun dismissPendingProposalsForConversation(conversationKey:String):Int
+ @Query("DELETE FROM pending_person_insight_update_evidence WHERE conversationKey=:conversationKey")
+ suspend fun deletePendingUpdateEvidenceForConversation(conversationKey:String):Int
+ @Query("DELETE FROM person_insight_evidence WHERE conversationKey=:conversationKey")
+ suspend fun deletePersonInsightEvidenceForConversation(conversationKey:String):Int
+ @Query("DELETE FROM social_messages WHERE conversationKey=:conversationKey")
+ suspend fun deleteMessagesForConversation(conversationKey:String):Int
+ @Query("DELETE FROM conversation_memory_terms WHERE conversationKey=:conversationKey")
+ suspend fun deleteConversationMemoryTerms(conversationKey:String):Int
+ @Query("DELETE FROM conversation_memory_index WHERE conversationKey=:conversationKey")
+ suspend fun deleteConversationMemoryIndex(conversationKey:String):Int
+ @Query("DELETE FROM conversation_participants WHERE conversationKey=:conversationKey")
+ suspend fun deleteConversationParticipants(conversationKey:String):Int
+ @Query("DELETE FROM participant_aliases WHERE conversationKey=:conversationKey")
+ suspend fun deleteConversationAliases(conversationKey:String):Int
+ @Query("DELETE FROM participant_contact_links WHERE conversationKey=:conversationKey")
+ suspend fun deleteConversationContactLinks(conversationKey:String):Int
+ @Query("DELETE FROM source_imports WHERE conversationKey=:conversationKey")
+ suspend fun deleteConversationImports(conversationKey:String):Int
+ @Query("DELETE FROM conversations WHERE conversationKey=:conversationKey")
+ suspend fun deleteConversationRecord(conversationKey:String):Int
+
+ /**
+  * Removes one imported conversation and its derived, conversation-scoped data atomically.
+  * Person records and manually confirmed person-to-person relationships are intentionally retained.
+  * Archived insight versions remain as an audit trail, but their deleted source evidence will show as unavailable.
+  */
+ @Transaction
+ suspend fun deleteConversationData(conversationKey:String):Int? {
+    if (conversationKey.isBlank() || conversationExists(conversationKey) == 0) return null
+    // A proposal that loses any of its source evidence must no longer be accept-able.
+    dismissPendingProposalsForConversation(conversationKey)
+    deletePendingUpdateEvidenceForConversation(conversationKey)
+    deletePersonInsightEvidenceForConversation(conversationKey)
+    deleteMessageSourcesForConversation(conversationKey)
+    val deletedMessages = deleteMessagesForConversation(conversationKey)
+    // Message deletion cascades memory evidence/signals and media/style rows. These aggregates
+    // have no message foreign key, so remove the remaining per-conversation index state explicitly.
+    deleteConversationMemoryTerms(conversationKey)
+    deleteConversationMemoryIndex(conversationKey)
+    deleteConversationParticipants(conversationKey)
+    deleteConversationAliases(conversationKey)
+    deleteConversationContactLinks(conversationKey)
+    deleteConversationImports(conversationKey)
+    deleteConversationRecord(conversationKey)
+    return deletedMessages
+ }
 
  @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun saveArchivedAttachment(attachment:ArchivedAttachment)
  @Query("SELECT * FROM archived_attachments WHERE messageId=:messageId ORDER BY createdAt ASC") suspend fun attachmentsForMessage(messageId:Long):List<ArchivedAttachment>

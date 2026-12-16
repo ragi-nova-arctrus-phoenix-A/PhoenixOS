@@ -57,6 +57,7 @@ interface MessageDao {
         SELECT m.* FROM social_messages m
         LEFT JOIN writing_style_reviews r ON r.messageId = m.id
         WHERE m.isOutgoing = 1 AND r.messageId IS NULL
+          AND TRIM(m.body) != ''
         ORDER BY m.receivedAt DESC, m.id DESC
         LIMIT 21
     """)
@@ -67,6 +68,7 @@ interface MessageDao {
         SELECT m.* FROM social_messages m
         LEFT JOIN writing_style_reviews r ON r.messageId = m.id
         WHERE m.isOutgoing = 1 AND r.messageId IS NULL
+          AND TRIM(m.body) != ''
           AND (m.receivedAt < :beforeReceivedAt
                OR (m.receivedAt = :beforeReceivedAt AND m.id < :beforeMessageId))
         ORDER BY m.receivedAt DESC, m.id DESC
@@ -155,6 +157,10 @@ interface MessageDao {
 
     @Query("SELECT * FROM social_messages WHERE id IN (:messageIds)")
     suspend fun messagesByIds(messageIds: List<Long>): List<SocialMessage>
+
+    /** Bounded body projection for archived insight history; avoids loading full message rows. */
+    @Query("SELECT m.id, substr(m.body, 1, 500) AS body, m.receivedAt, length(m.body) AS bodyLength, m.sender, m.conversationKey, c.displayLabel AS conversationLabel FROM social_messages m LEFT JOIN conversations c ON c.conversationKey=m.conversationKey WHERE m.id IN (:messageIds)")
+    suspend fun historyMessagePreviewsByIds(messageIds: List<Long>): List<InsightHistoryMessagePreview>
 
     /** Ascending bounded batches used by the resumable full-history indexer. */
     @Query("""

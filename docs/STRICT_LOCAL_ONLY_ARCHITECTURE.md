@@ -51,7 +51,7 @@ If a source does not provide a documented, user-authorised way to obtain data, m
 - Use authenticated encryption and unique nonces as required by the chosen cryptographic API.
 - Exclude sensitive data from Android backup, device transfer and cloud backup; verify manifest and backup-rule behaviour on supported Android versions.
 - Store attachments in app-private storage; encrypt them at rest or avoid retaining them unless necessary.
-- Provide per-conversation deletion and full local wipe. Explain that flash storage wear-levelling may prevent forensic-guaranteed overwrite.
+- Provide per-conversation deletion and full local wipe. Per-conversation deletion is implemented in the archive UI; full local wipe and explicit source-access revocation remain pre-release requirements. Explain that flash storage wear-levelling may prevent forensic-guaranteed overwrite.
 - No plaintext export by default. Any user-requested export must be explicit, scoped, and accompanied by a clear warning.
 
 ## 5. Network and build policy

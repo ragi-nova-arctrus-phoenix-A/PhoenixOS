@@ -1,0 +1,66 @@
+package app.socialos.connectors.meta
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MetaMessageExportParserTest {
+    @Test fun parsesInstagramThreadMessagesAndParticipants() {
+        val parsed = MetaMessageExportParser.parse(
+            """{
+              "title":"Project chat",
+              "participants":[{"name":"Alex"},{"name":"Raghu"}],
+              "messages":[
+                {"sender_name":"Alex","timestamp_ms":1700000001000,"content":"Hello"},
+                {"sender_name":"Raghu","timestamp_ms":1700000002000,"content":"Hi back"}
+              ]
+            }""",
+            "message_1"
+        )
+        assertEquals("Project chat", parsed.title)
+        assertEquals(listOf("Alex", "Raghu"), parsed.participants)
+        assertEquals(2, parsed.messages.size)
+        assertEquals("Hello", parsed.messages.first().body)
+    }
+
+    @Test fun skipsUnsentAttachmentOnlyAndMalformedRows() {
+        val parsed = MetaMessageExportParser.parse(
+            """{"messages":[
+              {"sender_name":"Alex","timestamp_ms":1700000000000,"content":"Keep"},
+              {"sender_name":"Alex","timestamp_ms":1700000001000,"content":"Removed","is_unsent":true},
+              {"sender_name":"Alex","timestamp_ms":1700000002000,"photos":[{"uri":"photo.jpg"}]},
+              {"sender_name":"","timestamp_ms":1700000003000,"content":"No sender"}
+            ]}""",
+            "thread"
+        )
+        assertEquals(1, parsed.messages.size)
+        assertEquals(3, parsed.skippedRecordCount)
+    }
+
+    @Test fun sortsMessagesAndDeduplicatesRepeatedRows() {
+        val parsed = MetaMessageExportParser.parse(
+            """{"messages":[
+              {"sender_name":"B","timestamp_ms":1700000002000,"content":"Second"},
+              {"sender_name":"A","timestamp_ms":1700000001000,"content":"First"},
+              {"sender_name":"A","timestamp_ms":1700000001000,"content":"First"}
+            ]}""",
+            "thread"
+        )
+        assertEquals(2, parsed.messages.size)
+        assertEquals("First", parsed.messages.first().body)
+    }
+
+    @Test fun rejectsInvalidRootAndOversizedOrExcessiveExports() {
+        assertTrue(runCatching { MetaMessageExportParser.parse("[]", "thread") }.isFailure)
+        assertTrue(runCatching { MetaMessageExportParser.parse("x".repeat(MetaMessageExportParser.MAX_JSON_CHARACTERS + 1), "thread") }.isFailure)
+        assertTrue(runCatching { MetaMessageExportParser.parse("""{"messages":[]}""", "thread") }.isFailure)
+    }
+
+    @Test fun usesFilenameWhenThreadTitleIsMissing() {
+        val parsed = MetaMessageExportParser.parse(
+            """{"messages":[{"sender_name":"Alex","timestamp_ms":1700000000000,"content":"Hello"}]}""",
+            "message_1"
+        )
+        assertEquals("message_1", parsed.title)
+    }
+}

@@ -45,19 +45,12 @@ The SQLCipher passphrase is protected using Android Keystore. Normal in-place up
 
 A reinstall, device reset, app-data clear, or loss of the Keystore key is not equivalent to an ordinary update. The current manifest disables Android automatic backup; this does not provide a recovery path for those events.
 
-## Backup and restore (planned)
+## Backup and restore — suspended indefinitely
 
-Before public release, implement an explicit encrypted backup/export and restore workflow. It should:
+**Product direction (2026-12-15):** Backup and restore are suspended indefinitely at the user's request. This is not an active pre-release requirement or implementation target. Do not implement, extend, expose, test, schedule, or otherwise advance backup/restore workflows, startup recovery coordination, restore fault-injection, or related UI unless the user explicitly reinstates the work.
 
-- Be user initiated and clearly explain what is included.
-- Encrypt the archive with a user-controlled recovery secret or another documented secure mechanism.
-- Include the database and retained model/settings data only where appropriate.
-- Exclude temporary caches and media originals that are not retained.
-- Verify archive integrity and schema compatibility before modifying current data.
-- Restore into a staging area, validate it, then atomically replace or merge according to a clearly defined policy.
-- Never silently overwrite a newer archive or user-confirmed corrections.
-- Support a clear recovery path if restore is interrupted.
-- Explain that a backup password cannot be recovered by PhoenixOS if the user loses it.
+Existing encrypted-envelope, staged-key, journal, fingerprint, and maintenance primitives are inert groundwork only. They must not be described or exposed as a usable backup/restore feature. Keep Android automatic backup disabled. Ordinary in-place application updates must continue preserving existing local data.
+
 
 ## CI APK signing status
 
@@ -77,7 +70,7 @@ Before distributing repeat-installable test APKs, configure one stable test keys
 
 ## Current state
 
-The app currently uses Room schema version 14 with sequential migrations through 13→14, SQLCipher storage and an Android Keystore-backed passphrase. The manifest currently sets `allowBackup=false`. This is a useful privacy default but means encrypted user-controlled backup/restore is still required for uninstall/device-loss recovery. The update contract above is a release requirement; it is not yet a complete backup implementation.
+The app currently uses Room schema version 14 with sequential migrations through 13→14, SQLCipher storage and an Android Keystore-backed passphrase. The manifest currently sets `allowBackup=false`. This is a useful privacy default. Encrypted user-controlled backup/restore is suspended indefinitely by explicit product direction and is not an active release requirement.
 
 
 ## Encrypted backup envelope foundation
@@ -107,7 +100,7 @@ replacement, crash recovery, and rollback. In particular, do not replace the liv
 and then rely on a later key-promotion call without a journal that can recover either side
 of that boundary.
 
-Before production use, the application still needs to:
+The following are historical safety requirements for any future reconsideration only; they are not active work while backup/restore remains suspended:
 - pause writes and checkpoint/truncate the SQLCipher WAL before taking a consistent snapshot;
 - close or otherwise safely snapshot Room without racing active database operations;
 - use Android's document picker for user-selected backup destinations and sources;
@@ -118,5 +111,4 @@ Before production use, the application still needs to:
 - test wrong passwords, corrupted/truncated files, low storage, cancellation, and interrupted restore on both target phones.
 
 Do not copy a live database file while Room is writing. Do not uninstall or clear app data as
-a backup/restore test. Until the complete restore flow is implemented and verified, normal
-in-place updates remain the supported update path and backup must not be described as ready.
+a backup/restore test. Normal in-place updates remain the supported update path. Backup/restore must not be described as ready or made available.
