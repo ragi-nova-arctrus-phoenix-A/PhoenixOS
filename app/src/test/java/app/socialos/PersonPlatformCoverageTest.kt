@@ -35,6 +35,22 @@ class PersonPlatformCoverageTest {
     }
 
     @Test
+    fun sourceSearchMatchesFileConversationSenderPlatformAndImportId() {
+        val sources = listOf(
+            source("wa-2", "WhatsApp", "Work"),
+            source("ig-1", "Instagram", "Asha Instagram"),
+            source("wa-1", "WhatsApp", "Family")
+        )
+
+        assertEquals(listOf(sources[0]), filterPersonImportSources(sources, null, "work"))
+        assertEquals(listOf(sources[1]), filterPersonImportSources(sources, "Instagram", "asha"))
+        assertEquals(listOf(sources[2]), filterPersonImportSources(sources, "WhatsApp", "wa-1"))
+        assertEquals(listOf(sources[0], sources[2]), filterPersonImportSources(sources, null, "TXT"))
+        assertEquals(emptyList<ContactSourceImport>(), filterPersonImportSources(sources, "Telegram", "work"))
+        assertEquals(sources, filterPersonImportSources(sources, null, "  "))
+    }
+
+    @Test
     fun groupsSourceFilesByPlatformAndCountsEachImportOnce() {
         val summaries = summarizePersonPlatformCoverage(
             listOf(
