@@ -374,6 +374,13 @@ data class WritingStyleReview(
 )
 
 
+/** Result of deleting one source file while retaining messages still supplied by other imports. */
+data class SourceImportDeletionResult(
+    val deletedMessageCount: Int,
+    val remainingSourceCount: Int,
+    val conversationDeleted: Boolean
+)
+
 /** A source file that contributes messages to a manually linked person's profile. */
 data class ContactSourceImport(
     val importId: String,
