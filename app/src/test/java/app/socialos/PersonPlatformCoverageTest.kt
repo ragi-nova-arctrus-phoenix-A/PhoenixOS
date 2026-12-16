@@ -45,7 +45,7 @@ class PersonPlatformCoverageTest {
         assertEquals(listOf(sources[0]), filterPersonImportSources(sources, null, "work"))
         assertEquals(listOf(sources[1]), filterPersonImportSources(sources, "Instagram", "asha"))
         assertEquals(listOf(sources[2]), filterPersonImportSources(sources, "WhatsApp", "wa-1"))
-        assertEquals(listOf(sources[0], sources[2]), filterPersonImportSources(sources, null, "TXT"))
+        assertEquals(listOf(sources[0], sources[2]), filterPersonImportSources(sources, null, "wa-"))
         assertEquals(emptyList<ContactSourceImport>(), filterPersonImportSources(sources, "Telegram", "work"))
         assertEquals(sources, filterPersonImportSources(sources, null, "  "))
     }
