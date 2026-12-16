@@ -1479,6 +1479,9 @@ private fun PhoenixOSHome() {
                 LocalModelSettingsCard(localModelRuntime)
             }
             if (selectedSection == "Settings") item {
+                StorageMaintenanceCard()
+            }
+            if (selectedSection == "Settings") item {
                 ElevatedCard {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Appearance", style = MaterialTheme.typography.titleMedium)
