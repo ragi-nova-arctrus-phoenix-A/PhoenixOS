@@ -431,13 +431,19 @@ internal fun LocalAiHomeScreen(
                                 }
                                 if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
                                 val selected = LocalContextEngine.build(recent + historical, retrievalFocus, maxMessages = 32, maxCharacters = 8_000)
+                                val personContext = DatabaseAccess.scope.withAccess {
+                                    LocalDatabase.get(context).archiveDao().promptInsightsForContact(person.contactId)
+                                }
                                 val media = if (selected.messages.isEmpty()) emptyList() else DatabaseAccess.scope.withAccess {
                                     LocalDatabase.get(context).archiveDao().mediaContextForMessages(selected.messages.map { it.id })
                                 }
                                 if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
-                                val withMedia = selected.copy(mediaContext = media.distinctBy { it.attachmentId }.take(6).map {
-                                    MediaContextExcerpt(it.senderLabel, it.mimeType, it.category, it.description, it.transcript)
-                                })
+                                val withMedia = selected.copy(
+                                    mediaContext = media.distinctBy { it.attachmentId }.take(6).map {
+                                        MediaContextExcerpt(it.senderLabel, it.mimeType, it.category, it.description, it.transcript)
+                                    },
+                                    personInsights = personContext
+                                )
                                 val bundle = withMedia
                                 if (contextPreparationGuard.isCurrent(operationToken)) {
                                     contextBundle = bundle
@@ -575,6 +581,18 @@ internal fun LocalAiHomeScreen(
                             Text("${media.senderLabel} · ${media.mimeType}: ${media.description}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
+                    if (bundle.personInsights.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("PERSON CONTEXT NOTES", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                            bundle.personInsights.forEach { insight ->
+                                Text(
+                                    (if (insight.origin == "user_confirmed") "User-confirmed · " else "Evidence-backed · ") + insight.category + ": " + insight.statement,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
                     bundle.messages.takeLast(8).forEach { message ->
                         Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp)) {
                             Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -600,6 +618,7 @@ internal fun LocalAiHomeScreen(
                                         messages = bundle.messages,
                                         focus = focus,
                                         mediaContext = bundle.mediaContext,
+                                        personInsights = bundle.personInsights,
                                         styleProfile = styleProfile,
                                         replyLanguage = replyLanguage
                                     ))

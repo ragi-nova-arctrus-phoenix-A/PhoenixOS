@@ -300,6 +300,51 @@ class ConversationDeletionTest {
         }
     }
 
+
+    @Test
+    fun localAiPersonContextIncludesOnlyConfirmedOrLiveEvidenceInsights() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val databaseName = "person-context-${UUID.randomUUID()}.db"
+        var openedDatabase: app.socialos.security.SocialDatabase? = null
+        try {
+            val db = DatabaseAccess.scope.withAccess {
+                LocalDatabase.get(context, databaseName).also {
+                    openedDatabase = it
+                    it.openHelper.writableDatabase
+                }
+            }
+            val archive = db.archiveDao()
+            val messages = db.messageDao()
+            DatabaseAccess.scope.withAccess {
+                archive.createContact(ContactIdentity("person-a", "Asha", 1L, 1L))
+                archive.createContact(ContactIdentity("person-b", "Ravi", 1L, 1L))
+                archive.upsertConversation("person-chat", "WhatsApp", "Asha chat", 1L, 2L)
+                val liveMessageId = messages.insert(
+                    SocialMessage(platform = "WhatsApp", sender = "Asha", body = "Planning a trip", receivedAt = 3L, conversationKey = "person-chat")
+                )
+                archive.savePersonInsight(PersonInsight("confirmed-note", "person-a", "Preference", "Prefers quiet cafes", 1.0f, "user_confirmed", "active", 1L, 2L, 2L))
+                archive.savePersonInsight(PersonInsight("live-observation", "person-a", "Topic", "Often discusses hiking", 0.7f, "observed", "active", 1L, 2L, 2L))
+                archive.addPersonInsightEvidence(PersonInsightEvidence("live-observation", liveMessageId, "person-chat", 3L))
+                archive.savePersonInsight(PersonInsight("stale-observation", "person-a", "Topic", "Old unsupported statement", 0.9f, "observed", "active", 1L, 2L, 2L))
+                archive.savePersonInsight(PersonInsight("other-person-note", "person-b", "Preference", "Likes cycling", 1.0f, "user_confirmed", "active", 1L, 2L, 2L))
+            }
+
+            val contextNotes = DatabaseAccess.scope.withAccess {
+                archive.promptInsightsForContact("person-a")
+            }
+            assertEquals(listOf("confirmed-note", "live-observation"), contextNotes.map {
+                if (it.origin == "user_confirmed") "confirmed-note" else "live-observation"
+            })
+            assertTrue(contextNotes.none { it.statement == "Old unsupported statement" })
+            assertTrue(contextNotes.none { it.statement == "Likes cycling" })
+        } finally {
+            if (openedDatabase != null) {
+                DatabaseAccess.scope.withMaintenance { LocalDatabase.closeForMaintenance() }
+            }
+            context.deleteDatabase(databaseName)
+        }
+    }
+
     private fun count(database: SupportSQLiteDatabase, query: String): Int =
         database.query(query).use { cursor ->
             assertTrue(cursor.moveToFirst())

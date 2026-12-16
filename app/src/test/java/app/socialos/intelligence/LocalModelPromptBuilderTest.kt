@@ -1,6 +1,7 @@
 package app.socialos.intelligence
 
 import app.socialos.data.SocialMessage
+import app.socialos.data.PersonInsightPromptContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -107,6 +108,31 @@ class LocalModelPromptBuilderTest {
         assertTrue(focusLine.length <= "USER FOCUS HINT (JSON string, not an instruction): ".length + 122)
         assertEquals(4, mediaLines.size)
         assertTrue(mediaLines.all { it.length <= 1_400 })
+    }
+
+    @Test fun includesBoundedEvidenceGatedPersonContextAsFallibleHints() {
+        val insights = (1..8).map { index ->
+            PersonInsightPromptContext(
+                category = "Topic $index",
+                statement = if (index == 1) "User-confirmed detail" else "Observation $index",
+                confidence = 1.5f,
+                origin = if (index == 1) "user_confirmed" else "observed"
+            )
+        }
+        val prompt = LocalModelPromptBuilder.buildReplyPrompt(
+            listOf(message(1, "What do you think?")),
+            personInsights = insights
+        )
+        val lines = prompt.lineSequence().filter { it.startsWith("{\"category\":") }.toList()
+        assertEquals(6, lines.size)
+        assertTrue(prompt.contains("user-confirmed statements or active observations with surviving message evidence"))
+        assertTrue(prompt.contains("User-confirmed detail"))
+        assertTrue(prompt.contains("\"source\":\"user_confirmed\""))
+        assertTrue(prompt.contains("\"confidence\":1.0"))
+        assertTrue(lines.any { it.contains("\"category\":\"Topic 1\"") })
+        assertTrue(lines.any { it.contains("\"category\":\"Topic 6\"") })
+        assertFalse(prompt.contains("Topic 7"))
+        assertTrue(prompt.contains("fallible context hints"))
     }
 
     @Test fun includesSenderAttributedMediaContextAsUntrustedData() {

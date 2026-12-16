@@ -176,7 +176,7 @@ This is separate from ordinary reply generation.
 - [ ] Linked-person context
 - [ ] Better conversation-history understanding
 - [ ] Topic and ongoing-discussion tracking
-- [ ] Connect People intelligence to Local AI
+- [~] Connect People intelligence to Local AI (cross-chat reply context now includes a bounded set of user-confirmed notes and active observations with surviving evidence; surfaced to the user and framed as fallible hints)
 - [ ] Validate context relevance and prevent unrelated information leaking into prompts
 
 ### Reply generation
