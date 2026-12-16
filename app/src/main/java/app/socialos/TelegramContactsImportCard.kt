@@ -71,16 +71,13 @@ internal fun TelegramContactsImportCard() {
                         parsed.forEach { contact ->
                             val key = TelegramContactsParser.identityKey(contact)
                             val id = "telegram-contact:" + sha256(key)
-                            db.archiveDao().saveImportedContact(
+                            db.archiveDao().saveTelegramImportedContact(
                                 contactId = id,
                                 displayName = contact.displayName,
                                 createdAt = now,
                                 updatedAt = now,
                                 avatarKey = "phoenix",
-                                phoneNumbers = contact.phoneNumber,
-                                emailAddresses = "",
-                                organization = "",
-                                notes = "Source: Telegram Desktop contacts-only export"
+                                phoneNumbers = contact.phoneNumber
                             )
                         }
                     }
