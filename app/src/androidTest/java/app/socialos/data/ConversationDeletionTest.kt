@@ -164,12 +164,12 @@ class ConversationDeletionTest {
                 archive.confirmParticipantContactLink(ParticipantContactLink("chat-b", "Ravi", "person-b", 3L))
             }
 
-            val sources = DatabaseAccess.scope.withAccess { archive.contactImportSources("person-a") }
+            val sources = DatabaseAccess.scope.withAccess { archive.contactImportSources("person-a", 50, 0) }
             assertEquals(1, sources.size)
             assertEquals("message_1.json", sources.single().sourceLabel)
             assertEquals("Family", sources.single().conversationLabel)
             assertEquals("Asha", sources.single().senderLabel)
-            assertTrue(DatabaseAccess.scope.withAccess { archive.contactImportSources("person-b") }.isEmpty())
+            assertTrue(DatabaseAccess.scope.withAccess { archive.contactImportSources("person-b", 50, 0) }.isEmpty())
         } finally {
             if (openedDatabase != null) {
                 DatabaseAccess.scope.withMaintenance { LocalDatabase.closeForMaintenance() }
