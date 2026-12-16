@@ -95,7 +95,7 @@ class WhatsAppExportParserTest {
     @Test
     fun continuesAfterAWellFormedMessageWithinTheConfiguredLimits() {
         val messages = WhatsAppExportParser.parse(
-            "13/12/26, 9:41 pm - Contact A: Hello\\n" +
+            "13/12/26, 9:41 pm - Contact A: Hello\n" +
                 "13/12/26, 9:42 pm - Contact B: Still readable"
         )
         assertEquals(listOf("Hello", "Still readable"), messages.map { it.body })
