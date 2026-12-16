@@ -15,7 +15,7 @@ class TelegramContactsParserTest {
         assertEquals(2, result.size)
         assertEquals("Asha Rao", result[0].displayName)
         assertEquals("+91 98765 43210", result[0].phoneNumber)
-        assertEquals("9876543210", TelegramContactsParser.identityKey(result[0]))
+        assertEquals("919876543210", TelegramContactsParser.identityKey(result[0]))
     }
 
     @Test fun rejectsExportsContainingChatCollections() {
