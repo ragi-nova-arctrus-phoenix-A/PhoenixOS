@@ -60,6 +60,29 @@ internal fun relationshipMapDisplayLinks(links: List<RelationshipLink>): List<Re
     }.distinctBy { it.first }.map { it.second }
 }
 
+/** Counts distinct, well-formed links whose two endpoint identities still exist. */
+internal fun relationshipMapConfirmedConnectionCount(
+    people: List<ContactIdentity>,
+    links: List<RelationshipLink>
+): Int {
+    val knownIds = people.map { it.contactId }.toSet()
+    return relationshipMapDisplayLinks(links).count { link ->
+        link.personAId in knownIds && link.personBId in knownIds
+    }
+}
+
+/** Counts otherwise well-formed records that point to a missing person identity. */
+internal fun relationshipMapMissingEndpointCount(
+    people: List<ContactIdentity>,
+    links: List<RelationshipLink>
+): Int {
+    val knownIds = people.map { it.contactId }.toSet()
+    return links.count { link ->
+        normalizedRelationshipPair(link.personAId, link.personBId) != null &&
+            (link.personAId !in knownIds || link.personBId !in knownIds)
+    }
+}
+
 internal data class RelationshipMapNeighbour(
     val person: ContactIdentity,
     val relationship: RelationshipLink
@@ -196,7 +219,7 @@ internal fun relationshipMapAccessibilityDescription(
     links: List<RelationshipLink>,
     selectedPersonId: String?
 ): String {
-    val confirmedCount = relationshipMapDisplayLinks(links).size
+    val confirmedCount = relationshipMapConfirmedConnectionCount(people, links)
     val selectedName = people.firstOrNull { it.contactId == selectedPersonId }?.displayName
     val selection = selectedName?.let { name -> name + " is selected." } ?: "No person is selected."
     return "Relationship network. " + people.size + " people and " + confirmedCount + " confirmed connections. " + selection + " " +
@@ -314,6 +337,8 @@ internal fun RelationshipMapCard(
     )
     val duplicateRelationshipCounts = relationshipPairDuplicateCounts(links)
     val invalidRelationshipCount = invalidRelationshipRecordCount(links)
+    val missingEndpointCount = relationshipMapMissingEndpointCount(people, links)
+    val knownPersonIds = remember(people) { people.map { it.contactId }.toSet() }
 
     ElevatedCard {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -521,11 +546,12 @@ internal fun RelationshipMapCard(
                     LegendDot(MaterialTheme.colorScheme.outline, "AI-inferred: not available yet")
                 }
                 HorizontalDivider()
-                Text("Confirmed connections · ${links.size}", style = MaterialTheme.typography.labelLarge)
-                if (duplicateRelationshipCounts.isNotEmpty() || invalidRelationshipCount > 0) {
+                Text("Confirmed connections · ${relationshipMapConfirmedConnectionCount(people, links)}", style = MaterialTheme.typography.labelLarge)
+                if (duplicateRelationshipCounts.isNotEmpty() || invalidRelationshipCount > 0 || missingEndpointCount > 0) {
                     val warnings = buildList {
                         if (duplicateRelationshipCounts.isNotEmpty()) add("${duplicateRelationshipCounts.size} duplicate pair(s)")
                         if (invalidRelationshipCount > 0) add("${invalidRelationshipCount} invalid record(s)")
+                        if (missingEndpointCount > 0) add("${missingEndpointCount} record(s) reference a missing person")
                     }
                     Text(
                         warnings.joinToString(" · ") + " need review. The map draws only valid pairs once; the list retains every record so you can repair or remove it explicitly.",
@@ -548,6 +574,7 @@ internal fun RelationshipMapCard(
                                         val normalizedPair = normalizedRelationshipPair(link.personAId, link.personBId)
                                         when {
                                             normalizedPair == null -> Text("Invalid record · repair or remove", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                                            link.personAId !in knownPersonIds || link.personBId !in knownPersonIds -> Text("Missing person · repair or remove", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                                             (duplicateRelationshipCounts[normalizedPair] ?: 0) > 1 -> Text("Duplicate pair · remove one record to resolve", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                                             else -> Text("Manually confirmed", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                         }
