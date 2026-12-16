@@ -267,6 +267,7 @@ internal fun ContactsManagerCard(
     var profileInsights by remember { mutableStateOf<List<PersonInsight>>(emptyList()) }
     var profileEvidence by remember { mutableStateOf<Map<String, List<PersonInsightEvidence>>>(emptyMap()) }
     var profileEvidenceMessages by remember { mutableStateOf<Map<Long, InsightHistoryMessagePreview>>(emptyMap()) }
+    var expandedInsightEvidenceIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var pendingProfileUpdates by remember { mutableStateOf<List<PendingPersonInsightUpdate>>(emptyList()) }
     var pendingUpdateEvidence by remember { mutableStateOf<Map<String, List<PendingPersonInsightUpdateEvidence>>>(emptyMap()) }
     var pendingUpdateMessages by remember { mutableStateOf<Map<Long, InsightHistoryMessagePreview>>(emptyMap()) }
@@ -1032,13 +1033,29 @@ internal fun ContactsManagerCard(
                                         Text("The previous supporting messages remain in version history; they are not presented as evidence for your revised wording.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     if (sourceNames.isNotEmpty()) Text("Sources: ${sourceNames.joinToString()}", style = MaterialTheme.typography.bodySmall)
-                                    evidence.forEach { item ->
-                                        val source = candidates.firstOrNull { it.conversationKey == item.conversationKey }?.conversationLabel ?: "Imported conversation"
-                                        val excerpt = profileEvidenceMessages[item.messageId]?.displayBody
-                                        Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.small) {
-                                            Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                                Text(source + " · " + java.text.DateFormat.getDateInstance().format(java.util.Date(item.observedAt)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                Text(excerpt ?: "Supporting message is no longer available in the archive.", style = MaterialTheme.typography.bodySmall, maxLines = 4, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                    if (evidence.isNotEmpty()) {
+                                        TextButton(
+                                            onClick = {
+                                                expandedInsightEvidenceIds = if (insight.insightId in expandedInsightEvidenceIds) {
+                                                    expandedInsightEvidenceIds - insight.insightId
+                                                } else {
+                                                    expandedInsightEvidenceIds + insight.insightId
+                                                }
+                                            },
+                                            modifier = Modifier.align(Alignment.Start)
+                                        ) {
+                                            Text(if (insight.insightId in expandedInsightEvidenceIds) "Hide source messages" else "Review " + evidence.size + " source message(s)")
+                                        }
+                                        if (insight.insightId in expandedInsightEvidenceIds) {
+                                            evidence.forEach { item ->
+                                                val source = candidates.firstOrNull { it.conversationKey == item.conversationKey }?.conversationLabel ?: "Imported conversation"
+                                                val excerpt = profileEvidenceMessages[item.messageId]?.displayBody
+                                                Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.small) {
+                                                    Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                        Text(source + " · " + java.text.DateFormat.getDateInstance().format(java.util.Date(item.observedAt)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                        Text(excerpt ?: "Supporting message is no longer available in the archive.", style = MaterialTheme.typography.bodySmall, maxLines = 4, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                                    }
+                                                }
                                             }
                                         }
                                     }
