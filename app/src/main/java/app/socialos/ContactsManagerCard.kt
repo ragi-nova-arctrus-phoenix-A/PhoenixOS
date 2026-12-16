@@ -103,6 +103,15 @@ internal fun appendContactMessagePage(
     return (existing + nextPage).distinctBy { it.messageId }
 }
 
+/** Groups the already newest-first person timeline by the device-local calendar date. */
+internal fun groupContactMessagePreviewsByLocalDate(
+    messages: List<app.socialos.data.ContactMessagePreview>
+): List<Pair<String, List<app.socialos.data.ContactMessagePreview>>> {
+    val formatter = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM)
+    return messages.groupBy { formatter.format(java.util.Date(it.receivedAt)) }
+        .map { (date, entries) -> date to entries }
+}
+
 internal fun filterPeopleByName(people: List<ContactIdentity>, query: String): List<ContactIdentity> {
     val normalized = query.trim()
     return if (normalized.isEmpty()) people else people.filter {
@@ -971,21 +980,26 @@ internal fun ContactsManagerCard(initialContactId: String? = null, onProfileOpen
                         profileMessagesLoading -> Text("Loading recent messages…", style = MaterialTheme.typography.bodySmall)
                         profileMessages.isEmpty() -> Text("No linked message history is available yet. Link sender labels from imported chats to populate this section.", style = MaterialTheme.typography.bodySmall)
                         visibleProfileMessages.isEmpty() -> Text(if (profileSearchResults != null) "No messages in the full linked history match this search and direction." else "No loaded messages match the current filters. Search the entire history to include older messages.", style = MaterialTheme.typography.bodySmall)
-                        else -> visibleProfileMessages.forEach { item ->
-                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(item.conversationLabel, style = MaterialTheme.typography.labelLarge)
-                                Text(
-                                    if (item.isOutgoing) "You" else item.sender,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Text(item.body, style = MaterialTheme.typography.bodyMedium, maxLines = 3)
-                                Text(
-                                    java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
-                                        .format(java.util.Date(item.receivedAt)),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                        else -> groupContactMessagePreviewsByLocalDate(visibleProfileMessages).forEach { (day, dayMessages) ->
+                            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Text(day, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                                dayMessages.forEach { item ->
+                                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text(item.conversationLabel, style = MaterialTheme.typography.labelLarge)
+                                        Text(
+                                            if (item.isOutgoing) "You" else item.sender,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Text(item.body, style = MaterialTheme.typography.bodyMedium, maxLines = 3)
+                                        Text(
+                                            java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT)
+                                                .format(java.util.Date(item.receivedAt)),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
