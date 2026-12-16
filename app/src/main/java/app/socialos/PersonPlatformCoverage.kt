@@ -10,6 +10,14 @@ internal data class PersonPlatformCoverage(
     val latestImportAt: Long
 )
 
+internal fun filterPersonImportSources(
+    sources: List<ContactSourceImport>,
+    platform: String?
+): List<ContactSourceImport> {
+    if (platform.isNullOrBlank() || platform.equals("All", ignoreCase = true)) return sources
+    return sources.filter { it.platform.trim().equals(platform.trim(), ignoreCase = true) }
+}
+
 internal fun summarizePersonPlatformCoverage(
     sources: List<ContactSourceImport>
 ): List<PersonPlatformCoverage> {
