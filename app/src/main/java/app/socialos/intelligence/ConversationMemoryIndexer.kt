@@ -276,7 +276,7 @@ object ConversationMemoryIndexer {
             if (listOf("promise", "commit", "will", "send", "share", "call", "bhej", "karunga", "कर दू", "भेज दू").any(::containsTerm)) add("commitment")
             if (listOf("decide", "decision", "agree", "agreed", "final", "confirm", "तय", "सहमत", "फाइनल").any(::containsTerm)) add("decision")
             if (listOf("when", "date", "tomorrow", "today", "tonight", "next week", "weekend", "deadline", "kal", "parso", "कल", "परसों", "हफ्ते").any(::containsTerm)) add("date")
-            if (listOf("like", "love", "prefer", "favourite", "favorite", "preference", "pasand", "पसंद", "पसंदीदा").any(::containsTerm)) add("preference")
+            if (listOf("like", "love", "prefer", "favourite", "favorite", "preference", "hobby", "hobbies", "interest", "interests", "shauk", "pasand", "शौक", "रुचि", "रुचियां", "पसंद", "पसंदीदा").any(::containsTerm)) add("preference")
             if (listOf("milestone", "graduated", "admission", "passed", "result", "selected", "promoted", "job", "नौकरी", "परिणाम", "पास", "चयन").any(::containsTerm)) add("milestone")
             if (listOf("remember", "remind", "reminder", "forget", "yaad", "याद").any(::containsTerm)) add("reminder")
         }.distinct()
