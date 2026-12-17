@@ -369,7 +369,7 @@ class LocalModelPromptBuilderTest {
         val selected = LocalModelPromptBuilder.selectMessagesForPrompt(unsaved)
         assertEquals(16, selected.size)
         assertEquals("Unsaved turn 20", selected.last().body)
-        assertEquals(12, selected.map { it.body }.distinct().size)
+        assertEquals(16, selected.map { it.body }.distinct().size)
     }
 
     @Test fun returnsNullWhenThereAreNoIncomingMessages() {
