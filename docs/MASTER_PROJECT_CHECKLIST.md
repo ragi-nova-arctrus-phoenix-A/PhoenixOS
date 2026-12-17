@@ -682,3 +682,6 @@ This is separate from ordinary reply generation.
 - Mainline follow-up PR #158 merged as `714004e751f172d7632a116c77d27a02a251f94b` after test-only run `49897695573` passed. It adds stale-profile pagination guards and lookahead-based has-more detection; no APK or artifact.
 
 - APK workflow safeguard: `android-apk.yml` now has no automatic push trigger and its job is disabled. An unintended main-push build was cancelled before artifact upload; the run produced no artifact. The separate one-time device APK request remains tracked in issue #137 and has not been executed.
+
+
+- PR #195 UI direction update (user-selected hybrid of Aurora Dark + Glassmorphism): dark remains the default, with the existing Settings appearance selector retaining Follow device / Dark / Light switching. Phoenix palette shifts from amber/orange to violet, cyan and plum; dark surfaces are deeper and layered for translucent-card styling. Removed repeated privacy slogans/badges and replaced the Local AI hero copy with product/task-oriented language. Visual/device verification and test-only CI remain pending; no APK/artifacts.
