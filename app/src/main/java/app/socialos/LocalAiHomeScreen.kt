@@ -834,7 +834,59 @@ internal fun LocalAiHomeScreen(
                     enabled = selectedConversation != null && !preparing,
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(if (preparing) "Preparing…" else "Prepare local context") }
-                Text(contextStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                AnimatedVisibility(
+                    visible = contextStatus.isNotBlank(),
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().animateContentSize(),
+                        shape = RoundedCornerShape(14.dp),
+                        color = when {
+                            preparing -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.62f)
+                            contextBundle != null -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
+                            else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.62f)
+                        }
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (preparing) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            } else {
+                                Text(
+                                    if (contextBundle != null) "✓" else "✦",
+                                    color = MaterialTheme.colorScheme.primary,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    when {
+                                        preparing -> "PREPARING CONTEXT"
+                                        contextBundle != null -> "CONTEXT READY"
+                                        else -> "CONTEXT STATUS"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    contextStatus,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
                 if (preparing) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
