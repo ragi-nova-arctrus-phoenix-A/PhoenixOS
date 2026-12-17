@@ -1213,6 +1213,7 @@ internal fun LocalAiHomeScreen(
                         }, enabled = chatMessages.isNotEmpty() && !localModelState.generating && !chatSending) { Text("New chat") }
                         Spacer(Modifier.weight(1f))
                         Button(onClick = {
+                            val bundle = contextBundle ?: LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
                             val question = chatInput.trim().take(2_000)
                             if (question.isNotBlank() && localModelState.ready && !chatSending && !localModelState.generating) {
                                 val sessionIdForTurn = chatSessionId
