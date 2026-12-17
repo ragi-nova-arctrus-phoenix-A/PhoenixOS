@@ -106,7 +106,7 @@ internal fun LocalAiHomeScreen(
         )
     }
     var replyLanguageMenuOpen by remember { mutableStateOf(false) }
-    var contextBundle by remember { mutableStateOf<LocalContextBundle?>(null) }
+    var contextBundle by remember { mutableStateOf<LocalContextBundle?>(LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)) }
     var showAllContextMessages by rememberSaveable { mutableStateOf(false) }
     var contextMessageQuery by rememberSaveable { mutableStateOf("") }
     var contextMessageDirection by rememberSaveable { mutableStateOf(ContextMessageDirection.ALL) }
@@ -129,12 +129,6 @@ internal fun LocalAiHomeScreen(
     var contextDetailsExpanded by rememberSaveable { mutableStateOf(false) }
     var personContextGeneration by remember { mutableIntStateOf(0) }
 
-    val setupProgress = localAiSetupProgress(
-        conversationCount = conversations.size,
-        peopleCount = contacts.size,
-        modelReady = localModelState.ready
-    )
-
     fun invalidateReplyContext() {
         replyContextRevision += 1
         replyGenerationJob?.cancel()
@@ -156,7 +150,7 @@ internal fun LocalAiHomeScreen(
         contextPreparationGuard.invalidate()
         preparing = false
         indexingProgress = ""
-        contextBundle = null
+        contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
         contextStatus = "Choose an archived conversation to prepare local context."
         focus = ""
     }
@@ -294,8 +288,8 @@ internal fun LocalAiHomeScreen(
             contextPreparationGuard.invalidate()
             preparing = false
             indexingProgress = ""
-            contextBundle = null
-            contextStatus = "Person selected from their profile. Prepare context to review their linked conversations."
+            contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
+            contextStatus = "Loading this person’s linked conversations and People memory automatically…"
             replyDrafts = emptyList()
             replyStatus = ""
             onInitialContactConsumed()
@@ -436,128 +430,15 @@ internal fun LocalAiHomeScreen(
             }
         }
 
-        Surface(
-            modifier = Modifier.fillMaxWidth().animateContentSize(),
-            shape = RoundedCornerShape(22.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            tonalElevation = 1.dp
-        ) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("▥", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleLarge)
-                    Spacer(Modifier.width(10.dp))
-                    Text("YOUR CONTEXT", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                }
-                AnimatedVisibility(
-                    visible = workspaceLoading,
-                    enter = fadeIn() + expandVertically(),
-                    exit = fadeOut() + shrinkVertically()
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
-                        Text("Loading your saved conversations and people…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        AnimatedVisibility(visible = workspaceLoading || workspaceLoadError != null) {
+            Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (workspaceLoading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Column(Modifier.weight(1f)) {
+                        Text(if (workspaceLoading) "Loading local workspace…" else "Workspace unavailable", style = MaterialTheme.typography.labelLarge)
+                        if (workspaceLoadError != null) Text(workspaceLoadError.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     }
-                }
-                AnimatedVisibility(
-                    visible = !workspaceLoading && workspaceLoadError != null,
-                    enter = fadeIn() + expandVertically(),
-                    exit = fadeOut() + shrinkVertically()
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            workspaceLoadError.orEmpty(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                        OutlinedButton(onClick = { workspaceLoadAttempt += 1 }) {
-                            Text("Try again")
-                        }
-                    }
-                }
-                AnimatedVisibility(
-                    visible = !workspaceLoading && workspaceLoadError == null,
-                    enter = fadeIn() + expandVertically(),
-                    exit = fadeOut() + shrinkVertically()
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text("Recent conversations", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                                Text(conversations.size.toString(), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-                            }
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text("People profiles", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                                Text(contacts.size.toString(), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                        Text("Counts reflect only information you have imported or added to PhoenixOS.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-            }
-        }
-
-        AnimatedVisibility(
-            visible = !workspaceLoading && workspaceLoadError == null && !setupProgress.isComplete,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically()
-        ) {
-            Surface(
-                modifier = Modifier.fillMaxWidth().animateContentSize(),
-                shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
-            ) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("GETTING STARTED", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                            Text("Your workspace", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        }
-                        Text(
-                            "${setupProgress.completedSteps} of ${setupProgress.totalSteps} ready",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    Text(
-                        "A few quick steps make PhoenixOS more useful. You can complete them in any order.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    LocalAiSetupStepRow(
-                        title = "Import conversation history",
-                        detail = "Bring in a chat export stored on this device.",
-                        complete = setupProgress.conversationsImported,
-                        actionLabel = "Import",
-                        onClick = onImportHistory
-                    )
-                    LocalAiSetupStepRow(
-                        title = "Link people",
-                        detail = "Create profiles and confirm sender labels across chats.",
-                        complete = setupProgress.peopleLinked,
-                        actionLabel = "Open People",
-                        onClick = { onNavigate("People") }
-                    )
-                    LocalAiSetupStepRow(
-                        title = "Load your local model",
-                        detail = "Choose and load an on-device model from Settings.",
-                        complete = setupProgress.localModelReady,
-                        actionLabel = "Open Settings",
-                        onClick = { onNavigate("Settings") }
-                    )
-                }
-            }
-        }
-
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(22.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
-        ) {
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("MODEL CONTROLS ARE IN SETTINGS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                Text("Import, switch, load, unload, or remove your local model from Settings. The selected model remains available while you move between app sections.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedButton(onClick = { onNavigate("Settings") }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Open model settings")
+                    if (!workspaceLoading) TextButton(onClick = { workspaceLoadAttempt += 1 }) { Text("Retry") }
                 }
             }
         }
@@ -570,7 +451,7 @@ internal fun LocalAiHomeScreen(
         ) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("LOCAL CONTEXT", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                Text("Choose a conversation or person, prepare context, then review reply suggestions before using them.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Imported history and People card memories are attached automatically. Change the source only when you want to focus elsewhere.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 AnimatedVisibility(
                     visible = selectedConversation != null || selectedContact != null,
                     enter = fadeIn() + expandVertically(),
@@ -664,7 +545,7 @@ internal fun LocalAiHomeScreen(
                                     preparing = false
                                     indexingProgress = ""
                                     contextStatus = "Choose an archived conversation to prepare local context."
-                                    contextBundle = null
+                                    contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
                                     replyDrafts = emptyList()
                                     replyStatus = ""
                                     conversationMenuOpen = false
@@ -725,7 +606,7 @@ internal fun LocalAiHomeScreen(
                                     preparing = false
                                     indexingProgress = ""
                                     contextStatus = "Choose an archived conversation to prepare local context."
-                                    contextBundle = null
+                                    contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
                                     replyDrafts = emptyList()
                                     replyStatus = ""
                                     contactMenuOpen = false
@@ -749,7 +630,7 @@ internal fun LocalAiHomeScreen(
                             contextPreparationGuard.invalidate()
                             preparing = false
                             indexingProgress = ""
-                            contextBundle = null
+                            contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
                             replyDrafts = emptyList()
                             replyStatus = ""
                             contextStatus = "Focus changed. Prepare context again to use the new focus."
@@ -803,7 +684,7 @@ internal fun LocalAiHomeScreen(
                     onClick = {
                         val chosen = selectedConversation ?: return@Button
                         invalidateReplyContext()
-                        contextBundle = null
+                        contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
                         contextPreparationJob?.cancel()
                         val operationToken = contextPreparationGuard.begin()
                         contextPreparationJob = scope.launch {
@@ -860,7 +741,7 @@ internal fun LocalAiHomeScreen(
                                 throw cancelled
                             } catch (error: Exception) {
                                 if (contextPreparationGuard.isCurrent(operationToken)) {
-                                    contextBundle = null
+                                    contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
                                     contextStatus = error.message ?: "Couldn't prepare this conversation's context."
                                 }
                             } finally {
@@ -952,106 +833,115 @@ internal fun LocalAiHomeScreen(
                     }
                 }
                 contextBundle?.let { bundle ->
-                    if (bundle.topicHints.isNotEmpty()) {
-                        Text("Recurring terms in this slice: ${bundle.topicHints.joinToString(", ")}", style = MaterialTheme.typography.labelMedium)
-                    }
-                    Text("${bundle.characterCount} characters · ${bundle.focusMatchedCount} topic matches · ${bundle.recentContinuityCount} recent turns retained · ${bundle.omittedCount} omitted", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (bundle.mediaContext.isNotEmpty()) {
-                        Text("Analysed media linked to these messages", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                        bundle.mediaContext.forEach { media ->
-                            Text("${media.senderLabel} · ${media.mimeType}: ${media.description}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedButton(
+                        onClick = { contextDetailsExpanded = !contextDetailsExpanded },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (contextDetailsExpanded) "Hide imported source details" else "View imported messages and People memory") }
+                    AnimatedVisibility(visible = contextDetailsExpanded) {
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (bundle.topicHints.isNotEmpty()) {
+                            Text("Recurring terms in this slice: ${bundle.topicHints.joinToString(", ")}", style = MaterialTheme.typography.labelMedium)
                         }
-                    }
-                    if (bundle.personInsights.isNotEmpty()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("PERSON CONTEXT NOTES", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                            bundle.personInsights.forEach { insight ->
-                                Text(
-                                    (if (insight.origin == "user_confirmed") "User-confirmed · " else "Evidence-backed · ") + insight.category + ": " + insight.statement,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                        Text("${bundle.characterCount} characters · ${bundle.focusMatchedCount} topic matches · ${bundle.recentContinuityCount} recent turns retained · ${bundle.omittedCount} omitted", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (bundle.mediaContext.isNotEmpty()) {
+                            Text("Analysed media linked to these messages", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            bundle.mediaContext.forEach { media ->
+                                Text("${media.senderLabel} · ${media.mimeType}: ${media.description}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
-                    }
-                    val previewExpanded = showAllContextMessages || contextMessageQuery.isNotBlank()
-                    val previewMessages = ContextPreviewWindow.filter(
-                        ContextPreviewWindow.visible(bundle.messages, previewExpanded),
-                        contextMessageQuery,
-                        contextMessageDirection
-                    )
-                    OutlinedTextField(
-                        value = contextMessageQuery,
-                        onValueChange = { contextMessageQuery = it },
-                        label = { Text("Search prepared messages") },
-                        placeholder = { Text("Search platform, sender or message text") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(
-                            selected = contextMessageDirection == ContextMessageDirection.ALL,
-                            onClick = { contextMessageDirection = ContextMessageDirection.ALL },
-                            label = { Text("All") }
-                        )
-                        FilterChip(
-                            selected = contextMessageDirection == ContextMessageDirection.INCOMING,
-                            onClick = { contextMessageDirection = ContextMessageDirection.INCOMING },
-                            label = { Text("Received") }
-                        )
-                        FilterChip(
-                            selected = contextMessageDirection == ContextMessageDirection.OUTGOING,
-                            onClick = { contextMessageDirection = ContextMessageDirection.OUTGOING },
-                            label = { Text("Sent") }
-                        )
-                    }
-                    if (contextMessageQuery.isNotBlank()) {
-                        Text(
-                            "Search checks every message prepared for this context, including older messages outside the collapsed preview. Search and direction filters affect this preview only; all prepared messages remain available to local reply generation.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    if (bundle.messages.size > 8 && contextMessageQuery.isBlank()) {
-                        TextButton(
-                            onClick = { showAllContextMessages = !showAllContextMessages },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(if (showAllContextMessages) "Show only the latest 8 messages" else "Review all ${bundle.messages.size} included messages")
-                        }
-                    }
-                    Column(
-                        Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState())
-                            .semantics { contentDescription = "Prepared conversation context messages" },
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            "Showing ${previewMessages.size} of ${bundle.messages.size} prepared messages · preview filters do not change the prompt.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        if (previewMessages.isEmpty()) {
-                            Text("No prepared messages match these filters.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        previewMessages.forEach { message ->
-                            Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp)) {
-                                Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                        Text("${message.platform.ifBlank { "Unknown platform" }} · ${if (message.isOutgoing) "You" else message.sender}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                        Spacer(Modifier.weight(1f))
-                                        Text(
-                                            DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(message.receivedAt)),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    Text(message.body, style = MaterialTheme.typography.bodyMedium)
+                        if (bundle.personInsights.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("PERSON CONTEXT NOTES", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                bundle.personInsights.forEach { insight ->
+                                    Text(
+                                        (if (insight.origin == "user_confirmed") "User-confirmed · " else "Evidence-backed · ") + insight.category + ": " + insight.statement,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
                             }
                         }
+                        val previewExpanded = showAllContextMessages || contextMessageQuery.isNotBlank()
+                        val previewMessages = ContextPreviewWindow.filter(
+                            ContextPreviewWindow.visible(bundle.messages, previewExpanded),
+                            contextMessageQuery,
+                            contextMessageDirection
+                        )
+                        OutlinedTextField(
+                            value = contextMessageQuery,
+                            onValueChange = { contextMessageQuery = it },
+                            label = { Text("Search prepared messages") },
+                            placeholder = { Text("Search platform, sender or message text") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FilterChip(
+                                selected = contextMessageDirection == ContextMessageDirection.ALL,
+                                onClick = { contextMessageDirection = ContextMessageDirection.ALL },
+                                label = { Text("All") }
+                            )
+                            FilterChip(
+                                selected = contextMessageDirection == ContextMessageDirection.INCOMING,
+                                onClick = { contextMessageDirection = ContextMessageDirection.INCOMING },
+                                label = { Text("Received") }
+                            )
+                            FilterChip(
+                                selected = contextMessageDirection == ContextMessageDirection.OUTGOING,
+                                onClick = { contextMessageDirection = ContextMessageDirection.OUTGOING },
+                                label = { Text("Sent") }
+                            )
+                        }
+                        if (contextMessageQuery.isNotBlank()) {
+                            Text(
+                                "Search checks every message prepared for this context, including older messages outside the collapsed preview. Search and direction filters affect this preview only; all prepared messages remain available to local reply generation.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (bundle.messages.size > 8 && contextMessageQuery.isBlank()) {
+                            TextButton(
+                                onClick = { showAllContextMessages = !showAllContextMessages },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(if (showAllContextMessages) "Show only the latest 8 messages" else "Review all ${bundle.messages.size} included messages")
+                            }
+                        }
+                        Column(
+                            Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState())
+                                .semantics { contentDescription = "Prepared conversation context messages" },
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                "Showing ${previewMessages.size} of ${bundle.messages.size} prepared messages · preview filters do not change the prompt.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (previewMessages.isEmpty()) {
+                                Text("No prepared messages match these filters.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            previewMessages.forEach { message ->
+                                Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp)) {
+                                    Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                            Text("${message.platform.ifBlank { "Unknown platform" }} · ${if (message.isOutgoing) "You" else message.sender}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                            Spacer(Modifier.weight(1f))
+                                            Text(
+                                                DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(message.receivedAt)),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Text(message.body, style = MaterialTheme.typography.bodyMedium)
+                                    }
+                                }
+                            }
+                        }
+    
+                        }
                     }
-                    Text("CHAT WITH YOUR LOCAL AI", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                    Text("Ask anything about this conversation. PhoenixOS uses the imported history as context, then keeps the discussion going turn by turn.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Conversation", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("Talk naturally. PhoenixOS uses your imported chats and reviewed People memories as context, and keeps the conversation going turn by turn.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Column(Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 440.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (chatMessages.isEmpty()) {
                             Text(if (localModelState.ready) "Your conversation is ready. Ask a question, request an analysis, or ask for help writing a reply." else "Load your on-device model in Settings to start chatting.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1120,7 +1010,7 @@ internal fun LocalAiHomeScreen(
                                         val queryMedia = (bundle.mediaContext + retrievedMedia).distinctBy {
                                             listOf(it.senderLabel, it.mimeType, it.category, it.description, it.transcript).joinToString("|")
                                         }.take(6)
-                                        if (firstTurnForContext) {
+                                        if (firstTurnForContext && (bundle.messages.isNotEmpty() || retrievedMessages.isNotEmpty())) {
                                             localModelRuntime.resetConversation()
                                             chatContextRevision = replyContextRevision
                                             val queryContext = LocalContextEngine.build(
@@ -1139,6 +1029,10 @@ internal fun LocalAiHomeScreen(
                                                 replyLanguage = replyLanguage
                                             ))
                                         } else {
+                                            if (firstTurnForContext) {
+                                                localModelRuntime.resetConversation()
+                                                chatContextRevision = replyContextRevision
+                                            }
                                             localModelRuntime.generate(LocalModelPromptBuilder.buildAssistantFollowUpPrompt(
                                                 userMessage = question,
                                                 relevantMessages = retrievedMessages,
