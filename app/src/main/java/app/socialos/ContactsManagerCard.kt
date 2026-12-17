@@ -359,18 +359,18 @@ internal fun ContactsManagerCard(
         ) return@LaunchedEffect
         autoModelAnalysisContactId = person.contactId
         analysingProfile = true
-        analysisStatus = "Local AI is reviewing this person's linked messages and updating their People card…"
+        analysisStatus = "Local AI is reviewing this person's complete linked history…"
         try {
             val now = System.currentTimeMillis()
-            // Keep model prompt context bounded, but calculate deterministic topic counts
-            // across every explicitly linked incoming message using stable keyset pages.
-            val messages = DatabaseAccess.scope.withAccess {
-                LocalDatabase.get(context).archiveDao().incomingMessagesForContactAnalysis(person.contactId, 500)
-            }
             val accumulator = LocalPersonInsightAnalyzer.newAccumulator(person.contactId, now)
+            val modelDrafts = linkedMapOf<String, LocalPersonInsightAnalyzer.Draft>()
+            val existingCardInsights = DatabaseAccess.scope.withAccess {
+                LocalDatabase.get(context).archiveDao().promptInsightsForContact(person.contactId)
+            }
             var beforeReceivedAt: Long? = null
             var beforeMessageId: Long? = null
             var processedMessages = 0
+            var modelBatches = 0
             while (true) {
                 val page = DatabaseAccess.scope.withAccess {
                     LocalDatabase.get(context).archiveDao().incomingMessagesForContactAnalysisPage(
@@ -380,44 +380,68 @@ internal fun ContactsManagerCard(
                 if (page.isEmpty()) break
                 accumulator.addPage(page)
                 processedMessages += page.size
-                analysisStatus = "Reviewed $processedMessages linked messages for recurring topics…"
-                page.lastOrNull()?.let { last ->
-                    beforeReceivedAt = last.receivedAt
-                    beforeMessageId = last.id
+                analysisStatus = "Reviewed $processedMessages linked incoming messages…"
+                if (localModelState.ready) {
+                    page.asReversed().chunked(12).forEach { batch ->
+                        try {
+                            localModelRuntime.resetConversation()
+                            localModelRuntime.generate(
+                                LocalModelPromptBuilder.buildPersonMemoryPrompt(
+                                    person.displayName,
+                                    batch,
+                                    existingCardInsights
+                                )
+                            )
+                            val observations = LocalPersonInsightAnalyzer.parseModelObservations(
+                                person.contactId,
+                                batch,
+                                localModelRuntime.state.value.response,
+                                now
+                            )
+                            observations.forEach { draft ->
+                                modelDrafts[draft.insight.insightId] =
+                                    LocalPersonInsightAnalyzer.mergeModelDrafts(
+                                        modelDrafts[draft.insight.insightId],
+                                        draft
+                                    )
+                            }
+                            modelBatches++
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            // One failed batch must not prevent other archived batches from being analysed.
+                        } finally {
+                            try {
+                                localModelRuntime.resetConversation()
+                            } catch (_: Exception) {
+                                // Keep already validated observations if native reset fails.
+                            }
+                        }
+                        kotlinx.coroutines.yield()
+                    }
                 }
+                page.lastOrNull()?.let { oldest ->
+                    beforeReceivedAt = oldest.receivedAt
+                    beforeMessageId = oldest.id
+                }
+                if (page.size < 250) break
                 kotlinx.coroutines.yield()
             }
-            val deterministicDrafts = accumulator.finish()
-            val existingCardInsights = DatabaseAccess.scope.withAccess {
-                LocalDatabase.get(context).archiveDao().promptInsightsForContact(person.contactId)
+
+            val deterministicDrafts = withContext(kotlinx.coroutines.Dispatchers.Default) {
+                accumulator.finish()
             }
-            var modelResponse = ""
-            try {
-                localModelRuntime.resetConversation()
-                localModelRuntime.generate(
-                    LocalModelPromptBuilder.buildPersonMemoryPrompt(person.displayName, messages, existingCardInsights)
-                )
-                modelResponse = localModelRuntime.state.value.response
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                // Deterministic source-linked observations still refresh the card if inference fails.
-            } finally {
-                try {
-                    localModelRuntime.resetConversation()
-                } catch (_: Exception) {
-                    // Do not discard validated archive evidence if native conversation reset fails.
-                }
-            }
-            val modelDrafts = LocalPersonInsightAnalyzer.parseModelObservations(
-                person.contactId, messages, modelResponse, now
-            )
-            val drafts = (deterministicDrafts + modelDrafts).distinctBy { it.insight.insightId }
+            val drafts = (deterministicDrafts + modelDrafts.values)
+                .distinctBy { it.insight.insightId }
             val data = DatabaseAccess.scope.withAccess {
                 val db = LocalDatabase.get(context)
                 val archive = db.archiveDao()
                 drafts.forEach { draft ->
-                    archive.rememberObservedPersonInsight(draft.insight.copy(status = "active", origin = "observed"), draft.evidence)
+                    archive.rememberObservedPersonInsightAutomatically(
+                        draft.insight.copy(status = "active", origin = "observed"),
+                        draft.evidence,
+                        UUID.randomUUID().toString()
+                    )
                 }
                 val saved = archive.activePersonInsights(person.contactId)
                 val evidence = saved.associate { it.insightId to archive.evidenceForInsight(it.insightId) }
@@ -439,8 +463,8 @@ internal fun ContactsManagerCard(
             analysisStatus = if (data.first.isEmpty()) {
                 "No supported observations yet. PhoenixOS needs repeated source-message evidence before adding a People card memory."
             } else {
-                "People card refreshed · ${data.first.size} observation(s), ${evidenceCount} supporting message(s), ${modelDrafts.size} local-AI candidate(s)." +
-                    if (data.third.second.isNotEmpty()) " ${data.third.second.size} changed/new-evidence update(s) await your review." else ""
+                "People card refreshed · $processedMessages linked messages reviewed, $modelBatches local-AI batches analysed, ${data.first.size} observation(s), $evidenceCount supporting message(s)." +
+                    if (data.third.second.isNotEmpty()) " ${data.third.second.size} update(s) await your review." else ""
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
