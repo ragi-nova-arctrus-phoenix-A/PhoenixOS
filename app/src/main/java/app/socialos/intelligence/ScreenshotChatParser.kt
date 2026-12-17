@@ -1,5 +1,7 @@
 package app.socialos.intelligence
 
+import java.text.Normalizer
+
 /** Geometry from on-device OCR. Coordinates use the original screenshot pixel space. */
 data class ScreenshotOcrLine(
     val text: String,
