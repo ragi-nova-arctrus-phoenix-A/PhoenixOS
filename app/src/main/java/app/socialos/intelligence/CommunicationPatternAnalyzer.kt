@@ -10,7 +10,15 @@ data class CommunicationPatternSummary(
     val averagePersonWords: Int,
     val personQuestionPercent: Int,
     val personEmojiPercent: Int,
-    val sampleMessageIds: List<Long>
+    val sampleMessageIds: List<Long>,
+    /** Number of distinct explicitly linked conversations represented in this sample. */
+    val linkedConversationCount: Int = 0,
+    /** Distinct UTC calendar-day buckets represented by incoming person messages. */
+    val personActiveDayCount: Int = 0,
+    /** Distinct UTC calendar-day buckets represented by outgoing user messages. */
+    val userActiveDayCount: Int = 0,
+    /** Longest incoming message in whitespace-delimited words. */
+    val longestPersonMessageWords: Int = 0
 )
 
 object CommunicationPatternAnalyzer {
@@ -38,7 +46,11 @@ object CommunicationPatternAnalyzer {
             averagePersonWords = averageWords,
             personQuestionPercent = percent(person.count { CommunicationTextSignals.containsQuestionMark(it.body) }, person.size),
             personEmojiPercent = percent(person.count { CommunicationTextSignals.containsEmoji(it.body) }, person.size),
-            sampleMessageIds = person.take(5).map { it.id }
+            sampleMessageIds = person.take(5).map { it.id },
+            linkedConversationCount = unique.map { it.conversationKey }.filter(String::isNotBlank).distinct().size,
+            personActiveDayCount = person.map { Math.floorDiv(it.receivedAt, MILLIS_PER_DAY) }.distinct().size,
+            userActiveDayCount = user.map { Math.floorDiv(it.receivedAt, MILLIS_PER_DAY) }.distinct().size,
+            longestPersonMessageWords = person.maxOfOrNull { wordCount(it.body) } ?: 0
         )
     }
 
