@@ -14,6 +14,9 @@ data class ImportedChatMessage(
 )
 
 object WhatsAppExportParser {
+    const val MAX_ATTACHMENT_REFERENCES_PER_MESSAGE = 64
+    const val MAX_ATTACHMENT_REFERENCES_PER_EXPORT = 10_000
+
     private val messageStart = Regex(
         """^\[?(\d{1,2}[/-]\d{1,2}[/-]\d{2,4},\s*\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AaPp][Mm])?)\]?\s*(?:-\s*|\s+)(.*)$"""
     )
@@ -79,8 +82,20 @@ object WhatsAppExportParser {
             }
         }
         flush()
-        return result.map { message ->
-            message.copy(attachmentFileNames = extractAttachmentFileNames(message.body))
+        var remainingAttachmentReferences = MAX_ATTACHMENT_REFERENCES_PER_EXPORT
+        return buildList {
+            result.forEach { message ->
+                if (remainingAttachmentReferences <= 0) {
+                    add(message)
+                } else {
+                    val names = extractAttachmentFileNames(
+                        message.body,
+                        minOf(MAX_ATTACHMENT_REFERENCES_PER_MESSAGE, remainingAttachmentReferences)
+                    )
+                    remainingAttachmentReferences -= names.size
+                    add(message.copy(attachmentFileNames = names))
+                }
+            }
         }
     }
 
@@ -89,8 +104,8 @@ object WhatsAppExportParser {
         RegexOption.IGNORE_CASE
     )
 
-    private fun extractAttachmentFileNames(body: String): List<String> =
-        attachedFilePattern.findAll(body).map { it.groupValues[1].trim() }.distinct().toList()
+    private fun extractAttachmentFileNames(body: String, limit: Int): List<String> =
+        attachedFilePattern.findAll(body).map { it.groupValues[1].trim() }.distinct().take(limit).toList()
 
     private fun parseTimestamp(value: String): Long? {
         val cleaned = value.trim().replace(Regex("\\s+"), " ")
