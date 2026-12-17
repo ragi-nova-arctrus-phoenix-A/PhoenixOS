@@ -410,8 +410,8 @@ internal fun ContactsManagerCard(
             analysisStatus = if (data.first.isEmpty()) {
                 "No supported observations yet. PhoenixOS needs repeated source-message evidence before adding a People card memory."
             } else {
-                "People card refreshed · $\{data.first.size} observation(s), $\{evidenceCount} supporting message(s), $\{modelDrafts.size} local-AI candidate(s)." +
-                    if (data.third.second.isNotEmpty()) " $\{data.third.second.size} changed/new-evidence update(s) await your review." else ""
+                "People card refreshed · ${data.first.size} observation(s), ${evidenceCount} supporting message(s), ${modelDrafts.size} local-AI candidate(s)." +
+                    if (data.third.second.isNotEmpty()) " ${data.third.second.size} changed/new-evidence update(s) await your review." else ""
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
