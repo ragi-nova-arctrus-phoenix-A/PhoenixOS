@@ -15,7 +15,7 @@
 - [x] Tile-based navigation between major sections
 - [x] Appearance settings foundation
 - [~] Final navigation structure and transitions (five primary destinations are now directly accessible from the bottom bar; final responsive/device verification remains pending)
-- [ ] Final Local AI conversation interface
+- [~] Natural multi-turn Local AI conversation interface (PR #197 replaces the reply-card workflow with an ongoing local-model chat; test-only verification pending, transcript persistence and device UX still outstanding)
 - [ ] Unified visual language across every screen
 - [~] Shared theme-aware section introductions for People, Relationship Map, Conversations, Communication Profile and Settings; Local AI hero/context surfaces use theme colour roles; section/top-bar titles animate between destinations and navigation glyphs have explicit descriptions (test-only CI and device visual verification pending)
 - [~] Local AI home now animates initial archive loading, distinguishes load failure from an empty archive, offers retry, and displays a compact model-loading indicator; primary bottom-navigation icons scale on selection (CI and device verification pending)
@@ -26,7 +26,7 @@
 - [ ] Consistent navigation behaviour on phone and larger screens
 
 ### Main screens
-- [ ] Local AI — primary home and conversation workspace
+- [~] Local AI — primary home and conversation workspace (import-first chat workspace and conversational assistant implemented in PR #197; final coordinated visual redesign and device verification pending)
 - [ ] People — identities and linked participants
 - [ ] Relationship Map — interactive network
 - [ ] Conversations — imported conversations and archive
@@ -190,10 +190,13 @@ This is separate from ordinary reply generation.
 - [~] Filter common Devanagari function words, pronouns and low-information modifiers from local lexical indexing and query expansion (expanded regression coverage in PR; test/CI verification pending)
 - [x] Recent conversation continuity
 - [x] Cross-conversation context foundation
-- [ ] Richer cross-chat context
-- [ ] Linked-person context
-- [ ] Better conversation-history understanding
-- [ ] Topic and ongoing-discussion tracking
+- [~] Persistent local archive memory index (PR #197 incrementally indexes all imported conversations with source-linked keyword evidence and plan/commitment/decision/date/preference/milestone/reminder markers; test-only CI pending)
+- [~] Evidence-backed people memory builder (PR #197 builds bounded recurring-topic observations across mapped people, keeps source-message evidence, and routes changed claims through review proposals; test-only CI pending)
+- [~] Query-time memory retrieval for every assistant turn (PR #197 retrieves relevant evidence across linked conversations using lexical/synonym and event-signal matching; test-only CI pending)
+- [~] Linked-person context in the assistant prompt (attributed user-confirmed notes and evidence-backed observations are included as fallible context; full cross-chat quality evaluation pending)
+- [ ] Semantic vector retrieval and locally generated long-term summaries
+- [ ] Better conversation-history understanding and topic evolution evaluation
+- [ ] Persistent assistant chat-session history across app restarts
 - [~] Open a selected People profile directly in Local AI context preparation (PR #136 adds a profile-to-Local-AI handoff with explicit person selection; CI/device verification pending)
 - [~] Jump from a People profile to the correct paged relationship-map node (PR #138 adds a profile-to-map handoff that clears filters, selects the person and opens their map page; CI/device verification pending)
 - [~] Show direct confirmed neighbours in the selected relationship-map node details (PR #139 adds a bounded, name-sorted neighbour preview with profile navigation; CI/device verification pending)
@@ -202,12 +205,14 @@ This is separate from ordinary reply generation.
 - [~] Clarify preview-only filtering and show visible/total prepared message counts in Local AI; UI verification pending
 
 ### Reply generation
-- [x] Offline starter reply drafts
+- [D] Canned/offline starter reply interface removed by product direction; local model conversation is the primary interaction
 - [x] Natural reply style
 - [x] Friendly reply style
 - [x] Thoughtful reply style
-- [~] Complete three-alternative reply workflow (three AI/fallback alternatives can be edited in place and copied individually or together; final device UX verification pending)
+- [D] Three-alternative reply workflow removed by product direction; reply drafts remain available only when explicitly requested inside the assistant conversation
 - [~] Guarantee the latest incoming turn survives bounded prompt sampling, resolve it by timestamp even when caller rows are unsorted, and reject reply prompts when no incoming message exists (regression tests added; verification pending)
+- [~] Natural multi-turn local assistant conversation seeded with imported history and query-specific memory retrieval (PR #197; test-only CI pending)
+- [ ] Persist assistant turns and restore active chat sessions
 - [ ] Improve response quality
 - [ ] Learn user's communication style
 - [ ] Use relationship context appropriately
