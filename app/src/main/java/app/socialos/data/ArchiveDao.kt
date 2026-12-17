@@ -4,6 +4,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import app.socialos.intelligence.PersonInsightUpdatePolicy
 @Dao
 interface ArchiveDao {
  @Insert(onConflict=OnConflictStrategy.IGNORE) suspend fun insertImport(record:SourceImport):Long
@@ -67,12 +68,48 @@ interface ArchiveDao {
     if (existing != null) {
         // A user-confirmed correction or dismissed observation is authoritative.
         if (existing.origin == "user_confirmed" || existing.status != "active") return false
-        // Do not silently replace an existing machine observation with a new claim.
-        // Changed observations require an explicit review proposal in a later pass.
-        if (existing.statement != insight.statement) return false
+        if (existing.statement != insight.statement) {
+            // A changed machine observation is queued for review, never silently applied.
+            val currentEvidenceIds = evidenceForInsight(insight.insightId).map { it.messageId }
+            val proposedEvidenceIds = evidence.map { it.messageId }
+            val previousProposal = pendingUpdateForInsight(insight.insightId)
+            if (!PersonInsightUpdatePolicy.shouldCreateProposal(
+                    currentEvidenceIds,
+                    proposedEvidenceIds,
+                    previousProposal?.fingerprint
+                )
+            ) return false
+            val fingerprint = PersonInsightUpdatePolicy.fingerprint(proposedEvidenceIds)
+            savePendingPersonInsightUpdate(
+                PendingPersonInsightUpdate(
+                    insightId = insight.insightId,
+                    proposedStatement = insight.statement,
+                    confidence = insight.confidence,
+                    fingerprint = fingerprint,
+                    observedAt = insight.lastObservedAt,
+                    status = "pending"
+                )
+            )
+            deletePendingUpdateEvidence(insight.insightId)
+            savePendingPersonInsightUpdateEvidence(
+                evidence.distinctBy { it.messageId }.map {
+                    PendingPersonInsightUpdateEvidence(it.insightId, it.messageId, it.conversationKey, it.observedAt)
+                }
+            )
+            return false
+        }
+        // Same claim: refresh only its bounded evidence window and recency.
+        val combinedEvidence = (evidenceForInsight(insight.insightId) + evidence)
+            .distinctBy { it.messageId }
+            .sortedBy { it.observedAt }
+            .takeLast(50)
+        savePersonInsight(insight.copy(createdAt = existing.createdAt))
+        deleteEvidenceForInsight(insight.insightId)
+        combinedEvidence.forEach { addPersonInsightEvidence(it) }
+        return true
     }
-    savePersonInsight(if (existing == null) insight else insight.copy(createdAt = existing.createdAt))
-    evidence.distinctBy { it.messageId }.forEach { addPersonInsightEvidence(it) }
+    savePersonInsight(insight)
+    evidence.distinctBy { it.messageId }.takeLast(50).forEach { addPersonInsightEvidence(it) }
     return true
  }
  @Insert(onConflict=OnConflictStrategy.IGNORE) suspend fun addPersonInsightEvidence(evidence:PersonInsightEvidence)
