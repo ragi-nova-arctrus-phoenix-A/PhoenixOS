@@ -47,7 +47,7 @@ grep -Fq "targetSdkVersion:'35'" <<<"$BADGING" || {
 }
 
 echo "[4/5] Checking standalone ARM64 native runtime"
-NATIVE_ABIS="$(unzip -Z1 "$APK_PATH" | sed -n 's#^lib/\\([^/]*\\)/.*#\\1#p' | sort -u | paste -sd, -)"
+NATIVE_ABIS="$(unzip -Z1 "$APK_PATH" | awk -F/ '$1 == "lib" { print $2 }' | sort -u | paste -sd, -)"
 if [[ "$NATIVE_ABIS" != "arm64-v8a" ]]; then
   echo "Expected a single-ABI ARM64 APK; found native ABI set: ${NATIVE_ABIS:-none}." >&2
   exit 1
