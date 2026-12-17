@@ -15,8 +15,8 @@ android {
         // Both supported phones are 64-bit ARM; ship one complete, non-split APK
         // with only the native ABI they can execute.
         ndk { abiFilters += "arm64-v8a" }
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
