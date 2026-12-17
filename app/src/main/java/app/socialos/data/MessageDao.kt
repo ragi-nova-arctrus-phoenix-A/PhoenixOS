@@ -88,6 +88,12 @@ interface MessageDao {
     @Query("SELECT * FROM writing_style_reviews")
     suspend fun writingStyleReviews(): List<WritingStyleReview>
 
+    @Query("SELECT * FROM writing_style_profile_snapshot WHERE profileId = 1 LIMIT 1")
+    suspend fun writingStyleProfileSnapshot(): WritingStyleProfileSnapshot?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveWritingStyleProfileSnapshot(snapshot: WritingStyleProfileSnapshot)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun saveWritingStyleReview(review: WritingStyleReview)
 
