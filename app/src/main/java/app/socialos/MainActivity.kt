@@ -1863,14 +1863,13 @@ private suspend fun saveWhatsAppImport(
                 val previousAttachmentsByName = previousAttachments.mapNotNull { attachment ->
                     attachment.fileName?.let { it to attachment }
                 }.toMap()
-                val previousAttachmentNames = previousAttachmentsByName.keys
                 val currentAttachmentNames = message.attachmentFileNames.toSet()
-                val attachmentNamesChanged = previousAttachmentNames != currentAttachmentNames
-                if (attachmentNamesChanged) {
-                    // A later export is authoritative for the attachment markers on this message.
-                    // Remove stale filename pointers (and their derived observations) before adding replacements.
-                    archive.deleteAttachmentsForMessage(messageId)
-                }
+                previousAttachments
+                    .filter { it.fileName == null || it.fileName !in currentAttachmentNames }
+                    .forEach { stale ->
+                        // Remove only obsolete filename pointers; unchanged media keeps its completed analysis.
+                        archive.deleteArchivedAttachment(stale.attachmentId)
+                    }
                 message.attachmentFileNames.forEach { fileName ->
                     val extension = fileName.substringAfterLast('.', "").lowercase()
                     val mimeType = when (extension) {
@@ -1895,7 +1894,7 @@ private suspend fun saveWhatsAppImport(
                         "json" -> "application/json"
                         else -> "application/octet-stream"
                     }
-                    val existingAttachment = if (attachmentNamesChanged) null else previousAttachmentsByName[fileName]
+                    val existingAttachment = previousAttachmentsByName[fileName]
                     val zipMatch = mediaZipMatches[fileName]
                     val selectedZipHasMatch = mediaZipUri != null && zipMatch != null
                     archive.saveArchivedAttachment(
