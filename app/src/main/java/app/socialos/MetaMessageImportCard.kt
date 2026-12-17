@@ -71,6 +71,7 @@ internal fun MetaMessageImportCard(onImportComplete: suspend (String) -> Unit = 
             var failedFiles = 0
             var skippedRecords = 0
             val failures = mutableListOf<String>()
+            val analysisFailures = mutableListOf<String>()
             try {
                 uris.forEachIndexed { index, uri ->
                     status = "Importing file ${index + 1} of ${uris.size}…"
@@ -133,7 +134,7 @@ internal fun MetaMessageImportCard(onImportComplete: suspend (String) -> Unit = 
                                 } catch (cancelled: CancellationException) {
                                     throw cancelled
                                 } catch (error: Exception) {
-                                    failures += "People analysis will retry when the profile is opened: ${error.message ?: "local analysis unavailable"}"
+                                    analysisFailures += "People analysis will retry when the profile is opened: ${error.message ?: "local analysis unavailable"}"
                                 }
                             }
                             skippedRecords += parsed.skippedRecordCount
@@ -149,7 +150,8 @@ internal fun MetaMessageImportCard(onImportComplete: suspend (String) -> Unit = 
                 val duplicates = if (duplicateFiles > 0) " $duplicateFiles already-imported/duplicate file(s) ignored." else ""
                 val skipped = if (skippedRecords > 0) " $skippedRecords unsupported or incomplete record(s) skipped." else ""
                 val failed = if (failedFiles > 0) " $failedFiles file(s) could not be imported: ${failures.take(2).joinToString("; ")}" else ""
-                status = summary + duplicates + skipped + failed + " Attachments remain unimported."
+                val analysis = if (analysisFailures.isNotEmpty()) " ${analysisFailures.take(2).joinToString("; ")}" else ""
+                status = summary + duplicates + skipped + failed + analysis + " Attachments remain unimported."
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } finally {
