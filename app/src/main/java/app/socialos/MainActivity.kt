@@ -576,7 +576,7 @@ private fun PhoenixOSHome() {
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
         TopAppBar(
-            navigationIcon = { IconButton(onClick = { scope.launch { drawerState.open() } }) { Text("☰") } },
+            navigationIcon = { IconButton(onClick = { scope.launch { drawerState.open() } }, modifier = Modifier.semantics { contentDescription = "Open navigation menu" }) { Text("☰") } },
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Image(
