@@ -154,6 +154,19 @@ internal fun groupContactMessagePreviewsByLocalDate(
         .map { (date, entries) -> date to entries }
 }
 
+internal enum class PeopleListState { LOADING, ERROR, EMPTY, CONTENT }
+
+internal fun resolvePeopleListState(
+    loaded: Boolean,
+    hasError: Boolean,
+    peopleCount: Int
+): PeopleListState = when {
+    !loaded -> PeopleListState.LOADING
+    hasError -> PeopleListState.ERROR
+    peopleCount == 0 -> PeopleListState.EMPTY
+    else -> PeopleListState.CONTENT
+}
+
 internal fun filterPeopleByName(people: List<ContactIdentity>, query: String): List<ContactIdentity> {
     val normalized = query.trim()
     return if (normalized.isEmpty()) people else people.filter {
@@ -321,6 +334,8 @@ internal fun ContactsManagerCard(
             contactsLoaded = true
         }
     }
+
+    val peopleListState = resolvePeopleListState(contactsLoaded, contactsLoadError != null, contacts.size)
 
     LaunchedEffect(initialContactId, contacts) {
         val target = initialContactId?.let { id -> contacts.firstOrNull { it.contactId == id } }
@@ -525,7 +540,7 @@ internal fun ContactsManagerCard(
                 modifier = Modifier.fillMaxWidth()
             ) { Text(if (creating) "Adding…" else "Add person") }
 
-            if (!contactsLoaded) {
+            if (peopleListState == PeopleListState.LOADING) {
                 Row(
                     Modifier.fillMaxWidth().padding(vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -534,7 +549,7 @@ internal fun ContactsManagerCard(
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                     Text("Loading saved people…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-            } else if (contactsLoadError != null) {
+            } else if (peopleListState == PeopleListState.ERROR) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = MaterialTheme.shapes.medium,
@@ -547,7 +562,7 @@ internal fun ContactsManagerCard(
                         }
                     }
                 }
-            } else if (contacts.isNotEmpty()) {
+            } else if (peopleListState == PeopleListState.CONTENT) {
                 Text("Saved people · ${contacts.size}", style = MaterialTheme.typography.titleSmall)
                 OutlinedTextField(
                     value = peopleSearchQuery,
@@ -624,7 +639,7 @@ internal fun ContactsManagerCard(
                 }
             }
             AnimatedVisibility(
-                visible = contactsLoaded && contactsLoadError == null && contacts.isEmpty(),
+                visible = peopleListState == PeopleListState.EMPTY,
                 enter = fadeIn() + expandVertically(),
                 exit = fadeOut() + shrinkVertically()
             ) {
