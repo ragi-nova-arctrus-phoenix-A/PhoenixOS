@@ -104,4 +104,21 @@ class MetaMessageExportParserTest {
         )
         assertEquals("message_1", parsed.title)
     }
+
+    @Test fun rejectsFractionalAndOutOfRangeTimestampsWithoutTruncating() {
+        val parsed = MetaMessageExportParser.parse(
+            """{"messages":[
+              {"sender_name":"Alex","timestamp_ms":1700000000000,"content":"Valid integer"},
+              {"sender_name":"Alex","timestamp_ms":1.7E12,"content":"Valid exponent"},
+              {"sender_name":"Alex","timestamp_ms":1700000000000.5,"content":"Fractional number"},
+              {"sender_name":"Alex","timestamp_ms":"1700000000000.5","content":"Fractional string"},
+              {"sender_name":"Alex","timestamp_ms":9223372036854775808,"content":"Out of range"}
+            ]}""",
+            "thread"
+        )
+
+        assertEquals(2, parsed.messages.size)
+        assertEquals(listOf("Valid integer", "Valid exponent"), parsed.messages.map { it.body })
+        assertEquals(3, parsed.skippedRecordCount)
+    }
 }
