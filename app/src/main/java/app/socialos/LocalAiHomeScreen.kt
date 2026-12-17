@@ -251,7 +251,7 @@ internal fun LocalAiHomeScreen(
         ) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("▥", color = Color(0xFFFFC34D), style = MaterialTheme.typography.titleLarge)
+                    Text("▥", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleLarge)
                     Spacer(Modifier.width(10.dp))
                     Text("YOUR CONTEXT", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 }
