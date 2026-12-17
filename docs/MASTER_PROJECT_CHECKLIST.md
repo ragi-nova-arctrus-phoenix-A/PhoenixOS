@@ -736,6 +736,46 @@ This is separate from ordinary reply generation.
 - PR #197 current release-readiness cycle: corrected the app-wide Aurora Dark × Glassmorphism theme and ChatGPT-style side drawer; added destination transitions, one-time onboarding, Android splash branding, hexagonal honeycomb nodes, password-gated full local-data wipe, per-conversation AI transcript reset, and a standalone ARM64 APK verification script. APK packaging is configured as one non-split ARM64 APK for the Lava Blaze 5G and Poco C75. No APK was built in this cycle. Latest test-only CI is pending; physical installation, parsing, model inference and visual acceptance on both phones remain unverified.
 
 
+
+## Autonomous intelligence and background analysis — 18 Dec 2026
+
+This is a core product requirement, not an optional polish item. PhoenixOS should continuously build and use a useful local understanding of imported conversations without requiring the user to manually trigger or approve every ordinary observation. Autonomy must remain evidence-grounded, on-device, resumable, resource-aware and subordinate to explicit user corrections.
+
+### Autonomous intelligence loop
+- [~] Automatically analyse all linked incoming history and extract durable person-specific observations without asking the user to confirm each ordinary observation (full-history bounded-page pass and automatic evidence-backed persistence implemented; persistent resumable semantic checkpoints and device verification pending).
+- [x] Attach every machine observation to source-message evidence and enforce a minimum multi-message evidence threshold.
+- [x] Keep machine observations distinct from user-confirmed corrections; never silently overwrite confirmed wording.
+- [~] Refresh an existing machine observation when genuinely new evidence changes it, preserve its history, and avoid duplicate or stale observations (DAO refresh/history foundation implemented; incremental end-to-end validation pending).
+- [~] Make saved People-card memory available to later Local AI questions and cross-chat context retrieval (retrieval and prompt integration implemented; realistic multi-person/multi-chat evaluation pending).
+- [ ] Build a continuous observe → validate → persist → retrieve → refresh loop that runs after imports and when new archive data arrives, not only during a one-time workspace load.
+- [ ] Add versioned per-person analysis checkpoints (last processed message key, analyzer/model version, archive revision, and completion state) so interruption resumes from the last committed batch.
+- [ ] Commit checkpoint and the corresponding validated insight writes atomically; never advance a checkpoint past observations that were not persisted.
+- [ ] Add incremental re-analysis for changed/new messages and a controlled full rebuild when parser, analyzer or model versions change.
+- [ ] Make background analysis durable across app restarts with unique work per archive/person; coalesce duplicate requests and avoid parallel runs for the same person.
+- [ ] Expose compact, honest progress states (queued, analysing, paused, complete, retryable error) without blocking or obscuring the chat-first home screen.
+- [ ] Ensure cancellation, app backgrounding, process death, database lock/wipe, source deletion and re-import cannot leave corrupt or falsely-complete analysis state.
+- [ ] Serialize access to the single local model runtime; prevent simultaneous person analysis and user chat generation from resetting or interleaving model sessions.
+- [ ] Add resource-aware scheduling for 4 GB devices: bounded pages/batches, limited concurrency, cooperative yielding, memory-pressure pause/retry, and no unbounded in-memory evidence accumulation.
+- [ ] Ensure full-history analysis remains on-device and never uploads message text, extracted observations or model prompts.
+- [ ] Evaluate observation precision, recall, attribution, evidence quality, duplicate handling, stale-memory refresh and user-correction protection on realistic opt-in test archives.
+- [ ] Verify startup responsiveness, analysis resume, cancellation, battery/memory behaviour and People-card usefulness on Lava Blaze 5G (6 GB) and Poco C75 (4 GB).
+
+### Chat-first responsiveness
+- [~] Load saved conversation/contact lists and reveal the chat workspace before archive indexing and People-memory analysis; move heavy work off the Compose main thread (PR #201 implementation awaiting corrected-head CI and target-device verification).
+- [ ] Keep first-run and returning-user chat interactions responsive while background analysis is queued or running.
+- [ ] Avoid repeating a complete semantic pass on every app open; use durable checkpoints and archive revisions to skip unchanged work.
+- [ ] Verify that opening a specific person, switching screens, or sending a chat message does not cancel or duplicate required archive analysis.
+
+### Acceptance gates
+- [ ] A large imported archive never holds the startup screen while full-history analysis runs.
+- [ ] Force-stop/restart during analysis resumes from the last committed checkpoint without skipping messages or duplicating observations.
+- [ ] A newly imported chat triggers incremental analysis and its relevant People cards update automatically.
+- [ ] Subsequent questions use evidence from all matching linked chats, not merely the latest 12 messages.
+- [ ] User-confirmed corrections remain authoritative after repeated analysis and model-version changes.
+- [ ] The same person is not analysed concurrently by multiple workers, and the model runtime is not shared unsafely with active chat generation.
+- [ ] The complete flow passes test-only CI and physical-device acceptance on both target phones before release.
+
+
 ## Final consolidated implementation cycle — 17 Dec 2026
 
 The four requested implementation areas have been consolidated on the active PR #197 branch. This section records implementation state separately from device/release acceptance.
