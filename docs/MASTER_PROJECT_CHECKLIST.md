@@ -293,7 +293,7 @@ This is separate from ordinary reply generation.
 - [x] Import provenance foundation
 - [x] Temporary media safeguards
 - [ ] Secure database-key lifecycle
-- [ ] Password-protected complete data wipe
+- [~] Password-protected complete data wipe (new device-credential + typed-confirmation flow deletes the encrypted database, SQLite sidecars, wrapped key/Keystore alias and PhoenixOS-owned temporary media; test-only CI and device verification pending)
 - [ ] Per-source consent
 - [~] Per-source revocation (PR #117 adds transactional deletion with shared-message retention, message-derived evidence cleanup, sender projection refresh and explicit confirmation; PR #118 adds a pre-confirmation unique/shared-message impact preview with atomic recheck; test-only run `49815098420` passed; device verification pending)
 - [~] Per-conversation deletion (implementation added in PR #102; latest test-only CI pending)

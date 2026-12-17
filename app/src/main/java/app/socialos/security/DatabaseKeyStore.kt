@@ -25,6 +25,7 @@ object DatabaseKeyStore {
     fun commitStagedRestoredPassphrase(context: Context) = backend.commitStagedRestoredPassphrase(context)
     fun discardStagedRestoredPassphrase(context: Context) = backend.discardStagedRestoredPassphrase(context)
     fun hasStagedRestoredPassphrase(context: Context): Boolean = backend.hasStagedRestoredPassphrase(context)
+    fun deleteAfterDatabaseRemoval(context: Context) = backend.deleteAfterDatabaseRemoval(context)
 }
 
 /**
@@ -166,6 +167,32 @@ internal class DatabaseKeyStoreBackend(
     @Synchronized
     fun hasStagedRestoredPassphrase(context: Context): Boolean =
         context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE).contains(PENDING_RESTORE_VALUE)
+
+    /**
+     * Deletes the wrapped database key and Keystore wrapping alias only after the
+     * database and all SQLite sidecars have been removed by the wipe coordinator.
+     */
+    @Synchronized
+    fun deleteAfterDatabaseRemoval(context: Context) {
+        val databaseFile = context.getDatabasePath(databaseName)
+        val databaseFiles = listOf(
+            databaseFile,
+            java.io.File(databaseFile.path + "-wal"),
+            java.io.File(databaseFile.path + "-shm"),
+            java.io.File(databaseFile.path + "-journal")
+        )
+        check(databaseFiles.none { it.exists() }) {
+            "The encrypted database or a SQLite sidecar still exists; the database key was retained."
+        }
+
+        val preferencesCleared = context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        if (keyStore.containsAlias(wrappingKeyAlias)) keyStore.deleteEntry(wrappingKeyAlias)
+        check(preferencesCleared) { "The encrypted database was removed, but PhoenixOS could not clear its wrapped-key preferences." }
+    }
 
     private fun encrypt(passphrase: ByteArray, key: SecretKey): ByteArray {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")

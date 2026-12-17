@@ -40,6 +40,24 @@ class TemporaryMediaCacheCleanupTest {
         }
     }
 
+    @Test fun fullWipeCleanupRemovesAllOwnedTemporaryFilesButPreservesOtherCacheContent() {
+        val directory = Files.createTempDirectory("phoenix-full-wipe").toFile()
+        try {
+            val recentMedia = directory.resolve("phoenix-media-recent.tmp").apply { writeText("media") }
+            val recentZip = directory.resolve("phoenix-zip-import-recent.tmp").apply { writeText("zip") }
+            val unrelated = directory.resolve("user-document.tmp").apply { writeText("keep") }
+            val model = directory.resolve("local-model.bin").apply { writeText("model") }
+
+            assertEquals(2, TemporaryMediaCacheCleanup.deleteAllOwnedTemporaryFiles(directory))
+            assertTrue(!recentMedia.exists())
+            assertTrue(!recentZip.exists())
+            assertTrue(unrelated.exists())
+            assertTrue(model.exists())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     @Test fun gifSamplingUsesAtMostThreeRepresentativeTimes() {
         assertEquals(listOf(0), LocalMediaImageAnalyzer.sampledGifFrameTimes(0))
         assertEquals(listOf(0), LocalMediaImageAnalyzer.sampledGifFrameTimes(1))

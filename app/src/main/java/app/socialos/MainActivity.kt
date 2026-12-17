@@ -1489,6 +1489,9 @@ private fun PhoenixOSHome() {
                 StorageMaintenanceCard()
             }
             if (selectedSection == "Settings") item {
+                DatabaseWipeCard()
+            }
+            if (selectedSection == "Settings") item {
                 PersonContextSettingsCard()
             }
             if (selectedSection == "Settings") item {
