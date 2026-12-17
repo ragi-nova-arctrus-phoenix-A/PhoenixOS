@@ -1,13 +1,16 @@
 package app.socialos
 
-import androidx.compose.animation.animateContentSize
-
 import android.content.Context
 import java.text.DateFormat
 import java.util.Date
 
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -80,6 +83,9 @@ internal fun LocalAiHomeScreen(
     val localModelState by localModelRuntime.state.collectAsState()
     var conversations by remember { mutableStateOf<List<ArchivedConversation>>(emptyList()) }
     var contacts by remember { mutableStateOf<List<ContactIdentity>>(emptyList()) }
+    var workspaceLoading by remember { mutableStateOf(true) }
+    var workspaceLoadError by remember { mutableStateOf<String?>(null) }
+    var workspaceLoadAttempt by remember { mutableIntStateOf(0) }
     var selectedContact by remember { mutableStateOf<ContactIdentity?>(null) }
     var contactMenuOpen by remember { mutableStateOf(false) }
     var selectedConversation by remember { mutableStateOf<ArchivedConversation?>(null) }
@@ -139,13 +145,22 @@ internal fun LocalAiHomeScreen(
         replyLanguageMenuOpen = false
     }
 
-    LaunchedEffect(Unit) {
-        val loaded = DatabaseAccess.scope.withAccess {
-            val db = LocalDatabase.get(context)
-            db.archiveDao().conversations() to db.archiveDao().contacts()
+    LaunchedEffect(workspaceLoadAttempt) {
+        workspaceLoading = true
+        workspaceLoadError = null
+        try {
+            val loaded = DatabaseAccess.scope.withAccess {
+                val db = LocalDatabase.get(context)
+                db.archiveDao().conversations() to db.archiveDao().contacts()
+            }
+            conversations = loaded.first
+            contacts = loaded.second
+        } catch (error: Exception) {
+            workspaceLoadError = error.message?.takeIf { it.isNotBlank() }
+                ?: "PhoenixOS could not load your saved workspace."
+        } finally {
+            workspaceLoading = false
         }
-        conversations = loaded.first
-        contacts = loaded.second
     }
     LaunchedEffect(initialContactId, contacts) {
         val target = initialContactId?.let { id -> contacts.firstOrNull { it.contactId == id } }
@@ -257,21 +272,55 @@ internal fun LocalAiHomeScreen(
                     Spacer(Modifier.width(10.dp))
                     Text("YOUR CONTEXT", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("Recent conversations", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                        Text(conversations.size.toString(), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-                    }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("People profiles", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                        Text(contacts.size.toString(), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                AnimatedVisibility(
+                    visible = workspaceLoading,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        Text("Loading your saved conversations and people…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                Text("Counts reflect only information you have imported or added to PhoenixOS.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                AnimatedVisibility(
+                    visible = !workspaceLoading && workspaceLoadError != null,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            workspaceLoadError.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        OutlinedButton(onClick = { workspaceLoadAttempt += 1 }) {
+                            Text("Try again")
+                        }
+                    }
+                }
+                AnimatedVisibility(
+                    visible = !workspaceLoading && workspaceLoadError == null,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text("Recent conversations", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                                Text(conversations.size.toString(), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text("People profiles", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                                Text(contacts.size.toString(), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                        Text("Counts reflect only information you have imported or added to PhoenixOS.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
             }
         }
 
-        if (!setupProgress.isComplete) {
+        AnimatedVisibility(\n            visible = !workspaceLoading && workspaceLoadError == null && !setupProgress.isComplete,\n            enter = fadeIn() + expandVertically(),\n            exit = fadeOut() + shrinkVertically()\n        ) {
             Surface(
                 modifier = Modifier.fillMaxWidth().animateContentSize(),
                 shape = RoundedCornerShape(22.dp),
