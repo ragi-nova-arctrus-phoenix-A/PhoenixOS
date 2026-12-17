@@ -406,7 +406,9 @@ internal fun RelationshipMapCard(
                 if (selectedRelationshipFilter != "All" && visiblePeople.isEmpty()) {
                     Text("No people have a confirmed ${selectedRelationshipFilter.lowercase()} connection yet.", style = MaterialTheme.typography.bodySmall)
                 }
-                RelationshipNetwork(visiblePeople, mapDisplayLinks, selectedId, selectedLink, { selectedId = it; selectedLink = null }, { selectedLink = it; selectedId = null })
+                Box(Modifier.fillMaxWidth().animateContentSize()) {
+                    RelationshipNetwork(visiblePeople, mapDisplayLinks, selectedId, selectedLink, { selectedId = it; selectedLink = null }, { selectedLink = it; selectedId = null })
+                }
                 if (offPageConnectionCount > 0) {
                     Text(
                         "$offPageConnectionCount confirmed connection(s) continue to people on other map pages. Search for a connected person's name to bring them into view.",
