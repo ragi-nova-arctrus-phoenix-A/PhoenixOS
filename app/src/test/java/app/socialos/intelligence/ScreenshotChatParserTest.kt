@@ -269,7 +269,6 @@ class ScreenshotChatParserTest {
         assertEquals(ScreenshotMessageSide.OUTGOING, result.messages[1].side)
     }
 
-}
 
 
     @Test fun stitchTreatsUnicodeCanonicalFormsAsTheSameReviewedText() {
@@ -293,3 +292,4 @@ class ScreenshotChatParserTest {
         assertEquals(2, result.removedOverlapRows)
         assertEquals("Latest", result.messages.last().text)
     }
+}
