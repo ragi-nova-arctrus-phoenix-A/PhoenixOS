@@ -374,7 +374,7 @@ internal fun LocalAiHomeScreen(
             // Archive indexing and People-memory extraction continue off the UI thread.
             workspaceLoading = false
             withContext(Dispatchers.IO) {
-            if (initialContactId == null && selectedConversation == null && selectedContact == null && loaded.first.isNotEmpty()) {
+            if (loaded.first.isNotEmpty()) {
                 contextStatus = "Building local memory from all imported conversations…"
                 var indexedThisPass = 0
                 loaded.first.forEachIndexed { index, conversation ->
