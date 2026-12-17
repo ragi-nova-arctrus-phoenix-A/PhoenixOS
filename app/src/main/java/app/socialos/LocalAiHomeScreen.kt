@@ -126,6 +126,8 @@ internal fun LocalAiHomeScreen(
     var chatInput by rememberSaveable { mutableStateOf("") }
     var chatContextRevision by remember { mutableIntStateOf(-1) }
     var chatSending by remember { mutableStateOf(false) }
+    var contextDetailsExpanded by rememberSaveable { mutableStateOf(false) }
+    var personContextGeneration by remember { mutableIntStateOf(0) }
 
     val setupProgress = localAiSetupProgress(
         conversationCount = conversations.size,
@@ -299,6 +301,107 @@ internal fun LocalAiHomeScreen(
             onInitialContactConsumed()
         }
     }
+    LaunchedEffect(selectedContact?.contactId, personContextGeneration) {
+        val person = selectedContact ?: return@LaunchedEffect
+        invalidateReplyContext()
+        contextPreparationJob?.cancel()
+        val operationToken = contextPreparationGuard.begin()
+        contextPreparationJob = scope.launch {
+            preparing = true
+            contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
+            contextStatus = "Preparing $\{person.displayName}'s linked conversations and People memory…"
+            indexingProgress = "Loading linked message history…"
+            try {
+                val sourceData = DatabaseAccess.scope.withAccess {
+                    val db = LocalDatabase.get(context)
+                    db.archiveDao().linkedParticipants().filter { it.contactId == person.contactId } to
+                        db.messageDao().contextMessagesForContact(person.contactId, 1_000)
+                }
+                if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
+                val links = sourceData.first
+                val recent = sourceData.second
+                if (links.isEmpty() || recent.isEmpty()) {
+                    contextStatus = "No linked messages are available for this person yet. Check their sender links in People."
+                    return@launch
+                }
+                val keys = links.map { it.conversationKey }.distinct()
+                keys.forEachIndexed { index, key ->
+                    indexingProgress = "Indexing linked conversation $\{index + 1}/$\{keys.size}…"
+                    ConversationMemoryIndexer.indexConversation(context, key) { progress ->
+                        val stage = when (progress.stage) {
+                            ConversationMemoryIndexStage.KEYWORDS -> "Indexing topics"
+                            ConversationMemoryIndexStage.SIGNALS -> "Indexing plans and decisions"
+                        }
+                        if (contextPreparationGuard.isCurrent(operationToken)) {
+                            indexingProgress = "$\{stage} · conversation $\{index + 1}/$\{keys.size} · $\{progress.processedMessages} messages"
+                        }
+                    }
+                    if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
+                }
+                val retrievalFocus = focus.ifBlank { recent.firstOrNull { !it.isOutgoing }?.body.orEmpty() }
+                val terms = ConversationMemoryIndexer.expandQueryTerms(retrievalFocus).take(24)
+                val signals = ConversationMemoryIndexer.signalTypesForQuery(retrievalFocus)
+                val historical = DatabaseAccess.scope.withAccess {
+                    val db = LocalDatabase.get(context)
+                    val archive = db.archiveDao()
+                    val ids = keys.flatMap { key ->
+                        (if (terms.isEmpty()) emptyList() else archive.conversationMemoryEvidenceForTerms(key, terms, 16).map { it.messageId }) +
+                            (if (signals.isEmpty()) emptyList() else archive.conversationMemorySignalsForTypes(key, signals, 12).map { it.messageId })
+                    }.distinct()
+                    val allowed = links.map { it.conversationKey to it.senderLabel }.toSet()
+                    if (ids.isEmpty()) emptyList() else db.messageDao().messagesByIds(ids).filter {
+                        it.isOutgoing || (it.conversationKey to it.sender) in allowed
+                    }
+                }
+                if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
+                val selected = LocalContextEngine.build(recent + historical, retrievalFocus, maxMessages = 32, maxCharacters = 8_000)
+                val linkedLabels = links.map { it.senderLabel }.toSet()
+                val authored = recent.filter { !it.isOutgoing && it.sender in linkedLabels }
+                val drafts = withContext(Dispatchers.Default) {
+                    LocalMemoryEngine.analysePerson(person.contactId, authored, System.currentTimeMillis())
+                }
+                DatabaseAccess.scope.withAccess {
+                    LocalMemoryEngine.persistPersonMemory(
+                        LocalDatabase.get(context).archiveDao(),
+                        drafts,
+                        authored.count { it.id > 0L }
+                    )
+                }
+                val preferences = context.getSharedPreferences("phoenixos_ai", Context.MODE_PRIVATE)
+                val includePeopleMemory = PersonContextPreference.decode(
+                    if (preferences.contains(PersonContextPreference.STORAGE_KEY)) preferences.getBoolean(PersonContextPreference.STORAGE_KEY, true) else null
+                )
+                val personInsights = if (!includePeopleMemory) emptyList() else DatabaseAccess.scope.withAccess {
+                    LocalDatabase.get(context).archiveDao().promptInsightsForContact(person.contactId)
+                }
+                val media = if (selected.messages.isEmpty()) emptyList() else DatabaseAccess.scope.withAccess {
+                    LocalDatabase.get(context).archiveDao().mediaContextForMessages(selected.messages.map { it.id })
+                }
+                if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
+                contextBundle = selected.copy(
+                    mediaContext = media.distinctBy { it.attachmentId }.take(6).map {
+                        MediaContextExcerpt(it.senderLabel, it.mimeType, it.category, it.description, it.transcript)
+                    },
+                    personInsights = personInsights
+                )
+                contextStatus = "Ready · $\{selected.messages.size} messages across $\{keys.size} linked chats · $\{personInsights.size} People card memories attached."
+                contextDetailsExpanded = false
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (contextPreparationGuard.isCurrent(operationToken)) {
+                    contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
+                    contextStatus = error.message ?: "Couldn't prepare this person's linked context."
+                }
+            } finally {
+                if (contextPreparationGuard.isCurrent(operationToken)) {
+                    preparing = false
+                    contextPreparationJob = null
+                }
+            }
+        }
+    }
+
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(18.dp)
@@ -691,128 +794,11 @@ internal fun LocalAiHomeScreen(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Button(
-                    onClick = {
-                        val person = selectedContact ?: return@Button
-                        invalidateReplyContext()
-                        contextBundle = null
-                        contextPreparationJob?.cancel()
-                        val operationToken = contextPreparationGuard.begin()
-                        contextPreparationJob = scope.launch {
-                            preparing = true
-                            replyDrafts = emptyList()
-                            replyStatus = ""
-                            try {
-                                indexingProgress = "Starting local indexing…"
-                                contextStatus = "Preparing this person's linked history across chats…"
-                                val sourceData = DatabaseAccess.scope.withAccess {
-                                    val db = LocalDatabase.get(context)
-                                    db.archiveDao().linkedParticipants().filter { it.contactId == person.contactId } to
-                                        db.messageDao().contextMessagesForContact(person.contactId, 1_000)
-                                }
-                                if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
-                                val links = sourceData.first
-                                val recent = sourceData.second
-                                val retrievalFocus = focus.ifBlank { recent.firstOrNull { !it.isOutgoing }?.body.orEmpty() }
-                                val focusTerms = ConversationMemoryIndexer.expandQueryTerms(retrievalFocus).take(24)
-                                val signalTypes = ConversationMemoryIndexer.signalTypesForQuery(retrievalFocus)
-                                var indexedTotal = 0
-                                val conversationKeys = links.map { it.conversationKey }.distinct()
-                                conversationKeys.forEachIndexed { conversationIndex, key ->
-                                    if (contextPreparationGuard.isCurrent(operationToken)) {
-                                        indexingProgress = "Conversation ${conversationIndex + 1}/${conversationKeys.size}: starting…"
-                                    }
-                                    val memory = ConversationMemoryIndexer.indexConversation(context, key) { progress ->
-                                        val stage = when (progress.stage) {
-                                            ConversationMemoryIndexStage.KEYWORDS -> "Extracting keywords"
-                                            ConversationMemoryIndexStage.SIGNALS -> "Checking plans, dates and commitments"
-                                        }
-                                        if (contextPreparationGuard.isCurrent(operationToken)) {
-                                            indexingProgress = "Conversation ${conversationIndex + 1}/${conversationKeys.size}: $stage · ${progress.processedMessages} messages"
-                                        }
-                                    }
-                                    indexedTotal += memory.totalIndexed
-                                }
-                                if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
-                                val historical = DatabaseAccess.scope.withAccess {
-                                    val db = LocalDatabase.get(context)
-                                    val archive = db.archiveDao()
-                                    val historicalIds = mutableListOf<Long>()
-                                    links.map { it.conversationKey }.distinct().forEach { key ->
-                                        if (focusTerms.isNotEmpty()) {
-                                            historicalIds += archive.conversationMemoryEvidenceForTerms(key, focusTerms, 16).map { it.messageId }
-                                        }
-                                        if (signalTypes.isNotEmpty()) {
-                                            historicalIds += archive.conversationMemorySignalsForTypes(key, signalTypes, 12).map { it.messageId }
-                                        }
-                                    }
-                                    val allowedSenders = links.map { it.conversationKey to it.senderLabel }.toSet()
-                                    if (historicalIds.isEmpty()) emptyList() else
-                                        db.messageDao().messagesByIds(historicalIds.distinct()).filter {
-                                            it.isOutgoing || (it.conversationKey to it.sender) in allowedSenders
-                                        }
-                                }
-                                if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
-                                val selected = LocalContextEngine.build(recent + historical, retrievalFocus, maxMessages = 32, maxCharacters = 8_000)
-                                val linkedSenderLabels = links.map { it.senderLabel }.toSet()
-                                val authoredPersonMessages = recent.filter { !it.isOutgoing && it.sender in linkedSenderLabels }
-                                val memoryDrafts = withContext(Dispatchers.Default) {
-                                    LocalMemoryEngine.analysePerson(person.contactId, authoredPersonMessages, System.currentTimeMillis())
-                                }
-                                DatabaseAccess.scope.withAccess {
-                                    LocalMemoryEngine.persistPersonMemory(
-                                        LocalDatabase.get(context).archiveDao(),
-                                        memoryDrafts,
-                                        authoredPersonMessages.count { it.id > 0L }
-                                    )
-                                }
-                                val personPreferences = context.getSharedPreferences("phoenixos_ai", Context.MODE_PRIVATE)
-                                val includePersonContext = PersonContextPreference.decode(
-                                    if (personPreferences.contains(PersonContextPreference.STORAGE_KEY)) personPreferences.getBoolean(PersonContextPreference.STORAGE_KEY, true) else null
-                                )
-                                val personContext = if (!includePersonContext) emptyList() else DatabaseAccess.scope.withAccess {
-                                    LocalDatabase.get(context).archiveDao().promptInsightsForContact(person.contactId)
-                                }
-                                val media = if (selected.messages.isEmpty()) emptyList() else DatabaseAccess.scope.withAccess {
-                                    LocalDatabase.get(context).archiveDao().mediaContextForMessages(selected.messages.map { it.id })
-                                }
-                                if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
-                                val withMedia = selected.copy(
-                                    mediaContext = media.distinctBy { it.attachmentId }.take(6).map {
-                                        MediaContextExcerpt(it.senderLabel, it.mimeType, it.category, it.description, it.transcript)
-                                    },
-                                    personInsights = personContext
-                                )
-                                val bundle = withMedia
-                                if (contextPreparationGuard.isCurrent(operationToken)) {
-                                    showAllContextMessages = false
-                                    contextMessageQuery = ""
-                                    contextMessageDirection = ContextMessageDirection.ALL
-                                    contextBundle = bundle
-                                    contextStatus = if (bundle.messages.isEmpty()) {
-                                    "No messages found for this person. Check that their sender labels are linked in People."
-                                } else {
-                                    "Indexed " + indexedTotal + " messages across linked full histories. Prepared " + bundle.messages.size + " relevant/recent messages across " + bundle.messages.map { it.conversationKey }.distinct().size + " linked conversations."
-                                    }
-                                }
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (error: Exception) {
-                                if (contextPreparationGuard.isCurrent(operationToken)) {
-                                    contextBundle = null
-                                    contextStatus = error.message ?: "Couldn't prepare this person's conversation context."
-                                }
-                            } finally {
-                                if (contextPreparationGuard.isCurrent(operationToken)) {
-                                    preparing = false
-                                    contextPreparationJob = null
-                                }
-                            }
-                        }
-                    },
+                OutlinedButton(
+                    onClick = { personContextGeneration += 1 },
                     enabled = selectedContact != null && !preparing,
                     modifier = Modifier.fillMaxWidth()
-                ) { Text(if (preparing) "Preparing…" else "Prepare cross-chat person context") }
+                ) { Text(if (preparing) "Updating…" else "Refresh linked People memory") }
                 Button(
                     onClick = {
                         val chosen = selectedConversation ?: return@Button
