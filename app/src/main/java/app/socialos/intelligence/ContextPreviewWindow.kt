@@ -26,7 +26,7 @@ object ContextPreviewWindow {
             directionMatches && (normalized.isEmpty() ||
                 message.platform.contains(normalized, ignoreCase = true) ||
                 message.sender.contains(normalized, ignoreCase = true) ||
-                (message.isOutgoing && "You".contains(normalized, ignoreCase = true)) ||
+                (message.isOutgoing && "You".startsWith(normalized, ignoreCase = true)) ||
                 message.body.contains(normalized, ignoreCase = true))
         }
     }
