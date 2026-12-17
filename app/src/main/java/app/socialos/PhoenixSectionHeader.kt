@@ -41,7 +41,7 @@ internal fun phoenixSectionPresentation(section: String): PhoenixSectionPresenta
         "Explore the connections you have explicitly confirmed. Suggestions never become relationships automatically."
     )
     "Conversations" -> PhoenixSectionPresentation(
-        "PRIVATE ARCHIVE",
+        "CHAT ARCHIVE",
         "Conversation history",
         "Import and review supported exports stored on this device. Existing conversations remain in your archive."
     )
@@ -51,14 +51,14 @@ internal fun phoenixSectionPresentation(section: String): PhoenixSectionPresenta
         "Build a trusted writing baseline from messages you explicitly approve. A difference is a review cue, not proof of authorship."
     )
     "Settings" -> PhoenixSectionPresentation(
-        "DEVICE & PRIVACY",
+        "DEVICE CONTROLS",
         "Settings",
-        "Control your local model, appearance, storage maintenance and privacy preferences."
+        "Manage your local model, appearance and storage maintenance."
     )
     else -> PhoenixSectionPresentation(
         "PHOENIXOS",
         section,
-        "Private tools for your conversations and relationships."
+        "Tools for your conversations and relationships."
     )
 }
 
