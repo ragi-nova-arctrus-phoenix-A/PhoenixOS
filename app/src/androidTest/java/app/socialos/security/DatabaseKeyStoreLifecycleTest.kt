@@ -1,0 +1,83 @@
+package app.socialos.security
+
+import android.content.Context
+import android.util.Base64
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.security.KeyStore
+import java.util.UUID
+
+@RunWith(AndroidJUnit4::class)
+class DatabaseKeyStoreLifecycleTest {
+    @Test
+    fun wrappedDatabasePassphraseIsStableAndNeverStoredAsPlaintext() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val suffix = UUID.randomUUID().toString()
+        val preferencesName = "phoenix-key-test-$suffix"
+        val alias = "phoenix-key-test-$suffix"
+        val databaseName = "phoenix-key-test-$suffix.db"
+        val preferences = context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
+        val backend = DatabaseKeyStoreBackend(preferencesName, alias, databaseName)
+        var first: ByteArray? = null
+        var second: ByteArray? = null
+
+        try {
+            first = backend.getOrCreatePassphrase(context)
+            val wrapped = preferences.getString("wrapped_db_key", null)
+            assertNotNull(wrapped)
+            assertFalse(
+                "The SQLCipher passphrase must not be stored as a plaintext Base64 value.",
+                wrapped == Base64.encodeToString(first, Base64.NO_WRAP)
+            )
+
+            second = backend.getOrCreatePassphrase(context)
+            assertArrayEquals(first, second)
+        } finally {
+            first?.fill(0)
+            second?.fill(0)
+            preferences.edit().clear().commit()
+            KeyStore.getInstance("AndroidKeyStore").apply {
+                load(null)
+                deleteEntry(alias)
+            }
+            context.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
+    fun corruptedWrappedKeyFailsClosedInsteadOfGeneratingAReplacement() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val suffix = UUID.randomUUID().toString()
+        val preferencesName = "phoenix-key-test-$suffix"
+        val alias = "phoenix-key-test-$suffix"
+        val databaseName = "phoenix-key-test-$suffix.db"
+        val preferences = context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
+        val backend = DatabaseKeyStoreBackend(preferencesName, alias, databaseName)
+
+        try {
+            val passphrase = backend.getOrCreatePassphrase(context)
+            passphrase.fill(0)
+            assertTrue(preferences.edit().putString("wrapped_db_key", "corrupted-ciphertext").commit())
+
+            val failure = runCatching { backend.getOrCreatePassphrase(context) }.exceptionOrNull()
+
+            assertTrue(failure is DatabaseKeyUnavailableException)
+            assertEquals("corrupted-ciphertext", preferences.getString("wrapped_db_key", null))
+            assertFalse("A failed key unlock must not create a replacement database.", context.getDatabasePath(databaseName).exists())
+        } finally {
+            preferences.edit().clear().commit()
+            KeyStore.getInstance("AndroidKeyStore").apply {
+                load(null)
+                deleteEntry(alias)
+            }
+            context.deleteDatabase(databaseName)
+        }
+    }
+}
