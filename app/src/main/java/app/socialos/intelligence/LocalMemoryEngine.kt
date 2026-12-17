@@ -186,7 +186,7 @@ object LocalMemoryEngine {
         val signalTypes = ConversationMemoryIndexer.signalTypesForQuery(query)
         if (terms.isEmpty() && signalTypes.isEmpty()) return emptyList()
         val ids = LinkedHashSet<Long>()
-        val keys = conversationKeys.filter(String::isNotBlank).distinct().take(12)
+        val keys = conversationKeys.filter(String::isNotBlank).distinct()
         val perConversationLimit = (maxMessages / (keys.size.coerceAtLeast(1) * 2)).coerceAtLeast(1)
         keys.forEach { key ->
             if (terms.isNotEmpty()) {
