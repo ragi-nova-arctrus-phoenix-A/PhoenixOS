@@ -156,6 +156,8 @@ internal fun AndroidSmsBackupImportCard(onImportComplete: suspend (String) -> In
     }
 }
 
+private data class SmsImportSaveResult(val insertedMessages: Int, val importedThreads: Int, val conversationKeys: List<String>)
+
 private suspend fun saveAndroidSmsBackup(
     context: Context,
     sourceName: String,
@@ -168,6 +170,7 @@ private suspend fun saveAndroidSmsBackup(
         val messageDao = db.messageDao()
         var insertedTotal = 0
         var importedThreads = 0
+        val importedConversationKeys = mutableListOf<String>()
         db.withTransaction {
             grouped.forEach { (normalisedAddress, messages) ->
                 val address = messages.first().address
@@ -227,9 +230,10 @@ private suspend fun saveAndroidSmsBackup(
                     }
                 )
                 importedThreads++
+                importedConversationKeys += conversationKey
             }
         }
-        insertedTotal to importedThreads
+        SmsImportSaveResult(insertedTotal, importedThreads, importedConversationKeys)
     }
 }
 
