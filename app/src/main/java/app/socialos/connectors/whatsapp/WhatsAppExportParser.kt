@@ -90,6 +90,10 @@ object WhatsAppExportParser {
         RegexOption.IGNORE_CASE
     )
 
+    /** Stable message identity across exports that rename only the attached file. */
+    internal fun stableMessageBodyForReconciliation(body: String): String =
+        attachedFilePattern.replace(Normalizer.normalize(body, Normalizer.Form.NFKC), "[attachment]")
+
     private fun extractAttachmentFileNames(body: String): List<String> {
         val searchable = Normalizer.normalize(body, Normalizer.Form.NFKC)
         return attachedFilePattern.findAll(searchable)
