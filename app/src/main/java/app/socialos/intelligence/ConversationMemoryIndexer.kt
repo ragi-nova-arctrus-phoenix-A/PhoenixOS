@@ -76,7 +76,11 @@ object ConversationMemoryIndexer {
         "hai", "ho", "ki", "ka", "ke", "ko", "me", "mein", "mai", "kya", "kaise",
         "kab", "kyun", "nahi", "nahin", "haan", "han", "tum", "aap", "hum", "mera",
         "meri", "mere", "tera", "teri", "tere", "yeh", "woh", "toh", "bhi", "ab", "liye", "karte", "karti", "karta", "karna", "karne",
-        "kal", "bas", "kar", "karo", "raha", "rahi", "rahe", "main", "mujhe", "tumhe", "tumko", "aapko", "humko", "unko", "usse", "isko"
+        "kal", "bas", "kar", "karo", "raha", "rahi", "rahe", "main", "mujhe", "tumhe", "tumko", "aapko", "humko", "unko", "usse", "isko",
+        // Common Devanagari function words add noise to lexical retrieval but carry little topic meaning.
+        "और", "के", "की", "का", "को", "में", "से", "पर", "यह", "वह", "है", "हैं", "था", "थी", "थे",
+        "मैं", "हम", "तुम", "आप", "नहीं", "भी", "तो", "जो", "क्या", "कैसे", "कब", "क्यों", "लिए",
+        "कर", "करें", "करना", "रहा", "रही", "रहे", "इस", "उस", "उन", "अपना", "अपनी", "अपने", "हुआ", "हुई", "हुए", "होना", "होगा", "करता", "करती", "करते", "जैसे", "जैसा", "जैसी", "तक", "जब", "जहां", "कहाँ", "किस", "किसी", "सब", "कुछ", "बहुत", "बारे"
     )
 
     /**

@@ -172,6 +172,42 @@ class ConversationMemoryIndexerTest {
         assertTrue(ConversationMemoryIndexer.expandQueryTerms("x".repeat(4_000)).isEmpty())
     }
 
+    @Test fun ignoresCommonHindiFunctionWordsDuringIndexingAndQueryExpansion() {
+        val terms = ConversationMemoryIndexer.extractTerms("मैं और आप कल के लिए यात्रा की योजना बना रहे हैं")
+        assertTrue(terms.contains("यात्रा"))
+        assertTrue(terms.contains("योजना"))
+        assertFalse(terms.contains("मैं"))
+        assertFalse(terms.contains("और"))
+        assertFalse(terms.contains("लिए"))
+        assertFalse(terms.contains("रहे"))
+        assertFalse(terms.contains("नहीं"))
+
+        val expanded = ConversationMemoryIndexer.expandQueryTerms("हम कल के लिए यात्रा की योजना बनाएं")
+        assertTrue(expanded.contains("यात्रा"))
+        assertTrue(expanded.contains("योजना"))
+        assertFalse(expanded.contains("हम"))
+        assertFalse(expanded.contains("लिए"))
+        assertFalse(expanded.contains("क्या"))
+        assertFalse(expanded.contains("क्यों"))
+    }
+
+    @Test fun filtersAdditionalHindiPronounsAndFunctionWordsButKeepsTopicTerms() {
+        val terms = ConversationMemoryIndexer.extractTerms("इस यात्रा में अपने दोस्तों के साथ बहुत कुछ हुआ")
+        assertTrue(terms.contains("यात्रा"))
+        assertTrue(terms.contains("दोस्तों"))
+        assertFalse(terms.contains("इस"))
+        assertFalse(terms.contains("अपने"))
+        assertFalse(terms.contains("बहुत"))
+        assertFalse(terms.contains("कुछ"))
+        assertFalse(terms.contains("हुआ"))
+
+        val expanded = ConversationMemoryIndexer.expandQueryTerms("उस यात्रा के बारे में कुछ बताओ")
+        assertTrue(expanded.contains("यात्रा"))
+        assertFalse(expanded.contains("उस"))
+        assertFalse(expanded.contains("कुछ"))
+        assertFalse(expanded.contains("बारे"))
+    }
+
     @Test fun ignoresNumericNoiseAndShortTokens() {
         val terms = ConversationMemoryIndexer.extractTerms("ok 123 45 x2 plan 2026")
         assertFalse(terms.contains("123"))
