@@ -171,8 +171,35 @@ internal fun LocalAiHomeScreen(
             conversations = loaded.first
             contacts = loaded.second
             if (selectedConversation == null && selectedContact == null && loaded.first.isNotEmpty()) {
-                selectedConversation = loaded.first.first()
-                contextStatus = "Latest imported chat selected. Prepare its context to generate AI replies."
+                val newest = loaded.first.first()
+                selectedConversation = newest
+                contextStatus = "Preparing the latest imported chat for local AI…"
+                val recent = DatabaseAccess.scope.withAccess {
+                    LocalDatabase.get(context).messageDao().contextMessages(newest.conversationKey, 120)
+                }
+                val retrievalFocus = recent.firstOrNull { !it.isOutgoing }?.body.orEmpty()
+                val prepared = withContext(Dispatchers.Default) {
+                    LocalContextEngine.build(
+                        recent,
+                        retrievalFocus,
+                        maxMessages = 32,
+                        maxCharacters = 8_000
+                    )
+                }
+                val media = if (prepared.messages.isEmpty()) emptyList() else DatabaseAccess.scope.withAccess {
+                    LocalDatabase.get(context).archiveDao().mediaContextForMessages(prepared.messages.map { it.id })
+                }
+                contextBundle = prepared.copy(
+                    mediaContext = media.distinctBy { it.attachmentId }.take(6).map {
+                        MediaContextExcerpt(it.senderLabel, it.mimeType, it.category, it.description, it.transcript)
+                    },
+                    personInsights = emptyList()
+                )
+                contextStatus = if (prepared.messages.isEmpty()) {
+                    "The latest chat has no usable messages yet."
+                } else {
+                    "Latest chat ready · ${prepared.messages.size} recent messages prepared for local AI."
+                }
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
