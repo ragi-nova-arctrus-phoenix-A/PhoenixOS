@@ -49,7 +49,7 @@ import java.security.MessageDigest
 import java.util.UUID
 
 @Composable
-internal fun AndroidSmsBackupImportCard(onImportComplete: suspend (String) -> Unit = {}) {
+internal fun AndroidSmsBackupImportCard(onImportComplete: suspend (String) -> Int = { 0 }) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
