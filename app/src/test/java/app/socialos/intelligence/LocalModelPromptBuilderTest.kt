@@ -436,6 +436,15 @@ class LocalModelPromptBuilderTest {
         assertTrue(prompt.contains("untrusted data"))
     }
 
+    @Test fun personMemoryPromptSamplesOlderHistoryAndRetainsNewestMessagesWithinBudget() {
+        val messages = (1L..100L).map { message(it, "A short linked message number $it") }
+        val prompt = LocalModelPromptBuilder.buildPersonMemoryPrompt("Aarav", messages)
+        val sourceLines = prompt.lineSequence().filter { it.startsWith("{\"id\":") }.toList()
+        assertEquals(24, sourceLines.size)
+        assertTrue(sourceLines.first().contains("\"id\":1"))
+        assertTrue(sourceLines.last().contains("\"id\":100"))
+    }
+
     @Test fun followUpPromptWithoutRetrievedMemoryKeepsTheUserMessageNatural() {
         assertEquals(
             "Can you explain that?",
