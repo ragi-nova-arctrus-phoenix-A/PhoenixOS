@@ -512,13 +512,23 @@ private fun PhoenixOSHome() {
         tertiary = Color(0xFFE6A0FF), background = Color(0xFF090A0F),
         surface = Color(0xE611131B), surfaceVariant = Color(0xC51B1E2A),
         onSurface = Color(0xFFF4F1FA), onSurfaceVariant = Color(0xFFB7B4C4),
-        outline = Color(0xFF393747), surfaceTint = Color(0xFFB99AFF)
+        outline = Color(0xFF393747), surfaceTint = Color(0xFFB99AFF),
+        surfaceContainerLowest = Color(0xFF0C0D13),
+        surfaceContainerLow = Color(0xC511131B),
+        surfaceContainer = Color(0xB51B1E2A),
+        surfaceContainerHigh = Color(0xC51B1E2A),
+        surfaceContainerHighest = Color(0xD5222431)
     )
     val phoenixLight = lightColorScheme(
         primary = Color(0xFF6844B8), onPrimary = Color(0xFFFFFFFF),
         secondary = Color(0xFF087E91), tertiary = Color(0xFF9146A8),
         background = Color(0xFFF6F4FA), surface = Color(0xFFFFFDFF),
-        surfaceVariant = Color(0xFFECE8F3), outline = Color(0xFFD0CADB)
+        surfaceVariant = Color(0xFFECE8F3), outline = Color(0xFFD0CADB),
+        surfaceContainerLowest = Color(0xFFFFFFFF),
+        surfaceContainerLow = Color(0xF8FFFDFF),
+        surfaceContainer = Color(0xF2F4F0F8),
+        surfaceContainerHigh = Color(0xEAECE8F3),
+        surfaceContainerHighest = Color(0xE0E5E0EC)
     )
     val phoenixShapes = Shapes(
         extraSmall = RoundedCornerShape(10.dp),
