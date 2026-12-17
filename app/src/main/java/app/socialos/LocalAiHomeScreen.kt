@@ -334,7 +334,11 @@ internal fun LocalAiHomeScreen(
             }
         }
 
-        AnimatedVisibility(\n            visible = !workspaceLoading && workspaceLoadError == null && !setupProgress.isComplete,\n            enter = fadeIn() + expandVertically(),\n            exit = fadeOut() + shrinkVertically()\n        ) {
+        AnimatedVisibility(
+            visible = !workspaceLoading && workspaceLoadError == null && !setupProgress.isComplete,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically()
+        ) {
             Surface(
                 modifier = Modifier.fillMaxWidth().animateContentSize(),
                 shape = RoundedCornerShape(22.dp),
