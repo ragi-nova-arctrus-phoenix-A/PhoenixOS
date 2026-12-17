@@ -450,6 +450,17 @@ internal fun LocalAiHomeScreen(
                         val matchingConversations = conversations.filter {
                             it.displayLabel.contains(conversationSearch.trim(), ignoreCase = true)
                         }
+                        DropdownMenuItem(
+                            text = { Text("${matchingConversations.size} of ${conversations.size} conversations") },
+                            onClick = { conversationSearch = "" },
+                            enabled = false
+                        )
+                        if (conversationSearch.isNotBlank()) {
+                            DropdownMenuItem(
+                                text = { Text("Clear search") },
+                                onClick = { conversationSearch = "" }
+                            )
+                        }
                         if (matchingConversations.isEmpty()) {
                             DropdownMenuItem(text = { Text("No matching conversations") }, onClick = { conversationSearch = "" }, enabled = false)
                         }
@@ -499,6 +510,17 @@ internal fun LocalAiHomeScreen(
                         )
                         val matchingContacts = contacts.filter {
                             it.displayName.contains(contactSearch.trim(), ignoreCase = true)
+                        }
+                        DropdownMenuItem(
+                            text = { Text("${matchingContacts.size} of ${contacts.size} people") },
+                            onClick = { contactSearch = "" },
+                            enabled = false
+                        )
+                        if (contactSearch.isNotBlank()) {
+                            DropdownMenuItem(
+                                text = { Text("Clear search") },
+                                onClick = { contactSearch = "" }
+                            )
                         }
                         if (matchingContacts.isEmpty()) {
                             DropdownMenuItem(text = { Text("No matching people") }, onClick = { contactSearch = "" }, enabled = false)
