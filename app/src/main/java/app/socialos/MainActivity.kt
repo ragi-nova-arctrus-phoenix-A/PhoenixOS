@@ -1488,6 +1488,7 @@ private fun PhoenixOSHome() {
             if (selectedSection == "People") item { VCardImportCard() }
             if (selectedSection == "People") item {
                 ContactsManagerCard(
+                    localModelRuntime = localModelRuntime,
                     initialContactId = requestedProfileId,
                     onProfileOpened = { requestedProfileId = null },
                     onOpenLocalAiForPerson = { contactId ->
