@@ -188,23 +188,52 @@ internal fun LocalAiHomeScreen(
             if (selectedConversation == null && selectedContact == null && loaded.first.isNotEmpty()) {
                 val newest = loaded.first.first()
                 selectedConversation = newest
-                contextStatus = "Preparing the latest imported chat for local AI…"
+                contextStatus = "Building local memory from the imported history…"
+                val memoryIndex = ConversationMemoryIndexer.indexConversation(context, newest.conversationKey) { progress ->
+                    val stage = when (progress.stage) {
+                        ConversationMemoryIndexStage.KEYWORDS -> "Indexing conversation topics"
+                        ConversationMemoryIndexStage.SIGNALS -> "Indexing plans, decisions, preferences and milestones"
+                    }
+                    contextStatus = "${stage} · ${progress.processedMessages} messages"
+                }
                 val recent = DatabaseAccess.scope.withAccess {
                     LocalDatabase.get(context).messageDao().contextMessages(newest.conversationKey, 120)
                 }
-                val retrievalFocus = recent.firstOrNull { !it.isOutgoing }?.body.orEmpty()
+                val retrievalFocus = recent.firstOrNull { !it.isOutgoing }?.body
+                    ?: recent.firstOrNull()?.body.orEmpty()
+                val queryTerms = ConversationMemoryIndexer.expandQueryTerms(retrievalFocus).take(24)
+                val querySignals = ConversationMemoryIndexer.signalTypesForQuery(retrievalFocus)
+                val historical = DatabaseAccess.scope.withAccess {
+                    val db = LocalDatabase.get(context)
+                    val keywordEvidence = if (queryTerms.isEmpty()) emptyList() else
+                        db.archiveDao().conversationMemoryEvidenceForTerms(newest.conversationKey, queryTerms, 32)
+                    val eventEvidence = if (querySignals.isEmpty()) emptyList() else
+                        db.archiveDao().conversationMemorySignalsForTypes(newest.conversationKey, querySignals, 24)
+                    val ids = (keywordEvidence.map { it.messageId } + eventEvidence.map { it.messageId }).distinct()
+                    if (ids.isEmpty()) emptyList() else db.messageDao().messagesByIds(ids)
+                }
                 val prepared = withContext(Dispatchers.Default) {
                     LocalContextEngine.build(
-                        recent,
+                        recent + historical,
                         retrievalFocus,
                         maxMessages = 32,
                         maxCharacters = 8_000
                     )
                 }
                 val linkedPeople = loaded.third.filter { it.conversationKey == newest.conversationKey }
+                    .distinctBy { it.contactId }
+                val personHistories = DatabaseAccess.scope.withAccess {
+                    val db = LocalDatabase.get(context)
+                    linkedPeople.map { person ->
+                        val senderLabels = loaded.third.filter { it.contactId == person.contactId }
+                            .map { it.senderLabel }.toSet()
+                        val authored = db.messageDao().contextMessagesForContact(person.contactId, 1_000)
+                            .filter { !it.isOutgoing && it.sender in senderLabels }
+                        person to authored
+                    }
+                }
                 val memoryDrafts = withContext(Dispatchers.Default) {
-                    linkedPeople.flatMap { person ->
-                        val authored = recent.filter { !it.isOutgoing && it.sender == person.senderLabel }
+                    personHistories.flatMap { (person, authored) ->
                         LocalMemoryEngine.analysePerson(person.contactId, authored, System.currentTimeMillis())
                     }
                 }
@@ -213,7 +242,7 @@ internal fun LocalAiHomeScreen(
                         LocalMemoryEngine.persistPersonMemory(
                             LocalDatabase.get(context).archiveDao(),
                             memoryDrafts,
-                            recent.count { !it.isOutgoing && it.id > 0L }
+                            personHistories.sumOf { it.second.size }
                         )
                     }
                 }
@@ -237,7 +266,7 @@ internal fun LocalAiHomeScreen(
                 contextStatus = if (prepared.messages.isEmpty()) {
                     "The latest chat has no usable messages yet."
                 } else {
-                    "Latest chat ready · ${prepared.messages.size} recent messages prepared for local AI."
+                    "Latest chat ready · ${memoryIndex.totalIndexed} messages indexed, ${prepared.messages.size} relevant/recent messages prepared for local AI."
                 }
             }
         } catch (cancelled: CancellationException) {
