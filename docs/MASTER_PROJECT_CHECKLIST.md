@@ -760,6 +760,15 @@ This is a core product requirement, not an optional polish item. PhoenixOS shoul
 - [ ] Evaluate observation precision, recall, attribution, evidence quality, duplicate handling, stale-memory refresh and user-correction protection on realistic opt-in test archives.
 - [ ] Verify startup responsiveness, analysis resume, cancellation, battery/memory behaviour and People-card usefulness on Lava Blaze 5G (6 GB) and Poco C75 (4 GB).
 
+### Local AI answer quality
+- [~] Route each user question toward the right response shape (direct fact, explanation, comparison, timeline, analysis or ready-to-send draft) instead of defaulting to generic summaries (deterministic prompt routing added; real-model quality evaluation pending).
+- [~] Strengthen prompt instructions to answer the exact question first, use concrete source attribution, combine relevant cross-chat evidence, and avoid filler or canned advice (prompt and regression tests added; on-device evaluation pending).
+- [~] Preserve useful context in prompts: longer evidence excerpts, more attributed People memories, prior-turn continuity and multiple relevant media notes within the local model budget (prompt expansion added; token-budget/device validation pending).
+- [ ] Build a representative offline evaluation set covering factual recall, dates/plans, cross-person comparisons, Hinglish understanding with English answers, nuanced follow-ups, reply drafting and insufficient/conflicting evidence.
+- [ ] Measure answer relevance, factual grounding, attribution, hallucination rate, completeness and latency on the actual selected local model; do not treat prompt changes as proof of model capability.
+- [ ] If the selected 0.6B model remains inadequate after prompt/retrieval improvements, benchmark a compatible stronger quantised on-device model against both target phones before changing the default.
+- [ ] Ensure generated answers do not present inferred emotions, motives or relationship status as facts and do not expose one person's private conversation in another person's scope.
+
 ### Chat-first responsiveness
 - [~] Load saved conversation/contact lists and reveal the chat workspace before archive indexing and People-memory analysis; move heavy work off the Compose main thread (PR #201 implementation awaiting corrected-head CI and target-device verification).
 - [ ] Keep first-run and returning-user chat interactions responsive while background analysis is queued or running.
