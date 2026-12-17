@@ -129,6 +129,7 @@ internal fun LocalAiHomeScreen(
     var chatSending by remember { mutableStateOf(false) }
     var chatGenerationJob by remember { mutableStateOf<Job?>(null) }
     var loadedChatSessionId by remember { mutableStateOf<String?>(null) }
+    var autoBriefedSessionId by remember { mutableStateOf<String?>(null) }
     var showSourceDetails by rememberSaveable { mutableStateOf(false) }
     var contextControlsExpanded by rememberSaveable { mutableStateOf(false) }
     var personContextGeneration by remember { mutableIntStateOf(0) }
@@ -203,6 +204,58 @@ internal fun LocalAiHomeScreen(
             throw cancelled
         } catch (_: Exception) {
             loadedChatSessionId = chatSessionId
+        }
+    }
+
+
+    LaunchedEffect(chatSessionId, contextBundle, localModelState.ready, loadedChatSessionId, preparing) {
+        val person = selectedContact ?: return@LaunchedEffect
+        val bundle = contextBundle ?: return@LaunchedEffect
+        if (!localModelState.ready || preparing || loadedChatSessionId != chatSessionId ||
+            bundle.messages.isEmpty() || chatMessages.isNotEmpty() || chatSending ||
+            autoBriefedSessionId == chatSessionId
+        ) return@LaunchedEffect
+        autoBriefedSessionId = chatSessionId
+        chatSending = true
+        chatGenerationJob = scope.launch {
+            try {
+                localModelRuntime.resetConversation()
+                val briefingContext = LocalContextEngine.build(
+                    bundle.messages,
+                    "important plans, shared topics, communication preferences and recent changes",
+                    maxMessages = 24,
+                    maxCharacters = 6_000
+                )
+                localModelRuntime.generate(
+                    LocalModelPromptBuilder.buildAssistantContextPrompt(
+                        messages = briefingContext.messages,
+                        userMessage = "Give me a short, kind, practical overview of my conversations with ${person.displayName}. Organise what we usually talk about, any clearly evidenced plans or promises that may need follow-up, and any explicit communication preferences. Separate confirmed facts from uncertain possibilities. Do not guess their feelings or intentions. End with at most two useful next steps, and say when there is not enough evidence.",
+                        focus = "people relationship overview and useful follow-ups",
+                        mediaContext = bundle.mediaContext,
+                        personInsights = bundle.personInsights,
+                        styleProfile = styleProfile,
+                        replyLanguage = replyLanguage
+                    )
+                )
+                val answer = localModelRuntime.state.value.response.trim()
+                if (answer.isNotBlank()) {
+                    chatMessages = listOf(LocalAiChatMessage(isUser = false, text = answer))
+                    DatabaseAccess.scope.withAccess {
+                        val archive = LocalDatabase.get(context).archiveDao()
+                        archive.touchLocalAiChatSession(chatSessionId, chatScopeType, chatScopeLabel, System.currentTimeMillis())
+                        archive.insertLocalAiChatTurn(
+                            LocalAiChatTurn(sessionId = chatSessionId, turnIndex = 0, isUser = false, content = answer, createdAt = System.currentTimeMillis())
+                        )
+                    }
+                    chatContextRevision = replyContextRevision
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                chatMessages = listOf(LocalAiChatMessage(isUser = false, text = "I have your linked conversations ready, but couldn't prepare the overview: ${error.message ?: "local analysis failed"}. You can still ask me anything."))
+            } finally {
+                chatSending = false
+            }
         }
     }
 
