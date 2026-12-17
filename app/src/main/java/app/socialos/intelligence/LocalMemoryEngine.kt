@@ -90,13 +90,15 @@ object LocalMemoryEngine {
         val signalTypes = ConversationMemoryIndexer.signalTypesForQuery(query)
         if (terms.isEmpty() && signalTypes.isEmpty()) return emptyList()
         val ids = LinkedHashSet<Long>()
-        conversationKeys.filter(String::isNotBlank).distinct().take(12).forEach { key ->
+        val keys = conversationKeys.filter(String::isNotBlank).distinct().take(12)
+        val perConversationLimit = (maxMessages / (keys.size.coerceAtLeast(1) * 2)).coerceAtLeast(1)
+        keys.forEach { key ->
             if (terms.isNotEmpty()) {
-                archiveDao.conversationMemoryEvidenceForTerms(key, terms, maxMessages)
+                archiveDao.conversationMemoryEvidenceForTerms(key, terms, perConversationLimit)
                     .forEach { ids += it.messageId }
             }
             if (signalTypes.isNotEmpty()) {
-                archiveDao.conversationMemorySignalsForTypes(key, signalTypes, maxMessages)
+                archiveDao.conversationMemorySignalsForTypes(key, signalTypes, perConversationLimit)
                     .forEach { ids += it.messageId }
             }
         }
