@@ -10,6 +10,7 @@ import java.util.Locale
 object LocalPersonInsightAnalyzer {
     // Keep persisted evidence bounded while retaining the newest examples.
     private const val MAX_EVIDENCE_PER_INSIGHT = 50
+    private const val MAX_MESSAGE_CHARS_FOR_ANALYSIS = 4_000
 
     private data class Topic(val key: String, val label: String, val terms: Set<String>)
 
@@ -53,7 +54,7 @@ object LocalPersonInsightAnalyzer {
         // Tokenize once using locale-independent casing; topic matching must not
         // change when a device uses locale-specific rules such as Turkish dotted I.
         val tokenized = authored.map { message ->
-            message to message.body.lowercase(Locale.ROOT)
+            message to message.body.take(MAX_MESSAGE_CHARS_FOR_ANALYSIS).lowercase(Locale.ROOT)
                 .split(wordSeparator)
                 .filter(String::isNotBlank)
                 .toSet()
