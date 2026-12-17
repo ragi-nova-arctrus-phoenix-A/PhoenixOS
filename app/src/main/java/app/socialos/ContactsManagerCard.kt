@@ -1035,7 +1035,10 @@ internal fun ContactsManagerCard(
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 ProfileStat("Linked chats", pattern.linkedConversationCount.toString(), Modifier.weight(1f))
-                                ProfileStat("Active days", pattern.personActiveDayCount.toString(), Modifier.weight(1f))
+                                ProfileStat("Their days", pattern.personActiveDayCount.toString(), Modifier.weight(1f))
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ProfileStat("Your days", pattern.userActiveDayCount.toString(), Modifier.weight(1f))
                                 ProfileStat("Longest", "${pattern.longestPersonMessageWords} words", Modifier.weight(1f))
                             }
                             Text("Counts use the recent linked-message sample; days are UTC calendar-day buckets. These are observable message statistics, not personality, mood, intent or identity conclusions.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
