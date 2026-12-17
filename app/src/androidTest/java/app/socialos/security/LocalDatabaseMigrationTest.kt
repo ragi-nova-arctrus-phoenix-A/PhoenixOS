@@ -135,6 +135,31 @@ class LocalDatabaseMigrationTest {
 
 
     @Test
+    fun writingStyleProfileSnapshotMigrationCreatesAggregateOnlyCache() {
+        val dbHelper = helper(15) { }
+        try {
+            val db = dbHelper.writableDatabase
+            LocalDatabase.MIGRATION_15_16.migrate(db)
+            db.execSQL("INSERT INTO writing_style_profile_snapshot VALUES (1,40,8,25,10,5,15,30,20,'fingerprint',1234)")
+            db.query("SELECT messageCount,averageWords,sourceFingerprint,updatedAt FROM writing_style_profile_snapshot WHERE profileId=1").use {
+                assertTrue(it.moveToFirst())
+                assertEquals(40, it.getInt(0))
+                assertEquals(8, it.getInt(1))
+                assertEquals("fingerprint", it.getString(2))
+                assertEquals(1234L, it.getLong(3))
+            }
+            db.query("PRAGMA table_info(writing_style_profile_snapshot)").use { cursor ->
+                val columns = mutableSetOf<String>()
+                while (cursor.moveToNext()) columns += cursor.getString(1)
+                assertTrue(columns.contains("sourceFingerprint"))
+                assertFalse(columns.any { it.equals("messageBody", ignoreCase = true) })
+            }
+        } finally {
+            dbHelper.close()
+        }
+    }
+
+    @Test
     fun writingStyleReviewMigrationCreatesMessageLinkedDecisionLedger() {
         val dbHelper = helper(13) { db ->
             db.execSQL("CREATE TABLE social_messages (id INTEGER NOT NULL PRIMARY KEY, conversationKey TEXT NOT NULL)")
