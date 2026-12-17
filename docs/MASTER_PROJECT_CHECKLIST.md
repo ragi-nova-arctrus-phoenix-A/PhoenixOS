@@ -17,6 +17,7 @@
 - [~] Final navigation structure and transitions (five primary destinations are now directly accessible from the bottom bar; final responsive/device verification remains pending)
 - [ ] Final Local AI conversation interface
 - [ ] Unified visual language across every screen
+- [~] Shared theme-aware section introductions for People, Relationship Map, Conversations, Communication Profile and Settings; Local AI hero/context surfaces now use theme colour roles (test-only CI and device visual verification pending)
 - [ ] Full coordinated UI redesign to match the approved mockup
 - [ ] Consistent navigation behaviour on phone and larger screens
 
