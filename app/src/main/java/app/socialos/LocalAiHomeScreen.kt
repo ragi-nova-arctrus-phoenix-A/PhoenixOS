@@ -1106,13 +1106,21 @@ internal fun LocalAiHomeScreen(
                                 val firstTurnForContext = chatContextRevision != replyContextRevision
                                 scope.launch {
                                     try {
-                                        val conversationKeys = if (selectedContact != null) bundle.messages.map { it.conversationKey }.distinct() else (listOfNotNull(selectedConversation?.conversationKey) + conversations.map { it.conversationKey }).distinct()
                                         val retrievedMessages = DatabaseAccess.scope.withAccess {
                                             val db = LocalDatabase.get(context)
+                                            val conversationKeys = if (selectedContact != null) {
+                                                bundle.messages.map { it.conversationKey } +
+                                                    db.archiveDao().linkedParticipants()
+                                                        .filter { it.contactId == selectedContact?.contactId }
+                                                        .map { it.conversationKey }
+                                            } else {
+                                                listOfNotNull(selectedConversation?.conversationKey) +
+                                                    conversations.map { it.conversationKey }
+                                            }
                                             LocalMemoryEngine.retrieveRelevantMessages(
                                                 archiveDao = db.archiveDao(),
                                                 messageDao = db.messageDao(),
-                                                conversationKeys = conversationKeys,
+                                                conversationKeys = conversationKeys.distinct(),
                                                 query = question,
                                                 maxMessages = 24
                                             )
