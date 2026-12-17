@@ -200,6 +200,42 @@ class WritingStyleDeviationAnalyzerTest {
     }
 
     @Test
+    fun baselineDeduplicatesPersistedRowsUsingNewestTimestampAndLaterTieBreak() {
+        val baseline = messages(40) { "ordinary trusted baseline message" }.mapIndexed { index, message ->
+            message.copy(id = index + 1L, receivedAt = index.toLong())
+        }
+        val staleDuplicate = baseline.first().copy(body = "STALE DIFFERENT STYLE!!!", receivedAt = -1L)
+        val newestDuplicate = baseline.first().copy(body = "ordinary trusted baseline message", receivedAt = 0L)
+        val laterEqualTimestampDuplicate = baseline.first().copy(
+            body = "ordinary trusted baseline message",
+            receivedAt = 0L
+        )
+        val sample = messages(8) { "ordinary trusted baseline message" }
+        val result = WritingStyleDeviationAnalyzer.compare(
+            baseline + staleDuplicate + newestDuplicate + laterEqualTimestampDuplicate,
+            sample
+        )
+
+        assertNotNull(result)
+        assertEquals(40, result!!.baselineMessageCount)
+        assertEquals(0, result.differenceScore)
+    }
+
+    @Test
+    fun baselineKeepsDistinctUnsavedRowsWithoutStableIds() {
+        val persisted = messages(30) { "ordinary trusted baseline message" }
+        val unsaved = listOf(
+            messages(1) { "ordinary trusted baseline message" }.single().copy(id = 0L),
+            messages(1) { "ordinary trusted baseline message" }.single().copy(id = 0L)
+        )
+        val sample = messages(8) { "ordinary trusted baseline message" }
+        val result = WritingStyleDeviationAnalyzer.compare(persisted + unsaved, sample)
+
+        assertNotNull(result)
+        assertEquals(32, result!!.baselineMessageCount)
+    }
+
+    @Test
     fun sampleDeduplicatesPersistedRowsUsingNewestTimestampAndLaterTieBreak() {
         val baseline = messages(40) { "ordinary trusted baseline message" }
         val sample = messages(8) { "ordinary trusted baseline message" }.mapIndexed { index, message ->
