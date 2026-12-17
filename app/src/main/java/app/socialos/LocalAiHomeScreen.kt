@@ -177,7 +177,11 @@ internal fun LocalAiHomeScreen(
         try {
             val loaded = DatabaseAccess.scope.withAccess {
                 val db = LocalDatabase.get(context)
-                db.archiveDao().conversations() to db.archiveDao().contacts()
+                Triple(
+                    db.archiveDao().conversations(),
+                    db.archiveDao().contacts(),
+                    db.archiveDao().linkedParticipants()
+                )
             }
             conversations = loaded.first
             contacts = loaded.second
@@ -197,6 +201,30 @@ internal fun LocalAiHomeScreen(
                         maxCharacters = 8_000
                     )
                 }
+                val linkedPeople = loaded.third.filter { it.conversationKey == newest.conversationKey }
+                val memoryDrafts = withContext(Dispatchers.Default) {
+                    linkedPeople.flatMap { person ->
+                        val authored = recent.filter { !it.isOutgoing && it.sender == person.senderLabel }
+                        LocalMemoryEngine.analysePerson(person.contactId, authored, System.currentTimeMillis())
+                    }
+                }
+                if (memoryDrafts.isNotEmpty()) {
+                    DatabaseAccess.scope.withAccess {
+                        LocalMemoryEngine.persistPersonMemory(
+                            LocalDatabase.get(context).archiveDao(),
+                            memoryDrafts,
+                            recent.count { !it.isOutgoing && it.id > 0L }
+                        )
+                    }
+                }
+                val personMemory = if (linkedPeople.isEmpty()) emptyList() else DatabaseAccess.scope.withAccess {
+                    val archive = LocalDatabase.get(context).archiveDao()
+                    linkedPeople.flatMap { person ->
+                        archive.promptInsightsForContact(person.contactId).map { insight ->
+                            LocalMemoryEngine.promptContextLine(person.contactName, insight)
+                        }
+                    }.filter { it.statement.isNotBlank() }.distinctBy { it.statement }.take(12)
+                }
                 val media = if (prepared.messages.isEmpty()) emptyList() else DatabaseAccess.scope.withAccess {
                     LocalDatabase.get(context).archiveDao().mediaContextForMessages(prepared.messages.map { it.id })
                 }
@@ -204,7 +232,7 @@ internal fun LocalAiHomeScreen(
                     mediaContext = media.distinctBy { it.attachmentId }.take(6).map {
                         MediaContextExcerpt(it.senderLabel, it.mimeType, it.category, it.description, it.transcript)
                     },
-                    personInsights = emptyList()
+                    personInsights = personMemory
                 )
                 contextStatus = if (prepared.messages.isEmpty()) {
                     "The latest chat has no usable messages yet."
