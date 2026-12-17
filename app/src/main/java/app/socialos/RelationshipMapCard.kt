@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -540,10 +541,9 @@ internal fun RelationshipMapCard(
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    LegendDot(MaterialTheme.colorScheme.primary, "You")
+                    LegendDot(MaterialTheme.colorScheme.primary, "You / map centre")
                     LegendDot(MaterialTheme.colorScheme.secondary, "People")
-                    LegendDot(MaterialTheme.colorScheme.tertiary, "Confirmed link")
-                    LegendDot(MaterialTheme.colorScheme.outline, "AI-inferred: not available yet")
+                    LegendDot(MaterialTheme.colorScheme.tertiary, "Confirmed person-to-person link")
                 }
                 HorizontalDivider()
                 Text("Confirmed connections · ${relationshipMapConfirmedConnectionCount(people, links)}", style = MaterialTheme.typography.labelLarge)
@@ -736,6 +736,7 @@ private fun RelationshipNetwork(
     val tertiary = MaterialTheme.colorScheme.tertiary
     val surface = MaterialTheme.colorScheme.surfaceVariant
     val textColor = MaterialTheme.colorScheme.onSurface
+    val youTextColor = MaterialTheme.colorScheme.onPrimary
     val density = androidx.compose.ui.platform.LocalDensity.current
     val nodeRadius = with(density) { 25.dp.toPx() }
     var zoom by remember(people) { mutableFloatStateOf(1f) }
@@ -785,7 +786,9 @@ private fun RelationshipNetwork(
             val nodes = mapNodes(people, size.width, size.height).map { node ->
                 node.copy(point = transformRelationshipMapPoint(node.point, center, zoom, pan))
             }
-            nodes.forEach { drawLine(primary.copy(alpha = 0.22f), center, it.point, strokeWidth = 1.5.dp.toPx()) }
+            val orbitUnit = min(size.width, size.height)
+            drawCircle(primary.copy(alpha = 0.12f), radius = orbitUnit * 0.27f, center = center, style = Stroke(width = 1.dp.toPx()))
+            drawCircle(primary.copy(alpha = 0.08f), radius = orbitUnit * 0.41f, center = center, style = Stroke(width = 1.dp.toPx()))
             links.forEach { link ->
                 val a = nodes.firstOrNull { it.person.contactId == link.personAId }
                 val b = nodes.firstOrNull { it.person.contactId == link.personBId }
@@ -805,7 +808,7 @@ private fun RelationshipNetwork(
             }
             drawCircle(primary, nodeRadius * 1.18f, center)
             val youPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = android.graphics.Color.rgb(36, 21, 0); textAlign = Paint.Align.CENTER; textSize = 11.dp.toPx(); isFakeBoldText = true
+                color = youTextColor.toArgb(); textAlign = Paint.Align.CENTER; textSize = 11.dp.toPx(); isFakeBoldText = true
             }
             drawContext.canvas.nativeCanvas.drawText("YOU", center.x, center.y + 4.dp.toPx(), youPaint)
         }
