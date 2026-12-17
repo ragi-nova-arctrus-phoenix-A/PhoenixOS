@@ -685,3 +685,5 @@ This is separate from ordinary reply generation.
 
 
 - PR #195 UI direction update (user-selected hybrid of Aurora Dark + Glassmorphism): dark remains the default, with the existing Settings appearance selector retaining Follow device / Dark / Light switching. Phoenix palette shifts from amber/orange to violet, cyan and plum; dark surfaces are deeper and layered for translucent-card styling. Removed repeated privacy slogans/badges and replaced the Local AI hero copy with product/task-oriented language. Visual/device verification and test-only CI remain pending; no APK/artifacts.
+
+- PR #195 UI motion expansion: People, Relationship Map, Conversations, Local AI workspace tiles, SMS/Meta/vCard import cards now animate layout changes with Compose `animateContentSize`; relationship-map node selection smoothly scales the selected node. This extends the shared section/title transitions already recorded above. Test-only CI and device-level motion/accessibility checks remain pending; no APK/artifacts.
