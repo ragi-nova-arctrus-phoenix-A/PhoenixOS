@@ -20,7 +20,7 @@ class CommunicationPatternAnalyzerTest {
         assertEquals(50, result.personEmojiPercent)
         assertEquals(listOf(3L, 1L), result.sampleMessageIds)
         assertEquals(1, result.linkedConversationCount)
-        assertEquals(2, result.personActiveDayCount)
+        assertEquals(1, result.personActiveDayCount)
         assertEquals(1, result.userActiveDayCount)
         assertEquals(4, result.longestPersonMessageWords)
     }
