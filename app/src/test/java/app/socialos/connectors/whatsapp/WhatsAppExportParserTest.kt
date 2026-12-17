@@ -78,6 +78,28 @@ class WhatsAppExportParserTest {
     }
 
     @Test
+    fun capsAttachmentReferencesPerMessage() {
+        val markers = (1..(WhatsAppExportParser.MAX_ATTACHMENT_REFERENCES_PER_MESSAGE + 5))
+            .joinToString(" ") { "photo-$it.jpg (file attached)" }
+        val messages = WhatsAppExportParser.parse("13/12/26, 9:41 pm - Contact A: $markers")
+
+        assertEquals(WhatsAppExportParser.MAX_ATTACHMENT_REFERENCES_PER_MESSAGE, messages.single().attachmentFileNames.size)
+    }
+
+    @Test
+    fun capsAttachmentReferencesAcrossTheEntireExport() {
+        val count = WhatsAppExportParser.MAX_ATTACHMENT_REFERENCES_PER_EXPORT + 1
+        val text = (1..count).joinToString("\\n") { index ->
+            "13/12/26, 9:41 pm - Contact A: photo-$index.jpg (file attached)"
+        }
+
+        val messages = WhatsAppExportParser.parse(text)
+        val extracted = messages.sumOf { it.attachmentFileNames.size }
+
+        assertEquals(WhatsAppExportParser.MAX_ATTACHMENT_REFERENCES_PER_EXPORT, extracted)
+    }
+
+    @Test
     fun doesNotTreatOrdinaryTextAsAnAttachment() {
         val messages = WhatsAppExportParser.parse(
             "13/12/26, 9:41 pm - Contact A: I sent a photo yesterday"
