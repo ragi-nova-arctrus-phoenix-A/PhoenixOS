@@ -1838,6 +1838,15 @@ private suspend fun saveWhatsAppImport(
             }
             if (messageId != null) {
                 archive.linkMessageSource(MessageSource(messageId, importId))
+                val previousAttachmentNames = archive.attachmentsForMessage(messageId)
+                    .mapNotNull { it.fileName }
+                    .toSet()
+                val currentAttachmentNames = message.attachmentFileNames.toSet()
+                if (previousAttachmentNames != currentAttachmentNames) {
+                    // A later export is authoritative for the attachment markers on this message.
+                    // Remove stale filename pointers (and their derived observations) before adding replacements.
+                    archive.deleteAttachmentsForMessage(messageId)
+                }
                 message.attachmentFileNames.forEach { fileName ->
                     val extension = fileName.substringAfterLast('.', "").lowercase()
                     val mimeType = when (extension) {
@@ -1899,6 +1908,8 @@ private suspend fun saveWhatsAppImport(
                 )
             }
         )
+        // Recompute from the complete deduplicated archive, not from this export's arrival time.
+        archive.refreshConversationMessageBounds(conversationKey)
         ImportSaveResult(newlyInserted, false)
     }
         }
