@@ -88,6 +88,69 @@ object LocalPersonInsightAnalyzer {
         }
     }
 
+    /**
+     * Parses local-model proposals and accepts only evidence IDs belonging to this person's
+     * incoming archived messages. The model cannot create or choose arbitrary evidence.
+     */
+    fun parseModelObservations(
+        contactId: String,
+        messages: List<SocialMessage>,
+        response: String,
+        now: Long
+    ): List<Draft> {
+        require(contactId.isNotBlank())
+        val allowed = messages.filter { !it.isOutgoing && it.id > 0L && it.body.isNotBlank() }
+            .distinctBy { it.id }
+            .associateBy { it.id }
+        if (allowed.size < 3) return emptyList()
+        val linePattern = Regex(
+            """^\\s*(Recurring topic|Preference|Plan or commitment|Milestone)\\s*\\|\\s*(.{8,240}?)\\s*\\|\\s*message_ids\\s*=\\s*([0-9,\\s]+)\\s*$""",
+            RegexOption.IGNORE_CASE
+        )
+        val result = linkedMapOf<String, Draft>()
+        response.lineSequence().take(40).forEach { rawLine ->
+            val line = rawLine.trim().removePrefix("- ").removePrefix("* ").trim()
+            val match = linePattern.matchEntire(line) ?: return@forEach
+            val category = when (match.groupValues[1].lowercase(Locale.ROOT)) {
+                "recurring topic" -> "Recurring topic"
+                "preference" -> "Preference"
+                "plan or commitment" -> "Plan or commitment"
+                "milestone" -> "Milestone"
+                else -> return@forEach
+            }
+            val statement = match.groupValues[2].filterNot { it.isISOControl() }.trim().take(240)
+            if (statement.length < 8) return@forEach
+            val supportingMessages = match.groupValues[3].split(',')
+                .mapNotNull { it.trim().toLongOrNull() }
+                .distinct()
+                .mapNotNull { allowed[it] }
+                .sortedWith(compareBy<SocialMessage> { it.receivedAt }.thenBy { it.id })
+            if (supportingMessages.size < 3) return@forEach
+            val normalized = statement.lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
+            val insightId = stableId(contactId, "model|$category|$normalized")
+            val evidence = supportingMessages.takeLast(MAX_EVIDENCE_PER_INSIGHT).map { message ->
+                PersonInsightEvidence(insightId, message.id, message.conversationKey, message.receivedAt)
+            }
+            val confidence = (0.55f + evidence.size.coerceAtMost(7) * 0.04f).coerceAtMost(0.83f)
+            result[insightId] = Draft(
+                PersonInsight(
+                    insightId = insightId,
+                    contactId = contactId,
+                    category = category,
+                    statement = statement,
+                    confidence = confidence,
+                    origin = "observed",
+                    status = "active",
+                    createdAt = now,
+                    updatedAt = now,
+                    lastObservedAt = supportingMessages.maxOf { it.receivedAt }
+                ),
+                evidence
+            )
+        }
+        return result.values.toList()
+    }
+
     private fun stableId(contactId: String, key: String): String =
         MessageDigest.getInstance("SHA-256")
             .digest("$contactId|recurring_topic|$key".toByteArray(Charsets.UTF_8))
