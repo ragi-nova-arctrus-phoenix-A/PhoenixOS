@@ -74,4 +74,37 @@ class LocalPersonInsightAnalyzerTest {
   assertEquals((26L..75L).toList(), result.evidence.map { it.messageId })
  }
 
+
+ @Test fun modelObservationsRequireThreeVerifiedIncomingMessageIds() {
+  val messages = listOf(msg(1,"we discussed cricket"),msg(2,"the match is tomorrow"),msg(3,"our team won"),msg(4,"I like football",true))
+  val result = LocalPersonInsightAnalyzer.parseModelObservations(
+   "contact-a", messages,
+   "Preference | This person enjoys cricket matches. | message_ids=1,2,3",
+   10000
+  )
+  assertEquals(1,result.size)
+  assertEquals("Preference",result.single().insight.category)
+  assertEquals(listOf(1L,2L,3L),result.single().evidence.map { it.messageId })
+ }
+
+ @Test fun modelCannotAttachOutgoingOrUnlinkedMessagesAsEvidence() {
+  val messages = listOf(msg(1,"cricket"),msg(2,"match"),msg(3,"team"),msg(4,"user wrote this",true))
+  val result = LocalPersonInsightAnalyzer.parseModelObservations(
+   "contact-a", messages,
+   "Preference | This person likes cricket. | message_ids=1,2,4\n" +
+    "Milestone | A made-up milestone happened. | message_ids=1,2,999",
+   10000
+  )
+  assertTrue(result.isEmpty())
+ }
+
+ @Test fun modelObservationIdsRemainStableAcrossStatementRevisions() {
+  val messages = listOf(msg(1,"cricket"),msg(2,"match"),msg(3,"team"))
+  val first = LocalPersonInsightAnalyzer.parseModelObservations("contact-a",messages,"Preference | Enjoys cricket matches. | message_ids=1,2,3",10000).single()
+  val same = LocalPersonInsightAnalyzer.parseModelObservations("contact-a",messages,"Preference | Enjoys cricket matches. | message_ids=1,2,3",20000).single()
+  val changed = LocalPersonInsightAnalyzer.parseModelObservations("contact-a",messages,"Preference | Enjoys watching cricket. | message_ids=1,2,3",20000).single()
+  assertEquals(first.insight.insightId,same.insight.insightId)
+  assertEquals(first.insight.insightId,changed.insight.insightId)
+ }
+
 }
