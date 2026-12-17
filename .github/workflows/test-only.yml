@@ -135,3 +135,5 @@ jobs:
         run: gradle --no-daemon :app:testDebugUnitTest
       - name: Compile instrumentation test sources without installing or packaging
         run: gradle --no-daemon :app:compileDebugAndroidTestKotlin
+      - name: Validate release APK checker syntax without building an APK
+        run: bash -n scripts/verify-apk.sh
