@@ -1820,6 +1820,9 @@ private suspend fun saveWhatsAppImport(
 
         var newlyInserted = 0
         val messageDao = db.messageDao()
+        // A one-to-one claim set prevents two same-minute, same-sender messages with
+        // identical captions but different filenames from collapsing into one row.
+        val claimedReconciliationMessageIds = mutableSetOf<Long>()
         preview.messages.forEach { message ->
             val row = SocialMessage(
                 platform = "WhatsApp",
@@ -1830,22 +1833,16 @@ private suspend fun saveWhatsAppImport(
                 isOutgoing = message.sender == selectedSelf
             )
             val stableBody = WhatsAppExportParser.stableMessageBodyForReconciliation(message.body)
-            val reconciliationCandidates = messageDao.messagesAtTimestampBySender(
+            val existingReconciliationCandidate = messageDao.messagesAtTimestampBySender(
                 conversationKey, message.timestampMillis, message.sender
-            ).filter { existing ->
-                WhatsAppExportParser.stableMessageBodyForReconciliation(existing.body) == stableBody
-            }
-            // Prefer an exact row; otherwise reconcile only when the match is unambiguous.
-            val existingReconciliationCandidate = reconciliationCandidates.firstOrNull { it.body == message.body }
-                ?: reconciliationCandidates.singleOrNull()
-            val insertedId = if (existingReconciliationCandidate != null) {
-                if (existingReconciliationCandidate.body != message.body) {
-                    messageDao.updateMessageBody(existingReconciliationCandidate.id, message.body)
+            ).asSequence()
+                .filter { it.id !in claimedReconciliationMessageIds }
+                .filter { existing ->
+                    WhatsAppExportParser.stableMessageBodyForReconciliation(existing.body) == stableBody
                 }
-                -1L
-            } else {
-                messageDao.insert(row)
-            }
+                .minByOrNull { it.id }
+            // Existing message bodies stay immutable so previously built local indexes remain valid.
+            val insertedId = if (existingReconciliationCandidate != null) -1L else messageDao.insert(row)
             val messageId = when {
                 existingReconciliationCandidate != null -> existingReconciliationCandidate.id
                 insertedId == -1L -> messageDao.findId(conversationKey, message.timestampMillis, message.sender, message.body)
@@ -1854,6 +1851,7 @@ private suspend fun saveWhatsAppImport(
                     insertedId
                 }
             }
+            messageId?.let(claimedReconciliationMessageIds::add)
             if (messageId != null) {
                 archive.linkMessageSource(MessageSource(messageId, importId))
                 val previousAttachments = archive.attachmentsForMessage(messageId)
