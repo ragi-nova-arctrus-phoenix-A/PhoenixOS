@@ -18,8 +18,8 @@ object WhatsAppExportParser {
     const val MAX_EXPORT_CHARACTERS = 20 * 1024 * 1024
     const val MAX_MESSAGES = 100_000
     const val MAX_MESSAGE_BODY_CHARACTERS = 32_768
-    const val MAX_ATTACHMENT_REFERENCES_PER_MESSAGE = 64
-    const val MAX_ATTACHMENT_REFERENCES_PER_EXPORT = 10_000
+    const val MAX_ATTACHMENTS_PER_MESSAGE = 64
+    const val MAX_TOTAL_ATTACHMENTS = 10_000
     private const val MAX_SENDER_CHARACTERS = 160
     private val messageStart = Regex(
         """^\[?(\d{1,2}[/-]\d{1,2}[/-]\d{2,4},\s*\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AaPp][Mm])?)\]?\s*(?:-\s*|\s+)(.*)$"""
@@ -109,20 +109,17 @@ object WhatsAppExportParser {
             }
         }
         flush()
-        var remainingAttachmentReferences = MAX_ATTACHMENT_REFERENCES_PER_EXPORT
-        return buildList {
-            result.forEach { message ->
-                if (remainingAttachmentReferences <= 0) {
-                    add(message)
-                } else {
-                    val names = extractAttachmentFileNames(
-                        message.body,
-                        minOf(MAX_ATTACHMENT_REFERENCES_PER_MESSAGE, remainingAttachmentReferences)
-                    )
-                    remainingAttachmentReferences -= names.size
-                    add(message.copy(attachmentFileNames = names))
-                }
+        var totalAttachments = 0
+        return result.map { message ->
+            val attachments = extractAttachmentFileNames(message.body)
+            require(attachments.size <= MAX_ATTACHMENTS_PER_MESSAGE) {
+                "A WhatsApp message references more than 64 attachments. Split the export before importing."
             }
+            totalAttachments += attachments.size
+            require(totalAttachments <= MAX_TOTAL_ATTACHMENTS) {
+                "This WhatsApp export references more than 10,000 attachments. Split the export before importing."
+            }
+            message.copy(attachmentFileNames = attachments)
         }
     }
 
@@ -135,12 +132,12 @@ object WhatsAppExportParser {
     internal fun stableMessageBodyForReconciliation(body: String): String =
         attachedFilePattern.replace(Normalizer.normalize(body, Normalizer.Form.NFKC), "[attachment]")
 
-    private fun extractAttachmentFileNames(body: String, limit: Int): List<String> {
+    private fun extractAttachmentFileNames(body: String): List<String> {
         val searchable = Normalizer.normalize(body, Normalizer.Form.NFKC)
         return attachedFilePattern.findAll(searchable)
             .map { it.groupValues[1].trim() }
             .distinct()
-            .take(limit)
+            .take(MAX_ATTACHMENTS_PER_MESSAGE + 1)
             .toList()
     }
 
