@@ -565,6 +565,7 @@ internal fun ContactsManagerCard(
         communicationPatternsLoading = contactId != null
         communicationPatternsProgress = if (contactId == null) "" else "Reviewing linked message history…"
         val communicationData = if (contactId == null) null else runCatchingCancellable {
+            // Keyset pages cover the complete linked history; the accumulator retains bounded counters and five examples.
             val accumulator = CommunicationPatternAnalyzer.newAccumulator()
             var beforeReceivedAt: Long? = null
             var beforeMessageId: Long? = null
