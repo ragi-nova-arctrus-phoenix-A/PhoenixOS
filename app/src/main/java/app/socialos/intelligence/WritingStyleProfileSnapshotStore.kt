@@ -6,6 +6,9 @@ import java.security.MessageDigest
 
 /** Persists aggregate-only metrics for the explicitly approved outgoing baseline. */
 object WritingStyleProfileSnapshotStore {
+    // Increment when the aggregate feature calculation changes so old snapshots rebuild.
+    private const val ALGORITHM_VERSION = 1
+
     fun fingerprint(messages: List<SocialMessage>): String {
         val stableIds = messages.asSequence()
             .filter { it.id > 0L && it.isOutgoing && it.body.isNotBlank() }
@@ -14,7 +17,7 @@ object WritingStyleProfileSnapshotStore {
             .sorted()
             .joinToString(",")
         return MessageDigest.getInstance("SHA-256")
-            .digest(stableIds.toByteArray(Charsets.UTF_8))
+            .digest(("writing-style-profile-v" + ALGORITHM_VERSION + "|" + stableIds).toByteArray(Charsets.UTF_8))
             .joinToString("") { byte -> "%02x".format(byte) }
     }
 
