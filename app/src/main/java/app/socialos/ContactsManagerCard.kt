@@ -225,6 +225,9 @@ internal fun ContactsManagerCard(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var contacts by remember { mutableStateOf<List<ContactIdentity>>(emptyList()) }
+    var contactsLoaded by remember { mutableStateOf(false) }
+    var contactsLoadError by remember { mutableStateOf<String?>(null) }
+    var contactsRetryToken by remember { mutableIntStateOf(0) }
     var candidates by remember { mutableStateOf<List<ParticipantCandidate>>(emptyList()) }
     var relationshipLinks by remember { mutableStateOf<List<RelationshipLink>>(emptyList()) }
     var newName by remember { mutableStateOf("") }
@@ -305,7 +308,19 @@ internal fun ContactsManagerCard(
         relationshipLinks = result.third
     }
 
-    LaunchedEffect(Unit) { runCatching { refresh() }.onFailure { status = it.message ?: "Could not load local contacts." } }
+    LaunchedEffect(contactsRetryToken) {
+        contactsLoaded = false
+        contactsLoadError = null
+        try {
+            refresh()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            contactsLoadError = "People could not be loaded from local storage. Your saved data has not been changed."
+        } finally {
+            contactsLoaded = true
+        }
+    }
 
     LaunchedEffect(initialContactId, contacts) {
         val target = initialContactId?.let { id -> contacts.firstOrNull { it.contactId == id } }
@@ -510,7 +525,29 @@ internal fun ContactsManagerCard(
                 modifier = Modifier.fillMaxWidth()
             ) { Text(if (creating) "Adding…" else "Add person") }
 
-            if (contacts.isNotEmpty()) {
+            if (!contactsLoaded) {
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Text("Loading saved people…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            } else if (contactsLoadError != null) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.errorContainer
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(contactsLoadError.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                        TextButton(onClick = { contactsRetryToken += 1 }) {
+                            Text("Retry loading people")
+                        }
+                    }
+                }
+            } else if (contacts.isNotEmpty()) {
                 Text("Saved people · ${contacts.size}", style = MaterialTheme.typography.titleSmall)
                 OutlinedTextField(
                     value = peopleSearchQuery,
@@ -587,7 +624,7 @@ internal fun ContactsManagerCard(
                 }
             }
             AnimatedVisibility(
-                visible = contacts.isEmpty(),
+                visible = contactsLoaded && contactsLoadError == null && contacts.isEmpty(),
                 enter = fadeIn() + expandVertically(),
                 exit = fadeOut() + shrinkVertically()
             ) {
