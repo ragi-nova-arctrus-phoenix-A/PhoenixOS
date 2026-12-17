@@ -108,7 +108,11 @@ object LocalModelPromptBuilder {
      * Requests conservative, source-attributed memory candidates for an existing People card.
      * The caller validates every returned message ID against the linked person's archive.
      */
-    fun buildPersonMemoryPrompt(personName: String, messages: List<SocialMessage>): String {
+    fun buildPersonMemoryPrompt(
+        personName: String,
+        messages: List<SocialMessage>,
+        existingInsights: List<PersonInsightPromptContext> = emptyList()
+    ): String {
         val selected = messages.asSequence()
             .filter { !it.isOutgoing && it.id > 0L && it.body.isNotBlank() }
             .sortedWith(compareBy<SocialMessage> { it.receivedAt }.thenBy { it.id })
@@ -122,6 +126,18 @@ object LocalModelPromptBuilder {
             appendLine("Do not turn a single mention, joke, hypothetical, question, quote, or forwarded message into a fact.")
             appendLine("A candidate needs at least three distinct supporting incoming message IDs. Do not include outgoing messages.")
             appendLine("Allowed categories: Preference, Plan or commitment, Milestone. Recurring topics are already maintained by the deterministic People memory index.")
+            appendLine("Review the existing People card memories below. Do not duplicate an existing observation. Only propose a changed or additional statement when the new source messages support it.")
+            appendLine("User-confirmed memories are authoritative. Never present a contradiction as settled; return it as a candidate so the app can ask the user to review it.")
+            if (existingInsights.isNotEmpty()) {
+                appendLine("BEGIN EXISTING PEOPLE CARD MEMORIES")
+                existingInsights.take(12).forEach { insight ->
+                    val source = if (insight.origin == "user_confirmed") "user_confirmed" else "observed"
+                    append("{\"category\":").append(jsonQuote(insight.category.takeCodePoints(48), 48))
+                        .append(",\"statement\":").append(jsonQuote(insight.statement, 240))
+                        .append(",\"source\":").append(jsonQuote(source, 40)).appendLine("}")
+                }
+                appendLine("END EXISTING PEOPLE CARD MEMORIES")
+            }
             appendLine("Return only plain text lines in this exact format:")
             appendLine("CATEGORY | short factual observation | message_ids=123,124,125")
             appendLine("Do not invent IDs. If nothing meets the evidence threshold, return exactly: NO_UPDATES")
