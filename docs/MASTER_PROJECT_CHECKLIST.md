@@ -115,6 +115,7 @@
 ### Observation generation
 - [x] Insight database and DAO foundation
 - [x] Deterministic local insight analyzer
+- [~] Analyse complete linked incoming history for recurring topics with 250-row keyset pages, incremental aggregation and at most 50 newest evidence rows per topic; page-local duplicate guards avoid archive-wide ID retention (tests added; verification pending)
 - [x] Evidence records linked to source messages
 - [x] Evidence display in People profiles
 - [~] Keep evidence lists readable in People profiles: show three supporting messages initially and allow explicit expansion to all evidence; reset expanded state when switching profiles; UI verification pending
