@@ -2075,6 +2075,7 @@ internal fun ContactsManagerCard(
                 scope.launch {
                     DatabaseAccess.scope.withAccess {
                         val dao = LocalDatabase.get(context).archiveDao()
+                        dao.deleteLocalAiChatSession("person:${person.contactId}")
                         dao.deleteLinksForContact(person.contactId)
                         dao.deleteContact(person.contactId)
                     }
