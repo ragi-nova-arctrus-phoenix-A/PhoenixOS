@@ -752,3 +752,12 @@ The four requested implementation areas have been consolidated on the active PR 
 - [ ] Real install, upgrade and import validation on Lava Blaze 5G (Android 14, 6 GB RAM) and Poco C75 (4 GB RAM).
 - [ ] Verify standalone ARM64 APK package/signature/ZIP integrity and confirm parsing/installation on both devices.
 - [ ] Only after all preceding gates pass: run the one-time APK workflow. No APK build or artifact is authorised by this checklist update.
+
+
+## Autonomous People Intelligence — next implementation cycle (18 Dec 2026)
+
+- [~] Replace the profile's 500-message model sample with complete linked incoming-history analysis using stable 250-message keyset pages and 12-message local-model batches. Each batch resets the local model conversation so old chat context does not leak between batches; model claims and evidence are merged across batches. Compile/unit verification pending.
+- [~] Persist validated machine observations through the automatic-observation DAO path. Machine-observed statements can evolve with a bounded history snapshot; user-confirmed wording and dismissed records remain protected by DAO policy. Supporting source-message evidence remains attached. Regression/DAO verification pending.
+- [~] A newly confirmed sender-to-person link invalidates the previous analysis marker and requests a fresh complete-history pass, including when the profile is already open. Verification pending.
+- [ ] Verify the complete-history analysis path with more than 500 linked incoming messages, multiple conversations, duplicate page boundaries, model batch failures/cancellation, and existing user-confirmed corrections.
+- [ ] Run the planned test-only CI checkpoint after the next implementation batch window; no APK build or artifact is authorised by this checklist entry.
