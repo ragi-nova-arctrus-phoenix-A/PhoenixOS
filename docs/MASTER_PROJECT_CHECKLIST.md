@@ -115,6 +115,7 @@
 ### Observation generation
 - [x] Insight database and DAO foundation
 - [x] Deterministic local insight analyzer
+- [~] Analyse all linked incoming messages for recurring topics with 250-row keyset pages and incremental aggregation; retain only the newest 50 evidence records per topic instead of capping source history at 500 messages; regression tests added, verification pending
 - [x] Evidence records linked to source messages
 - [x] Evidence display in People profiles
 - [x] Minimum evidence threshold for recurring-topic observations
