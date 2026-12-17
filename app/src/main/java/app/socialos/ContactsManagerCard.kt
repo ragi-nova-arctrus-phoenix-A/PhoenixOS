@@ -1,5 +1,7 @@
 package app.socialos
 
+import androidx.compose.animation.animateContentSize
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -474,7 +476,7 @@ internal fun ContactsManagerCard(
         profileInsightsLoading = false
     }
 
-    ElevatedCard {
+    ElevatedCard(modifier = Modifier.fillMaxWidth().animateContentSize()) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("People & cross-chat identity", style = MaterialTheme.typography.titleMedium)
             Text("Create a person once, then explicitly link sender labels from different imported chats to that person. PhoenixOS never merges identities automatically.")
@@ -526,7 +528,7 @@ internal fun ContactsManagerCard(
                     Text("No saved person matches this search.", style = MaterialTheme.typography.bodySmall)
                 }
                 visibleContacts.forEach { person ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().animateContentSize(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Row(
                             Modifier.weight(1f).clickable { viewingProfile = person },
                             verticalAlignment = Alignment.CenterVertically,
