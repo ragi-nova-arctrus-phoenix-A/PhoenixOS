@@ -172,6 +172,22 @@ class ConversationMemoryIndexerTest {
         assertTrue(ConversationMemoryIndexer.expandQueryTerms("x".repeat(4_000)).isEmpty())
     }
 
+    @Test fun ignoresCommonHindiFunctionWordsDuringIndexingAndQueryExpansion() {
+        val terms = ConversationMemoryIndexer.extractTerms("मैं और आप कल के लिए यात्रा की योजना बना रहे हैं")
+        assertTrue(terms.contains("यात्रा"))
+        assertTrue(terms.contains("योजना"))
+        assertFalse(terms.contains("मैं"))
+        assertFalse(terms.contains("और"))
+        assertFalse(terms.contains("लिए"))
+        assertFalse(terms.contains("रहे"))
+
+        val expanded = ConversationMemoryIndexer.expandQueryTerms("हम कल के लिए यात्रा की योजना बनाएं")
+        assertTrue(expanded.contains("यात्रा"))
+        assertTrue(expanded.contains("योजना"))
+        assertFalse(expanded.contains("हम"))
+        assertFalse(expanded.contains("लिए"))
+    }
+
     @Test fun ignoresNumericNoiseAndShortTokens() {
         val terms = ConversationMemoryIndexer.extractTerms("ok 123 45 x2 plan 2026")
         assertFalse(terms.contains("123"))
