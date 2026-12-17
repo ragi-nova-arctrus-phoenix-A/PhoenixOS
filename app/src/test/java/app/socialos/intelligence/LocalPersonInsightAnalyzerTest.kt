@@ -125,6 +125,7 @@ class LocalPersonInsightAnalyzerTest {
   newestFirst.chunked(250).forEach(accumulator::addPage)
   val result = accumulator.finish().single()
   assertTrue(result.insight.statement.contains("750 separate messages"))
+  assertTrue(result.insight.statement.contains("50 recent examples retained"))
   assertEquals(50, result.evidence.size)
   assertEquals((701L..750L).toList(), result.evidence.map { it.messageId })
  }
