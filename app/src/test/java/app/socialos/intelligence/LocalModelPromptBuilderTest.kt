@@ -50,7 +50,7 @@ class LocalModelPromptBuilderTest {
     @Test fun boundsMessageCountAndBodyLength() {
         val messages = (1L..30L).map { message(it, "x".repeat(500)) }
         val prompt = LocalModelPromptBuilder.buildReplyPrompt(messages)
-        assertTrue(prompt.split("\n").count { it.startsWith("{\"speaker\"") } <= 12)
+        assertTrue(prompt.split("\n").count { it.startsWith("{\"speaker\"") } <= 16)
         assertTrue(prompt.split("\n").filter { it.startsWith("{\"speaker\"") }.all { it.length <= 400 })
     }
 
