@@ -1109,7 +1109,8 @@ internal fun LocalAiHomeScreen(
                                                 userMessage = question,
                                                 relevantMessages = retrievedMessages,
                                                 mediaContext = retrievedMedia,
-                                                personInsights = bundle.personInsights
+                                                personInsights = bundle.personInsights,
+                                                priorChatTurns = if (firstTurnForContext) priorChatTurns else emptyList()
                                             ))
                                         }
                                         val answer = localModelRuntime.state.value.response.trim()
