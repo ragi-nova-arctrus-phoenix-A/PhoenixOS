@@ -155,6 +155,8 @@ internal fun LocalAiHomeScreen(
             }
             conversations = loaded.first
             contacts = loaded.second
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
             workspaceLoadError = error.message?.takeIf { it.isNotBlank() }
                 ?: "PhoenixOS could not load your saved workspace."
