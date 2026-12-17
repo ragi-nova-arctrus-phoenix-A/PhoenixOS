@@ -529,4 +529,14 @@ class LocalModelPromptBuilderTest {
         assertTrue(prompt.contains("Help me understand this friendship."))
         assertTrue(prompt.contains("Continue the existing assistant conversation"))
     }
+
+    @Test fun peopleMemoryPromptCapturesOnlyExplicitCommunicationPreferences() {
+        val prompt = LocalModelPromptBuilder.buildPersonMemoryPrompt(
+            "Asha",
+            listOf(message(1, "I prefer phone calls"), message(2, "Please call me"), message(3, "Calls are easier for me"))
+        )
+        assertTrue(prompt.contains("Communication preference"))
+        assertTrue(prompt.contains("Never infer them from reply speed"))
+        assertTrue(prompt.contains("Do not infer personality"))
+    }
 }
