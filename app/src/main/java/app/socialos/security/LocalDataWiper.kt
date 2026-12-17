@@ -17,12 +17,6 @@ object LocalDataWiper {
             "PhoenixOS could not remove the imported language model. The encrypted archive has not been touched."
         }
         LocalSpeechModelManager.removeModel(app)
-        listOf("phoenixos_ui", "phoenixos_ai", "phoenix_local_speech")
-            .forEach { name ->
-                check(app.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()) {
-                    "PhoenixOS could not clear one of its local preference stores; the encrypted archive has not been touched."
-                }
-            }
         app.cacheDir.listFiles()?.forEach { file ->
             check(!file.exists() || file.deleteRecursively()) {
                 "PhoenixOS could not remove all app-owned temporary processing files; the encrypted archive has not been touched."
@@ -44,6 +38,12 @@ object LocalDataWiper {
             }
         }
         DatabaseKeyStore.destroyForFullWipe(app)
+        listOf("phoenixos_ui", "phoenixos_ai", "phoenix_local_speech")
+            .forEach { name ->
+                check(app.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()) {
+                    "The encrypted archive has been erased, but PhoenixOS could not clear every remaining app preference."
+                }
+            }
         WipePassword.clear(app)
     }
 }
