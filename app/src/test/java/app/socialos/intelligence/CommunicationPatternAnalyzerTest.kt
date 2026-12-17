@@ -29,6 +29,10 @@ class CommunicationPatternAnalyzerTest {
         assertEquals(0, result.personMessageCount)
         assertEquals(0, result.averagePersonWords)
         assertEquals(0, result.personQuestionPercent)
+        assertEquals(0, result.linkedConversationCount)
+        assertEquals(0, result.personActiveDayCount)
+        assertEquals(0, result.userActiveDayCount)
+        assertEquals(0, result.longestPersonMessageWords)
     }
     @Test fun reportsDistinctChatsAndActivityDaysWithoutCountingDuplicateRows() {
         val messages = listOf(
