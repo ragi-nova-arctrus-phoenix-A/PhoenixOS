@@ -177,7 +177,8 @@ object LocalModelPromptBuilder {
         mediaContext: List<MediaContextExcerpt> = emptyList(),
         personInsights: List<PersonInsightPromptContext> = emptyList(),
         styleProfile: CommunicationStyleProfile? = null,
-        replyLanguage: ReplyLanguagePreference = ReplyLanguagePreference.ENGLISH
+        replyLanguage: ReplyLanguagePreference = ReplyLanguagePreference.ENGLISH,
+        priorChatTurns: List<Pair<Boolean, String>> = emptyList()
     ): String {
         val prompt = buildReplyPrompt(messages, focus, mediaContext, personInsights, styleProfile, replyLanguage, allowOutgoingOnlyContext = true)
             .replace("TASK: Suggest three possible replies to the latest incoming message.", "TASK: Be a helpful, thoughtful conversational assistant discussing the imported conversation with the user.")
@@ -186,7 +187,18 @@ object LocalModelPromptBuilder {
             .replace("Return exactly these three labelled options: NATURAL, FRIENDLY, THOUGHTFUL.", "Do not produce multiple options unless the user asks for them.")
             .replace("Keep each option concise, human-sounding, and grounded only in the supplied conversation and analysed media notes.", "Respond naturally and directly. Explain your reasoning when useful, and ground claims only in the supplied conversation and analysed media notes.")
             .replace("Produce only the three reply options in the selected output language. These are drafts; never send anything.", "Answer the user's message as an ongoing assistant conversation. You may analyse, explain, ask a clarifying question, or draft a reply when requested. Never claim to send anything.")
-        return prompt + "\nUSER MESSAGE: " + userMessage.filterNot { it.isISOControl() }.take(2_000)
+        val transcript = priorChatTurns.takeLast(16).joinToString("\\n") { (isUser, text) ->
+            (if (isUser) "USER" else "ASSISTANT") + ": " + text.filterNot { it.isISOControl() }.takeCodePoints(900)
+        }
+        return buildString {
+            append(prompt)
+            if (transcript.isNotBlank()) {
+                append("\\nPRIOR ASSISTANT CONVERSATION (context only; continue naturally):\\n")
+                append(transcript)
+            }
+            append("\\nUSER MESSAGE: ")
+            append(userMessage.filterNot { it.isISOControl() }.take(2_000))
+        }
     }
 
     /**
