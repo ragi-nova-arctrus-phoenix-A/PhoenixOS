@@ -20,16 +20,18 @@ internal suspend fun analyseLinkedPeopleAfterImport(
 ): List<LocalMemoryBuildResult> {
     if (conversationKey.isBlank()) return emptyList()
     return postImportAnalysisMutex.withLock {
-        DatabaseAccess.scope.withAccess {
-        val db = LocalDatabase.get(context)
-        val archive = db.archiveDao()
-        val linkedContactIds = archive.linkedContactIdsForConversation(conversationKey)
+        // Keep the database lease short: never hold maintenance admission while
+        // the local model is generating over a batch of imported messages.
+        val linkedContactIds = DatabaseAccess.scope.withAccess {
+            LocalDatabase.get(context).archiveDao()
+                .linkedContactIdsForConversation(conversationKey)
+        }
         linkedContactIds.map { contactId ->
             val modelReady = runtime.state.value.ready
             LocalMemoryEngine.buildPersonMemoryFromArchive(
-                archiveDao = archive,
                 contactId = contactId,
                 pageSize = 250,
+                now = System.currentTimeMillis(),
                 generateModelResponse = if (!modelReady) null else { prompt ->
                     runtime.resetConversation()
                     try {
@@ -41,9 +43,24 @@ internal suspend fun analyseLinkedPeopleAfterImport(
                         try {
                             runtime.resetConversation()
                         } catch (_: Exception) {
-                            // The archive's deterministic analysis and validated evidence
-                            // remain useful even if native conversation cleanup fails.
+                            // Keep already validated observations if native cleanup fails.
                         }
+                    }
+                },
+                loadPage = { beforeTime, beforeId ->
+                    DatabaseAccess.scope.withAccess {
+                        LocalDatabase.get(context).archiveDao()
+                            .incomingMessagesForContactAnalysisPage(
+                                contactId, 250, beforeTime, beforeId
+                            )
+                    }
+                },
+                persistDraft = { draft, historyId ->
+                    DatabaseAccess.scope.withAccess {
+                        LocalDatabase.get(context).archiveDao()
+                            .rememberObservedPersonInsightAutomatically(
+                                draft.insight, draft.evidence, historyId
+                            )
                     }
                 }
             )
