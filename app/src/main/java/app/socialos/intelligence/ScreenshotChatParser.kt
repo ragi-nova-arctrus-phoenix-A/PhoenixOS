@@ -272,8 +272,8 @@ object ScreenshotChatSequenceStitcher {
     private fun normalize(value: String): String =
         // Preserve punctuation and case: removing them can turn distinct short replies
         // (for example, "No!" and "No?") into a false overlap and silently drop a row.
-        // Whitespace-only normalization tolerates OCR line spacing without rewriting text.
-        value.trim().replace(Regex("\\s+"), " ")
+        // NFC also makes canonically equivalent Unicode OCR output compare consistently.
+        Normalizer.normalize(value.trim().replace(Regex("\\s+"), " "), Normalizer.Form.NFC)
 }
 
 
