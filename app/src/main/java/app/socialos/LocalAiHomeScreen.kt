@@ -194,7 +194,7 @@ internal fun LocalAiHomeScreen(
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text("PHOENIXOS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                        Text("Private. On-device. Yours.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Your social world, understood.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -202,7 +202,7 @@ internal fun LocalAiHomeScreen(
                     Text("understood.", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 }
                 Text(
-                    "A private space to make sense of the people and conversations that matter.",
+                    "Explore the people, patterns and conversations that shape your social world.",
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -226,7 +226,7 @@ internal fun LocalAiHomeScreen(
                         }
                         Text(
                             if (localModelState.ready) "Your local model is ready. Prepare a conversation to explore its context and draft replies."
-                            else "Choose or switch your on-device model in Settings to generate replies privately. Your archive stays on this device.",
+                            else "Choose or switch your local model in Settings to prepare context and draft replies.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -234,7 +234,7 @@ internal fun LocalAiHomeScreen(
                             Text("Bring in conversation history")
                         }
                         Text(
-                            "Nothing is uploaded. No cloud AI. No ad tracking.",
+                            "Your conversations, people and context in one workspace.",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -339,7 +339,7 @@ internal fun LocalAiHomeScreen(
         ) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("LOCAL CONTEXT", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                Text("Prepare a focused slice of an imported conversation. This runs on your device and does not generate or send replies.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Choose a conversation or person, prepare context, then review reply suggestions before using them.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Box {
                     OutlinedButton(onClick = { conversationMenuOpen = true }, modifier = Modifier.fillMaxWidth(), enabled = conversations.isNotEmpty()) {
                         Text(selectedConversation?.displayLabel ?: if (conversations.isEmpty()) "No imported conversations yet" else "Choose a conversation")
