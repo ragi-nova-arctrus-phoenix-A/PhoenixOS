@@ -34,6 +34,7 @@ import app.socialos.security.LocalDatabase
 import app.socialos.data.ArchivedConversation
 import app.socialos.data.ContactIdentity
 import app.socialos.data.LocalAiChatTurn
+import app.socialos.data.PersonInsightPromptContext
 import app.socialos.intelligence.LocalContextBundle
 import app.socialos.intelligence.LocalContextEngine
 import app.socialos.intelligence.LocalMemoryEngine
@@ -457,7 +458,25 @@ internal fun LocalAiHomeScreen(
                     if (preferences.contains(PersonContextPreference.STORAGE_KEY)) preferences.getBoolean(PersonContextPreference.STORAGE_KEY, true) else null
                 )
                 val personInsights = if (!includePeopleMemory) emptyList() else DatabaseAccess.scope.withAccess {
-                    LocalDatabase.get(context).archiveDao().promptInsightsForContact(person.contactId)
+                    val archive = LocalDatabase.get(context).archiveDao()
+                    val savedMemories = archive.promptInsightsForContact(person.contactId)
+                    val peopleById = archive.contacts().associateBy { it.contactId }
+                    val confirmedConnections = archive.relationshipLinks().mapNotNull { link ->
+                        val otherId = when (person.contactId) {
+                            link.personAId -> link.personBId
+                            link.personBId -> link.personAId
+                            else -> return@mapNotNull null
+                        }
+                        val otherPerson = peopleById[otherId] ?: return@mapNotNull null
+                        PersonInsightPromptContext(
+                            category = "User-confirmed relationship link",
+                            statement = "${person.displayName} is linked to ${otherPerson.displayName} as ${link.relationshipLabel}." +
+                                link.note.takeIf { it.isNotBlank() }?.let { " User's note: ${it.take(180)}" }.orEmpty(),
+                            confidence = 1f,
+                            origin = "user_confirmed"
+                        )
+                    }
+                    savedMemories + confirmedConnections.take(12)
                 }
                 val media = if (selected.messages.isEmpty()) emptyList() else DatabaseAccess.scope.withAccess {
                     LocalDatabase.get(context).archiveDao().mediaContextForMessages(selected.messages.map { it.id })
