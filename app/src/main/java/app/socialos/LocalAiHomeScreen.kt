@@ -872,7 +872,7 @@ internal fun LocalAiHomeScreen(
                             !localModelState.generating && !replyRequestInProgress,
                         modifier = Modifier.fillMaxWidth()
                     ) { Text(if (replyRequestInProgress || localModelState.generating) "Generating on device…" else "Generate three replies with local AI") }
-                    if (replyRequestInProgress || localModelState.generating) {
+                    AnimatedVisibility(visible = replyRequestInProgress || localModelState.generating, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
                         TextButton(
                             onClick = {
                                 replyGenerationJob?.cancel()
@@ -885,7 +885,7 @@ internal fun LocalAiHomeScreen(
                         ) { Text("Cancel generation") }
                     }
                     val localAiDrafts = remember(localModelState.response) { LocalReplyParser.parse(localModelState.response) }
-                    if (generatedForRevision == replyContextRevision && localModelState.response.isNotBlank()) {
+                    AnimatedVisibility(visible = generatedForRevision == replyContextRevision && localModelState.response.isNotBlank(), enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
                         Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("LOCAL AI DRAFTS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
