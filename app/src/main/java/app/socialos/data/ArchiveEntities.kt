@@ -375,6 +375,22 @@ data class WritingStyleReview(
 )
 
 
+/** Aggregate-only persisted snapshot of the user's explicitly approved writing baseline. */
+@Entity(tableName = "writing_style_profile_snapshot")
+data class WritingStyleProfileSnapshot(
+    @PrimaryKey val profileId: Int = 1,
+    val messageCount: Int,
+    val averageWords: Int,
+    val shortMessagePercent: Int,
+    val questionPercent: Int,
+    val exclamationPercent: Int,
+    val emojiMessagePercent: Int,
+    val lowercaseStartPercent: Int,
+    val greetingPercent: Int,
+    /** SHA-256 of sorted approved message IDs; no message text is stored. */
+    val sourceFingerprint: String,
+    val updatedAt: Long
+)
 /** Result of deleting one source file while retaining messages still supplied by other imports. */
 data class SourceImportDeletionResult(
     val deletedMessageCount: Int,
