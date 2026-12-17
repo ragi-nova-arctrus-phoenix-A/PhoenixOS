@@ -1,5 +1,7 @@
 package app.socialos
 
+import androidx.compose.animation.animateContentSize
+
 import android.content.Context
 import java.text.DateFormat
 import java.util.Date
@@ -1154,7 +1156,7 @@ private fun WorkspaceTile(
 ) {
     Surface(
         onClick = onClick,
-        modifier = modifier.heightIn(min = 112.dp),
+        modifier = modifier.heightIn(min = 112.dp).animateContentSize(),
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 1.dp
