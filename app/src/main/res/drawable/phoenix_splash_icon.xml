@@ -1,16 +1,6 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.54" android:scaleY="0.54">
-        <path
-            android:fillColor="#6D28D9"
-            android:pathData="M54,43 C45,31 33,19 17,15 C18,29 25,40 36,46 C25,42 15,44 8,51 C18,64 33,68 46,61 C38,69 35,78 37,87 C45,83 51,76 54,67 C57,76 63,83 71,87 C73,78 70,69 62,61 C75,68 90,64 100,51 C93,44 83,42 72,46 C83,40 90,29 91,15 C75,19 63,31 54,43 Z"/>
-        <path android:fillColor="#A78BFA" android:pathData="M50,53 C42,43 34,35 24,29 C28,41 37,50 49,58 Z"/>
-        <path android:fillColor="#C4B5FD" android:pathData="M58,53 C66,43 74,35 84,29 C80,41 71,50 59,58 Z"/>
-        <path android:fillColor="#8B5CF6" android:pathData="M54,31 C48,39 45,48 48,58 C51,68 49,76 43,85 C54,80 62,71 62,59 C62,48 58,39 54,31 Z"/>
-        <path android:fillColor="#DDD6FE" android:pathData="M54,32 C57,25 64,22 71,24 C67,28 64,31 61,35 L69,38 L57,42 C55,39 54,36 54,32 Z"/>
-        <path android:fillColor="#7C3AED" android:pathData="M49,63 C42,69 40,76 41,82 C47,78 51,72 53,65 Z M59,63 C66,69 68,76 67,82 C61,78 57,72 55,65 Z"/>
-    </group>
-</vector>
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/phoenixos_brand_art"
+    android:insetLeft="20dp"
+    android:insetTop="20dp"
+    android:insetRight="20dp"
+    android:insetBottom="20dp" />
