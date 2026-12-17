@@ -312,7 +312,7 @@ class LocalModelPromptBuilderTest {
         }
 
         val selected = LocalModelPromptBuilder.selectMessagesForPrompt(messages)
-        assertEquals(12, selected.size)
+        assertEquals(16, selected.size)
         assertTrue(selected.any { it.body == "latest incoming before long outgoing run" })
         assertEquals((33L..40L).toList(), selected.takeLast(8).map { it.id })
         assertEquals(30L, LocalModelPromptBuilder.latestIncomingMessage(messages)?.receivedAt)
@@ -367,7 +367,7 @@ class LocalModelPromptBuilderTest {
     @Test fun promptSamplingDoesNotCollapseUnsavedMessagesWithZeroIds() {
         val unsaved = (1..20).map { index -> message(0, "Unsaved turn $index") }
         val selected = LocalModelPromptBuilder.selectMessagesForPrompt(unsaved)
-        assertEquals(12, selected.size)
+        assertEquals(16, selected.size)
         assertEquals("Unsaved turn 20", selected.last().body)
         assertEquals(12, selected.map { it.body }.distinct().size)
     }
@@ -392,7 +392,7 @@ class LocalModelPromptBuilderTest {
         }
     }
 
-    @Test fun assistantContextUsesSixteenSelectedMessagesAndPreservesLongerEvidenceExcerpts() {
+    @Test fun assistantContextUsesSixteenSelectedMessagesAndPreservesEvidenceExcerpts() {
         val messages = (1L..30L).map { id ->
             message(id, "xxxxxTAIL_MARKER_$id")
         }
