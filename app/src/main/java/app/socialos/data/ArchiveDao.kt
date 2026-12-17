@@ -117,6 +117,35 @@ interface ArchiveDao {
     evidence.distinctBy { it.messageId }.takeLast(50).forEach { addPersonInsightEvidence(it) }
     return true
  }
+ @Transaction
+ suspend fun rememberObservedPersonInsightAutomatically(insight:PersonInsight,evidence:List<PersonInsightEvidence>,historyId:String):Boolean {
+    if (insight.origin != "observed" || insight.status != "active" || insight.insightId.isBlank()) return false
+    if (evidence.size < 3 || evidence.any { it.insightId != insight.insightId || it.messageId <= 0L || it.conversationKey.isBlank() }) return false
+    val existing = personInsight(insight.insightId)
+    if (existing == null) {
+        savePersonInsight(insight)
+        evidence.distinctBy { it.messageId }.takeLast(50).forEach { addPersonInsightEvidence(it) }
+        return true
+    }
+    if (existing.status != "active" || existing.origin == "user_confirmed") return false
+    val nextEvidence = evidence.distinctBy { it.messageId }.takeLast(50)
+    if (existing.statement != insight.statement) {
+        if (historyId.isBlank()) return false
+        val oldEvidence = evidenceForInsight(insight.insightId)
+        val snapshot = PersonInsightHistorySnapshot.create(
+            historyId, existing, oldEvidence.map { it.messageId }, insight.updatedAt
+        ) ?: return false
+        savePersonInsightHistory(snapshot)
+        prunePersonInsightHistory(insight.insightId, MAX_PERSON_INSIGHT_HISTORY_PER_INSIGHT)
+    }
+    savePersonInsight(insight.copy(createdAt = existing.createdAt))
+    deleteEvidenceForInsight(insight.insightId)
+    nextEvidence.forEach { addPersonInsightEvidence(it) }
+    deletePendingUpdate(insight.insightId)
+    deletePendingUpdateEvidence(insight.insightId)
+    deletePendingUpdate(insight.insightId)
+    return true
+ }
  @Insert(onConflict=OnConflictStrategy.IGNORE) suspend fun addPersonInsightEvidence(evidence:PersonInsightEvidence)
  @Query("SELECT * FROM person_insights WHERE contactId=:contactId AND status='active' ORDER BY updatedAt DESC") suspend fun activePersonInsights(contactId:String):List<PersonInsight>
  @Query("""SELECT i.category AS category,i.statement AS statement,i.confidence AS confidence,i.origin AS origin FROM person_insights i WHERE i.contactId=:contactId AND i.status='active' AND (i.origin='user_confirmed' OR EXISTS (SELECT 1 FROM person_insight_evidence e INNER JOIN social_messages m ON m.id=e.messageId AND m.conversationKey=e.conversationKey WHERE e.insightId=i.insightId AND e.messageId>0)) ORDER BY CASE WHEN i.origin='user_confirmed' THEN 0 ELSE 1 END,i.updatedAt DESC LIMIT 6""")
