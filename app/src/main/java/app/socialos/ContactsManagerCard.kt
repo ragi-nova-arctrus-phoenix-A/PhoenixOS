@@ -1112,8 +1112,16 @@ internal fun ContactsManagerCard(
                                                 LocalModelPromptBuilder.buildPersonMemoryPrompt(person.displayName, messages)
                                             )
                                             modelResponse = localModelRuntime.state.value.response
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (_: Exception) {
+                                            // Keep deterministic evidence-backed analysis available if inference fails.
                                         } finally {
-                                            runCatching { localModelRuntime.resetConversation() }
+                                            try {
+                                                localModelRuntime.resetConversation()
+                                            } catch (_: Exception) {
+                                                // A failed reset must not discard already validated archive evidence.
+                                            }
                                         }
                                         LocalPersonInsightAnalyzer.parseModelObservations(
                                             person.contactId, messages, modelResponse, now
