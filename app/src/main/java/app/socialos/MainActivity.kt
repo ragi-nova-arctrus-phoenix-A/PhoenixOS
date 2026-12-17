@@ -619,7 +619,7 @@ private fun PhoenixOSHome() {
             }
             if (section != "Local AI" && databaseRecoveryError.isBlank()) item {
                 PhoenixSectionHeader(
-                    section = selectedSection,
+                    section = section,
                     actionLabel = if (section == "Chat") "Import chat" else null,
                     onAction = { importLauncher.launch(arrayOf("text/plain", "application/octet-stream")) }
                 )
