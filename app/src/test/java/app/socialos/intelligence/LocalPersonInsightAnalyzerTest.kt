@@ -129,6 +129,25 @@ class LocalPersonInsightAnalyzerTest {
   assertEquals(first.insight.insightId, normalized.insight.insightId)
  }
 
+ @Test fun repeatedModelClaimsAccumulateEvidenceAcrossSeparateArchiveBatches() {
+  val firstMessages = listOf(msg(1,"cricket"),msg(2,"match"),msg(3,"team"))
+  val secondMessages = listOf(msg(4,"cricket"),msg(5,"match"),msg(6,"team"))
+  val first = LocalPersonInsightAnalyzer.parseModelObservations(
+   "contact-a", firstMessages,
+   "Preference | Enjoys cricket matches. | message_ids=1,2,3", 10000
+  ).single()
+  val second = LocalPersonInsightAnalyzer.parseModelObservations(
+   "contact-a", secondMessages,
+   "preference | ENJOYS cricket matches. | message_ids=4,5,6", 20000
+  ).single()
+
+  val merged = LocalPersonInsightAnalyzer.mergeModelDrafts(first, second)
+  assertEquals(first.insight.insightId, second.insight.insightId)
+  assertEquals(listOf(1L,2L,3L,4L,5L,6L), merged.evidence.map { it.messageId })
+  assertEquals(10000L, merged.insight.createdAt)
+  assertEquals(20000L, merged.insight.lastObservedAt)
+ }
+
 
  @Test fun explicitCommunicationPreferenceIsASeparatePeopleMemoryCategory() {
   val messages = listOf(msg(1,"I prefer phone calls for important things"),msg(2,"Please call me rather than texting"),msg(3,"I find calls easier for serious plans"))
