@@ -126,7 +126,8 @@ internal fun LocalAiHomeScreen(
     var chatInput by rememberSaveable { mutableStateOf("") }
     var chatContextRevision by remember { mutableIntStateOf(-1) }
     var chatSending by remember { mutableStateOf(false) }
-    var contextDetailsExpanded by rememberSaveable { mutableStateOf(false) }
+    var showSourceDetails by rememberSaveable { mutableStateOf(false) }
+    var contextControlsExpanded by rememberSaveable { mutableStateOf(false) }
     var personContextGeneration by remember { mutableIntStateOf(0) }
 
     fun invalidateReplyContext() {
@@ -378,7 +379,7 @@ internal fun LocalAiHomeScreen(
                     personInsights = personInsights
                 )
                 contextStatus = "Ready · ${selected.messages.size} messages across ${keys.size} linked chats · ${personInsights.size} People card memories attached."
-                contextDetailsExpanded = false
+                showSourceDetails = false
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -451,392 +452,408 @@ internal fun LocalAiHomeScreen(
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("LOCAL CONTEXT", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 Text("Imported history and People card memories are attached automatically. Change the source only when you want to focus elsewhere.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                AnimatedVisibility(
-                    visible = selectedConversation != null || selectedContact != null,
-                    enter = fadeIn() + expandVertically(),
-                    exit = fadeOut() + shrinkVertically()
-                ) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth().animateContentSize(),
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.58f)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(
-                                    if (selectedContact != null) "PERSON THREAD" else "ACTIVE CONVERSATION",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    selectedContact?.displayName ?: selectedConversation?.displayLabel.orEmpty(),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1
-                                )
-                                Text(
-                                    if (selectedContact != null) "Uses only sender labels you have explicitly linked."
-                                    else "Reply context will be prepared from this imported conversation.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            TextButton(onClick = { clearContextSelection() }) {
-                                Text("Clear")
-                            }
-                        }
-                    }
-                }
-                Box {
-                    OutlinedButton(onClick = { conversationSearch = ""; conversationMenuOpen = true }, modifier = Modifier.fillMaxWidth(), enabled = conversations.isNotEmpty()) {
-                        Text(selectedConversation?.displayLabel ?: if (conversations.isEmpty()) "No imported conversations yet" else "Choose a conversation")
-                    }
-                    DropdownMenu(expanded = conversationMenuOpen, onDismissRequest = { conversationMenuOpen = false }) {
-                        if (selectedConversation != null) {
-                            DropdownMenuItem(
-                                text = { Text("Clear selected conversation") },
-                                onClick = {
-                                    clearContextSelection()
-                                    conversationMenuOpen = false
-                                }
-                            )
-                        }
-                        OutlinedTextField(
-                            value = conversationSearch,
-                            onValueChange = { conversationSearch = it },
-                            modifier = Modifier.padding(horizontal = 12.dp).widthIn(min = 240.dp, max = 320.dp),
-                            singleLine = true,
-                            label = { Text("Search conversations") }
-                        )
-                        val matchingConversations = conversations.filter {
-                            it.displayLabel.contains(conversationSearch.trim(), ignoreCase = true)
-                        }
-                        DropdownMenuItem(
-                            text = { Text("${matchingConversations.size} of ${conversations.size} conversations") },
-                            onClick = { conversationSearch = "" },
-                            enabled = false
-                        )
-                        if (conversationSearch.isNotBlank()) {
-                            DropdownMenuItem(
-                                text = { Text("Clear search") },
-                                onClick = { conversationSearch = "" }
-                            )
-                        }
-                        if (matchingConversations.isEmpty()) {
-                            DropdownMenuItem(text = { Text("No matching conversations") }, onClick = { conversationSearch = "" }, enabled = false)
-                        }
-                        matchingConversations.forEach { conversation ->
-                            DropdownMenuItem(
-                                text = { Text(conversation.displayLabel) },
-                                onClick = {
-                                    selectedConversation = conversation
-                                    selectedContact = null
-                                    invalidateReplyContext()
-                                    contextPreparationJob?.cancel()
-                                    contextPreparationJob = null
-                                    contextPreparationGuard.invalidate()
-                                    preparing = false
-                                    indexingProgress = ""
-                                    contextStatus = "Choose an archived conversation to prepare local context."
-                                    contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
-                                    replyDrafts = emptyList()
-                                    replyStatus = ""
-                                    conversationMenuOpen = false
-                                }
-                            )
-                        }
-                    }
-                }
-                Text("OR BUILD A PERSON THREAD", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                Box {
-                    OutlinedButton(onClick = { contactSearch = ""; contactMenuOpen = true }, modifier = Modifier.fillMaxWidth(), enabled = contacts.isNotEmpty()) {
-                        Text(selectedContact?.displayName ?: if (contacts.isEmpty()) "No manually linked people yet" else "Choose a person across chats")
-                    }
-                    DropdownMenu(expanded = contactMenuOpen, onDismissRequest = { contactMenuOpen = false }) {
-                        if (selectedContact != null) {
-                            DropdownMenuItem(
-                                text = { Text("Clear selected person") },
-                                onClick = {
-                                    clearContextSelection()
-                                    contactMenuOpen = false
-                                }
-                            )
-                        }
-                        OutlinedTextField(
-                            value = contactSearch,
-                            onValueChange = { contactSearch = it },
-                            modifier = Modifier.padding(horizontal = 12.dp).widthIn(min = 240.dp, max = 320.dp),
-                            singleLine = true,
-                            label = { Text("Search people") }
-                        )
-                        val matchingContacts = contacts.filter {
-                            it.displayName.contains(contactSearch.trim(), ignoreCase = true)
-                        }
-                        DropdownMenuItem(
-                            text = { Text("${matchingContacts.size} of ${contacts.size} people") },
-                            onClick = { contactSearch = "" },
-                            enabled = false
-                        )
-                        if (contactSearch.isNotBlank()) {
-                            DropdownMenuItem(
-                                text = { Text("Clear search") },
-                                onClick = { contactSearch = "" }
-                            )
-                        }
-                        if (matchingContacts.isEmpty()) {
-                            DropdownMenuItem(text = { Text("No matching people") }, onClick = { contactSearch = "" }, enabled = false)
-                        }
-                        matchingContacts.forEach { person ->
-                            DropdownMenuItem(
-                                text = { Text(person.displayName) },
-                                onClick = {
-                                    selectedContact = person
-                                    selectedConversation = null
-                                    invalidateReplyContext()
-                                    contextPreparationJob?.cancel()
-                                    contextPreparationJob = null
-                                    contextPreparationGuard.invalidate()
-                                    preparing = false
-                                    indexingProgress = ""
-                                    contextStatus = "Choose an archived conversation to prepare local context."
-                                    contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
-                                    replyDrafts = emptyList()
-                                    replyStatus = ""
-                                    contactMenuOpen = false
-                                }
-                            )
-                        }
-                    }
-                }
                 Text(
-                    "Person threads use only sender labels you have manually linked. Other group participants are excluded; your own outgoing messages are retained.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                OutlinedTextField(
-                    value = focus,
-                    onValueChange = {
-                        if (it != focus) {
-                            invalidateReplyContext()
-                            contextPreparationJob?.cancel()
-                            contextPreparationJob = null
-                            contextPreparationGuard.invalidate()
-                            preparing = false
-                            indexingProgress = ""
-                            contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
-                            replyDrafts = emptyList()
-                            replyStatus = ""
-                            contextStatus = "Focus changed. Prepare context again to use the new focus."
-                        }
-                        focus = it
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("What are you focusing on?") },
-                    placeholder = { Text("e.g. weekend plans, an earlier question…") },
-                    singleLine = true
-                )
-                Box {
-                    OutlinedButton(onClick = { replyLanguageMenuOpen = true }) {
-                        Text("Reply language: ${if (replyLanguage == ReplyLanguagePreference.ENGLISH) "English (default)" else "Hinglish"}")
-                    }
-                    DropdownMenu(
-                        expanded = replyLanguageMenuOpen,
-                        onDismissRequest = { replyLanguageMenuOpen = false }
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("English (default)") },
-                            onClick = { selectReplyLanguage(ReplyLanguagePreference.ENGLISH) }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Hinglish") },
-                            onClick = { selectReplyLanguage(ReplyLanguagePreference.HINGLISH) }
-                        )
-                    }
-                }
-                Text(
-                    "Understands Hindi and Devanagari input. Replies default to English; choose Hinglish when you want it.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                val trustedStyleMessages = styleProfile?.messageCount ?: 0
-                Text(
-                    if (trustedStyleMessages >= 5) {
-                        "Personal writing-style guide active · based on $trustedStyleMessages outgoing messages you approved. Only aggregate style signals are used."
-                    } else {
-                        "Personal writing-style guide not active yet · approve at least 5 outgoing messages in Communication Profile to enable it."
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    selectedContact?.displayName ?: selectedConversation?.displayLabel ?: "All imported conversations",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
                 )
                 OutlinedButton(
-                    onClick = { personContextGeneration += 1 },
-                    enabled = selectedContact != null && !preparing,
+                    onClick = { contextControlsExpanded = !contextControlsExpanded },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text(if (preparing) "Updating…" else "Refresh linked People memory") }
-                Button(
-                    onClick = {
-                        val chosen = selectedConversation ?: return@Button
-                        invalidateReplyContext()
-                        contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
-                        contextPreparationJob?.cancel()
-                        val operationToken = contextPreparationGuard.begin()
-                        contextPreparationJob = scope.launch {
-                            preparing = true
-                            replyDrafts = emptyList()
-                            replyStatus = ""
-                            try {
-                                indexingProgress = "Starting local indexing…"
-                                contextStatus = "Preparing context locally…"
-                                val memory = ConversationMemoryIndexer.indexConversation(context, chosen.conversationKey) { progress ->
-                                    val stage = when (progress.stage) {
-                                        ConversationMemoryIndexStage.KEYWORDS -> "Extracting keywords"
-                                        ConversationMemoryIndexStage.SIGNALS -> "Checking plans, dates and commitments"
-                                    }
-                                    if (contextPreparationGuard.isCurrent(operationToken)) {
-                                        indexingProgress = "$stage · ${progress.processedMessages} messages"
-                                    }
-                                }
-                                if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
-                                val recent = DatabaseAccess.scope.withAccess {
-                                    LocalDatabase.get(context).messageDao().contextMessages(chosen.conversationKey, 120)
-                                }
-                                if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
-                                val retrievalFocus = focus.ifBlank { recent.firstOrNull { !it.isOutgoing }?.body.orEmpty() }
-                                val focusTerms = ConversationMemoryIndexer.expandQueryTerms(retrievalFocus).take(24)
-                                val signalTypes = ConversationMemoryIndexer.signalTypesForQuery(retrievalFocus)
-                                val historical = DatabaseAccess.scope.withAccess {
-                                    val db = LocalDatabase.get(context)
-                                    val evidence = if (focusTerms.isEmpty()) emptyList() else db.archiveDao().conversationMemoryEvidenceForTerms(chosen.conversationKey, focusTerms, 32)
-                                    val signalEvidence = if (signalTypes.isEmpty()) emptyList() else db.archiveDao().conversationMemorySignalsForTypes(chosen.conversationKey, signalTypes, 24)
-                                    val historicalIds = (evidence.map { it.messageId } + signalEvidence.map { it.messageId }).distinct()
-                                    if (historicalIds.isEmpty()) emptyList() else db.messageDao().messagesByIds(historicalIds)
-                                }
-                                if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
-                                val selected = LocalContextEngine.build(recent + historical, retrievalFocus, maxMessages = 32, maxCharacters = 8_000)
-                                val media = if (selected.messages.isEmpty()) emptyList() else DatabaseAccess.scope.withAccess {
-                                    LocalDatabase.get(context).archiveDao().mediaContextForMessages(selected.messages.map { it.id })
-                                }
-                                if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
-                                val withMedia = selected.copy(
-                                    topicHints = (selected.topicHints + memory.topicSignals.map { it.term } + signalTypes.map { "candidate:$it" }).distinct().take(8),
-                                    mediaContext = media.distinctBy { it.attachmentId }.take(6).map {
-                                        MediaContextExcerpt(it.senderLabel, it.mimeType, it.category, it.description, it.transcript)
-                                    }
-                                )
-                                val bundle = withMedia
-                                if (contextPreparationGuard.isCurrent(operationToken)) {
-                                    showAllContextMessages = false
-                                    contextBundle = bundle
-                                    contextStatus = if (bundle.messages.isEmpty()) "No usable messages found in this conversation." else
-                                        "Indexed ${memory.totalIndexed} messages across the full imported history; added ${memory.processedThisRun} new messages this pass. Prepared ${bundle.messages.size} relevant/recent messages from ${bundle.totalAvailable} candidates."
-                                }
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (error: Exception) {
-                                if (contextPreparationGuard.isCurrent(operationToken)) {
-                                    contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
-                                    contextStatus = error.message ?: "Couldn't prepare this conversation's context."
-                                }
-                            } finally {
-                                if (contextPreparationGuard.isCurrent(operationToken)) {
-                                    preparing = false
-                                    contextPreparationJob = null
-                                }
-                            }
-                        }
-                    },
-                    enabled = selectedConversation != null && !preparing,
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text(if (preparing) "Preparing…" else "Prepare local context") }
-                AnimatedVisibility(
-                    visible = contextStatus.isNotBlank(),
-                    enter = fadeIn() + expandVertically(),
-                    exit = fadeOut() + shrinkVertically()
-                ) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth().animateContentSize(),
-                        shape = RoundedCornerShape(14.dp),
-                        color = when {
-                            preparing -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.62f)
-                            contextBundle != null -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
-                            else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.62f)
-                        }
+                ) { Text(if (contextControlsExpanded) "Hide context controls" else "Change context or language settings") }
+                AnimatedVisibility(visible = contextControlsExpanded || preparing) {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AnimatedVisibility(
+                        visible = selectedConversation != null || selectedContact != null,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically()
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().animateContentSize(),
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.58f)
                         ) {
-                            if (preparing) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            } else {
-                                Text(
-                                    if (contextBundle != null) "✓" else "✦",
-                                    color = MaterialTheme.colorScheme.primary,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(
+                                        if (selectedContact != null) "PERSON THREAD" else "ACTIVE CONVERSATION",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        selectedContact?.displayName ?: selectedConversation?.displayLabel.orEmpty(),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        if (selectedContact != null) "Uses only sender labels you have explicitly linked."
+                                        else "Reply context will be prepared from this imported conversation.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                TextButton(onClick = { clearContextSelection() }) {
+                                    Text("Clear")
+                                }
+                            }
+                        }
+                    }
+                    Box {
+                        OutlinedButton(onClick = { conversationSearch = ""; conversationMenuOpen = true }, modifier = Modifier.fillMaxWidth(), enabled = conversations.isNotEmpty()) {
+                            Text(selectedConversation?.displayLabel ?: if (conversations.isEmpty()) "No imported conversations yet" else "Choose a conversation")
+                        }
+                        DropdownMenu(expanded = conversationMenuOpen, onDismissRequest = { conversationMenuOpen = false }) {
+                            if (selectedConversation != null) {
+                                DropdownMenuItem(
+                                    text = { Text("Clear selected conversation") },
+                                    onClick = {
+                                        clearContextSelection()
+                                        conversationMenuOpen = false
+                                    }
                                 )
                             }
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    when {
-                                        preparing -> "PREPARING CONTEXT"
-                                        contextBundle != null -> "CONTEXT READY"
-                                        else -> "CONTEXT STATUS"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.Bold
+                            OutlinedTextField(
+                                value = conversationSearch,
+                                onValueChange = { conversationSearch = it },
+                                modifier = Modifier.padding(horizontal = 12.dp).widthIn(min = 240.dp, max = 320.dp),
+                                singleLine = true,
+                                label = { Text("Search conversations") }
+                            )
+                            val matchingConversations = conversations.filter {
+                                it.displayLabel.contains(conversationSearch.trim(), ignoreCase = true)
+                            }
+                            DropdownMenuItem(
+                                text = { Text("${matchingConversations.size} of ${conversations.size} conversations") },
+                                onClick = { conversationSearch = "" },
+                                enabled = false
+                            )
+                            if (conversationSearch.isNotBlank()) {
+                                DropdownMenuItem(
+                                    text = { Text("Clear search") },
+                                    onClick = { conversationSearch = "" }
                                 )
-                                Text(
-                                    contextStatus,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                            if (matchingConversations.isEmpty()) {
+                                DropdownMenuItem(text = { Text("No matching conversations") }, onClick = { conversationSearch = "" }, enabled = false)
+                            }
+                            matchingConversations.forEach { conversation ->
+                                DropdownMenuItem(
+                                    text = { Text(conversation.displayLabel) },
+                                    onClick = {
+                                        selectedConversation = conversation
+                                        selectedContact = null
+                                        invalidateReplyContext()
+                                        contextPreparationJob?.cancel()
+                                        contextPreparationJob = null
+                                        contextPreparationGuard.invalidate()
+                                        preparing = false
+                                        indexingProgress = ""
+                                        contextStatus = "Choose an archived conversation to prepare local context."
+                                        contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
+                                        replyDrafts = emptyList()
+                                        replyStatus = ""
+                                        conversationMenuOpen = false
+                                    }
                                 )
                             }
                         }
                     }
-                }
-                if (preparing) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            indexingProgress.ifBlank { "Preparing local context…" },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.weight(1f)
-                        )
-                        TextButton(
-                            onClick = {
+                    Text("OR BUILD A PERSON THREAD", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                    Box {
+                        OutlinedButton(onClick = { contactSearch = ""; contactMenuOpen = true }, modifier = Modifier.fillMaxWidth(), enabled = contacts.isNotEmpty()) {
+                            Text(selectedContact?.displayName ?: if (contacts.isEmpty()) "No manually linked people yet" else "Choose a person across chats")
+                        }
+                        DropdownMenu(expanded = contactMenuOpen, onDismissRequest = { contactMenuOpen = false }) {
+                            if (selectedContact != null) {
+                                DropdownMenuItem(
+                                    text = { Text("Clear selected person") },
+                                    onClick = {
+                                        clearContextSelection()
+                                        contactMenuOpen = false
+                                    }
+                                )
+                            }
+                            OutlinedTextField(
+                                value = contactSearch,
+                                onValueChange = { contactSearch = it },
+                                modifier = Modifier.padding(horizontal = 12.dp).widthIn(min = 240.dp, max = 320.dp),
+                                singleLine = true,
+                                label = { Text("Search people") }
+                            )
+                            val matchingContacts = contacts.filter {
+                                it.displayName.contains(contactSearch.trim(), ignoreCase = true)
+                            }
+                            DropdownMenuItem(
+                                text = { Text("${matchingContacts.size} of ${contacts.size} people") },
+                                onClick = { contactSearch = "" },
+                                enabled = false
+                            )
+                            if (contactSearch.isNotBlank()) {
+                                DropdownMenuItem(
+                                    text = { Text("Clear search") },
+                                    onClick = { contactSearch = "" }
+                                )
+                            }
+                            if (matchingContacts.isEmpty()) {
+                                DropdownMenuItem(text = { Text("No matching people") }, onClick = { contactSearch = "" }, enabled = false)
+                            }
+                            matchingContacts.forEach { person ->
+                                DropdownMenuItem(
+                                    text = { Text(person.displayName) },
+                                    onClick = {
+                                        selectedContact = person
+                                        selectedConversation = null
+                                        invalidateReplyContext()
+                                        contextPreparationJob?.cancel()
+                                        contextPreparationJob = null
+                                        contextPreparationGuard.invalidate()
+                                        preparing = false
+                                        indexingProgress = ""
+                                        contextStatus = "Choose an archived conversation to prepare local context."
+                                        contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
+                                        replyDrafts = emptyList()
+                                        replyStatus = ""
+                                        contactMenuOpen = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        "Person threads use only sender labels you have manually linked. Other group participants are excluded; your own outgoing messages are retained.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = focus,
+                        onValueChange = {
+                            if (it != focus) {
+                                invalidateReplyContext()
                                 contextPreparationJob?.cancel()
                                 contextPreparationJob = null
                                 contextPreparationGuard.invalidate()
                                 preparing = false
                                 indexingProgress = ""
-                                contextStatus = "Context preparation cancelled. You can prepare it again."
+                                contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
+                                replyDrafts = emptyList()
+                                replyStatus = ""
+                                contextStatus = "Focus changed. Prepare context again to use the new focus."
                             }
-                        ) { Text("Cancel") }
+                            focus = it
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("What are you focusing on?") },
+                        placeholder = { Text("e.g. weekend plans, an earlier question…") },
+                        singleLine = true
+                    )
+                    Box {
+                        OutlinedButton(onClick = { replyLanguageMenuOpen = true }) {
+                            Text("Reply language: ${if (replyLanguage == ReplyLanguagePreference.ENGLISH) "English (default)" else "Hinglish"}")
+                        }
+                        DropdownMenu(
+                            expanded = replyLanguageMenuOpen,
+                            onDismissRequest = { replyLanguageMenuOpen = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("English (default)") },
+                                onClick = { selectReplyLanguage(ReplyLanguagePreference.ENGLISH) }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Hinglish") },
+                                onClick = { selectReplyLanguage(ReplyLanguagePreference.HINGLISH) }
+                            )
+                        }
+                    }
+                    Text(
+                        "Understands Hindi and Devanagari input. Replies default to English; choose Hinglish when you want it.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    val trustedStyleMessages = styleProfile?.messageCount ?: 0
+                    Text(
+                        if (trustedStyleMessages >= 5) {
+                            "Personal writing-style guide active · based on $trustedStyleMessages outgoing messages you approved. Only aggregate style signals are used."
+                        } else {
+                            "Personal writing-style guide not active yet · approve at least 5 outgoing messages in Communication Profile to enable it."
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedButton(
+                        onClick = { personContextGeneration += 1 },
+                        enabled = selectedContact != null && !preparing,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (preparing) "Updating…" else "Refresh linked People memory") }
+                    Button(
+                        onClick = {
+                            val chosen = selectedConversation ?: return@Button
+                            invalidateReplyContext()
+                            contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
+                            contextPreparationJob?.cancel()
+                            val operationToken = contextPreparationGuard.begin()
+                            contextPreparationJob = scope.launch {
+                                preparing = true
+                                replyDrafts = emptyList()
+                                replyStatus = ""
+                                try {
+                                    indexingProgress = "Starting local indexing…"
+                                    contextStatus = "Preparing context locally…"
+                                    val memory = ConversationMemoryIndexer.indexConversation(context, chosen.conversationKey) { progress ->
+                                        val stage = when (progress.stage) {
+                                            ConversationMemoryIndexStage.KEYWORDS -> "Extracting keywords"
+                                            ConversationMemoryIndexStage.SIGNALS -> "Checking plans, dates and commitments"
+                                        }
+                                        if (contextPreparationGuard.isCurrent(operationToken)) {
+                                            indexingProgress = "$stage · ${progress.processedMessages} messages"
+                                        }
+                                    }
+                                    if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
+                                    val recent = DatabaseAccess.scope.withAccess {
+                                        LocalDatabase.get(context).messageDao().contextMessages(chosen.conversationKey, 120)
+                                    }
+                                    if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
+                                    val retrievalFocus = focus.ifBlank { recent.firstOrNull { !it.isOutgoing }?.body.orEmpty() }
+                                    val focusTerms = ConversationMemoryIndexer.expandQueryTerms(retrievalFocus).take(24)
+                                    val signalTypes = ConversationMemoryIndexer.signalTypesForQuery(retrievalFocus)
+                                    val historical = DatabaseAccess.scope.withAccess {
+                                        val db = LocalDatabase.get(context)
+                                        val evidence = if (focusTerms.isEmpty()) emptyList() else db.archiveDao().conversationMemoryEvidenceForTerms(chosen.conversationKey, focusTerms, 32)
+                                        val signalEvidence = if (signalTypes.isEmpty()) emptyList() else db.archiveDao().conversationMemorySignalsForTypes(chosen.conversationKey, signalTypes, 24)
+                                        val historicalIds = (evidence.map { it.messageId } + signalEvidence.map { it.messageId }).distinct()
+                                        if (historicalIds.isEmpty()) emptyList() else db.messageDao().messagesByIds(historicalIds)
+                                    }
+                                    if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
+                                    val selected = LocalContextEngine.build(recent + historical, retrievalFocus, maxMessages = 32, maxCharacters = 8_000)
+                                    val media = if (selected.messages.isEmpty()) emptyList() else DatabaseAccess.scope.withAccess {
+                                        LocalDatabase.get(context).archiveDao().mediaContextForMessages(selected.messages.map { it.id })
+                                    }
+                                    if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
+                                    val withMedia = selected.copy(
+                                        topicHints = (selected.topicHints + memory.topicSignals.map { it.term } + signalTypes.map { "candidate:$it" }).distinct().take(8),
+                                        mediaContext = media.distinctBy { it.attachmentId }.take(6).map {
+                                            MediaContextExcerpt(it.senderLabel, it.mimeType, it.category, it.description, it.transcript)
+                                        }
+                                    )
+                                    val bundle = withMedia
+                                    if (contextPreparationGuard.isCurrent(operationToken)) {
+                                        showAllContextMessages = false
+                                        contextBundle = bundle
+                                        contextStatus = if (bundle.messages.isEmpty()) "No usable messages found in this conversation." else
+                                            "Indexed ${memory.totalIndexed} messages across the full imported history; added ${memory.processedThisRun} new messages this pass. Prepared ${bundle.messages.size} relevant/recent messages from ${bundle.totalAvailable} candidates."
+                                    }
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (error: Exception) {
+                                    if (contextPreparationGuard.isCurrent(operationToken)) {
+                                        contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
+                                        contextStatus = error.message ?: "Couldn't prepare this conversation's context."
+                                    }
+                                } finally {
+                                    if (contextPreparationGuard.isCurrent(operationToken)) {
+                                        preparing = false
+                                        contextPreparationJob = null
+                                    }
+                                }
+                            }
+                        },
+                        enabled = selectedConversation != null && !preparing,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (preparing) "Preparing…" else "Prepare local context") }
+                    AnimatedVisibility(
+                        visible = contextStatus.isNotBlank(),
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically()
+                    ) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().animateContentSize(),
+                            shape = RoundedCornerShape(14.dp),
+                            color = when {
+                                preparing -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.62f)
+                                contextBundle != null -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
+                                else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.62f)
+                            }
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (preparing) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                } else {
+                                    Text(
+                                        if (contextBundle != null) "✓" else "✦",
+                                        color = MaterialTheme.colorScheme.primary,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        when {
+                                            preparing -> "PREPARING CONTEXT"
+                                            contextBundle != null -> "CONTEXT READY"
+                                            else -> "CONTEXT STATUS"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        contextStatus,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (preparing) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                indexingProgress.ifBlank { "Preparing local context…" },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(
+                                onClick = {
+                                    contextPreparationJob?.cancel()
+                                    contextPreparationJob = null
+                                    contextPreparationGuard.invalidate()
+                                    preparing = false
+                                    indexingProgress = ""
+                                    contextStatus = "Context preparation cancelled. You can prepare it again."
+                                }
+                            ) { Text("Cancel") }
+                        }
+                    }
+    
                     }
                 }
                 contextBundle?.let { bundle ->
                     OutlinedButton(
-                        onClick = { contextDetailsExpanded = !contextDetailsExpanded },
+                        onClick = { showSourceDetails = !showSourceDetails },
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text(if (contextDetailsExpanded) "Hide imported source details" else "View imported messages and People memory") }
-                    AnimatedVisibility(visible = contextDetailsExpanded) {
+                    ) { Text(if (showSourceDetails) "Hide imported source details" else "View imported messages and People memory") }
+                    AnimatedVisibility(visible = showSourceDetails) {
                         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (bundle.topicHints.isNotEmpty()) {
                             Text("Recurring terms in this slice: ${bundle.topicHints.joinToString(", ")}", style = MaterialTheme.typography.labelMedium)
