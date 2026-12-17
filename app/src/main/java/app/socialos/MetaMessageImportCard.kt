@@ -1,5 +1,12 @@
 package app.socialos
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -16,6 +23,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -138,7 +146,7 @@ internal fun MetaMessageImportCard() {
         }
     }
 
-    ElevatedCard {
+    ElevatedCard(modifier = Modifier.fillMaxWidth().animateContentSize()) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Import Instagram / Messenger exports", style = MaterialTheme.typography.titleMedium)
             Text("Select individual thread JSON files or a Meta export ZIP. ZIP imports extract only messages/inbox thread JSON files in memory; each thread is validated separately. Text only; no account connection, live sync or media import.", style = MaterialTheme.typography.bodySmall)
@@ -163,8 +171,27 @@ internal fun MetaMessageImportCard() {
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth()
             ) { Text(if (busy) "Importing…" else "Choose JSON files or Meta ZIP") }
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            AnimatedVisibility(visible = busy, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.48f)
+                ) {
+                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        Text(status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+            AnimatedVisibility(visible = !busy, enter = fadeIn(), exit = fadeOut()) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.64f)
+                ) {
+                    Text(status, modifier = Modifier.padding(10.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
     }
 }

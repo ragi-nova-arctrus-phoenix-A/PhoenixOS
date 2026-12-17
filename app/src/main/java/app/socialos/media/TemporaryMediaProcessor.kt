@@ -36,16 +36,24 @@ object TemporaryMediaProcessor {
                 input.use { source ->
                     FileOutputStream(staged).use { output ->
                         val buffer = ByteArray(BUFFER_SIZE)
-                        var total = 0L
-                        while (true) {
-                            currentCoroutineContext().ensureActive()
-                            val count = source.read(buffer)
-                            if (count < 0) break
-                            total += count
-                            require(total <= maxBytes) { "Selected media exceeds the local analysis size limit." }
-                            output.write(buffer, 0, count)
+                        try {
+                            var total = 0L
+                            while (true) {
+                                currentCoroutineContext().ensureActive()
+                                val count = source.read(buffer)
+                                if (count < 0) break
+                                require(count.toLong() <= maxBytes - total) {
+                                    "Selected media exceeds the local analysis size limit."
+                                }
+                                total += count
+                                output.write(buffer, 0, count)
+                            }
+                            output.fd.sync()
+                        } finally {
+                            // Do not leave the most recently read media bytes in a
+                            // reusable heap buffer after the bounded staging operation.
+                            buffer.fill(0)
                         }
-                        output.fd.sync()
                     }
                 }
                 analyzer(staged)

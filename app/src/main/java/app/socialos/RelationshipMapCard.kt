@@ -1,5 +1,15 @@
 package app.socialos
 
+import androidx.compose.foundation.layout.Box
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+
 import android.graphics.Paint
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -342,7 +352,7 @@ internal fun RelationshipMapCard(
     val missingEndpointCount = relationshipMapMissingEndpointCount(people, links)
     val knownPersonIds = remember(people) { people.map { it.contactId }.toSet() }
 
-    ElevatedCard {
+    ElevatedCard(modifier = Modifier.fillMaxWidth().animateContentSize()) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -397,19 +407,61 @@ internal fun RelationshipMapCard(
             if (people.isEmpty()) {
                 Text("Add people in People & cross-chat identity first. Your own identity is excluded from this map.")
             } else {
-                if (searchQuery.isNotBlank() && matchingPeople.isEmpty()) {
-                    Text("No saved person matches \"$searchQuery\".", style = MaterialTheme.typography.bodySmall)
+                AnimatedVisibility(
+                    visible = searchQuery.isNotBlank() && matchingPeople.isEmpty(),
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+                    ) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("No saved person matches \"$searchQuery\".", style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = { searchQuery = ""; mapPage = 0; selectedId = null; selectedLink = null }) {
+                                Text("Clear search")
+                            }
+                        }
+                    }
                 }
-                if (selectedRelationshipFilter != "All" && visiblePeople.isEmpty()) {
-                    Text("No people have a confirmed ${selectedRelationshipFilter.lowercase()} connection yet.", style = MaterialTheme.typography.bodySmall)
+                AnimatedVisibility(
+                    visible = selectedRelationshipFilter != "All" && visiblePeople.isEmpty(),
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+                    ) {
+                        Text(
+                            "No people have a confirmed ${selectedRelationshipFilter.lowercase()} connection yet. Try another relationship filter.",
+                            modifier = Modifier.padding(12.dp),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                 }
-                RelationshipNetwork(visiblePeople, mapDisplayLinks, selectedId, selectedLink, { selectedId = it; selectedLink = null }, { selectedLink = it; selectedId = null })
-                if (offPageConnectionCount > 0) {
-                    Text(
-                        "$offPageConnectionCount confirmed connection(s) continue to people on other map pages. Search for a connected person's name to bring them into view.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Box(Modifier.fillMaxWidth().animateContentSize()) {
+                    RelationshipNetwork(visiblePeople, mapDisplayLinks, selectedId, selectedLink, { selectedId = it; selectedLink = null }, { selectedLink = it; selectedId = null })
+                }
+                AnimatedVisibility(
+                    visible = offPageConnectionCount > 0,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.42f)
+                    ) {
+                        Text(
+                            "$offPageConnectionCount confirmed connection(s) continue to people on other map pages. Search for a connected person's name to bring them into view.",
+                            modifier = Modifier.padding(10.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
                 if (unpagedProjection.people.size > 18) {
                     Row(
@@ -494,47 +546,53 @@ internal fun RelationshipMapCard(
                         }
                     }
                 }
-                selectedId?.let { id ->
-                    people.firstOrNull { it.contactId == id }?.let { person ->
-                        val neighbours = relationshipMapNeighbours(id, people, links)
-                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
-                            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(person.displayName, style = MaterialTheme.typography.titleSmall)
-                                Text("Confirmed connections: ${neighbours.size}", style = MaterialTheme.typography.bodySmall)
-                                TextButton(onClick = { onOpenPerson(person.contactId) }) {
-                                    Text("Open profile")
-                                }
-                                if (neighbours.isEmpty()) {
-                                    Text("No confirmed connections have been added for this person yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                } else {
-                                    Text("Directly confirmed people", style = MaterialTheme.typography.labelLarge)
-                                    neighbours.take(6).forEach { neighbour ->
-                                        Row(
-                                            Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                Text(neighbour.person.displayName, style = MaterialTheme.typography.bodyMedium)
-                                                Text(
-                                                    neighbour.relationship.relationshipLabel +
-                                                        if (neighbour.relationship.note.isBlank()) "" else " · " + neighbour.relationship.note,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    maxLines = 2
-                                                )
-                                            }
-                                            TextButton(onClick = { onOpenPerson(neighbour.person.contactId) }) {
-                                                Text("Profile")
+                AnimatedVisibility(
+                    visible = selectedId != null,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
+                    selectedId?.let { id ->
+                        people.firstOrNull { it.contactId == id }?.let { person ->
+                            val neighbours = relationshipMapNeighbours(id, people, links)
+                            Surface(modifier = Modifier.fillMaxWidth().animateContentSize(), color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
+                                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(person.displayName, style = MaterialTheme.typography.titleSmall)
+                                    Text("Confirmed connections: ${neighbours.size}", style = MaterialTheme.typography.bodySmall)
+                                    TextButton(onClick = { onOpenPerson(person.contactId) }) {
+                                        Text("Open profile")
+                                    }
+                                    if (neighbours.isEmpty()) {
+                                        Text("No confirmed connections have been added for this person yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    } else {
+                                        Text("Directly confirmed people", style = MaterialTheme.typography.labelLarge)
+                                        neighbours.take(6).forEach { neighbour ->
+                                            Row(
+                                                Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text(neighbour.person.displayName, style = MaterialTheme.typography.bodyMedium)
+                                                    Text(
+                                                        neighbour.relationship.relationshipLabel +
+                                                            if (neighbour.relationship.note.isBlank()) "" else " · " + neighbour.relationship.note,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 2
+                                                    )
+                                                }
+                                                TextButton(onClick = { onOpenPerson(neighbour.person.contactId) }) {
+                                                    Text("Profile")
+                                                }
                                             }
                                         }
-                                    }
-                                    if (neighbours.size > 6) {
-                                        Text(
-                                            "Showing 6 of ${neighbours.size} confirmed connections. The full connection list remains below.",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
+                                        if (neighbours.size > 6) {
+                                            Text(
+                                                "Showing 6 of ${neighbours.size} confirmed connections. The full connection list remains below.",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -542,7 +600,7 @@ internal fun RelationshipMapCard(
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    LegendDot(MaterialTheme.colorScheme.primary, "You / map centre")
+                    LegendDot(MaterialTheme.colorScheme.primary, "Map focus")
                     LegendDot(MaterialTheme.colorScheme.secondary, "People")
                     LegendDot(MaterialTheme.colorScheme.tertiary, "Confirmed person-to-person link")
                 }
@@ -745,6 +803,10 @@ private fun RelationshipNetwork(
     val youTextColor = MaterialTheme.colorScheme.onPrimary
     val density = androidx.compose.ui.platform.LocalDensity.current
     val nodeRadius = with(density) { 25.dp.toPx() }
+    val selectedNodeScale by animateFloatAsState(
+        targetValue = if (selectedId == null) 1f else 1.16f,
+        label = "Relationship node selection"
+    )
     var zoom by remember(people) { mutableFloatStateOf(1f) }
     var pan by remember(people) { mutableStateOf(Offset.Zero) }
 
@@ -805,8 +867,8 @@ private fun RelationshipNetwork(
             }
             nodes.forEach { node ->
                 val chosen = node.person.contactId == selectedId
-                drawCircle(if (chosen) primary else secondary, nodeRadius + if (chosen) 4.dp.toPx() else 0f, node.point)
-                drawCircle(surface, nodeRadius - 3.dp.toPx(), node.point)
+                drawCircle(if (chosen) primary else secondary, nodeRadius * (if (chosen) selectedNodeScale else 1f) + if (chosen) 4.dp.toPx() else 0f, node.point)
+                drawCircle(surface, nodeRadius * (if (chosen) selectedNodeScale else 1f) - 3.dp.toPx(), node.point)
                 val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = textColor.toArgb(); textAlign = Paint.Align.CENTER; textSize = 10.dp.toPx(); isFakeBoldText = chosen
                 }

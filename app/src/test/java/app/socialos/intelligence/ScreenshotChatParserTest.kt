@@ -269,4 +269,27 @@ class ScreenshotChatParserTest {
         assertEquals(ScreenshotMessageSide.OUTGOING, result.messages[1].side)
     }
 
+
+
+    @Test fun stitchTreatsUnicodeCanonicalFormsAsTheSameReviewedText() {
+        val composed = ScreenshotReviewedMessage("Café", ScreenshotMessageSide.INCOMING)
+        val decomposed = ScreenshotReviewedMessage("Cafe\u0301", ScreenshotMessageSide.INCOMING)
+        val result = ScreenshotChatSequenceStitcher.stitch(
+            listOf(
+                listOf(
+                    ScreenshotReviewedMessage("Earlier", ScreenshotMessageSide.OUTGOING),
+                    composed,
+                    ScreenshotReviewedMessage("Next", ScreenshotMessageSide.OUTGOING)
+                ),
+                listOf(
+                    decomposed,
+                    ScreenshotReviewedMessage("Next", ScreenshotMessageSide.OUTGOING),
+                    ScreenshotReviewedMessage("Latest", ScreenshotMessageSide.INCOMING)
+                )
+            )
+        )
+        assertEquals(4, result.messages.size)
+        assertEquals(2, result.removedOverlapRows)
+        assertEquals("Latest", result.messages.last().text)
+    }
 }

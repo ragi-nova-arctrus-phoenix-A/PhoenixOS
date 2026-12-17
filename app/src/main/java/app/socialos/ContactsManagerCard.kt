@@ -1,5 +1,12 @@
 package app.socialos
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -7,6 +14,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -146,6 +154,19 @@ internal fun groupContactMessagePreviewsByLocalDate(
         .map { (date, entries) -> date to entries }
 }
 
+internal enum class PeopleListState { LOADING, ERROR, EMPTY, CONTENT }
+
+internal fun resolvePeopleListState(
+    loaded: Boolean,
+    hasError: Boolean,
+    peopleCount: Int
+): PeopleListState = when {
+    !loaded -> PeopleListState.LOADING
+    hasError -> PeopleListState.ERROR
+    peopleCount == 0 -> PeopleListState.EMPTY
+    else -> PeopleListState.CONTENT
+}
+
 internal fun filterPeopleByName(people: List<ContactIdentity>, query: String): List<ContactIdentity> {
     val normalized = query.trim()
     return if (normalized.isEmpty()) people else people.filter {
@@ -217,10 +238,14 @@ internal fun ContactsManagerCard(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var contacts by remember { mutableStateOf<List<ContactIdentity>>(emptyList()) }
+    var contactsLoaded by remember { mutableStateOf(false) }
+    var contactsLoadError by remember { mutableStateOf<String?>(null) }
+    var contactsRetryToken by remember { mutableIntStateOf(0) }
     var candidates by remember { mutableStateOf<List<ParticipantCandidate>>(emptyList()) }
     var relationshipLinks by remember { mutableStateOf<List<RelationshipLink>>(emptyList()) }
     var newName by remember { mutableStateOf("") }
     var peopleSearchQuery by remember { mutableStateOf("") }
+    var peopleSortMode by rememberSaveable { mutableStateOf("name") }
     var participantSearchQuery by remember { mutableStateOf("") }
     var onlyShowUnlinked by remember { mutableStateOf(false) }
     var creating by remember { mutableStateOf(false) }
@@ -296,7 +321,21 @@ internal fun ContactsManagerCard(
         relationshipLinks = result.third
     }
 
-    LaunchedEffect(Unit) { runCatching { refresh() }.onFailure { status = it.message ?: "Could not load local contacts." } }
+    LaunchedEffect(contactsRetryToken) {
+        contactsLoaded = false
+        contactsLoadError = null
+        try {
+            refresh()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            contactsLoadError = "People could not be loaded from local storage. Your saved data has not been changed."
+        } finally {
+            contactsLoaded = true
+        }
+    }
+
+    val peopleListState = resolvePeopleListState(contactsLoaded, contactsLoadError != null, contacts.size)
 
     LaunchedEffect(initialContactId, contacts) {
         val target = initialContactId?.let { id -> contacts.firstOrNull { it.contactId == id } }
@@ -474,7 +513,7 @@ internal fun ContactsManagerCard(
         profileInsightsLoading = false
     }
 
-    ElevatedCard {
+    ElevatedCard(modifier = Modifier.fillMaxWidth().animateContentSize()) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("People & cross-chat identity", style = MaterialTheme.typography.titleMedium)
             Text("Create a person once, then explicitly link sender labels from different imported chats to that person. PhoenixOS never merges identities automatically.")
@@ -501,7 +540,29 @@ internal fun ContactsManagerCard(
                 modifier = Modifier.fillMaxWidth()
             ) { Text(if (creating) "Adding…" else "Add person") }
 
-            if (contacts.isNotEmpty()) {
+            if (peopleListState == PeopleListState.LOADING) {
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Text("Loading saved people…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            } else if (peopleListState == PeopleListState.ERROR) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.errorContainer
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(contactsLoadError.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                        TextButton(onClick = { contactsRetryToken += 1 }) {
+                            Text("Retry loading people")
+                        }
+                    }
+                }
+            } else if (peopleListState == PeopleListState.CONTENT) {
                 Text("Saved people · ${contacts.size}", style = MaterialTheme.typography.titleSmall)
                 OutlinedTextField(
                     value = peopleSearchQuery,
@@ -510,7 +571,39 @@ internal fun ContactsManagerCard(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                val visibleContacts = filterPeopleByName(contacts, peopleSearchQuery)
+                val senderLinkCounts = remember(candidates) {
+                    candidates.mapNotNull { it.linkedContactId }
+                        .groupingBy { it }
+                        .eachCount()
+                }
+                val visibleContacts = remember(contacts, peopleSearchQuery, peopleSortMode, senderLinkCounts) {
+                    val filtered = filterPeopleByName(contacts, peopleSearchQuery)
+                    when (peopleSortMode) {
+                        "linked" -> filtered.sortedWith(
+                            compareByDescending<ContactIdentity> { person ->
+                                senderLinkCounts[person.contactId] ?: 0
+                            }.thenBy { it.displayName.lowercase() }
+                        )
+                        else -> filtered.sortedBy { it.displayName.lowercase() }
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Sort", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FilterChip(
+                        selected = peopleSortMode == "name",
+                        onClick = { peopleSortMode = "name" },
+                        label = { Text("Name") }
+                    )
+                    FilterChip(
+                        selected = peopleSortMode == "linked",
+                        onClick = { peopleSortMode = "linked" },
+                        label = { Text("Most linked") }
+                    )
+                }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         "${visibleContacts.size} of ${contacts.size} people",
@@ -526,7 +619,7 @@ internal fun ContactsManagerCard(
                     Text("No saved person matches this search.", style = MaterialTheme.typography.bodySmall)
                 }
                 visibleContacts.forEach { person ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().animateContentSize(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Row(
                             Modifier.weight(1f).clickable { viewingProfile = person },
                             verticalAlignment = Alignment.CenterVertically,
@@ -536,7 +629,7 @@ internal fun ContactsManagerCard(
                             Column {
                                 Text(person.displayName, style = MaterialTheme.typography.bodyLarge)
                                 if (person.organization.isNotBlank()) Text(person.organization, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text("${candidates.count { it.linkedContactId == person.contactId }} linked sender labels · View profile", style = MaterialTheme.typography.bodySmall)
+                                Text("${senderLinkCounts[person.contactId] ?: 0} linked sender labels · View profile", style = MaterialTheme.typography.bodySmall)
                             }
                         }
                         TextButton(onClick = { avatarEditing = person }) { Text("Avatar") }
@@ -544,7 +637,44 @@ internal fun ContactsManagerCard(
                         TextButton(onClick = { deleting = person }) { Text("Delete") }
                     }
                 }
-            } else Text("No people added yet. Create a person above, then link chat participants below.", style = MaterialTheme.typography.bodySmall)
+            }
+            AnimatedVisibility(
+                visible = peopleListState == PeopleListState.EMPTY,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().animateContentSize(),
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.secondaryContainer
+                        ) {
+                            Text(
+                                "◎",
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("Your people list starts here", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "Add a person above, then explicitly link matching sender labels from imported chats.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
 
             HorizontalDivider()
             Text("Sender labels from imported chats", style = MaterialTheme.typography.titleSmall)
@@ -632,7 +762,7 @@ internal fun ContactsManagerCard(
             },
             text = {
                 Column(
-                    Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()).animateContentSize(),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -903,7 +1033,15 @@ internal fun ContactsManagerCard(
                                 ProfileStat("Questions", "${pattern.personQuestionPercent}%", Modifier.weight(1f))
                                 ProfileStat("Emoji use", "${pattern.personEmojiPercent}%", Modifier.weight(1f))
                             }
-                            Text("These are observable message statistics, not personality, mood, intent or identity conclusions.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ProfileStat("Linked chats", pattern.linkedConversationCount.toString(), Modifier.weight(1f))
+                                ProfileStat("Their days", pattern.personActiveDayCount.toString(), Modifier.weight(1f))
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ProfileStat("Your days", pattern.userActiveDayCount.toString(), Modifier.weight(1f))
+                                ProfileStat("Longest", "${pattern.longestPersonMessageWords} words", Modifier.weight(1f))
+                            }
+                            Text("Counts use the recent linked-message sample; days are UTC calendar-day buckets. These are observable message statistics, not personality, mood, intent or identity conclusions.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (communicationPatternExamples.isNotEmpty()) {
                                 Text("Recent examples from the linked sender", style = MaterialTheme.typography.labelLarge)
                                 communicationPatternExamples.forEach { example ->
@@ -1024,22 +1162,54 @@ internal fun ContactsManagerCard(
                             val evidenceExpanded = insight.insightId in expandedInsightEvidenceIds
                             val visibleEvidence = if (evidenceExpanded) evidence else evidence.take(3)
                             val sourceNames = evidence.mapNotNull { item -> candidates.firstOrNull { it.conversationKey == item.conversationKey }?.conversationLabel }.distinct()
-                            Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
+                            Surface(modifier = Modifier.fillMaxWidth().animateContentSize(), color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
                                 Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(insight.category, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
                                         Text(PersonInsightReviewPolicy.evidenceFrequencyLabel(insight.origin, insight.confidence), style = MaterialTheme.typography.labelSmall)
                                     }
                                     Text(insight.statement, style = MaterialTheme.typography.bodyMedium)
-                                    Text((if (insight.origin == "user_confirmed") "You confirmed" else if (insight.origin == "observed") "Observed pattern" else "AI hypothesis") + " · ${evidence.size} evidence item(s)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    val provenanceLabel = when (insight.origin) {
+                                        "user_confirmed" -> "USER CONFIRMED"
+                                        "observed" -> "OBSERVED PATTERN"
+                                        else -> "UNVERIFIED HYPOTHESIS"
+                                    }
+                                    val provenanceColor = when (insight.origin) {
+                                        "user_confirmed" -> MaterialTheme.colorScheme.primaryContainer
+                                        "observed" -> MaterialTheme.colorScheme.secondaryContainer
+                                        else -> MaterialTheme.colorScheme.tertiaryContainer
+                                    }
+                                    Surface(
+                                        shape = MaterialTheme.shapes.small,
+                                        color = provenanceColor.copy(alpha = 0.78f)
+                                    ) {
+                                        Text(
+                                            provenanceLabel,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                    Text(
+                                        "${evidence.size} supporting message(s)",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                     if (insight.origin == "user_confirmed" && evidence.isEmpty()) {
                                         Text("The previous supporting messages remain in version history; they are not presented as evidence for your revised wording.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     if (sourceNames.isNotEmpty()) Text("Sources: ${sourceNames.joinToString()}", style = MaterialTheme.typography.bodySmall)
+                                    if (evidence.isNotEmpty()) {
+                                        Text(
+                                            if (evidenceExpanded) "SUPPORTING MESSAGES" else "EVIDENCE PREVIEW",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                     visibleEvidence.forEach { item ->
                                         val source = candidates.firstOrNull { it.conversationKey == item.conversationKey }?.conversationLabel ?: "Imported conversation"
                                         val excerpt = profileEvidenceMessages[item.messageId]?.displayBody
-                                        Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.small) {
+                                        Surface(modifier = Modifier.fillMaxWidth().animateContentSize(), color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.small) {
                                             Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                                 Text(source + " · " + java.text.DateFormat.getDateInstance().format(java.util.Date(item.observedAt)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                 Text(excerpt ?: "Supporting message is no longer available in the archive.", style = MaterialTheme.typography.bodySmall, maxLines = 4, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
@@ -1835,7 +2005,7 @@ private fun AvatarBadge(key: String, description: String = "Person avatar") {
 
 @Composable
 private fun ProfileStat(label: String, value: String, modifier: Modifier = Modifier) {
-    Surface(modifier, color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
+    Surface(modifier.fillMaxWidth().animateContentSize(), color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
         Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(value, style = MaterialTheme.typography.titleLarge)
             Text(label, style = MaterialTheme.typography.labelSmall)

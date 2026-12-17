@@ -5,7 +5,12 @@ import java.text.DateFormat
 import java.util.Date
 
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -78,10 +83,15 @@ internal fun LocalAiHomeScreen(
     val localModelState by localModelRuntime.state.collectAsState()
     var conversations by remember { mutableStateOf<List<ArchivedConversation>>(emptyList()) }
     var contacts by remember { mutableStateOf<List<ContactIdentity>>(emptyList()) }
+    var workspaceLoading by remember { mutableStateOf(true) }
+    var workspaceLoadError by remember { mutableStateOf<String?>(null) }
+    var workspaceLoadAttempt by remember { mutableIntStateOf(0) }
     var selectedContact by remember { mutableStateOf<ContactIdentity?>(null) }
     var contactMenuOpen by remember { mutableStateOf(false) }
     var selectedConversation by remember { mutableStateOf<ArchivedConversation?>(null) }
     var conversationMenuOpen by remember { mutableStateOf(false) }
+    var conversationSearch by rememberSaveable { mutableStateOf("") }
+    var contactSearch by rememberSaveable { mutableStateOf("") }
     var focus by remember { mutableStateOf("") }
     val languagePreferences = remember(context) {
         context.getSharedPreferences("phoenixos_ai", Context.MODE_PRIVATE)
@@ -125,6 +135,20 @@ internal fun LocalAiHomeScreen(
         replyStatus = ""
     }
 
+    fun clearContextSelection() {
+        selectedConversation = null
+        selectedContact = null
+        invalidateReplyContext()
+        contextPreparationJob?.cancel()
+        contextPreparationJob = null
+        contextPreparationGuard.invalidate()
+        preparing = false
+        indexingProgress = ""
+        contextBundle = null
+        contextStatus = "Choose an archived conversation to prepare local context."
+        focus = ""
+    }
+
     fun selectReplyLanguage(preference: ReplyLanguagePreference) {
         if (replyLanguage != preference) {
             replyLanguage = preference
@@ -137,13 +161,24 @@ internal fun LocalAiHomeScreen(
         replyLanguageMenuOpen = false
     }
 
-    LaunchedEffect(Unit) {
-        val loaded = DatabaseAccess.scope.withAccess {
-            val db = LocalDatabase.get(context)
-            db.archiveDao().conversations() to db.archiveDao().contacts()
+    LaunchedEffect(workspaceLoadAttempt) {
+        workspaceLoading = true
+        workspaceLoadError = null
+        try {
+            val loaded = DatabaseAccess.scope.withAccess {
+                val db = LocalDatabase.get(context)
+                db.archiveDao().conversations() to db.archiveDao().contacts()
+            }
+            conversations = loaded.first
+            contacts = loaded.second
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            workspaceLoadError = error.message?.takeIf { it.isNotBlank() }
+                ?: "PhoenixOS could not load your saved workspace."
+        } finally {
+            workspaceLoading = false
         }
-        conversations = loaded.first
-        contacts = loaded.second
     }
     LaunchedEffect(initialContactId, contacts) {
         val target = initialContactId?.let { id -> contacts.firstOrNull { it.contactId == id } }
@@ -170,7 +205,7 @@ internal fun LocalAiHomeScreen(
         Surface(
             modifier = Modifier.fillMaxWidth().animateContentSize(),
             shape = RoundedCornerShape(28.dp),
-            color = Color(0xFF080D19),
+            color = MaterialTheme.colorScheme.surface,
             tonalElevation = 3.dp
         ) {
             Column(
@@ -178,7 +213,7 @@ internal fun LocalAiHomeScreen(
                     .fillMaxWidth()
                     .background(
                         Brush.linearGradient(
-                            listOf(Color(0xFF10182B), Color(0xFF080D19), Color(0xFF241A20))
+                            listOf(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.surfaceVariant)
                         )
                     )
                     .padding(22.dp),
@@ -193,50 +228,63 @@ internal fun LocalAiHomeScreen(
                     )
                     Spacer(Modifier.width(12.dp))
                     Column {
-                        Text("PHOENIXOS", style = MaterialTheme.typography.labelMedium, color = Color(0xFFFFC34D), fontWeight = FontWeight.Bold)
-                        Text("Private. On-device. Yours.", style = MaterialTheme.typography.bodySmall, color = Color(0xFFD1D8E8))
+                        Text("PHOENIXOS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                        Text("Your social world, understood.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Your conversations,", style = MaterialTheme.typography.headlineSmall, color = Color(0xFFF4F5FA), fontWeight = FontWeight.Medium)
-                    Text("understood.", style = MaterialTheme.typography.headlineMedium, color = Color(0xFFFFC34D), fontWeight = FontWeight.Bold)
+                    Text("Your conversations,", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
+                    Text("understood.", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 }
                 Text(
-                    "A private space to make sense of the people and conversations that matter.",
+                    "Explore the people, patterns and conversations that shape your social world.",
                     style = MaterialTheme.typography.bodyLarge,
-                    color = Color(0xFFD1D8E8)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Surface(
                     shape = RoundedCornerShape(18.dp),
-                    color = Color(0xFF171F32),
-                    contentColor = Color(0xFFF4F5FA)
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onSurface
                 ) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("✦  LOCAL AI", style = MaterialTheme.typography.labelLarge, color = Color(0xFFFFC34D), fontWeight = FontWeight.Bold)
+                            Text("✦  LOCAL AI", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.weight(1f))
-                            Surface(shape = RoundedCornerShape(50), color = Color(0xFF164C3C)) {
-                                Text(
-                                    if (localModelState.ready) "● Ready" else if (localModelState.loading) "● Loading" else "● On-device",
+                            Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.secondaryContainer) {
+                                Row(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFF9CE8B8)
-                                )
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (localModelState.loading) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(12.dp),
+                                            strokeWidth = 2.dp,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                                        )
+                                    }
+                                    Text(
+                                        if (localModelState.ready) "Ready" else if (localModelState.loading) "Loading" else "On-device",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                }
                             }
                         }
                         Text(
                             if (localModelState.ready) "Your local model is ready. Prepare a conversation to explore its context and draft replies."
-                            else "Choose or switch your on-device model in Settings to generate replies privately. Your archive stays on this device.",
+                            else if (localModelState.loading) "Your local model is loading. You can keep exploring the rest of your workspace."
+                            else "Choose or switch your local model in Settings to prepare context and draft replies.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = Color(0xFFD1D8E8)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Button(onClick = onImportHistory, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
                             Text("Bring in conversation history")
                         }
                         Text(
-                            "Nothing is uploaded. No cloud AI. No ad tracking.",
+                            "Your conversations, people and context in one workspace.",
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFABB6CB)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -246,30 +294,68 @@ internal fun LocalAiHomeScreen(
         Surface(
             modifier = Modifier.fillMaxWidth().animateContentSize(),
             shape = RoundedCornerShape(22.dp),
-            color = Color(0xFF10182B),
+            color = MaterialTheme.colorScheme.surfaceVariant,
             tonalElevation = 1.dp
         ) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("▥", color = Color(0xFFFFC34D), style = MaterialTheme.typography.titleLarge)
+                    Text("▥", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleLarge)
                     Spacer(Modifier.width(10.dp))
-                    Text("YOUR CONTEXT", color = Color(0xFFF4F5FA), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("YOUR CONTEXT", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("Recent conversations", color = Color(0xFFABB6CB), style = MaterialTheme.typography.bodySmall)
-                        Text(conversations.size.toString(), color = Color(0xFFF4F5FA), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-                    }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("People profiles", color = Color(0xFFABB6CB), style = MaterialTheme.typography.bodySmall)
-                        Text(contacts.size.toString(), color = Color(0xFFF4F5FA), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                AnimatedVisibility(
+                    visible = workspaceLoading,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        Text("Loading your saved conversations and people…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                Text("Counts reflect only information you have imported or added to PhoenixOS.", color = Color(0xFFABB6CB), style = MaterialTheme.typography.labelSmall)
+                AnimatedVisibility(
+                    visible = !workspaceLoading && workspaceLoadError != null,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            workspaceLoadError.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        OutlinedButton(onClick = { workspaceLoadAttempt += 1 }) {
+                            Text("Try again")
+                        }
+                    }
+                }
+                AnimatedVisibility(
+                    visible = !workspaceLoading && workspaceLoadError == null,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text("Recent conversations", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                                Text(conversations.size.toString(), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text("People profiles", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                                Text(contacts.size.toString(), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                        Text("Counts reflect only information you have imported or added to PhoenixOS.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
             }
         }
 
-        if (!setupProgress.isComplete) {
+        AnimatedVisibility(
+            visible = !workspaceLoading && workspaceLoadError == null && !setupProgress.isComplete,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically()
+        ) {
             Surface(
                 modifier = Modifier.fillMaxWidth().animateContentSize(),
                 shape = RoundedCornerShape(22.dp),
@@ -279,7 +365,7 @@ internal fun LocalAiHomeScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("GETTING STARTED", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                            Text("Your private workspace", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text("Your workspace", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         }
                         Text(
                             "${setupProgress.completedSteps} of ${setupProgress.totalSteps} ready",
@@ -339,13 +425,88 @@ internal fun LocalAiHomeScreen(
         ) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("LOCAL CONTEXT", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                Text("Prepare a focused slice of an imported conversation. This runs on your device and does not generate or send replies.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Choose a conversation or person, prepare context, then review reply suggestions before using them.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                AnimatedVisibility(
+                    visible = selectedConversation != null || selectedContact != null,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().animateContentSize(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.58f)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(
+                                    if (selectedContact != null) "PERSON THREAD" else "ACTIVE CONVERSATION",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    selectedContact?.displayName ?: selectedConversation?.displayLabel.orEmpty(),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    if (selectedContact != null) "Uses only sender labels you have explicitly linked."
+                                    else "Reply context will be prepared from this imported conversation.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            TextButton(onClick = { clearContextSelection() }) {
+                                Text("Clear")
+                            }
+                        }
+                    }
+                }
                 Box {
-                    OutlinedButton(onClick = { conversationMenuOpen = true }, modifier = Modifier.fillMaxWidth(), enabled = conversations.isNotEmpty()) {
+                    OutlinedButton(onClick = { conversationSearch = ""; conversationMenuOpen = true }, modifier = Modifier.fillMaxWidth(), enabled = conversations.isNotEmpty()) {
                         Text(selectedConversation?.displayLabel ?: if (conversations.isEmpty()) "No imported conversations yet" else "Choose a conversation")
                     }
                     DropdownMenu(expanded = conversationMenuOpen, onDismissRequest = { conversationMenuOpen = false }) {
-                        conversations.forEach { conversation ->
+                        if (selectedConversation != null) {
+                            DropdownMenuItem(
+                                text = { Text("Clear selected conversation") },
+                                onClick = {
+                                    clearContextSelection()
+                                    conversationMenuOpen = false
+                                }
+                            )
+                        }
+                        OutlinedTextField(
+                            value = conversationSearch,
+                            onValueChange = { conversationSearch = it },
+                            modifier = Modifier.padding(horizontal = 12.dp).widthIn(min = 240.dp, max = 320.dp),
+                            singleLine = true,
+                            label = { Text("Search conversations") }
+                        )
+                        val matchingConversations = conversations.filter {
+                            it.displayLabel.contains(conversationSearch.trim(), ignoreCase = true)
+                        }
+                        DropdownMenuItem(
+                            text = { Text("${matchingConversations.size} of ${conversations.size} conversations") },
+                            onClick = { conversationSearch = "" },
+                            enabled = false
+                        )
+                        if (conversationSearch.isNotBlank()) {
+                            DropdownMenuItem(
+                                text = { Text("Clear search") },
+                                onClick = { conversationSearch = "" }
+                            )
+                        }
+                        if (matchingConversations.isEmpty()) {
+                            DropdownMenuItem(text = { Text("No matching conversations") }, onClick = { conversationSearch = "" }, enabled = false)
+                        }
+                        matchingConversations.forEach { conversation ->
                             DropdownMenuItem(
                                 text = { Text(conversation.displayLabel) },
                                 onClick = {
@@ -369,11 +530,44 @@ internal fun LocalAiHomeScreen(
                 }
                 Text("OR BUILD A PERSON THREAD", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 Box {
-                    OutlinedButton(onClick = { contactMenuOpen = true }, modifier = Modifier.fillMaxWidth(), enabled = contacts.isNotEmpty()) {
+                    OutlinedButton(onClick = { contactSearch = ""; contactMenuOpen = true }, modifier = Modifier.fillMaxWidth(), enabled = contacts.isNotEmpty()) {
                         Text(selectedContact?.displayName ?: if (contacts.isEmpty()) "No manually linked people yet" else "Choose a person across chats")
                     }
                     DropdownMenu(expanded = contactMenuOpen, onDismissRequest = { contactMenuOpen = false }) {
-                        contacts.forEach { person ->
+                        if (selectedContact != null) {
+                            DropdownMenuItem(
+                                text = { Text("Clear selected person") },
+                                onClick = {
+                                    clearContextSelection()
+                                    contactMenuOpen = false
+                                }
+                            )
+                        }
+                        OutlinedTextField(
+                            value = contactSearch,
+                            onValueChange = { contactSearch = it },
+                            modifier = Modifier.padding(horizontal = 12.dp).widthIn(min = 240.dp, max = 320.dp),
+                            singleLine = true,
+                            label = { Text("Search people") }
+                        )
+                        val matchingContacts = contacts.filter {
+                            it.displayName.contains(contactSearch.trim(), ignoreCase = true)
+                        }
+                        DropdownMenuItem(
+                            text = { Text("${matchingContacts.size} of ${contacts.size} people") },
+                            onClick = { contactSearch = "" },
+                            enabled = false
+                        )
+                        if (contactSearch.isNotBlank()) {
+                            DropdownMenuItem(
+                                text = { Text("Clear search") },
+                                onClick = { contactSearch = "" }
+                            )
+                        }
+                        if (matchingContacts.isEmpty()) {
+                            DropdownMenuItem(text = { Text("No matching people") }, onClick = { contactSearch = "" }, enabled = false)
+                        }
+                        matchingContacts.forEach { person ->
                             DropdownMenuItem(
                                 text = { Text(person.displayName) },
                                 onClick = {
@@ -640,7 +834,59 @@ internal fun LocalAiHomeScreen(
                     enabled = selectedConversation != null && !preparing,
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(if (preparing) "Preparing…" else "Prepare local context") }
-                Text(contextStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                AnimatedVisibility(
+                    visible = contextStatus.isNotBlank(),
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().animateContentSize(),
+                        shape = RoundedCornerShape(14.dp),
+                        color = when {
+                            preparing -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.62f)
+                            contextBundle != null -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
+                            else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.62f)
+                        }
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (preparing) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            } else {
+                                Text(
+                                    if (contextBundle != null) "✓" else "✦",
+                                    color = MaterialTheme.colorScheme.primary,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    when {
+                                        preparing -> "PREPARING CONTEXT"
+                                        contextBundle != null -> "CONTEXT READY"
+                                        else -> "CONTEXT STATUS"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    contextStatus,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
                 if (preparing) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -802,7 +1048,7 @@ internal fun LocalAiHomeScreen(
                             !localModelState.generating && !replyRequestInProgress,
                         modifier = Modifier.fillMaxWidth()
                     ) { Text(if (replyRequestInProgress || localModelState.generating) "Generating on device…" else "Generate three replies with local AI") }
-                    if (replyRequestInProgress || localModelState.generating) {
+                    AnimatedVisibility(visible = replyRequestInProgress || localModelState.generating, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
                         TextButton(
                             onClick = {
                                 replyGenerationJob?.cancel()
@@ -815,7 +1061,7 @@ internal fun LocalAiHomeScreen(
                         ) { Text("Cancel generation") }
                     }
                     val localAiDrafts = remember(localModelState.response) { LocalReplyParser.parse(localModelState.response) }
-                    if (generatedForRevision == replyContextRevision && localModelState.response.isNotBlank()) {
+                    AnimatedVisibility(visible = generatedForRevision == replyContextRevision && localModelState.response.isNotBlank(), enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
                         Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("LOCAL AI DRAFTS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
@@ -899,12 +1145,14 @@ internal fun LocalAiHomeScreen(
         Text("YOUR WORKSPACE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             WorkspaceTile(
+                icon = "▤",
                 title = "Conversation archive",
                 detail = "Search imported chats",
                 modifier = Modifier.weight(1f),
                 onClick = { onNavigate("Conversations") }
             )
             WorkspaceTile(
+                icon = "◎",
                 title = "People",
                 detail = "Build a connected view",
                 modifier = Modifier.weight(1f),
@@ -913,12 +1161,14 @@ internal fun LocalAiHomeScreen(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             WorkspaceTile(
+                icon = "⌘",
                 title = "Relationship map",
                 detail = "Explore confirmed links",
                 modifier = Modifier.weight(1f),
                 onClick = { onNavigate("Relationship Map") }
             )
             WorkspaceTile(
+                icon = "✧",
                 title = "Your style",
                 detail = "Communication profile",
                 modifier = Modifier.weight(1f),
@@ -926,21 +1176,6 @@ internal fun LocalAiHomeScreen(
             )
         }
 
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
-        ) {
-            Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("PRIVATE BY DESIGN", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                Text("No cloud AI · No ad tracking · No notification reading", style = MaterialTheme.typography.titleSmall)
-                Text(
-                    "PhoenixOS is being built around on-device processing and explicit control over imported data.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
     }
 }
 
@@ -1162,6 +1397,7 @@ private fun LocalAiSetupStepRow(
 
 @Composable
 private fun WorkspaceTile(
+    icon: String,
     title: String,
     detail: String,
     modifier: Modifier = Modifier,
@@ -1169,17 +1405,37 @@ private fun WorkspaceTile(
 ) {
     Surface(
         onClick = onClick,
-        modifier = modifier.heightIn(min = 112.dp),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
+        modifier = modifier.heightIn(min = 124.dp).animateContentSize(),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.62f),
         tonalElevation = 1.dp
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(15.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.82f)
+                ) {
+                    Text(
+                        icon,
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                Text("↗", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }

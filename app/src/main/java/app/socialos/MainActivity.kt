@@ -5,6 +5,9 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -26,12 +29,15 @@ import androidx.compose.runtime.*
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.room.withTransaction
 import app.socialos.connectors.ConnectorRegistry
 import app.socialos.connectors.ImplementationStatus
@@ -127,7 +133,7 @@ private fun PhoenixOSHome() {
     DisposableEffect(localModelRuntime) {
         onDispose { localModelRuntime.close() }
     }
-    var importStatus by remember { mutableStateOf("Choose a WhatsApp .txt export to inspect it privately.") }
+    var importStatus by remember { mutableStateOf("Choose a WhatsApp .txt export to inspect.") }
     var importing by remember { mutableStateOf(false) }
     var importedCount by remember { mutableIntStateOf(0) }
     var preview by remember { mutableStateOf<ImportPreview?>(null) }
@@ -495,8 +501,8 @@ private fun PhoenixOSHome() {
         }
     }
 
-    val phoenixDark = darkColorScheme(primary = Color(0xFFFFB84D), onPrimary = Color(0xFF241500), secondary = Color(0xFFFF8057), background = Color(0xFF080D19), surface = Color(0xFF111A2B), surfaceVariant = Color(0xFF1B2740), onSurface = Color(0xFFF2F4FA), onSurfaceVariant = Color(0xFFB4BED1))
-    val phoenixLight = lightColorScheme(primary = Color(0xFF9A5700), secondary = Color(0xFFB64C2C), background = Color(0xFFF5F6FA), surface = Color(0xFFFFFFFF), surfaceVariant = Color(0xFFE8ECF4))
+    val phoenixDark = darkColorScheme(primary = Color(0xFFB58CFF), onPrimary = Color(0xFF21103F), secondary = Color(0xFF72D8F2), onSecondary = Color(0xFF082A35), tertiary = Color(0xFFE18BFF), background = Color(0xFF080A14), surface = Color(0xFF101426), surfaceVariant = Color(0xFF202744), onSurface = Color(0xFFF5F2FF), onSurfaceVariant = Color(0xFFC0C4DA))
+    val phoenixLight = lightColorScheme(primary = Color(0xFF6840B8), onPrimary = Color(0xFFFFFFFF), secondary = Color(0xFF087E9B), tertiary = Color(0xFF9A42B5), background = Color(0xFFF5F2FC), surface = Color(0xFFFFFBFF), surfaceVariant = Color(0xFFEAE3F8))
     MaterialTheme(colorScheme = if (darkMode) phoenixDark else phoenixLight) {
     ModalNavigationDrawer(
         drawerState = drawerState,
@@ -514,7 +520,7 @@ private fun PhoenixOSHome() {
                         contentScale = ContentScale.Crop
                     )
                     Text("PhoenixOS", style = MaterialTheme.typography.headlineSmall)
-                    Text("Private. On-device. Yours.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("People · Conversations · Insights", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 HorizontalDivider()
                 navigationItems.forEach { destination ->
@@ -537,6 +543,10 @@ private fun PhoenixOSHome() {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                 listOf("Local AI", "People", "Relationship Map", "Conversations", "Settings").forEach { destination ->
                     val selected = selectedSection == destination
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (selected) 1.12f else 1f,
+                        label = "navigation icon scale"
+                    )
                     NavigationBarItem(
                         selected = selected,
                         onClick = { selectedSection = destination },
@@ -549,6 +559,11 @@ private fun PhoenixOSHome() {
                                     "Conversations" -> "▤"
                                     else -> "⚙"
                                 },
+                                modifier = Modifier
+                                    .graphicsLayer(scaleX = iconScale, scaleY = iconScale)
+                                    .semantics {
+                                        contentDescription = "$destination navigation icon"
+                                    },
                                 color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 style = MaterialTheme.typography.titleMedium
                             )
@@ -582,8 +597,10 @@ private fun PhoenixOSHome() {
                         contentScale = ContentScale.Crop
                     )
                     Column {
-                        Text(selectedSection, style = MaterialTheme.typography.titleLarge)
-                        Text("PhoenixOS · private and on-device", style = MaterialTheme.typography.labelSmall)
+                        AnimatedContent(targetState = selectedSection, label = "Phoenix app section title") { section ->
+                            Text(section, style = MaterialTheme.typography.titleLarge)
+                        }
+                        Text("Your conversations, connected.", style = MaterialTheme.typography.labelSmall)
                     }
                 }
             },
@@ -603,6 +620,13 @@ private fun PhoenixOSHome() {
                         Text("Do not uninstall PhoenixOS, clear app storage, or install a reset build while this is unresolved. The app has deliberately refused to create a new empty archive.", style = MaterialTheme.typography.bodySmall)
                     }
                 }
+            }
+            if (selectedSection != "Local AI" && databaseRecoveryError.isBlank()) item {
+                PhoenixSectionHeader(
+                    section = selectedSection,
+                    actionLabel = if (selectedSection == "Conversations") "Import chat" else null,
+                    onAction = { importLauncher.launch(arrayOf("text/plain", "application/octet-stream")) }
+                )
             }
             if (selectedSection == "Conversations" && databaseRecoveryError.isBlank()) item {
                 ElevatedCard {
@@ -1492,11 +1516,32 @@ private fun PhoenixOSHome() {
                 PersonContextSettingsCard()
             }
             if (selectedSection == "Settings") item {
-                ElevatedCard {
+                ElevatedCard(modifier = Modifier.fillMaxWidth().animateContentSize()) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Appearance", style = MaterialTheme.typography.titleMedium)
                         Text("Choose how PhoenixOS should look.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        listOf("system" to "Follow system", "dark" to "Dark", "light" to "Light").forEach { (value, label) ->
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.48f)
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("CURRENT", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                Text(
+                                    when (appearanceMode) {
+                                        "light" -> "Light"
+                                        "system" -> "Following device settings"
+                                        else -> "Dark"
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                        listOf("system" to "Follow device", "dark" to "Dark (default)", "light" to "Light").forEach { (value, label) ->
                             Row(
                                 Modifier.fillMaxWidth().selectable(
                                     selected = appearanceMode == value,
