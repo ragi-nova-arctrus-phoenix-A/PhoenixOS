@@ -49,14 +49,24 @@ object LocalMemoryEngine {
         val drafts = withContext(Dispatchers.Default) {
             analysePerson(contactId, authoredMessages, now)
         }
+        return persistPersonMemory(
+            archiveDao = archiveDao,
+            drafts = drafts,
+            analysedMessages = authoredMessages.count { !it.isOutgoing && it.id > 0L }
+        )
+    }
+
+    suspend fun persistPersonMemory(
+        archiveDao: ArchiveDao,
+        drafts: List<LocalPersonInsightAnalyzer.Draft>,
+        analysedMessages: Int
+    ): LocalMemoryBuildResult {
         var saved = 0
         for (draft in drafts) {
-            if (archiveDao.rememberObservedPersonInsight(draft.insight, draft.evidence)) {
-                saved++
-            }
+            if (archiveDao.rememberObservedPersonInsight(draft.insight, draft.evidence)) saved++
         }
         return LocalMemoryBuildResult(
-            analysedMessages = authoredMessages.count { !it.isOutgoing && it.id > 0L },
+            analysedMessages = analysedMessages,
             candidateMemories = drafts.size,
             savedMemories = saved,
             protectedMemories = (drafts.size - saved).coerceAtLeast(0)
@@ -68,6 +78,21 @@ object LocalMemoryEngine {
         val safeName = personName.filterNot { it.isISOControl() }.trim().take(64)
         val safeStatement = insight.statement.filterNot { it.isISOControl() }.trim().take(240)
         val source = if (insight.origin == "user_confirmed") "User-confirmed" else "Observed repeatedly in archived messages"
+        return if (safeName.isBlank() || safeStatement.isBlank()) "" else "$safeName — $source: $safeStatement"
+    }
+
+    fun promptContextLine(
+        personName: String,
+        context: app.socialos.data.PersonInsightPromptContext
+    ): app.socialos.data.PersonInsightPromptContext {
+        val source = if (context.origin == "user_confirmed") "User-confirmed" else "Observed repeatedly in archived messages"
+        val line = promptLine(personName, context.statement, source)
+        return context.copy(category = "People memory", statement = line)
+    }
+
+    private fun promptLine(personName: String, statement: String, source: String): String {
+        val safeName = personName.filterNot { it.isISOControl() }.trim().take(64)
+        val safeStatement = statement.filterNot { it.isISOControl() }.trim().take(240)
         return if (safeName.isBlank() || safeStatement.isBlank()) "" else "$safeName — $source: $safeStatement"
     }
 }
