@@ -1,5 +1,8 @@
 package app.socialos
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+
 import android.graphics.Paint
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -342,7 +345,7 @@ internal fun RelationshipMapCard(
     val missingEndpointCount = relationshipMapMissingEndpointCount(people, links)
     val knownPersonIds = remember(people) { people.map { it.contactId }.toSet() }
 
-    ElevatedCard {
+    ElevatedCard(modifier = Modifier.fillMaxWidth().animateContentSize()) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -745,6 +748,10 @@ private fun RelationshipNetwork(
     val youTextColor = MaterialTheme.colorScheme.onPrimary
     val density = androidx.compose.ui.platform.LocalDensity.current
     val nodeRadius = with(density) { 25.dp.toPx() }
+    val selectedNodeScale by animateFloatAsState(
+        targetValue = if (selectedId == null) 1f else 1.16f,
+        label = "Relationship node selection"
+    )
     var zoom by remember(people) { mutableFloatStateOf(1f) }
     var pan by remember(people) { mutableStateOf(Offset.Zero) }
 
@@ -805,8 +812,8 @@ private fun RelationshipNetwork(
             }
             nodes.forEach { node ->
                 val chosen = node.person.contactId == selectedId
-                drawCircle(if (chosen) primary else secondary, nodeRadius + if (chosen) 4.dp.toPx() else 0f, node.point)
-                drawCircle(surface, nodeRadius - 3.dp.toPx(), node.point)
+                drawCircle(if (chosen) primary else secondary, nodeRadius * (if (chosen) selectedNodeScale else 1f) + if (chosen) 4.dp.toPx() else 0f, node.point)
+                drawCircle(surface, nodeRadius * (if (chosen) selectedNodeScale else 1f) - 3.dp.toPx(), node.point)
                 val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = textColor.toArgb(); textAlign = Paint.Align.CENTER; textSize = 10.dp.toPx(); isFakeBoldText = chosen
                 }
