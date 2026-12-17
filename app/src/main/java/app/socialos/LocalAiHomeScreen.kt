@@ -90,6 +90,8 @@ internal fun LocalAiHomeScreen(
     var contactMenuOpen by remember { mutableStateOf(false) }
     var selectedConversation by remember { mutableStateOf<ArchivedConversation?>(null) }
     var conversationMenuOpen by remember { mutableStateOf(false) }
+    var conversationSearch by rememberSaveable { mutableStateOf("") }
+    var contactSearch by rememberSaveable { mutableStateOf("") }
     var focus by remember { mutableStateOf("") }
     val languagePreferences = remember(context) {
         context.getSharedPreferences("phoenixos_ai", Context.MODE_PRIVATE)
@@ -411,11 +413,24 @@ internal fun LocalAiHomeScreen(
                 Text("LOCAL CONTEXT", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 Text("Choose a conversation or person, prepare context, then review reply suggestions before using them.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Box {
-                    OutlinedButton(onClick = { conversationMenuOpen = true }, modifier = Modifier.fillMaxWidth(), enabled = conversations.isNotEmpty()) {
+                    OutlinedButton(onClick = { conversationSearch = ""; conversationMenuOpen = true }, modifier = Modifier.fillMaxWidth(), enabled = conversations.isNotEmpty()) {
                         Text(selectedConversation?.displayLabel ?: if (conversations.isEmpty()) "No imported conversations yet" else "Choose a conversation")
                     }
                     DropdownMenu(expanded = conversationMenuOpen, onDismissRequest = { conversationMenuOpen = false }) {
-                        conversations.forEach { conversation ->
+                        OutlinedTextField(
+                            value = conversationSearch,
+                            onValueChange = { conversationSearch = it },
+                            modifier = Modifier.padding(horizontal = 12.dp).widthIn(min = 240.dp, max = 320.dp),
+                            singleLine = true,
+                            label = { Text("Search conversations") }
+                        )
+                        val matchingConversations = conversations.filter {
+                            it.displayLabel.contains(conversationSearch.trim(), ignoreCase = true)
+                        }
+                        if (matchingConversations.isEmpty()) {
+                            DropdownMenuItem(text = { Text("No matching conversations") }, onClick = { conversationSearch = "" }, enabled = false)
+                        }
+                        matchingConversations.forEach { conversation ->
                             DropdownMenuItem(
                                 text = { Text(conversation.displayLabel) },
                                 onClick = {
@@ -439,11 +454,24 @@ internal fun LocalAiHomeScreen(
                 }
                 Text("OR BUILD A PERSON THREAD", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 Box {
-                    OutlinedButton(onClick = { contactMenuOpen = true }, modifier = Modifier.fillMaxWidth(), enabled = contacts.isNotEmpty()) {
+                    OutlinedButton(onClick = { contactSearch = ""; contactMenuOpen = true }, modifier = Modifier.fillMaxWidth(), enabled = contacts.isNotEmpty()) {
                         Text(selectedContact?.displayName ?: if (contacts.isEmpty()) "No manually linked people yet" else "Choose a person across chats")
                     }
                     DropdownMenu(expanded = contactMenuOpen, onDismissRequest = { contactMenuOpen = false }) {
-                        contacts.forEach { person ->
+                        OutlinedTextField(
+                            value = contactSearch,
+                            onValueChange = { contactSearch = it },
+                            modifier = Modifier.padding(horizontal = 12.dp).widthIn(min = 240.dp, max = 320.dp),
+                            singleLine = true,
+                            label = { Text("Search people") }
+                        )
+                        val matchingContacts = contacts.filter {
+                            it.displayName.contains(contactSearch.trim(), ignoreCase = true)
+                        }
+                        if (matchingContacts.isEmpty()) {
+                            DropdownMenuItem(text = { Text("No matching people") }, onClick = { contactSearch = "" }, enabled = false)
+                        }
+                        matchingContacts.forEach { person ->
                             DropdownMenuItem(
                                 text = { Text(person.displayName) },
                                 onClick = {
