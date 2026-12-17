@@ -10,16 +10,24 @@ data class CommunicationPatternSummary(
     val averagePersonWords: Int,
     val personQuestionPercent: Int,
     val personEmojiPercent: Int,
-    val sampleMessageIds: List<Long>
+    val sampleMessageIds: List<Long>,
+    /** Number of distinct explicitly linked conversations represented in this sample. */
+    val linkedConversationCount: Int = 0,
+    /** Distinct UTC calendar-day buckets represented by incoming person messages. */
+    val personActiveDayCount: Int = 0,
+    /** Distinct UTC calendar-day buckets represented by outgoing user messages. */
+    val userActiveDayCount: Int = 0,
+    /** Longest incoming message in whitespace-delimited words. */
+    val longestPersonMessageWords: Int = 0
 )
 
 object CommunicationPatternAnalyzer {
-    private val wordPattern = Regex("\\S+")
+
+    private const val MILLIS_PER_DAY = 86_400_000L
 
     /**
-     * O(1)-space accumulator for DAO pages ordered by receivedAt DESC, id DESC.
-     * The DAO guarantees unique persisted message IDs across pages; unlike the
-     * one-shot API, this deliberately does not retain a history-sized seen-ID set.
+     * Bounded-memory accumulator for stable newest-first DAO pages. Only five
+     * incoming examples and small distinct-day/conversation sets are retained.
      */
     class Accumulator internal constructor() {
         private var personCount = 0
@@ -27,16 +35,26 @@ object CommunicationPatternAnalyzer {
         private var personWordTotal = 0L
         private var questionCount = 0
         private var emojiCount = 0
+        private var longestPersonWords = 0
+        private val conversationKeys = mutableSetOf<String>()
+        private val personActiveDays = mutableSetOf<Long>()
+        private val userActiveDays = mutableSetOf<Long>()
         private val sampleMessages = mutableListOf<SocialMessage>()
 
         fun addNewestFirst(page: List<SocialMessage>) {
+            val seenPageIds = HashSet<Long>()
             page.forEach { message ->
-                if (message.id <= 0L || message.body.isBlank()) return@forEach
+                if (message.id <= 0L || message.body.isBlank() || !seenPageIds.add(message.id)) return@forEach
+                if (message.conversationKey.isNotBlank()) conversationKeys += message.conversationKey
                 if (message.isOutgoing) {
                     userCount++
+                    userActiveDays += Math.floorDiv(message.receivedAt, MILLIS_PER_DAY)
                 } else {
                     personCount++
-                    personWordTotal += CommunicationPatternAnalyzer.wordCount(message.body)
+                    personActiveDays += Math.floorDiv(message.receivedAt, MILLIS_PER_DAY)
+                    val words = CommunicationPatternAnalyzer.wordCount(message.body)
+                    personWordTotal += words
+                    longestPersonWords = maxOf(longestPersonWords, words)
                     if (CommunicationTextSignals.containsQuestionMark(message.body)) questionCount++
                     if (CommunicationTextSignals.containsEmoji(message.body)) emojiCount++
                     sampleMessages += message
@@ -55,11 +73,18 @@ object CommunicationPatternAnalyzer {
                 (personWordTotal.toDouble() / personCount).roundToInt(),
             personQuestionPercent = CommunicationPatternAnalyzer.percent(questionCount, personCount),
             personEmojiPercent = CommunicationPatternAnalyzer.percent(emojiCount, personCount),
-            sampleMessageIds = sampleMessages.map { it.id }
+            sampleMessageIds = sampleMessages.map { it.id },
+            linkedConversationCount = conversationKeys.size,
+            personActiveDayCount = personActiveDays.size,
+            userActiveDayCount = userActiveDays.size,
+            longestPersonMessageWords = longestPersonWords
         )
     }
 
     fun newAccumulator(): Accumulator = Accumulator()
+
+    private const val MILLIS_PER_DAY = 86_400_000L
+    private val wordPattern = Regex("\\S+")
 
     fun analyse(messages: List<SocialMessage>): CommunicationPatternSummary {
         // Duplicate archive rows must not bias communication statistics. Keep the
@@ -68,7 +93,6 @@ object CommunicationPatternAnalyzer {
             .filter { it.value.id > 0L && it.value.body.isNotBlank() }
             .sortedWith(
                 compareByDescending<IndexedValue<SocialMessage>> { it.value.receivedAt }
-                    .thenBy { it.value.id }
                     .thenByDescending { it.index }
             )
             .distinctBy { it.value.id }
@@ -84,7 +108,11 @@ object CommunicationPatternAnalyzer {
             averagePersonWords = averageWords,
             personQuestionPercent = percent(person.count { CommunicationTextSignals.containsQuestionMark(it.body) }, person.size),
             personEmojiPercent = percent(person.count { CommunicationTextSignals.containsEmoji(it.body) }, person.size),
-            sampleMessageIds = person.take(5).map { it.id }
+            sampleMessageIds = person.take(5).map { it.id },
+            linkedConversationCount = unique.map { it.conversationKey }.filter(String::isNotBlank).distinct().size,
+            personActiveDayCount = person.map { Math.floorDiv(it.receivedAt, MILLIS_PER_DAY) }.distinct().size,
+            userActiveDayCount = user.map { Math.floorDiv(it.receivedAt, MILLIS_PER_DAY) }.distinct().size,
+            longestPersonMessageWords = person.maxOfOrNull { wordCount(it.body) } ?: 0
         )
     }
 
