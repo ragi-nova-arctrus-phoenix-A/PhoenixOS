@@ -178,6 +178,7 @@ class ContactImportSourcesDaoTest {
                 archive.saveAliases(
                     listOf(
                         ParticipantAlias("self-filter-chat", "Me", true, 2L),
+                        ParticipantAlias("self-filter-chat", "Me alt", true, 3L),
                         ParticipantAlias("self-filter-chat", "Asha", false, 2L)
                     )
                 )
