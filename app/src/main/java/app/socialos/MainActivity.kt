@@ -1921,25 +1921,14 @@ private suspend fun persistStyleReviewDecision(
     decision: String?
 ): StyleReviewMutationResult = DatabaseAccess.scope.withAccess {
     val dao = LocalDatabase.get(context).messageDao()
-    if (decision == null) {
-        dao.clearWritingStyleReview(messageId)
-        StyleReviewMutationResult(
-            recent = dao.recentlyReviewedOutgoingForStyleReview(),
-            trustedMessages = dao.trustedOutgoingForStyleAnalysis(),
-            unreviewedPage = dao.firstUnreviewedOutgoingStyleReviewPage()
-        )
-    } else {
-        require(decision in setOf("approved", "rejected", "uncertain")) {
-            "Unsupported writing-style review decision."
-        }
-        dao.saveWritingStyleReview(
-            WritingStyleReview(messageId, decision, System.currentTimeMillis())
-        )
-        StyleReviewMutationResult(
-            recent = dao.recentlyReviewedOutgoingForStyleReview(),
-            trustedMessages = dao.trustedOutgoingForStyleAnalysis()
-        )
-    }
+    val trustedMessages = dao.updateWritingStyleReviewAndLoadTrustedBaseline(
+        messageId, decision, System.currentTimeMillis()
+    )
+    StyleReviewMutationResult(
+        recent = dao.recentlyReviewedOutgoingForStyleReview(),
+        trustedMessages = trustedMessages,
+        unreviewedPage = if (decision == null) dao.firstUnreviewedOutgoingStyleReviewPage() else null
+    )
 }
 
 private data class CommunicationProfileLoadData(
