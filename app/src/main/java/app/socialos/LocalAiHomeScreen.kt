@@ -135,6 +135,20 @@ internal fun LocalAiHomeScreen(
         replyStatus = ""
     }
 
+    fun clearContextSelection() {
+        selectedConversation = null
+        selectedContact = null
+        invalidateReplyContext()
+        contextPreparationJob?.cancel()
+        contextPreparationJob = null
+        contextPreparationGuard.invalidate()
+        preparing = false
+        indexingProgress = ""
+        contextBundle = null
+        contextStatus = "Choose an archived conversation to prepare local context."
+        focus = ""
+    }
+
     fun selectReplyLanguage(preference: ReplyLanguagePreference) {
         if (replyLanguage != preference) {
             replyLanguage = preference
@@ -417,6 +431,15 @@ internal fun LocalAiHomeScreen(
                         Text(selectedConversation?.displayLabel ?: if (conversations.isEmpty()) "No imported conversations yet" else "Choose a conversation")
                     }
                     DropdownMenu(expanded = conversationMenuOpen, onDismissRequest = { conversationMenuOpen = false }) {
+                        if (selectedConversation != null) {
+                            DropdownMenuItem(
+                                text = { Text("Clear selected conversation") },
+                                onClick = {
+                                    clearContextSelection()
+                                    conversationMenuOpen = false
+                                }
+                            )
+                        }
                         OutlinedTextField(
                             value = conversationSearch,
                             onValueChange = { conversationSearch = it },
@@ -458,6 +481,15 @@ internal fun LocalAiHomeScreen(
                         Text(selectedContact?.displayName ?: if (contacts.isEmpty()) "No manually linked people yet" else "Choose a person across chats")
                     }
                     DropdownMenu(expanded = contactMenuOpen, onDismissRequest = { contactMenuOpen = false }) {
+                        if (selectedContact != null) {
+                            DropdownMenuItem(
+                                text = { Text("Clear selected person") },
+                                onClick = {
+                                    clearContextSelection()
+                                    contactMenuOpen = false
+                                }
+                            )
+                        }
                         OutlinedTextField(
                             value = contactSearch,
                             onValueChange = { contactSearch = it },
