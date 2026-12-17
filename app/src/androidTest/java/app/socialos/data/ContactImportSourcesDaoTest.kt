@@ -188,6 +188,24 @@ class ContactImportSourcesDaoTest {
                 archive.confirmParticipantContactLink(
                     ParticipantContactLink("self-filter-chat", "Asha", "friend-contact", 2L)
                 )
+                db.messageDao().insert(
+                    SocialMessage(
+                        platform = "WhatsApp",
+                        sender = "Me",
+                        body = "A message written by the account owner",
+                        receivedAt = 10L,
+                        conversationKey = "self-filter-chat"
+                    )
+                )
+                db.messageDao().insert(
+                    SocialMessage(
+                        platform = "WhatsApp",
+                        sender = "Asha",
+                        body = "A message written by the friend",
+                        receivedAt = 11L,
+                        conversationKey = "self-filter-chat"
+                    )
+                )
             }
 
             assertEquals(listOf("friend-contact"), DatabaseAccess.scope.withAccess {
@@ -199,6 +217,24 @@ class ContactImportSourcesDaoTest {
             assertTrue(DatabaseAccess.scope.withAccess {
                 archive.participantCandidates().none { it.senderLabel == "Me" }
             })
+            assertTrue(DatabaseAccess.scope.withAccess {
+                archive.incomingMessagesForContactAnalysis("self-contact", 10).isEmpty()
+            })
+            assertEquals(
+                listOf("A message written by the friend"),
+                DatabaseAccess.scope.withAccess {
+                    archive.incomingMessagesForContactAnalysis("friend-contact", 10).map { it.body }
+                }
+            )
+            assertTrue(DatabaseAccess.scope.withAccess {
+                archive.contactMessagesPage("self-contact", 10, null, null).isEmpty()
+            })
+            assertEquals(
+                listOf("A message written by the friend"),
+                DatabaseAccess.scope.withAccess {
+                    archive.contactMessagesPage("friend-contact", 10, null, null).map { it.body }
+                }
+            )
         } finally {
             if (openedDatabase != null) {
                 DatabaseAccess.scope.withMaintenance { LocalDatabase.closeForMaintenance() }
