@@ -14,16 +14,16 @@
 - [~] Guided Local AI setup checklist for imported history, linked people and loaded local model (PR #132 adds state-driven next steps; CI/device test-only verification passed; device verification pending)
 - [x] Tile-based navigation between major sections
 - [x] Appearance settings foundation
-- [~] Final navigation structure and transitions (five primary destinations are now directly accessible from the bottom bar; final responsive/device verification remains pending)
+- [~] Final navigation structure and transitions (PR #197 replaces bottom tabs with the agreed ChatGPT-style side drawer; destination transitions remain animated; responsive/device verification pending)
 - [~] Natural multi-turn Local AI conversation interface (PR #197 replaces the reply-card workflow with an ongoing local-model chat; transcript persistence and model-context rehydration are implemented and test-only CI passed; device verification pending)
-- [ ] Unified visual language across every screen
-- [~] Shared theme-aware section introductions for People, Relationship Map, Conversations, Communication Profile and Settings; Local AI hero/context surfaces use theme colour roles; section/top-bar titles animate between destinations and navigation glyphs have explicit descriptions (test-only CI and device visual test-only verification passed; device verification pending)
-- [~] Local AI home now animates initial archive loading, distinguishes load failure from an empty archive, offers retry, and displays a compact model-loading indicator; primary bottom-navigation icons scale on selection (CI and device test-only verification passed; device verification pending)
+- [~] Unified Aurora Dark × Glassmorphism visual language across screens (shared violet/cyan/plum palette, translucent surfaces, layered dark backdrop and rounded component shapes added in PR #197; CI and device visual verification pending)
+- [~] Shared animated section introductions and Aurora theme roles across People, Relationship Map, Chat, Communication Profile and Settings; global cards use translucent surfaces and shared rounded shapes; top bar is translucent and section titles remain animated (latest test-only CI pending; device verification pending)
+- [~] Local AI home now uses the chat-first Aurora surface, simplified assistant copy, optional context controls and a persistent multi-turn chat; workspace loading/error states remain explicit (latest test-only CI pending; device verification pending)
 - [~] Local AI workspace destinations now use icon-led translucent navigation tiles with clearer tap affordance; People manager has an animated first-person empty state, and Conversation Archive has animated loading/empty states with archive rows withheld until loading completes (CI and device test-only verification passed; device verification pending)
 - [~] Relationship Map selected-person detail panel now enters/exits with a fade-and-expand transition and animates its content-size changes; selected-profile details remain limited to confirmed neighbours and retain direct profile navigation (CI and device test-only verification passed; device verification pending)
 - [~] People profile dialog now animates content-size changes as its evidence, contact details and message sections expand or filter; profile summary stat tiles animate sizing changes while preserving the existing profile navigation and confirmation boundaries (CI and device test-only verification passed; device verification pending)
-- [ ] Full coordinated UI redesign to match the approved mockup
-- [ ] Consistent navigation behaviour on phone and larger screens
+- [~] Full coordinated UI redesign to match approved option 4 (Aurora Dark × Glassmorphism: violet/cyan/plum accents, layered dark surfaces, translucent section cards, side-drawer navigation and removal of privacy-marketing copy; PR #197 first coordinated pass committed, full-screen visual/device acceptance pending)
+- [~] Consistent navigation behaviour on phone and larger screens (side drawer is now the primary navigation; large-screen layout and device acceptance remain pending)
 
 ### Main screens
 - [~] Local AI — primary home and conversation workspace (PR #197 makes the multi-turn conversation the main surface, collapses source inspection, removes redundant setup/promo panels, and keeps chat available without an imported context; final device visual test-only verification passed; device verification pending)
@@ -39,12 +39,12 @@
 - [ ] Adaptive icon variants
 - [ ] Round icon variant
 - [ ] Correct splash screen
-- [ ] Dark theme
-- [ ] Light theme
-- [ ] Follow-system appearance
-- [ ] Typography and spacing consistency
+- [~] Dark theme (Aurora Dark palette and layered translucent surfaces implemented; visual acceptance on target devices pending)
+- [~] Light theme (theme-aware light palette and Follow device/Dark/Light setting implemented; visual acceptance pending)
+- [~] Follow-system appearance (setting is implemented; device verification pending)
+- [~] Typography and spacing consistency (shared shape system, consistent section spacing and typography hierarchy applied to the main navigation surfaces; app-wide visual audit pending)
 - [ ] Correct image cropping and sharpness
-- [ ] Polished icons and component styling
+- [~] Polished icons and component styling (drawer icons, selected states, shared shapes and translucent surfaces updated; launcher/icon artwork and full app audit pending)
 - [ ] Purposeful animations and transitions
 - [ ] Reduced-motion support
 - [~] Accessibility and touch-target checks (relationship map now exposes a screen-reader summary and labelled zoom controls; full app-wide audit remains pending)
