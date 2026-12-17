@@ -294,6 +294,67 @@ internal fun LocalAiHomeScreen(
         }
     }
 
+    LaunchedEffect(chatSessionId, contextBundle, localModelState.ready, loadedChatSessionId, preparing) {
+        if (selectedContact != null || !localModelState.ready || preparing ||
+            loadedChatSessionId != chatSessionId || chatMessages.isNotEmpty() || chatSending ||
+            autoBriefedSessionId == chatSessionId || conversations.isEmpty()
+        ) return@LaunchedEffect
+        val bundle = contextBundle ?: return@LaunchedEffect
+        if (bundle.messages.isEmpty()) return@LaunchedEffect
+        autoBriefedSessionId = chatSessionId
+        chatSending = true
+        chatGenerationJob = scope.launch {
+            try {
+                val keys = conversations.map { it.conversationKey }.distinct()
+                val history = DatabaseAccess.scope.withAccess {
+                    val db = LocalDatabase.get(context)
+                    LocalMemoryEngine.retrieveRelevantMessages(
+                        archiveDao = db.archiveDao(),
+                        messageDao = db.messageDao(),
+                        conversationKeys = keys,
+                        query = "recurring topics important plans promises decisions dates reminders preferences milestones and recent changes",
+                        maxMessages = 24
+                    )
+                }
+                val analysisContext = LocalContextEngine.build(
+                    bundle.messages + history,
+                    "recurring topics, important plans, decisions, commitments, preferences and recent changes across all imported conversations",
+                    maxMessages = 20,
+                    maxCharacters = 5_200
+                )
+                localModelRuntime.resetConversation()
+                localModelRuntime.generate(
+                    LocalModelPromptBuilder.buildAssistantContextPrompt(
+                        messages = analysisContext.messages,
+                        userMessage = "Analyse my imported conversations across all available chats. Give me a useful overview of the recurring topics, important plans or promises, recent changes, and anything I may need to follow up on. Attribute details to the relevant person or chat when possible. Separate direct evidence from uncertain patterns. Do not guess anyone's feelings or intentions. Be specific rather than giving generic advice.",
+                        focus = "overall conversation analysis and practical follow-ups",
+                        personInsights = bundle.personInsights,
+                        styleProfile = styleProfile,
+                        replyLanguage = replyLanguage
+                    )
+                )
+                val answer = localModelRuntime.state.value.response.trim()
+                if (answer.isNotBlank()) {
+                    chatMessages = listOf(LocalAiChatMessage(isUser = false, text = answer))
+                    DatabaseAccess.scope.withAccess {
+                        val archive = LocalDatabase.get(context).archiveDao()
+                        archive.touchLocalAiChatSession(chatSessionId, chatScopeType, chatScopeLabel, System.currentTimeMillis())
+                        archive.insertLocalAiChatTurn(
+                            LocalAiChatTurn(sessionId = chatSessionId, turnIndex = 0, isUser = false, content = answer.take(8_000), createdAt = System.currentTimeMillis())
+                        )
+                        archive.pruneLocalAiChatTurns(chatSessionId)
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                chatMessages = listOf(LocalAiChatMessage(isUser = false, text = "I couldn't finish the first archive analysis: ${error.message ?: "local analysis failed"}. You can still ask a question below."))
+            } finally {
+                chatSending = false
+            }
+        }
+    }
+
     LaunchedEffect(workspaceLoadAttempt) {
         workspaceLoading = true
         workspaceLoadError = null
