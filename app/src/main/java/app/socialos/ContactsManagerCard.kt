@@ -1197,7 +1197,7 @@ internal fun ContactsManagerCard(
                         ProfileStat("Evidence", profileEvidence.values.sumOf { it.size }.toString(), Modifier.weight(1f))
                         ProfileStat("Pending review", pendingProfileUpdates.size.toString(), Modifier.weight(1f))
                     }
-                    Text("Evidence is kept separate from your corrections. Review source messages before relying on an observation.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Deterministic observations scan the complete linked incoming history while retaining bounded recent evidence previews. Evidence is kept separate from your corrections; review source messages before relying on an observation.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Button(
                         onClick = {
                             scope.launch {
