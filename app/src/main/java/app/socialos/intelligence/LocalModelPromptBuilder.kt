@@ -192,7 +192,7 @@ object LocalModelPromptBuilder {
             appendLine("Answer naturally in simple English. Understand English, Hindi and Hinglish. Never invent facts or claim to know private thoughts. Separate confirmed notes from uncertain observations.")
             appendLine("USER MESSAGE: $safeQuestion")
             if (transcript.isNotEmpty()) {
-                appendLine("RECENT ASSISTANT CHAT (context only)")
+                appendLine("PRIOR ASSISTANT CONVERSATION (context only)")
                 transcript.forEach { (isUser, text) ->
                     appendLine(jsonQuote((if (isUser) "USER: " else "ASSISTANT: ") + text.filterNot { it.isISOControl() }.takeCodePoints(180), 210))
                 }
@@ -235,7 +235,7 @@ object LocalModelPromptBuilder {
         val safeQuestion = userMessage.filterNot { it.isISOControl() }.takeCodePoints(700).trim()
         if (relevantMessages.isEmpty() && mediaContext.isEmpty() && personInsights.isEmpty() && priorChatTurns.isEmpty()) return safeQuestion
         return buildString {
-            appendLine("Continue the user's assistant conversation. Be practical, concise and kind. Use simple English; understand Hindi and Hinglish.")
+            appendLine("Continue the existing assistant conversation naturally. Be practical, concise and kind. Use simple English; understand Hindi and Hinglish.")
             appendLine("Do not invent facts, motives or emotions. Distinguish confirmed notes from uncertain observations.")
             appendLine("USER QUESTION: $safeQuestion")
             if (priorChatTurns.isNotEmpty()) {
