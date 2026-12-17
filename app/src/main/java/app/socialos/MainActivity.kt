@@ -37,6 +37,7 @@ import app.socialos.connectors.ConnectorRegistry
 import app.socialos.connectors.ImplementationStatus
 import app.socialos.connectors.whatsapp.ImportedChatMessage
 import app.socialos.connectors.whatsapp.WhatsAppExportParser
+import app.socialos.connectors.whatsapp.WhatsAppSelfIdentityMatcher
 import app.socialos.data.ArchivedAttachment
 import app.socialos.data.ArchivedConversation
 import app.socialos.data.ConversationParticipant
@@ -402,8 +403,18 @@ private fun PhoenixOSHome() {
                         val identity = archive.identity()
                         val incomingLabels = parsed.participants.map { it.first }
                         val incomingNormalized = incomingLabels.map(::normalizeParticipantLabel).toSet()
-                        val matches = archive.conversations()
+                        val existingConversations = archive.conversations()
                             .filter { it.platform.equals("WhatsApp", ignoreCase = true) }
+                        val confirmedSelfAliases = existingConversations.flatMap { conversation ->
+                            archive.aliasesForConversation(conversation.conversationKey)
+                                .filter { it.isSelf }
+                                .map { it.senderLabel }
+                        }
+                        val inferredSelfSender = WhatsAppSelfIdentityMatcher.findConfirmedSelfSender(
+                            incomingSenderLabels = incomingLabels,
+                            previouslyConfirmedSelfSenderLabels = confirmedSelfAliases
+                        )
+                        val matches = existingConversations
                             .mapNotNull { conversation ->
                                 val existingLabels = archive.participants(conversation.conversationKey)
                                     .map { it.senderLabel }
@@ -425,9 +436,15 @@ private fun PhoenixOSHome() {
                                 .thenByDescending { it.sharedParticipants }
                                 .thenByDescending { it.conversation.lastImportedAt })
                             .take(5)
+                        val matchedSelfSender = matches.singleOrNull()?.selfSender?.let { savedLabel ->
+                            incomingLabels.singleOrNull {
+                                normalizeParticipantLabel(it) == normalizeParticipantLabel(savedLabel)
+                            }
+                        }
                         parsed.copy(
                             matches = matches,
-                            savedIdentityName = identity?.preferredName
+                            savedIdentityName = identity?.preferredName,
+                            savedSelfSender = matchedSelfSender ?: inferredSelfSender
                         )
                         }
                     }
@@ -437,7 +454,7 @@ private fun PhoenixOSHome() {
                 result.onSuccess { parsed ->
                     preview = parsed
                     selectedExistingConversationKey = if (parsed.matches.size == 1) parsed.matches.first().conversation.conversationKey else ""
-                    selectedSelf = parsed.matches.singleOrNull()?.selfSender.orEmpty()
+                    selectedSelf = parsed.savedSelfSender.orEmpty()
                     preferredName = parsed.savedIdentityName.orEmpty()
                     importStatus = "Found ${parsed.messages.size} messages and ${parsed.participants.size} participant labels. Nothing has been saved yet."
                 }.onFailure { error ->
