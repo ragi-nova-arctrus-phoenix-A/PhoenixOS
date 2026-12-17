@@ -29,16 +29,18 @@ class DatabaseKeyStoreLifecycleTest {
         var second: ByteArray? = null
 
         try {
-            first = backend.getOrCreatePassphrase(context)
+            val generated = backend.getOrCreatePassphrase(context)
+            first = generated
             val wrapped = preferences.getString("wrapped_db_key", null)
             assertNotNull(wrapped)
             assertFalse(
                 "The SQLCipher passphrase must not be stored as a plaintext Base64 value.",
-                wrapped == Base64.encodeToString(first, Base64.NO_WRAP)
+                wrapped == Base64.encodeToString(generated, Base64.NO_WRAP)
             )
 
-            second = backend.getOrCreatePassphrase(context)
-            assertArrayEquals(first, second)
+            val readAgain = backend.getOrCreatePassphrase(context)
+            second = readAgain
+            assertArrayEquals(generated, readAgain)
         } finally {
             first?.fill(0)
             second?.fill(0)
