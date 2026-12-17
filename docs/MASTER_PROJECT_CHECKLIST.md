@@ -26,7 +26,7 @@
 - [ ] Consistent navigation behaviour on phone and larger screens
 
 ### Main screens
-- [~] Local AI — primary home and conversation workspace (import-first chat workspace and conversational assistant implemented in PR #197; final coordinated visual redesign and device verification pending)
+- [~] Local AI — primary home and conversation workspace (PR #197 makes the multi-turn conversation the main surface, collapses source inspection, removes redundant setup/promo panels, and keeps chat available without an imported context; final device visual verification pending)
 - [ ] People — identities and linked participants
 - [ ] Relationship Map — interactive network
 - [ ] Conversations — imported conversations and archive
@@ -191,9 +191,9 @@ This is separate from ordinary reply generation.
 - [x] Recent conversation continuity
 - [x] Cross-conversation context foundation
 - [~] Persistent local archive memory index (PR #197 incrementally indexes all imported conversations with source-linked keyword evidence and plan/commitment/decision/date/preference/milestone/reminder markers; test-only CI pending)
-- [~] Evidence-backed people memory builder (PR #197 builds bounded recurring-topic observations across mapped people, keeps source-message evidence, and routes changed claims through review proposals; test-only CI pending)
+- [~] Evidence-backed people memory builder (PR #197 automatically refreshes existing People cards when opened with the local model loaded; model sees existing confirmed/observed memories, validates every candidate against at least three linked incoming messages, and queues changed claims for review; test-only CI pending)
 - [~] Query-time memory retrieval for every assistant turn (PR #197 retrieves relevant evidence across linked conversations using lexical/synonym and event-signal matching; test-only CI pending)
-- [~] Linked-person context in the assistant prompt (attributed user-confirmed notes and evidence-backed observations are included as fallible context; full cross-chat quality evaluation pending)
+- [~] Linked-person context in the assistant prompt (the assistant uses the existing People card memories, including user-confirmed notes and evidence-backed observations; selecting a person automatically prepares linked cross-chat context and refreshes their card memory; quality evaluation pending)
 - [ ] Semantic vector retrieval and locally generated long-term summaries
 - [ ] Better conversation-history understanding and topic evolution evaluation
 - [ ] Persistent assistant chat-session history across app restarts
