@@ -28,7 +28,7 @@ class WhatsAppMediaZipReaderTest {
     fun matchesWindowsStyleZipEntryPathsByBasename() {
         val dir = Files.createTempDirectory("phoenix-zip-test").toFile()
         try {
-            val zip = createZip(dir, "WhatsApp\\\\Media\\\\IMG-01.JPG" to "image-bytes")
+            val zip = createZip(dir, "WhatsApp\\Media\\IMG-01.JPG" to "image-bytes")
             val result = WhatsAppMediaZipReader.inspect(zip, listOf("img-01.jpg"))
 
             assertEquals(MediaZipMatch.Available("WhatsApp\\\\Media\\\\IMG-01.JPG", 11L), result["img-01.jpg"])
