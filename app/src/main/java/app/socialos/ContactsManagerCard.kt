@@ -228,6 +228,7 @@ internal fun ContactsManagerCard(
     var relationshipLinks by remember { mutableStateOf<List<RelationshipLink>>(emptyList()) }
     var newName by remember { mutableStateOf("") }
     var peopleSearchQuery by remember { mutableStateOf("") }
+    var peopleSortMode by rememberSaveable { mutableStateOf("name") }
     var participantSearchQuery by remember { mutableStateOf("") }
     var onlyShowUnlinked by remember { mutableStateOf(false) }
     var creating by remember { mutableStateOf(false) }
@@ -517,7 +518,34 @@ internal fun ContactsManagerCard(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                val visibleContacts = filterPeopleByName(contacts, peopleSearchQuery)
+                val visibleContacts = remember(contacts, peopleSearchQuery, peopleSortMode, candidates) {
+                    val filtered = filterPeopleByName(contacts, peopleSearchQuery)
+                    when (peopleSortMode) {
+                        "linked" -> filtered.sortedWith(
+                            compareByDescending<ContactIdentity> { person ->
+                                candidates.count { it.linkedContactId == person.contactId }
+                            }.thenBy { it.displayName.lowercase() }
+                        )
+                        else -> filtered.sortedBy { it.displayName.lowercase() }
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Sort", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FilterChip(
+                        selected = peopleSortMode == "name",
+                        onClick = { peopleSortMode = "name" },
+                        label = { Text("Name") }
+                    )
+                    FilterChip(
+                        selected = peopleSortMode == "linked",
+                        onClick = { peopleSortMode = "linked" },
+                        label = { Text("Most linked") }
+                    )
+                }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         "${visibleContacts.size} of ${contacts.size} people",
