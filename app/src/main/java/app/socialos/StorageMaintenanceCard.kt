@@ -147,17 +147,24 @@ fun StorageMaintenanceCard(localModelRuntime: LocalModelRuntimeAdapter) {
                         } else if (wipePassword != wipePasswordConfirm) {
                             status = "The passwords do not match."
                         } else {
-                            try {
-                                WipePassword.configure(context, wipePassword.toCharArray())
-                                wipePassword = ""
-                                wipePasswordConfirm = ""
-                                wipeConfigured = true
-                                status = "Wipe password saved. It will be required before erasing local data."
-                            } catch (error: Exception) {
-                                status = error.message ?: "Could not save the wipe password."
+                            val password = wipePassword.toCharArray()
+                            wipePassword = ""
+                            wipePasswordConfirm = ""
+                            scope.launch {
+                                wipeBusy = true
+                                try {
+                                    withContext(Dispatchers.Default) { WipePassword.configure(context, password) }
+                                    wipeConfigured = true
+                                    status = "Wipe password saved. It will be required before erasing local data."
+                                } catch (error: Exception) {
+                                    status = error.message ?: "Could not save the wipe password."
+                                } finally {
+                                    wipeBusy = false
+                                }
                             }
                         }
                     },
+                    enabled = !wipeBusy,
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Set wipe password") }
             } else {
@@ -172,13 +179,23 @@ fun StorageMaintenanceCard(localModelRuntime: LocalModelRuntimeAdapter) {
                 )
                 Button(
                     onClick = {
-                        val accepted = WipePassword.verify(context, wipePassword.toCharArray())
+                        val password = wipePassword.toCharArray()
                         wipePassword = ""
-                        if (accepted) {
-                            wipeConfirmWord = ""
-                            wipeDialogOpen = true
-                        } else {
-                            status = "That password was not correct. No data was changed."
+                        scope.launch {
+                            wipeBusy = true
+                            try {
+                                val accepted = withContext(Dispatchers.Default) { WipePassword.verify(context, password) }
+                                if (accepted) {
+                                    wipeConfirmWord = ""
+                                    wipeDialogOpen = true
+                                } else {
+                                    status = "That password was not correct. No data was changed."
+                                }
+                            } catch (error: Exception) {
+                                status = error.message ?: "Could not verify the wipe password."
+                            } finally {
+                                wipeBusy = false
+                            }
                         }
                     },
                     enabled = !wipeBusy && wipePassword.isNotEmpty(),
