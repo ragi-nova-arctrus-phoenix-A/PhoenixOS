@@ -49,7 +49,7 @@ import java.security.MessageDigest
 import java.util.UUID
 
 @Composable
-internal fun AndroidSmsBackupImportCard() {
+internal fun AndroidSmsBackupImportCard(onImportComplete: suspend (String) -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
@@ -79,7 +79,20 @@ internal fun AndroidSmsBackupImportCard() {
                     name to AndroidSmsBackupParser.parse(xml)
                 }
                 val saved = saveAndroidSmsBackup(context, parsedData.first, parsedData.second)
-                status = "Imported ${saved.first} new SMS message(s) across ${saved.second} contact thread(s). ${parsedData.second.ignoredRecordCount} unsupported or incomplete record(s) were skipped. Messages remain local."
+                status = "Imported ${saved.insertedMessages} new SMS message(s) across ${saved.importedThreads} contact thread(s). ${parsedData.second.ignoredRecordCount} unsupported or incomplete record(s) were skipped. Messages remain local."
+                var analysedProfiles = 0
+                var analysisFailures = 0
+                saved.conversationKeys.forEach { key ->
+                    try {
+                        analysedProfiles += onImportComplete(key)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        analysisFailures++
+                    }
+                }
+                if (analysedProfiles > 0) status += " Refreshed $analysedProfiles linked People profile(s) locally."
+                if (analysisFailures > 0) status += " $analysisFailures People analysis task(s) will retry when profiles are opened."
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -147,7 +160,7 @@ private suspend fun saveAndroidSmsBackup(
     context: Context,
     sourceName: String,
     parsed: AndroidSmsBackupParseResult
-): Pair<Int, Int> {
+): SmsImportSaveResult {
     val grouped = parsed.messages.groupBy { AndroidSmsBackupParser.normalizedAddress(it.address) }
     return DatabaseAccess.scope.withAccess {
         val db = LocalDatabase.get(context)
