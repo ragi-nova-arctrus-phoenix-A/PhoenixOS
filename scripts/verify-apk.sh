@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+APK_PATH="${1:-}"
+if [[ -z "$APK_PATH" || ! -f "$APK_PATH" ]]; then
+  echo "Usage: bash scripts/verify-apk.sh path/to/phoenixos.apk" >&2
+  exit 2
+fi
+
+ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+if [[ -z "$ANDROID_SDK_ROOT" || ! -d "$ANDROID_SDK_ROOT/build-tools" ]]; then
+  echo "ANDROID_SDK_ROOT (or ANDROID_HOME) must point to an installed Android SDK." >&2
+  exit 2
+fi
+
+latest_tool() {
+  find "$ANDROID_SDK_ROOT/build-tools" -mindepth 2 -maxdepth 2 -type f -name "$1" -print \
+    | sort -V | tail -n 1
+}
+
+APKSIGNER="$(latest_tool apksigner)"
+AAPT="$(latest_tool aapt)"
+if [[ -z "$APKSIGNER" || -z "$AAPT" ]]; then
+  echo "Android build-tools apksigner and aapt are required." >&2
+  exit 2
+fi
+
+echo "[1/5] Checking APK ZIP integrity"
+unzip -t "$APK_PATH" >/dev/null
+
+echo "[2/5] Verifying APK signature"
+"$APKSIGNER" verify --verbose --print-certs "$APK_PATH"
+
+echo "[3/5] Checking package and Android SDK requirements"
+BADGING="$("$AAPT" dump badging "$APK_PATH")"
+grep -Fq "package: name='app.socialos'" <<<"$BADGING" || {
+  echo "Unexpected application ID; expected app.socialos." >&2
+  exit 1
+}
+grep -Fq "sdkVersion:'26'" <<<"$BADGING" || {
+  echo "Unexpected minSdkVersion; expected 26." >&2
+  exit 1
+}
+grep -Fq "targetSdkVersion:'35'" <<<"$BADGING" || {
+  echo "Unexpected targetSdkVersion; expected 35." >&2
+  exit 1
+}
+
+echo "[4/5] Checking standalone ARM64 native runtime"
+if ! unzip -Z1 "$APK_PATH" | grep -q '^lib/arm64-v8a/'; then
+  echo "APK does not contain ARM64 native libraries." >&2
+  exit 1
+fi
+
+echo "[5/5] Reporting final package size"
+BYTES="$(wc -c < "$APK_PATH" | tr -d ' ')"
+MIB="$((BYTES / 1024 / 1024))"
+echo "Verified app.socialos · minSdk 26 · targetSdk 35 · ARM64 present · ${MIB} MiB"
