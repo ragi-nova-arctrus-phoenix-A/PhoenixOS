@@ -180,12 +180,15 @@ class ConversationMemoryIndexerTest {
         assertFalse(terms.contains("और"))
         assertFalse(terms.contains("लिए"))
         assertFalse(terms.contains("रहे"))
+        assertFalse(terms.contains("नहीं"))
 
         val expanded = ConversationMemoryIndexer.expandQueryTerms("हम कल के लिए यात्रा की योजना बनाएं")
         assertTrue(expanded.contains("यात्रा"))
         assertTrue(expanded.contains("योजना"))
         assertFalse(expanded.contains("हम"))
         assertFalse(expanded.contains("लिए"))
+        assertFalse(expanded.contains("क्या"))
+        assertFalse(expanded.contains("क्यों"))
     }
 
     @Test fun ignoresNumericNoiseAndShortTokens() {
