@@ -189,4 +189,30 @@ class LocalDatabaseMigrationTest {
         }
     }
 
+
+    @Test
+    fun assistantChatMigrationCreatesEncryptedSessionTablesWithCascadeDelete() {
+        val dbHelper = helper(16) { }
+        try {
+            val db = dbHelper.writableDatabase
+            LocalDatabase.MIGRATION_16_17.migrate(db)
+            db.execSQL("INSERT INTO local_ai_chat_sessions VALUES ('person:asha','person','Asha',100,200)")
+            db.execSQL("INSERT INTO local_ai_chat_turns (sessionId,turnIndex,isUser,content,createdAt) VALUES ('person:asha',0,1,'Hello',101)")
+            db.query("SELECT content,isUser FROM local_ai_chat_turns WHERE sessionId='person:asha'").use {
+                assertTrue(it.moveToFirst())
+                assertEquals("Hello", it.getString(0))
+                assertEquals(1, it.getInt(1))
+            }
+            db.execSQL("DELETE FROM local_ai_chat_sessions WHERE sessionId='person:asha'")
+            db.query("SELECT COUNT(*) FROM local_ai_chat_turns").use {
+                assertTrue(it.moveToFirst())
+                assertEquals(0, it.getInt(0))
+            }
+            db.query("PRAGMA index_list(local_ai_chat_turns)").use {
+                assertTrue(it.moveToFirst())
+            }
+        } finally {
+            dbHelper.close()
+        }
+    }
 }
