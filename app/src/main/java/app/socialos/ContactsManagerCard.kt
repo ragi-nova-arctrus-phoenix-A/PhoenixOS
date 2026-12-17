@@ -351,6 +351,7 @@ internal fun ContactsManagerCard(
     }
 
     LaunchedEffect(viewingProfile?.contactId, localModelState.ready, profileInsightsLoading) {
+        delay(100)
         val person = viewingProfile ?: return@LaunchedEffect
         if (!localModelState.ready || profileInsightsLoading || analysingProfile ||
             autoModelAnalysisContactId == person.contactId
