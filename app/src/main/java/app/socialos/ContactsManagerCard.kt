@@ -954,12 +954,30 @@ internal fun ContactsManagerCard(
                                 analysisStatus = "Analysing linked messages on this device…"
                                 val result = runCatching {
                                     val now = System.currentTimeMillis()
-                                    val messages = DatabaseAccess.scope.withAccess {
-                                        LocalDatabase.get(context).archiveDao()
-                                            .incomingMessagesForContactAnalysis(person.contactId, 500)
+                                    val accumulator = LocalPersonInsightAnalyzer.newAccumulator(person.contactId, now)
+                                    var beforeReceivedAt: Long? = null
+                                    var beforeMessageId: Long? = null
+                                    var processedMessages = 0
+                                    while (true) {
+                                        val page = DatabaseAccess.scope.withAccess {
+                                            LocalDatabase.get(context).archiveDao()
+                                                .incomingMessagesForContactAnalysisPage(
+                                                    person.contactId, 250, beforeReceivedAt, beforeMessageId
+                                                )
+                                        }
+                                        if (page.isEmpty()) break
+                                        // Keyset pages are newest-first. The accumulator keeps only IDs
+                                        // and bounded evidence rather than retaining every message body.
+                                        accumulator.addPage(page)
+                                        processedMessages += page.size
+                                        val oldest = page.last()
+                                        beforeReceivedAt = oldest.receivedAt
+                                        beforeMessageId = oldest.id
+                                        analysisStatus = "Analysed " + processedMessages + " linked incoming messages…"
+                                        if (page.size < 250) break
                                     }
-                                    // CPU-bound analysis runs after releasing the database lease.
-                                    val drafts = LocalPersonInsightAnalyzer.analyse(person.contactId, messages, now)
+                                    // CPU-bound aggregation runs after releasing every database lease.
+                                    val drafts = accumulator.finish()
                                     DatabaseAccess.scope.withAccess {
                                         val db = LocalDatabase.get(context)
                                         val archive = db.archiveDao()
