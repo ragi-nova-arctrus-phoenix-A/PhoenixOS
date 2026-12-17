@@ -121,4 +121,41 @@ class ContactImportSourcesDaoTest {
             context.deleteDatabase(databaseName)
         }
     }
+
+    @Test
+    fun assistantChatTurnsSurviveSessionRefreshAndCanBeClearedForNewChat() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val databaseName = "local-ai-chat-${UUID.randomUUID()}.db"
+        var openedDatabase: app.socialos.security.SocialDatabase? = null
+        try {
+            val db = DatabaseAccess.scope.withAccess {
+                LocalDatabase.get(context, databaseName).also {
+                    openedDatabase = it
+                    it.openHelper.writableDatabase
+                }
+            }
+            val archive = db.archiveDao()
+            DatabaseAccess.scope.withAccess {
+                archive.touchLocalAiChatSession("person:asha", "person", "Asha", 100L)
+                archive.insertLocalAiChatTurn(
+                    LocalAiChatTurn(sessionId = "person:asha", turnIndex = 0, isUser = true, content = "Help me understand this conversation.", createdAt = 101L)
+                )
+                archive.insertLocalAiChatTurn(
+                    LocalAiChatTurn(sessionId = "person:asha", turnIndex = 1, isUser = false, content = "I can help you look at the evidence.", createdAt = 102L)
+                )
+                archive.touchLocalAiChatSession("person:asha", "person", "Asha", 200L)
+            }
+            val restored = DatabaseAccess.scope.withAccess { archive.localAiChatTurns("person:asha") }
+            assertEquals(2, restored.size)
+            assertEquals("Help me understand this conversation.", restored.first().content)
+            assertEquals("I can help you look at the evidence.", restored.last().content)
+            DatabaseAccess.scope.withAccess { archive.clearLocalAiChatTurns("person:asha") }
+            assertTrue(DatabaseAccess.scope.withAccess { archive.localAiChatTurns("person:asha") }.isEmpty())
+        } finally {
+            if (openedDatabase != null) {
+                DatabaseAccess.scope.withMaintenance { LocalDatabase.closeForMaintenance() }
+            }
+            context.deleteDatabase(databaseName)
+        }
+    }
 }
