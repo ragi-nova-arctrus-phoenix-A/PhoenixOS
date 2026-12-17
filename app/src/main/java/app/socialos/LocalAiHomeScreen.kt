@@ -73,7 +73,7 @@ import androidx.compose.ui.unit.dp
 private fun isLocalModelContextLimitError(message: String?): Boolean {
     val value = message.orEmpty().lowercase()
     return listOf("token", "context window", "context length", "sequence length", "prompt too long", "input too long")
-        .any(value::contains)
+        .any { value.contains(it) }
 }
 
 private data class LocalAiChatMessage(val isUser: Boolean, val text: String)
