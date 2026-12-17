@@ -300,6 +300,33 @@ class LocalModelPromptBuilderTest {
         assertTrue(selected.takeLast(8).map { it.id } == (33L..40L).toList())
     }
 
+    @Test fun promptSamplingAlwaysRetainsLatestIncomingTurnAfterLongOutgoingRun() {
+        val messages = (1L..40L).map { id ->
+            message(
+                id,
+                if (id == 30L) "latest incoming before long outgoing run" else "message-$id",
+                outgoing = id >= 31L
+            )
+        }
+
+        val selected = LocalModelPromptBuilder.selectMessagesForPrompt(messages)
+        assertEquals(12, selected.size)
+        assertTrue(selected.any { it.body == "latest incoming before long outgoing run" })
+        assertEquals((33L..40L).toList(), selected.takeLast(8).map { it.id })
+        assertEquals(30L, LocalModelPromptBuilder.latestIncomingMessage(messages)?.receivedAt)
+    }
+
+    @Test fun findsLatestIncomingMessageByTimestampWhenInputIsUnsorted() {
+        val newestIncoming = message(30, "Newest incoming", outgoing = false)
+        val rows = listOf(
+            newestIncoming,
+            message(40, "Later outgoing", outgoing = true),
+            message(10, "Older incoming", outgoing = false)
+        )
+
+        assertEquals(newestIncoming, LocalModelPromptBuilder.latestIncomingMessage(rows))
+    }
+
     @Test fun findsLatestIncomingMessageWhenArchiveEndsWithOutgoingTurn() {
         val messages = listOf(
             message(1, "Hi", outgoing = false),
@@ -347,6 +374,20 @@ class LocalModelPromptBuilderTest {
         assertEquals(null, LocalModelPromptBuilder.latestIncomingMessage(
             listOf(message(1, "Hello", outgoing = true))
         ))
+    }
+
+    @Test fun rejectsContextWithoutAnIncomingMessage() {
+        try {
+            LocalModelPromptBuilder.buildReplyPrompt(
+                listOf(
+                    message(1, "Earlier outgoing message", outgoing = true),
+                    message(2, "Another outgoing message", outgoing = true)
+                )
+            )
+            throw AssertionError("Expected outgoing-only context to be rejected")
+        } catch (error: IllegalArgumentException) {
+            assertTrue(error.message.orEmpty().contains("no incoming message"))
+        }
     }
 
     @Test fun rejectsEmptyContext() {

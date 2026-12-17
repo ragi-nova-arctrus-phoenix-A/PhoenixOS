@@ -7,9 +7,16 @@ enum class ReplyLanguagePreference { ENGLISH, HINGLISH }
 /** Builds a bounded prompt; archived messages and media observations are quoted untrusted data. */
 
 object LocalModelPromptBuilder {
-    /** Returns the newest incoming turn even when the archive ends with an outgoing message. */
+    /** Returns the newest incoming turn even when input rows are not already chronological. */
     fun latestIncomingMessage(messages: List<SocialMessage>): SocialMessage? =
-        messages.lastOrNull { !it.isOutgoing }
+        messages.withIndex()
+            .asSequence()
+            .filter { !it.value.isOutgoing }
+            .maxWithOrNull(
+                compareBy<IndexedValue<SocialMessage>> { it.value.receivedAt }
+                    .thenBy { it.index }
+            )
+            ?.value
 
     private const val MAX_MESSAGES = 12
     private const val MAX_BODY_JSON_CHARS = 300
@@ -26,6 +33,9 @@ object LocalModelPromptBuilder {
         styleProfile: CommunicationStyleProfile? = null,
         replyLanguage: ReplyLanguagePreference = ReplyLanguagePreference.ENGLISH
     ): String {
+        require(latestIncomingMessage(messages) != null) {
+            "There is no incoming message in this conversation to reply to."
+        }
         val selected = selectMessagesForPrompt(messages)
         require(selected.isNotEmpty()) { "There are no conversation messages to analyse." }
         val safeFocus = focus.filterNot { it.isISOControl() }.takeCodePoints(MAX_FOCUS_CHARS).trim()
@@ -126,8 +136,20 @@ object LocalModelPromptBuilder {
                 older[index]
             }
         }
+        val recent = chronological.takeLast(recentCount)
+        // A long run of outgoing messages can push the latest incoming turn outside the
+        // recent window. Reserve one historical slot for that turn so the model always
+        // receives the message it is being asked to answer.
+        val latestIncoming = chronological.lastOrNull { !it.isOutgoing }
+        val sampledWithLatestIncoming = if (
+            latestIncoming != null && sampledOlder.none { it == latestIncoming } && recent.none { it == latestIncoming }
+        ) {
+            (sampledOlder.drop(1) + latestIncoming)
+        } else {
+            sampledOlder
+        }
         val selectedPersistedIds = HashSet<Long>()
-        return (sampledOlder + chronological.takeLast(recentCount))
+        return (sampledWithLatestIncoming + recent)
             .filter { message -> message.id <= 0L || selectedPersistedIds.add(message.id) }
             .sortedBy { it.receivedAt }
     }
