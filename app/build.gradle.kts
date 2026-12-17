@@ -5,8 +5,6 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
-val ciEmulator = providers.gradleProperty("ciEmulator").isPresent
-
 android {
     namespace = "app.socialos"
     compileSdk = 35
@@ -19,18 +17,13 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    // Target phones are ARM64. Keep debug outputs aligned with the supported
-    // runtime ABI; the universal output remains ARM64-only as well.
+    // Ship one standalone APK. ABI split APKs are incomplete on their own and
+    // require a base APK plus split installation; our download is a single file.
+    // The app's native dependencies include the ARM64 runtime required by both
+    // supported test phones.
     splits {
         abi {
-            // CI installs one universal APK on the emulator instead of asking ddmlib to
-            // install a split ABI output. Normal local/debug builds remain ARM64-focused.
-            isEnable = !ciEmulator
-            if (!ciEmulator) {
-                reset()
-                include("arm64-v8a")
-            }
-            isUniversalApk = false
+            isEnable = false
         }
     }
     compileOptions {

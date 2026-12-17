@@ -1,16 +1,17 @@
-name: One-time ARM64 debug APK
+name: One-time standalone ARM64 debug APK
 
 on:
   push:
     branches: [ "main" ]
     paths:
       - ".github/workflows/android-apk.yml"
+      - "app/build.gradle.kts"
 
 permissions:
   contents: read
 
 concurrency:
-  group: phoenixos-one-time-arm64-apk
+  group: phoenixos-one-time-standalone-apk
   cancel-in-progress: false
 
 jobs:
@@ -32,14 +33,24 @@ jobs:
           gradle-version: "8.13"
       - name: Fetch checksum-verified official sherpa-onnx runtime
         run: bash scripts/fetch-sherpa-onnx-runtime.sh
-      - name: Assemble ARM64 debug APK
+      - name: Assemble standalone ARM64-compatible debug APK
         run: gradle --no-daemon :app:assembleDebug
-      - name: Verify ARM64 APK exists
-        run: test -s app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
-      - name: Upload the single ARM64 debug APK
+      - name: Verify standalone APK exists and is not a split
+        run: |
+          test -s app/build/outputs/apk/debug/app-debug.apk
+          if unzip -p app/build/outputs/apk/debug/app-debug.apk AndroidManifest.xml | strings | grep -q 'config.arm64_v8a'; then
+            echo "Unexpected ABI split manifest"
+            exit 1
+          fi
+      - name: Verify APK signature
+        run: |
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk
+      - name: Upload the single standalone APK
         uses: actions/upload-artifact@v4
         with:
-          name: PhoenixOS-arm64-debug
-          path: app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
+          name: PhoenixOS-standalone-arm64-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 14
