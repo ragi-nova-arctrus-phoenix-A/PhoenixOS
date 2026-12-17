@@ -113,12 +113,18 @@ object LocalModelPromptBuilder {
         messages: List<SocialMessage>,
         existingInsights: List<PersonInsightPromptContext> = emptyList()
     ): String {
-        val selected = messages.asSequence()
+        val chronological = messages.asSequence()
             .filter { !it.isOutgoing && it.id > 0L && it.body.isNotBlank() }
             .sortedWith(compareBy<SocialMessage> { it.receivedAt }.thenBy { it.id })
+            .distinctBy { it.id }
             .toList()
-            .takeLast(80)
-        require(selected.size >= 3) { "At least three linked messages are required to update people memory." }
+        require(chronological.size >= 3) { "At least three linked messages are required to update people memory." }
+        // Keep a spread of older evidence plus the newest turns without exceeding the
+        // small on-device model's prompt budget.
+        val older = chronological.dropLast(8.coerceAtMost(chronological.size))
+        val sampledOlder = if (older.size <= 16) older else
+            (0 until 16).map { index -> older[(index * older.lastIndex) / 15] }
+        val selected = (sampledOlder + chronological.takeLast(8)).distinctBy { it.id }
         val safeName = personName.filterNot { it.isISOControl() }.takeCodePoints(64).trim()
         return buildString {
             appendLine("TASK: Review the supplied messages from $safeName and propose careful updates to their existing People profile.")
@@ -147,7 +153,7 @@ object LocalModelPromptBuilder {
                 append("{\"id\":").append(message.id)
                     .append(",\"conversation_key\":").append(jsonQuote(message.conversationKey, 160))
                     .append(",\"platform\":").append(jsonQuote(message.platform.takeCodePoints(48), 48))
-                    .append(",\"text\":").append(jsonQuote(message.body, 420)).appendLine("}")
+                    .append(",\"text\":").append(jsonQuote(message.body, 180)).appendLine("}")
             }
             appendLine("END LINKED PERSON MESSAGES")
             append("Return only validated candidate lines or NO_UPDATES.")
