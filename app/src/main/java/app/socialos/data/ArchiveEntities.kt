@@ -423,3 +423,34 @@ data class PersonInsightPromptContext(
     val confidence: Float,
     val origin: String
 )
+
+
+/** A locally persisted assistant conversation, scoped to all chats, one chat, or one person. */
+@Entity(tableName = "local_ai_chat_sessions")
+data class LocalAiChatSession(
+    @PrimaryKey val sessionId: String,
+    val scopeType: String,
+    val scopeLabel: String,
+    val createdAt: Long,
+    val updatedAt: Long
+)
+
+/** A single user or assistant turn. Message text stays inside the encrypted Room database. */
+@Entity(
+    tableName = "local_ai_chat_turns",
+    foreignKeys = [androidx.room.ForeignKey(
+        entity = LocalAiChatSession::class,
+        parentColumns = ["sessionId"],
+        childColumns = ["sessionId"],
+        onDelete = androidx.room.ForeignKey.CASCADE
+    )],
+    indices = [Index(value = ["sessionId", "turnIndex"], unique = true)]
+)
+data class LocalAiChatTurn(
+    @PrimaryKey(autoGenerate = true) val turnId: Long = 0,
+    val sessionId: String,
+    val turnIndex: Int,
+    val isUser: Boolean,
+    val content: String,
+    val createdAt: Long
+)
