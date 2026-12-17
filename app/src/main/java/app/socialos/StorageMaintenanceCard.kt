@@ -11,6 +11,18 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import android.app.Activity
+import android.content.ContextWrapper
+import app.socialos.intelligence.LocalModelRuntimeAdapter
+import app.socialos.security.LocalDataWiper
+import app.socialos.security.WipePassword
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,13 +42,19 @@ import kotlinx.coroutines.withContext
 
 /** User-visible, narrowly scoped maintenance for PhoenixOS-owned temporary processing files. */
 @Composable
-fun StorageMaintenanceCard() {
+fun StorageMaintenanceCard(localModelRuntime: LocalModelRuntimeAdapter) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var refreshToken by remember { mutableIntStateOf(0) }
     var cacheBytes by remember { mutableStateOf(0L) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
+    var wipePassword by remember { mutableStateOf("") }
+    var wipePasswordConfirm by remember { mutableStateOf("") }
+    var wipeConfirmWord by remember { mutableStateOf("") }
+    var wipeDialogOpen by remember { mutableStateOf(false) }
+    var wipeBusy by remember { mutableStateOf(false) }
+    var wipeConfigured by remember { mutableStateOf(WipePassword.isConfigured(context)) }
 
     LaunchedEffect(refreshToken) {
         cacheBytes = withContext(Dispatchers.IO) {
@@ -95,8 +113,132 @@ fun StorageMaintenanceCard() {
             if (status.isNotBlank()) {
                 Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+            Text("Erase local PhoenixOS data", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error)
+            Text(
+                "This permanently removes your encrypted chat archive, People memories, relationship links, assistant sessions and imported local AI models. It does not delete original exports stored elsewhere on your phone.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (!wipeConfigured) {
+                Text("Set a separate password before the destructive erase control can be used. Use at least 8 characters.", style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(
+                    value = wipePassword,
+                    onValueChange = { wipePassword = it.take(128) },
+                    label = { Text("New wipe password") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = wipePasswordConfirm,
+                    onValueChange = { wipePasswordConfirm = it.take(128) },
+                    label = { Text("Confirm wipe password") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Button(
+                    onClick = {
+                        if (wipePassword.length < 8) {
+                            status = "Use a password with at least 8 characters."
+                        } else if (wipePassword != wipePasswordConfirm) {
+                            status = "The passwords do not match."
+                        } else {
+                            try {
+                                WipePassword.configure(context, wipePassword.toCharArray())
+                                wipePassword = ""
+                                wipePasswordConfirm = ""
+                                wipeConfigured = true
+                                status = "Wipe password saved. It will be required before erasing local data."
+                            } catch (error: Exception) {
+                                status = error.message ?: "Could not save the wipe password."
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Set wipe password") }
+            } else {
+                OutlinedTextField(
+                    value = wipePassword,
+                    onValueChange = { wipePassword = it.take(128) },
+                    label = { Text("Wipe password") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Button(
+                    onClick = {
+                        val accepted = WipePassword.verify(context, wipePassword.toCharArray())
+                        wipePassword = ""
+                        if (accepted) {
+                            wipeConfirmWord = ""
+                            wipeDialogOpen = true
+                        } else {
+                            status = "That password was not correct. No data was changed."
+                        }
+                    },
+                    enabled = !wipeBusy && wipePassword.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Continue to erase local data") }
+            }
         }
     }
+    if (wipeDialogOpen) {
+        AlertDialog(
+            onDismissRequest = { if (!wipeBusy) wipeDialogOpen = false },
+            title = { Text("Permanently erase PhoenixOS data?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("This cannot be undone. PhoenixOS will close after deleting its encrypted archive, People and relationship data, assistant history, imported language models and app-owned processing data.")
+                    Text("Original exported files outside PhoenixOS will remain untouched.")
+                    OutlinedTextField(
+                        value = wipeConfirmWord,
+                        onValueChange = { wipeConfirmWord = it.take(12) },
+                        label = { Text("Type ERASE to confirm") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (wipeBusy || wipeConfirmWord != "ERASE") return@TextButton
+                        scope.launch {
+                            wipeBusy = true
+                            status = "Erasing encrypted local data…"
+                            try {
+                                LocalDataWiper.wipe(context, localModelRuntime)
+                                wipeConfigured = false
+                                wipeDialogOpen = false
+                                context.findActivity()?.finish()
+                            } catch (error: Exception) {
+                                status = error.message ?: "The local-data wipe could not be completed."
+                            } finally {
+                                wipeBusy = false
+                            }
+                        }
+                    },
+                    enabled = !wipeBusy && wipeConfirmWord == "ERASE"
+                ) { Text(if (wipeBusy) "Erasing…" else "Erase everything") }
+            },
+            dismissButton = {
+                TextButton(onClick = { if (!wipeBusy) wipeDialogOpen = false }, enabled = !wipeBusy) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+}
+
+private tailrec fun android.content.Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 private fun formatStorageBytes(bytes: Long): String = when {
