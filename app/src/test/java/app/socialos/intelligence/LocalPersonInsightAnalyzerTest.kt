@@ -84,10 +84,18 @@ class LocalPersonInsightAnalyzerTest {
   assertEquals((701L..750L).toList(), result.evidence.map { it.messageId })
  }
 
- @Test fun pagedAnalysisDeduplicatesIdsAcrossPageBoundariesAndKeepsNewestRow() {
+ @Test fun pagedAnalysisDeduplicatesRepeatedRowsWithinEachPageWithoutGrowingArchiveWideIdState() {
   val accumulator = LocalPersonInsightAnalyzer.newAccumulator("contact-a", 100000)
-  accumulator.addPage(listOf(msg(1, "hello").copy(receivedAt = 2000)))
-  accumulator.addPage(listOf(msg(1, "trip").copy(receivedAt = 1000), msg(2, "train"), msg(3, "holiday")))
-  assertTrue(accumulator.finish().isEmpty())
+  accumulator.addPage(
+   listOf(
+    msg(1, "trip").copy(receivedAt = 3000),
+    msg(1, "hello").copy(receivedAt = 2000),
+    msg(2, "train"),
+    msg(3, "holiday")
+   )
+  )
+  val result = accumulator.finish().single()
+  assertTrue(result.insight.statement.contains("3 separate messages"))
+  assertEquals(listOf(1L, 2L, 3L), result.evidence.map { it.messageId })
  }
 }
