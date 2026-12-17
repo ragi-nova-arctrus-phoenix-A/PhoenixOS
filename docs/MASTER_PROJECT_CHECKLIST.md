@@ -147,7 +147,7 @@
 - [x] Preserve previous accepted versions
 - [x] Avoid repeatedly showing a dismissed proposal without genuinely new evidence
 - [~] Evidence history and proposed-update review actions exist; remaining visual/accessibility polish pending
-- [~] Current release-readiness test-only run is being rerun after the honeycomb accessibility assertion update
+- [~] Latest release-readiness test-only run `50090972295` passed unit tests, instrumentation-source compilation and APK-verifier shell syntax; emulator execution and physical-device acceptance remain pending
 
 **Invariant:** Confirmed user corrections must never be silently overwritten by machine-generated changes.
 
@@ -299,8 +299,8 @@ This is separate from ordinary reply generation.
 - [x] Explicit import flow
 - [x] Import provenance foundation
 - [x] Temporary media safeguards
-- [~] Android Keystore-backed database key lifecycle fails closed on missing/corrupt keys; full-wipe key destruction and isolated instrumentation coverage added; latest verification pending
-- [~] Password-gated full local-data wipe added (160,000-round PBKDF2-HMAC-SHA256, separate password, explicit ERASE confirmation, exclusive Room close/delete, model/cache cleanup and Keystore key destruction); CI/device verification pending
+- [~] Android Keystore-backed database key lifecycle fails closed on missing/corrupt keys; full-wipe key destruction and isolated instrumentation coverage added; run `50090972295` passed unit tests and instrumentation-source compilation; emulator execution pending
+- [~] Password-gated full local-data wipe added (160,000-round PBKDF2-HMAC-SHA256, separate password, explicit ERASE confirmation, non-cancellable Settings operation, exclusive Room close/delete, model/cache cleanup and Keystore key destruction); run `50090972295` passed unit tests and instrumentation-source compilation; emulator/device execution pending
 - [x] Sources are imported only through user-selected file pickers with explicit import confirmation; source-level revocation is supported
 - [~] Per-source revocation (PR #117 adds transactional deletion with shared-message retention, message-derived evidence cleanup, sender projection refresh and explicit confirmation; PR #118 adds a pre-confirmation unique/shared-message impact preview with atomic recheck; test-only run `49815098420` passed; device test-only verification passed; device verification pending)
 - [~] Per-conversation deletion (implementation added in PR #102; latest test-only CI passed on commit 79898f3 (unit tests + instrumentation source compilation))
@@ -348,12 +348,12 @@ This is separate from ordinary reply generation.
 - [x] Clean-checkout build foundation
 - [x] Unit-test workflow
 - [x] Database migration instrumentation workflow definition
-- [~] Existing regression suite includes 505 passing unit tests on the previous verified head; current release-readiness run pending
-- [~] Migration, deletion, key lifecycle and assistant-session instrumentation tests exist and compile in test-only CI; emulator execution pending
+- [~] Regression suite passed on latest head in test-only run `50090972295`; no APK task or artifact upload
+- [~] Migration, deletion, key lifecycle (including full-wipe key destruction) and assistant-session instrumentation tests compile in test-only run `50090972295`; emulator execution pending
 - [~] Reliable emulator instrumentation execution (PR #22; replaces the failing UTP install path with explicit ADB installs; latest validation pending)
-- [~] Parser, import, ZIP matching and media regression tests exist; latest-head verification pending
+- [~] Parser, import, ZIP matching and media regression tests exist; unit tests passed on latest head in run `50090972295`
 - [~] Runtime, prompt, memory and model-import regression tests exist; device inference and quality evaluation pending
-- [~] Encrypted-key, database maintenance, source deletion and wipe coverage added; emulator and device execution pending
+- [~] Encrypted-key, database maintenance, source deletion, self-identity profile/AI exclusion and full-wipe coverage added; unit tests passed and instrumentation sources compiled in run `50090972295`; emulator/device execution pending
 - [D] Restore/recovery fault-injection tests
 - [ ] Physical-device testing
 - [ ] Lava Blaze 5G testing (6 GB RAM / 128 GB storage)
@@ -364,6 +364,7 @@ This is separate from ordinary reply generation.
 - [ ] Startup performance
 - [ ] UI visual verification
 - [ ] Accessibility checks
+- [~] Standalone ARM64 APK release gate checks ZIP integrity, signature, package ID, SDK levels, versionCode 2 / versionName 0.2.0, native ABI and ZIP alignment; shell syntax passed in run `50090972295`; actual APK verification pending
 - [ ] Final release validation
 
 ## Current implementation / verification notes
