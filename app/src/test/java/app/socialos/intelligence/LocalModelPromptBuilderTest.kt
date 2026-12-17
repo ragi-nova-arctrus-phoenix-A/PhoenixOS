@@ -361,6 +361,20 @@ class LocalModelPromptBuilderTest {
         ))
     }
 
+    @Test fun rejectsContextWithoutAnIncomingMessage() {
+        try {
+            LocalModelPromptBuilder.buildReplyPrompt(
+                listOf(
+                    message(1, "Earlier outgoing message", outgoing = true),
+                    message(2, "Another outgoing message", outgoing = true)
+                )
+            )
+            throw AssertionError("Expected outgoing-only context to be rejected")
+        } catch (error: IllegalArgumentException) {
+            assertTrue(error.message.orEmpty().contains("no incoming message"))
+        }
+    }
+
     @Test fun rejectsEmptyContext() {
         try {
             LocalModelPromptBuilder.buildReplyPrompt(emptyList())
