@@ -1128,6 +1128,7 @@ private fun PhoenixOSHome() {
                                                 else -> "Added ${saved.insertedMessages} new messages from “${currentPreview.label}”. Previous chats remain stored."
                                             }
                                             preview = null
+                                            selectedSection = "Local AI"
                                             mediaZipUri = null
                                             mediaRefreshToken++
                                             mediaZipMatches = emptyMap()
@@ -1868,6 +1869,39 @@ private suspend fun saveWhatsAppImport(
                 )
             }
         )
+
+        // Automatically create/reuse People identities for every non-self sender.
+        // Existing identities are reused only on an exact normalized name match;
+        // ambiguous duplicate names are deliberately left unlinked rather than guessed.
+        val knownContacts = archive.contacts()
+        preview.participants.map { it.first }.filterNot { it == selectedSelf }.forEach { senderLabel ->
+            val exactMatches = knownContacts.filter {
+                normalizeParticipantLabel(it.displayName) == normalizeParticipantLabel(senderLabel)
+            }
+            val person = when (exactMatches.size) {
+                1 -> exactMatches.single()
+                0 -> ContactIdentity(
+                    contactId = UUID.randomUUID().toString(),
+                    displayName = senderLabel.trim().take(80),
+                    createdAt = now,
+                    updatedAt = now
+                ).also {
+                    archive.createContact(it)
+                }
+                else -> null
+            }
+            if (person != null) {
+                archive.confirmParticipantContactLink(
+                    ParticipantContactLink(
+                        conversationKey = conversationKey,
+                        senderLabel = senderLabel,
+                        contactId = person.contactId,
+                        linkedAt = now,
+                        confirmation = "automatic_exact_sender_name_match"
+                    )
+                )
+            }
+        }
 
         var newlyInserted = 0
         val messageDao = db.messageDao()
