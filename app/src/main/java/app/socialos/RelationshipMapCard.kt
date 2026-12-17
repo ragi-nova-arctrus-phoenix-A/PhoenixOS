@@ -1,5 +1,7 @@
 package app.socialos
 
+import androidx.compose.foundation.layout.Box
+
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 
