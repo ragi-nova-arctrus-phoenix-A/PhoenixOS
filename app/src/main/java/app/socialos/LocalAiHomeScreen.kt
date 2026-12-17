@@ -33,6 +33,7 @@ import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
 import app.socialos.data.ArchivedConversation
 import app.socialos.data.ContactIdentity
+import app.socialos.data.LocalAiChatTurn
 import app.socialos.intelligence.LocalContextBundle
 import app.socialos.intelligence.LocalContextEngine
 import app.socialos.intelligence.LocalMemoryEngine
@@ -126,9 +127,23 @@ internal fun LocalAiHomeScreen(
     var chatInput by rememberSaveable { mutableStateOf("") }
     var chatContextRevision by remember { mutableIntStateOf(-1) }
     var chatSending by remember { mutableStateOf(false) }
+    var chatGenerationJob by remember { mutableStateOf<Job?>(null) }
+    var loadedChatSessionId by remember { mutableStateOf<String?>(null) }
     var showSourceDetails by rememberSaveable { mutableStateOf(false) }
     var contextControlsExpanded by rememberSaveable { mutableStateOf(false) }
     var personContextGeneration by remember { mutableIntStateOf(0) }
+    val chatSessionId = selectedContact?.let { "person:${it.contactId}" }
+        ?: selectedConversation?.let { "conversation:${it.conversationKey}" }
+        ?: "all-conversations"
+    val chatScopeType = when {
+        selectedContact != null -> "person"
+        selectedConversation != null -> "conversation"
+        else -> "all"
+    }
+    val chatScopeLabel = selectedContact?.displayName
+        ?: selectedConversation?.displayLabel
+        ?: "All imported conversations"
+
 
     fun invalidateReplyContext() {
         replyContextRevision += 1
@@ -137,7 +152,6 @@ internal fun LocalAiHomeScreen(
         replyRequestInProgress = false
         replyDrafts = emptyList()
         replyStatus = ""
-        chatMessages = emptyList()
         chatContextRevision = -1
         chatInput = ""
     }
@@ -166,6 +180,30 @@ internal fun LocalAiHomeScreen(
             replyStatus = "Reply language changed. Generate new drafts to apply it."
         }
         replyLanguageMenuOpen = false
+    }
+
+
+    LaunchedEffect(chatSessionId, chatScopeType, chatScopeLabel) {
+        chatGenerationJob?.cancel()
+        chatGenerationJob = null
+        chatSending = false
+        loadedChatSessionId = null
+        chatMessages = emptyList()
+        chatContextRevision = -1
+        runCatching { localModelRuntime.resetConversation() }
+        try {
+            val restored = DatabaseAccess.scope.withAccess {
+                val archive = LocalDatabase.get(context).archiveDao()
+                archive.touchLocalAiChatSession(chatSessionId, chatScopeType, chatScopeLabel, System.currentTimeMillis())
+                archive.localAiChatTurns(chatSessionId)
+            }
+            chatMessages = restored.map { LocalAiChatMessage(it.isUser, it.content) }
+            loadedChatSessionId = chatSessionId
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            loadedChatSessionId = chatSessionId
+        }
     }
 
     LaunchedEffect(workspaceLoadAttempt) {
