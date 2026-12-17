@@ -4,6 +4,7 @@ import app.socialos.data.SocialMessage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlinx.coroutines.runBlocking
 
 class LocalMemoryEngineTest {
     private fun message(id: Long, body: String, outgoing: Boolean = false) = SocialMessage(
@@ -73,4 +74,47 @@ class LocalMemoryEngineTest {
         assertEquals("", LocalMemoryEngine.promptLine(" ", draft.insight))
         assertEquals("", LocalMemoryEngine.promptLine("Aarav", draft.insight.copy(statement = " ")))
     }
+
+    @Test
+    fun callbackArchiveTraversalProcessesAllPagesAndPersistsEvidence() = runBlocking {
+        val archiveMessages = (1L..750L).reversed().map { id ->
+            message(id, "We are planning another trip together")
+        }
+        val persisted = mutableListOf<LocalPersonInsightAnalyzer.Draft>()
+        var pageReads = 0
+
+        val result = LocalMemoryEngine.buildPersonMemoryFromArchive(
+            contactId = "contact-a",
+            pageSize = 250,
+            now = 900_000L,
+            generateModelResponse = null,
+            loadPage = { beforeTime, beforeId ->
+                pageReads++
+                archiveMessages
+                    .filter { candidate ->
+                        beforeTime == null ||
+                            candidate.receivedAt < beforeTime ||
+                            (candidate.receivedAt == beforeTime && candidate.id < (beforeId ?: Long.MIN_VALUE))
+                    }
+                    .sortedWith(
+                        compareByDescending<SocialMessage> { it.receivedAt }
+                            .thenByDescending { it.id }
+                    )
+                    .take(250)
+            },
+            persistDraft = { draft, historyId ->
+                assertTrue(historyId.isNotBlank())
+                persisted += draft
+                true
+            }
+        )
+
+        assertEquals(750, result.analysedMessages)
+        assertEquals(1, result.candidateMemories)
+        assertEquals(1, result.savedMemories)
+        assertEquals(4, pageReads)
+        assertEquals(50, persisted.single().evidence.size)
+        assertEquals((701L..750L).toList(), persisted.single().evidence.map { it.messageId })
+    }
+
 }
