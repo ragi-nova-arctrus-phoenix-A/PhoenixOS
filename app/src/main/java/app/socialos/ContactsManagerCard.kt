@@ -1163,8 +1163,8 @@ internal fun ContactsManagerCard(
                         }
                     }
                     HorizontalDivider()
-                    Text("Recurring topics and evidence", style = MaterialTheme.typography.titleSmall)
-                    Text("Recurring-topic observations use transparent on-device matching and include exact source messages. No personality or feelings are inferred.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Local AI memory and evidence", style = MaterialTheme.typography.titleSmall)
+                    Text("Local AI refreshes this card from linked conversations with evidence-backed topics, preferences, plans and milestones. Every observation links to source messages; changed claims wait for your review and confirmed corrections stay protected.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Button(
                         onClick = {
                             scope.launch {
