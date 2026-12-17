@@ -70,6 +70,12 @@ import androidx.compose.foundation.background
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
+private fun isLocalModelContextLimitError(message: String?): Boolean {
+    val value = message.orEmpty().lowercase()
+    return listOf("token", "context window", "context length", "sequence length", "prompt too long", "input too long")
+        .any(value::contains)
+}
+
 private data class LocalAiChatMessage(val isUser: Boolean, val text: String)
 
 @Composable
@@ -626,26 +632,6 @@ internal fun LocalAiHomeScreen(
             }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            OutlinedButton(
-                onClick = { onNavigate("People") },
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Text("Explore people", maxLines = 1)
-            }
-            OutlinedButton(
-                onClick = { onNavigate("Relationship Map") },
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Text("Open network", maxLines = 1)
-            }
-        }
-
         AnimatedVisibility(visible = workspaceLoading || workspaceLoadError != null) {
             Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
                 Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1172,8 +1158,8 @@ internal fun LocalAiHomeScreen(
     
                         }
                     }
-                    Text("Ask PhoenixOS", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                    Text("Ask questions, explore patterns, understand a conversation, or get help writing a reply.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Chat with PhoenixOS", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                    Text("Ask about one person, compare people, or explore any imported conversation.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (workspaceLoading || preparing || loadedChatSessionId != chatSessionId) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
@@ -1230,11 +1216,10 @@ internal fun LocalAiHomeScreen(
                             val question = chatInput.trim().take(2_000)
                             if (question.isNotBlank() && localModelState.ready && !chatSending && !localModelState.generating) {
                                 val sessionIdForTurn = chatSessionId
-                                val priorChatTurns = chatMessages.map { it.isUser to it.text }
+                                val priorChatTurns = chatMessages.takeLast(4).map { it.isUser to it.text }
                                 chatInput = ""
                                 chatMessages = chatMessages + LocalAiChatMessage(isUser = true, text = question)
                                 chatSending = true
-                                val firstTurnForContext = chatContextRevision != replyContextRevision
                                 chatGenerationJob = scope.launch {
                                     try {
                                         DatabaseAccess.scope.withAccess {
@@ -1262,51 +1247,107 @@ internal fun LocalAiHomeScreen(
                                                 messageDao = db.messageDao(),
                                                 conversationKeys = conversationKeys.distinct(),
                                                 query = question,
-                                                maxMessages = 24
+                                                maxMessages = 18
                                             )
+                                        }
+                                        // Pull profile memories for every explicitly named person, plus
+                                        // people represented in the retrieved conversations. This lets
+                                        // one question compare two or more people instead of silently
+                                        // using only the currently selected person's profile.
+                                        val queryPeopleInsights = DatabaseAccess.scope.withAccess {
+                                            val db = LocalDatabase.get(context)
+                                            val archive = db.archiveDao()
+                                            val allPeople = archive.contacts()
+                                            val participantLinks = archive.linkedParticipants()
+                                            val relevantKeys = (bundle.messages + retrievedMessages)
+                                                .map { it.conversationKey }.toSet()
+                                            val mentionedIds = allPeople.filter { person ->
+                                                val name = person.displayName.trim()
+                                                name.length >= 3 && question.contains(name, ignoreCase = true)
+                                            }.map { it.contactId }
+                                            val inContextIds = participantLinks
+                                                .filter { it.conversationKey in relevantKeys }
+                                                .map { it.contactId }
+                                            val selectedIds = listOfNotNull(selectedContact?.contactId)
+                                            val chosenIds = (mentionedIds + selectedIds + inContextIds)
+                                                .distinct().take(4)
+                                            val peopleById = allPeople.associateBy { it.contactId }
+                                            val confirmedLinks = archive.relationshipLinks()
+                                                .filter { it.personAId in chosenIds && it.personBId in chosenIds }
+                                                .take(2)
+                                                .mapNotNull { link ->
+                                                    val first = peopleById[link.personAId] ?: return@mapNotNull null
+                                                    val second = peopleById[link.personBId] ?: return@mapNotNull null
+                                                    PersonInsightPromptContext(
+                                                        category = "Confirmed relationship",
+                                                        statement = "${first.displayName} is linked to ${second.displayName} as ${link.relationshipLabel}" +
+                                                            link.note.takeIf { it.isNotBlank() }?.let { ". User note: ${it.take(100)}" }.orEmpty(),
+                                                        confidence = 1f,
+                                                        origin = "user_confirmed"
+                                                    )
+                                                }
+                                            val perPersonMemories = chosenIds.mapNotNull { id ->
+                                                val person = peopleById[id] ?: return@mapNotNull null
+                                                archive.promptInsightsForContact(id).firstOrNull()?.let { insight ->
+                                                    insight.copy(category = "${person.displayName} · ${insight.category}")
+                                                }
+                                            }
+                                            (confirmedLinks + perPersonMemories + bundle.personInsights)
+                                                .distinctBy { it.category + it.statement }
+                                                .take(4)
                                         }
                                         val retrievedMedia = if (retrievedMessages.isEmpty()) emptyList() else DatabaseAccess.scope.withAccess {
                                             LocalDatabase.get(context).archiveDao().mediaContextForMessages(retrievedMessages.map { it.id })
-                                                .distinctBy { it.attachmentId }.take(6).map {
+                                                .distinctBy { it.attachmentId }.take(2).map {
                                                     MediaContextExcerpt(it.senderLabel, it.mimeType, it.category, it.description, it.transcript)
                                                 }
                                         }
                                         val queryMedia = (bundle.mediaContext + retrievedMedia).distinctBy {
                                             listOf(it.senderLabel, it.mimeType, it.category, it.description, it.transcript).joinToString("|")
-                                        }.take(6)
-                                        if (firstTurnForContext && (bundle.messages.isNotEmpty() || retrievedMessages.isNotEmpty())) {
+                                        }.take(1)
+                                        val queryContext = LocalContextEngine.build(
+                                            bundle.messages + retrievedMessages,
+                                            question,
+                                            maxMessages = 12,
+                                            maxCharacters = 3_000
+                                        )
+                                        // Start each turn with a fresh LiteRT conversation. The last
+                                        // four visible turns are rehydrated above, so native KV-cache
+                                        // growth cannot exhaust the small model's context window.
+                                        localModelRuntime.resetConversation()
+                                        chatContextRevision = replyContextRevision
+                                        localModelRuntime.generate(LocalModelPromptBuilder.buildAssistantContextPrompt(
+                                            messages = queryContext.messages,
+                                            userMessage = question,
+                                            focus = question,
+                                            mediaContext = queryMedia,
+                                            personInsights = queryPeopleInsights,
+                                            styleProfile = styleProfile,
+                                            replyLanguage = replyLanguage,
+                                            priorChatTurns = priorChatTurns
+                                        ))
+                                        var generationState = localModelRuntime.state.value
+                                        if (isLocalModelContextLimitError(generationState.error)) {
+                                            // One automatic compact retry handles token/context limits
+                                            // reported by LiteRT without asking the user to reset chat.
                                             localModelRuntime.resetConversation()
-                                            chatContextRevision = replyContextRevision
-                                            val queryContext = LocalContextEngine.build(
-                                                bundle.messages + retrievedMessages,
-                                                question,
-                                                maxMessages = 32,
-                                                maxCharacters = 8_000
-                                            )
-                                            localModelRuntime.generate(LocalModelPromptBuilder.buildAssistantContextPrompt(
-                                                messages = queryContext.messages,
-                                                userMessage = question,
-                                                focus = question,
-                                                mediaContext = queryMedia,
-                                                personInsights = bundle.personInsights,
-                                                styleProfile = styleProfile,
-                                                replyLanguage = replyLanguage,
-                                                priorChatTurns = priorChatTurns
-                                            ))
-                                        } else {
-                                            if (firstTurnForContext) {
-                                                localModelRuntime.resetConversation()
-                                                chatContextRevision = replyContextRevision
-                                            }
                                             localModelRuntime.generate(LocalModelPromptBuilder.buildAssistantFollowUpPrompt(
                                                 userMessage = question,
-                                                relevantMessages = retrievedMessages,
-                                                mediaContext = retrievedMedia,
-                                                personInsights = bundle.personInsights,
-                                                priorChatTurns = if (firstTurnForContext) priorChatTurns else emptyList()
+                                                relevantMessages = retrievedMessages.takeLast(3),
+                                                personInsights = queryPeopleInsights.take(2),
+                                                priorChatTurns = priorChatTurns.takeLast(2)
                                             ))
+                                            generationState = localModelRuntime.state.value
                                         }
-                                        val answer = localModelRuntime.state.value.response.trim()
+                                        val answer = generationState.response.trim()
+                                        if (answer.isBlank() && generationState.error != null) {
+                                            val friendlyError = if (isLocalModelContextLimitError(generationState.error)) {
+                                                "That question needs more context than this small local model can fit at once. Try naming the people or narrowing the question."
+                                            } else {
+                                                "I couldn't finish that answer. Please try again."
+                                            }
+                                            chatMessages = chatMessages + LocalAiChatMessage(isUser = false, text = friendlyError)
+                                        }
                                         if (answer.isNotBlank()) {
                                             chatMessages = chatMessages + LocalAiChatMessage(isUser = false, text = answer)
                                             DatabaseAccess.scope.withAccess {
