@@ -85,6 +85,12 @@ internal fun LocalAiHomeScreen(
     val clipboardManager = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     val localModelState by localModelRuntime.state.collectAsState()
+    var onboardingComplete by remember(context) {
+        mutableStateOf(
+            context.getSharedPreferences("phoenixos_ui", Context.MODE_PRIVATE)
+                .getBoolean("onboarding_complete", false)
+        )
+    }
     var conversations by remember { mutableStateOf<List<ArchivedConversation>>(emptyList()) }
     var contacts by remember { mutableStateOf<List<ContactIdentity>>(emptyList()) }
     var workspaceLoading by remember { mutableStateOf(true) }
@@ -532,6 +538,69 @@ internal fun LocalAiHomeScreen(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
+        AnimatedVisibility(
+            visible = !onboardingComplete,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically()
+        ) {
+            ElevatedCard(
+                modifier = Modifier.fillMaxWidth().animateContentSize(),
+                shape = RoundedCornerShape(26.dp),
+                colors = CardDefaults.elevatedCardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.74f)
+                )
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text("WELCOME TO PHOENIXOS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                    Text("Your conversations, understood.", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Start by importing the chat history you choose, then load a compatible on-device model. PhoenixOS organises the context and helps you explore it in natural conversation.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LocalAiSetupStepRow(
+                            title = "1. Import your chat history",
+                            detail = "Choose WhatsApp, Meta exports or supported chat files.",
+                            complete = conversations.isNotEmpty(),
+                            actionLabel = "Import",
+                            onClick = onImportHistory
+                        )
+                        LocalAiSetupStepRow(
+                            title = "2. Load your local AI model",
+                            detail = "Import a compatible .litertlm file from Settings.",
+                            complete = localModelState.ready,
+                            actionLabel = "Set up",
+                            onClick = { onNavigate("Settings") }
+                        )
+                        LocalAiSetupStepRow(
+                            title = "3. Explore your people",
+                            detail = "Review linked identities and confirmed relationships.",
+                            complete = contacts.isNotEmpty(),
+                            actionLabel = "Explore",
+                            onClick = { onNavigate("People") }
+                        )
+                    }
+                    Text(
+                        "Your archive is encrypted on this device. The model runs locally; PhoenixOS does not connect to messaging accounts or send messages.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(
+                            onClick = {
+                                context.getSharedPreferences("phoenixos_ui", Context.MODE_PRIVATE)
+                                    .edit().putBoolean("onboarding_complete", true).apply()
+                                onboardingComplete = true
+                            }
+                        ) { Text("Got it") }
+                    }
+                }
+            }
+        }
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
