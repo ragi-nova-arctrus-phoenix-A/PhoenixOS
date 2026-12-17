@@ -480,12 +480,14 @@ interface ArchiveDao {
   VALUES (:sessionId,:scopeType,:scopeLabel,:now,:now)
   ON CONFLICT(sessionId) DO UPDATE SET scopeType=excluded.scopeType,scopeLabel=excluded.scopeLabel,updatedAt=excluded.updatedAt""")
  suspend fun touchLocalAiChatSession(sessionId:String,scopeType:String,scopeLabel:String,now:Long)
- @Query("SELECT * FROM local_ai_chat_turns WHERE sessionId=:sessionId ORDER BY turnIndex ASC")
+ @Query("SELECT * FROM local_ai_chat_turns WHERE sessionId=:sessionId AND turnId IN (SELECT turnId FROM local_ai_chat_turns WHERE sessionId=:sessionId ORDER BY turnIndex DESC LIMIT 100) ORDER BY turnIndex ASC")
  suspend fun localAiChatTurns(sessionId:String):List<LocalAiChatTurn>
  @Query("SELECT MAX(turnIndex) FROM local_ai_chat_turns WHERE sessionId=:sessionId")
  suspend fun lastLocalAiChatTurnIndex(sessionId:String):Int?
  @Insert(onConflict=OnConflictStrategy.IGNORE)
  suspend fun insertLocalAiChatTurn(turn:LocalAiChatTurn):Long
+ @Query("DELETE FROM local_ai_chat_turns WHERE sessionId=:sessionId AND turnId NOT IN (SELECT turnId FROM local_ai_chat_turns WHERE sessionId=:sessionId ORDER BY turnIndex DESC LIMIT :keep)")
+ suspend fun pruneLocalAiChatTurns(sessionId:String,keep:Int=100)
  @Query("DELETE FROM local_ai_chat_turns WHERE sessionId=:sessionId")
  suspend fun clearLocalAiChatTurns(sessionId:String)
  @Query("DELETE FROM local_ai_chat_sessions WHERE sessionId=:sessionId")
