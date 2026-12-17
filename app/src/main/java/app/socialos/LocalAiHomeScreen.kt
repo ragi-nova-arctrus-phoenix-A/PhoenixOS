@@ -584,11 +584,6 @@ internal fun LocalAiHomeScreen(
                             onClick = { onNavigate("People") }
                         )
                     }
-                    Text(
-                        "Your archive is encrypted on this device. The model runs locally; PhoenixOS does not connect to messaging accounts or send messages.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         TextButton(
                             onClick = {
