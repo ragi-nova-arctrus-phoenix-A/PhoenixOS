@@ -111,14 +111,11 @@ object WhatsAppExportParser {
         flush()
         var totalAttachments = 0
         return result.map { message ->
-            val attachments = extractAttachmentFileNames(message.body)
-            require(attachments.size <= MAX_ATTACHMENTS_PER_MESSAGE) {
-                "A WhatsApp message references more than 64 attachments. Split the export before importing."
+            val remaining = (MAX_TOTAL_ATTACHMENTS - totalAttachments).coerceAtLeast(0)
+            val attachments = if (remaining == 0) emptyList() else {
+                extractAttachmentFileNames(message.body, minOf(MAX_ATTACHMENTS_PER_MESSAGE, remaining))
             }
             totalAttachments += attachments.size
-            require(totalAttachments <= MAX_TOTAL_ATTACHMENTS) {
-                "This WhatsApp export references more than 10,000 attachments. Split the export before importing."
-            }
             message.copy(attachmentFileNames = attachments)
         }
     }
@@ -132,12 +129,13 @@ object WhatsAppExportParser {
     internal fun stableMessageBodyForReconciliation(body: String): String =
         attachedFilePattern.replace(Normalizer.normalize(body, Normalizer.Form.NFKC), "[attachment]")
 
-    private fun extractAttachmentFileNames(body: String): List<String> {
+    private fun extractAttachmentFileNames(body: String, limit: Int): List<String> {
+        if (limit <= 0) return emptyList()
         val searchable = Normalizer.normalize(body, Normalizer.Form.NFKC)
         return attachedFilePattern.findAll(searchable)
             .map { it.groupValues[1].trim() }
             .distinct()
-            .take(MAX_ATTACHMENTS_PER_MESSAGE + 1)
+            .take(limit)
             .toList()
     }
 
