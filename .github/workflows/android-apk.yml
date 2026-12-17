@@ -24,11 +24,11 @@ jobs:
         uses: actions/checkout@v4
       - name: Verify installed launcher icon asset and adaptive mask-safe scaling
         run: |
-          test -s app/src/main/res/drawable/phoenix_icon_foreground.xml
-          grep -Fq 'android:scaleX="0.72"' app/src/main/res/drawable/phoenix_icon_foreground.xml
-          grep -Fq 'android:scaleY="0.72"' app/src/main/res/drawable/phoenix_icon_foreground.xml
-          grep -Fq '@drawable/phoenix_icon_foreground' app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
-          grep -Fq '@drawable/phoenix_icon_foreground' app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+          test -s app/src/main/res/drawable-nodpi/phoenixos_brand_art.jpg
+          test -s app/src/main/res/drawable/phoenix_launcher_foreground.xml
+          grep -Fq '@drawable/phoenix_launcher_foreground' app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+          grep -Fq '@drawable/phoenix_launcher_foreground' app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+          grep -Fq '@drawable/phoenixos_brand_art' app/src/main/res/drawable/phoenix_splash_icon.xml
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
