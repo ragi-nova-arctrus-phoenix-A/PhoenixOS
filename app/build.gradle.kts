@@ -20,10 +20,9 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    // Ship one standalone APK. ABI split APKs are incomplete on their own and
-    // require a base APK plus split installation; our download is a single file.
-    // The app's native dependencies include the ARM64 runtime required by both
-    // supported test phones.
+    // Ship one standalone ARM64 APK, not a set of ABI split files. The two
+    // supported test phones are 64-bit ARM; the APK checker validates its signature,
+    // package metadata, ZIP integrity and exact native ABI before release.
     splits {
         abi {
             isEnable = false
