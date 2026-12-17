@@ -450,8 +450,8 @@ internal fun LocalAiHomeScreen(
             tonalElevation = 1.dp
         ) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("LOCAL CONTEXT", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                Text("Imported history and People card memories are attached automatically. Change the source only when you want to focus elsewhere.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("CHAT WORKSPACE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                Text("Your imported chats and existing People card memories are used automatically. The controls below are optional.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(
                     selectedContact?.displayName ?: selectedConversation?.displayLabel ?: "All imported conversations",
                     style = MaterialTheme.typography.titleSmall,
