@@ -273,7 +273,7 @@ class ScreenshotChatParserTest {
 
     @Test fun stitchTreatsUnicodeCanonicalFormsAsTheSameReviewedText() {
         val composed = ScreenshotReviewedMessage("Café", ScreenshotMessageSide.INCOMING)
-        val decomposed = ScreenshotReviewedMessage("Cafe\\u0301", ScreenshotMessageSide.INCOMING)
+        val decomposed = ScreenshotReviewedMessage("Cafe\u0301", ScreenshotMessageSide.INCOMING)
         val result = ScreenshotChatSequenceStitcher.stitch(
             listOf(
                 listOf(
