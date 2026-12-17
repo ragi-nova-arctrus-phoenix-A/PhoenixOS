@@ -407,21 +407,61 @@ internal fun RelationshipMapCard(
             if (people.isEmpty()) {
                 Text("Add people in People & cross-chat identity first. Your own identity is excluded from this map.")
             } else {
-                if (searchQuery.isNotBlank() && matchingPeople.isEmpty()) {
-                    Text("No saved person matches \"$searchQuery\".", style = MaterialTheme.typography.bodySmall)
+                AnimatedVisibility(
+                    visible = searchQuery.isNotBlank() && matchingPeople.isEmpty(),
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+                    ) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("No saved person matches \"$searchQuery\".", style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = { searchQuery = ""; mapPage = 0; selectedId = null; selectedLink = null }) {
+                                Text("Clear search")
+                            }
+                        }
+                    }
                 }
-                if (selectedRelationshipFilter != "All" && visiblePeople.isEmpty()) {
-                    Text("No people have a confirmed ${selectedRelationshipFilter.lowercase()} connection yet.", style = MaterialTheme.typography.bodySmall)
+                AnimatedVisibility(
+                    visible = selectedRelationshipFilter != "All" && visiblePeople.isEmpty(),
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+                    ) {
+                        Text(
+                            "No people have a confirmed ${selectedRelationshipFilter.lowercase()} connection yet. Try another relationship filter.",
+                            modifier = Modifier.padding(12.dp),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                 }
                 Box(Modifier.fillMaxWidth().animateContentSize()) {
                     RelationshipNetwork(visiblePeople, mapDisplayLinks, selectedId, selectedLink, { selectedId = it; selectedLink = null }, { selectedLink = it; selectedId = null })
                 }
-                if (offPageConnectionCount > 0) {
-                    Text(
-                        "$offPageConnectionCount confirmed connection(s) continue to people on other map pages. Search for a connected person's name to bring them into view.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                AnimatedVisibility(
+                    visible = offPageConnectionCount > 0,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.42f)
+                    ) {
+                        Text(
+                            "$offPageConnectionCount confirmed connection(s) continue to people on other map pages. Search for a connected person's name to bring them into view.",
+                            modifier = Modifier.padding(10.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
                 if (unpagedProjection.people.size > 18) {
                     Row(
