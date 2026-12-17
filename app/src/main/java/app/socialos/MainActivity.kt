@@ -57,6 +57,7 @@ import app.socialos.intelligence.CommunicationStyleProfile
 import app.socialos.intelligence.WritingStyleDeviation
 import app.socialos.intelligence.WritingStyleDeviationAnalyzer
 import app.socialos.intelligence.WritingStyleSampleParser
+import app.socialos.intelligence.WritingStyleProfileSnapshotStore
 import app.socialos.intelligence.LocalModelProviderRegistry
 import app.socialos.intelligence.LocalModelRuntimeAdapter
 import app.socialos.intelligence.ScreenshotChatParser
@@ -241,9 +242,11 @@ private fun PhoenixOSHome() {
                     styleReviewCandidates = styleReviewCandidates.filterNot { it.id == message.id }
                 }
                 styleReviewRecent = refreshed.recent
-                styleProfile = withContext(Dispatchers.Default) {
+                val refreshedProfile = withContext(Dispatchers.Default) {
                     CommunicationStyleAnalyzer.analyze(refreshed.trustedMessages)
                 }
+                persistWritingStyleProfileSnapshot(context, refreshed.trustedMessages, refreshedProfile)
+                styleProfile = refreshedProfile
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -293,9 +296,11 @@ private fun PhoenixOSHome() {
                 )
             }
             styleScanConversations = profileData.conversations
-            styleProfile = withContext(Dispatchers.Default) {
+            val loadedProfile = withContext(Dispatchers.Default) {
                 CommunicationStyleAnalyzer.analyze(profileData.styleMessages)
             }
+            persistWritingStyleProfileSnapshot(context, profileData.styleMessages, loadedProfile)
+            styleProfile = loadedProfile
             val firstPage = profileData.firstPage
             styleReviewCandidates = firstPage.take(20)
             val cursor = styleReviewCandidates.lastOrNull()
@@ -1946,13 +1951,30 @@ private data class CommunicationProfileLoadData(
 )
 
 private suspend fun analyzeTrustedCommunicationStyle(context: Context): CommunicationStyleProfile {
-    val messages = DatabaseAccess.scope.withAccess {
+    val (messages, savedSnapshot) = DatabaseAccess.scope.withAccess {
         val database = LocalDatabase.get(context)
         database.openHelper.writableDatabase
-        database.messageDao().trustedOutgoingForStyleAnalysis()
+        val dao = database.messageDao()
+        dao.trustedOutgoingForStyleAnalysis() to dao.writingStyleProfileSnapshot()
     }
-    return withContext(Dispatchers.Default) {
+    if (WritingStyleProfileSnapshotStore.isCurrent(savedSnapshot, messages)) {
+        return WritingStyleProfileSnapshotStore.toProfile(savedSnapshot!!)
+    }
+    val profile = withContext(Dispatchers.Default) {
         CommunicationStyleAnalyzer.analyze(messages)
+    }
+    persistWritingStyleProfileSnapshot(context, messages, profile)
+    return profile
+}
+
+private suspend fun persistWritingStyleProfileSnapshot(
+    context: Context,
+    approvedMessages: List<SocialMessage>,
+    profile: CommunicationStyleProfile
+) {
+    val snapshot = WritingStyleProfileSnapshotStore.create(profile, approvedMessages, System.currentTimeMillis())
+    DatabaseAccess.scope.withAccess {
+        LocalDatabase.get(context).messageDao().saveWritingStyleProfileSnapshot(snapshot)
     }
 }
 
