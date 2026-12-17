@@ -104,7 +104,7 @@ object LocalPersonInsightAnalyzer {
             .associateBy { it.id }
         if (allowed.size < 3) return emptyList()
         val linePattern = Regex(
-            """^\s*(Recurring topic|Preference|Plan or commitment|Milestone)\s*\|\s*(.{8,240}?)\s*\|\s*message_ids\s*=\s*([0-9,\s]+)\s*$""",
+            """^\s*(Recurring topic|Preference|Communication preference|Plan or commitment|Milestone)\s*\|\s*(.{8,240}?)\s*\|\s*message_ids\s*=\s*([0-9,\s]+)\s*$""",
             RegexOption.IGNORE_CASE
         )
         val result = linkedMapOf<String, Draft>()
@@ -114,6 +114,7 @@ object LocalPersonInsightAnalyzer {
             val category = when (match.groupValues[1].lowercase(Locale.ROOT)) {
                 "recurring topic" -> "Recurring topic"
                 "preference" -> "Preference"
+                "communication preference" -> "Communication preference"
                 "plan or commitment" -> "Plan or commitment"
                 "milestone" -> "Milestone"
                 else -> return@forEach
