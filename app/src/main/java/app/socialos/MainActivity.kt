@@ -678,8 +678,11 @@ private fun PhoenixOSHome() {
             }
             if (section == "Chat" && databaseRecoveryError.isBlank()) item {
                 MetaMessageImportCard(onImportComplete = { conversationKey ->
-                    analyseLinkedPeopleAfterImport(context, conversationKey, localModelRuntime)
-                    Unit
+                    scope.launch {
+                        runCatchingCancellable {
+                            analyseLinkedPeopleAfterImport(context, conversationKey, localModelRuntime)
+                        }
+                    }
                 })
             }
             if (section == "Chat") item {
