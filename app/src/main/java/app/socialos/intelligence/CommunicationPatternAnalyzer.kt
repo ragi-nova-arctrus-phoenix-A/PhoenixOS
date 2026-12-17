@@ -83,7 +83,7 @@ object CommunicationPatternAnalyzer {
 
     fun newAccumulator(): Accumulator = Accumulator()
 
-    private const val MILLIS_PER_DAY = 86_400_000L
+
     private val wordPattern = Regex("\\S+")
 
     fun analyse(messages: List<SocialMessage>): CommunicationPatternSummary {
