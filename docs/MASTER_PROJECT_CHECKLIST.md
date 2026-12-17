@@ -157,7 +157,7 @@ This is separate from ordinary reply generation.
 - [x] Analyse emoji usage
 - [x] Analyse abbreviations and informal phrasing
 - [~] Analyse tone and recurring writing habits (recurring measurable signals exist; a dedicated tone model remains pending)
-- [~] Maintain local writing-style profile (local profile comparison is implemented; persistent profile lifecycle remains pending)
+- [~] Maintain a persistent encrypted local writing-style profile snapshot containing aggregate metrics and a one-way fingerprint of approved message IDs; refresh after Approve/Reject/Uncertain/Undo and rebuild when the approved sample set changes (unit regression tests added; verification pending)
 - [x] Analyse TXT chat exports through the supported WhatsApp import/review path
 - [x] Analyse screenshots through the reviewed OCR sample path
 - [x] OCR screenshot text
