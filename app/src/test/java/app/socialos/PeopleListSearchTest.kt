@@ -38,3 +38,31 @@ class PeopleListSearchTest {
         assertEquals(listOf("Aarav"), filterParticipantCandidates(candidates, "family", onlyUnlinked = true).map { it.senderLabel })
     }
 }
+
+
+class PeopleListLoadStateTest {
+    @org.junit.Test fun loadingIsNotReportedAsAnEmptyPeopleList() {
+        org.junit.Assert.assertEquals(
+            PeopleListState.LOADING,
+            resolvePeopleListState(loaded = false, hasError = false, peopleCount = 0)
+        )
+    }
+
+    @org.junit.Test fun loadFailureIsNotReportedAsAnEmptyPeopleList() {
+        org.junit.Assert.assertEquals(
+            PeopleListState.ERROR,
+            resolvePeopleListState(loaded = true, hasError = true, peopleCount = 0)
+        )
+    }
+
+    @org.junit.Test fun successfulEmptyAndPopulatedStatesRemainDistinct() {
+        org.junit.Assert.assertEquals(
+            PeopleListState.EMPTY,
+            resolvePeopleListState(loaded = true, hasError = false, peopleCount = 0)
+        )
+        org.junit.Assert.assertEquals(
+            PeopleListState.CONTENT,
+            resolvePeopleListState(loaded = true, hasError = false, peopleCount = 2)
+        )
+    }
+}
