@@ -1,5 +1,7 @@
 package app.socialos
 
+import androidx.compose.animation.animateContentSize
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -129,7 +131,7 @@ fun ConversationArchiveCard() {
         else filtered.sortedBy { it.lastImportedAt }
     }
 
-    Card(Modifier.fillMaxWidth()) {
+    Card(Modifier.fillMaxWidth().animateContentSize()) {
         Column(
             Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -191,6 +193,7 @@ fun ConversationArchiveCard() {
                 Text("${visible.size} conversations", style = MaterialTheme.typography.labelMedium)
                 visible.forEach { conversation ->
                     TextButton(
+                        modifier = Modifier.fillMaxWidth().animateContentSize(),
                         onClick = {
                             val opening = selected?.conversationKey != conversation.conversationKey
                             selected = if (opening) conversation else null
