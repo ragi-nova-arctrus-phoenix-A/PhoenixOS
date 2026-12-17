@@ -1830,11 +1830,14 @@ private suspend fun saveWhatsAppImport(
                 isOutgoing = message.sender == selectedSelf
             )
             val stableBody = WhatsAppExportParser.stableMessageBodyForReconciliation(message.body)
-            val existingReconciliationCandidate = messageDao.messagesAtTimestampBySender(
+            val reconciliationCandidates = messageDao.messagesAtTimestampBySender(
                 conversationKey, message.timestampMillis, message.sender
-            ).firstOrNull { existing ->
+            ).filter { existing ->
                 WhatsAppExportParser.stableMessageBodyForReconciliation(existing.body) == stableBody
             }
+            // Prefer an exact row; otherwise reconcile only when the match is unambiguous.
+            val existingReconciliationCandidate = reconciliationCandidates.firstOrNull { it.body == message.body }
+                ?: reconciliationCandidates.singleOrNull()
             val insertedId = if (existingReconciliationCandidate != null) {
                 if (existingReconciliationCandidate.body != message.body) {
                     messageDao.updateMessageBody(existingReconciliationCandidate.id, message.body)
