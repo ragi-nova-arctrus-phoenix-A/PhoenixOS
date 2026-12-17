@@ -26,7 +26,7 @@ interface MessageDao {
     suspend fun senderCounts(key: String): List<SenderMessageCount>
 
     /** Candidate rows for reconciling a WhatsApp message whose attachment filename changed. */
-    @Query("SELECT * FROM social_messages WHERE conversationKey = :conversationKey AND receivedAt = :receivedAt AND sender = :sender ORDER BY id DESC")
+    @Query("SELECT * FROM social_messages WHERE conversationKey = :conversationKey AND receivedAt = :receivedAt AND sender = :sender ORDER BY id ASC LIMIT 100")
     suspend fun messagesAtTimestampBySender(conversationKey: String, receivedAt: Long, sender: String): List<SocialMessage>
 
     @Query("SELECT * FROM social_messages ORDER BY receivedAt DESC LIMIT 100")
