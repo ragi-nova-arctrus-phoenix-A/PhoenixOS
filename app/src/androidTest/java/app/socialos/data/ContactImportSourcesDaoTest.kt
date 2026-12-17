@@ -243,4 +243,61 @@ class ContactImportSourcesDaoTest {
         }
     }
 
+
+    @Test
+    fun postImportLookupReturnsOnlyDistinctExplicitlyLinkedPeople() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val databaseName = "post-import-linked-people-${UUID.randomUUID()}.db"
+        var openedDatabase: app.socialos.security.SocialDatabase? = null
+        try {
+            val db = DatabaseAccess.scope.withAccess {
+                LocalDatabase.get(context, databaseName).also {
+                    openedDatabase = it
+                    it.openHelper.writableDatabase
+                }
+            }
+            val archive = db.archiveDao()
+            DatabaseAccess.scope.withAccess {
+                archive.createContact(ContactIdentity("person-a", "Asha", 1L, 1L))
+                archive.createContact(ContactIdentity("person-b", "Ravi", 1L, 1L))
+                archive.upsertConversation("post-import-chat-a", "WhatsApp", "Chat A", 1L, 1L)
+                archive.upsertConversation("post-import-chat-b", "Instagram", "Chat B", 1L, 1L)
+                archive.confirmParticipantContactLink(
+                    ParticipantContactLink("post-import-chat-a", "Asha", "person-a", 2L)
+                )
+                archive.confirmParticipantContactLink(
+                    ParticipantContactLink("post-import-chat-a", "Asha (work)", "person-a", 3L)
+                )
+                archive.confirmParticipantContactLink(
+                    ParticipantContactLink("post-import-chat-a", "Ravi", "person-b", 4L)
+                )
+                archive.confirmParticipantContactLink(
+                    ParticipantContactLink("post-import-chat-b", "Ravi", "person-b", 5L)
+                )
+            }
+
+            assertEquals(
+                listOf("person-a", "person-b"),
+                DatabaseAccess.scope.withAccess {
+                    archive.linkedContactIdsForConversation("post-import-chat-a")
+                }
+            )
+            assertEquals(
+                listOf("person-b"),
+                DatabaseAccess.scope.withAccess {
+                    archive.linkedContactIdsForConversation("post-import-chat-b")
+                }
+            )
+            assertTrue(DatabaseAccess.scope.withAccess {
+                archive.linkedContactIdsForConversation("unlinked-chat").isEmpty()
+            })
+        } finally {
+            if (openedDatabase != null) {
+                DatabaseAccess.scope.withMaintenance { LocalDatabase.closeForMaintenance() }
+            }
+            context.deleteDatabase(databaseName)
+        }
+    }
+
+
 }
