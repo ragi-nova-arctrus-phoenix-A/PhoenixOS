@@ -1,5 +1,7 @@
 package app.socialos
 
+import androidx.compose.animation.animateContentSize
+
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -95,7 +97,7 @@ internal fun VCardImportCard() {
             }
         }
     }
-    ElevatedCard {
+    ElevatedCard(modifier = Modifier.fillMaxWidth().animateContentSize()) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Import address book", style = MaterialTheme.typography.titleMedium)
             Text(
