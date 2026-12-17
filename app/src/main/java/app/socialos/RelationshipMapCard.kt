@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -243,6 +244,7 @@ private data class MapNode(val person: ContactIdentity, val point: Offset)
 private fun mapNodes(people: List<ContactIdentity>, width: Float, height: Float): List<MapNode> {
     val center = Offset(width / 2f, height / 2f)
     val unit = min(width, height)
+    // Two staggered hexagonal rings around YOU create a stable honeycomb layout.
     return people.take(18).mapIndexed { index, person ->
         val angle: Double
         val radius: Float
@@ -252,10 +254,22 @@ private fun mapNodes(people: List<ContactIdentity>, width: Float, height: Float)
         } else {
             val outerIndex = index - 6
             angle = (-90.0 + outerIndex * 30.0) * Math.PI / 180.0
-            radius = unit * 0.41f
+            radius = unit * 0.46f
         }
         MapNode(person, Offset(center.x + cos(angle).toFloat() * radius, center.y + sin(angle).toFloat() * radius))
     }
+}
+
+private fun relationshipHexagonPath(center: Offset, radius: Float): Path = Path().apply {
+    for (vertex in 0..5) {
+        val angle = (-90.0 + vertex * 60.0) * Math.PI / 180.0
+        val point = Offset(
+            center.x + cos(angle).toFloat() * radius,
+            center.y + sin(angle).toFloat() * radius
+        )
+        if (vertex == 0) moveTo(point.x, point.y) else lineTo(point.x, point.y)
+    }
+    close()
 }
 
 @Composable
@@ -855,8 +869,16 @@ private fun RelationshipNetwork(
                 node.copy(point = transformRelationshipMapPoint(node.point, center, zoom, pan))
             }
             val orbitUnit = min(size.width, size.height)
-            drawCircle(primary.copy(alpha = 0.12f), radius = orbitUnit * 0.27f, center = center, style = Stroke(width = 1.dp.toPx()))
-            drawCircle(primary.copy(alpha = 0.08f), radius = orbitUnit * 0.41f, center = center, style = Stroke(width = 1.dp.toPx()))
+            drawPath(
+                relationshipHexagonPath(center, orbitUnit * 0.27f),
+                primary.copy(alpha = 0.14f),
+                style = Stroke(width = 1.dp.toPx())
+            )
+            drawPath(
+                relationshipHexagonPath(center, orbitUnit * 0.46f),
+                secondary.copy(alpha = 0.12f),
+                style = Stroke(width = 1.dp.toPx())
+            )
             links.forEach { link ->
                 val a = nodes.firstOrNull { it.person.contactId == link.personAId }
                 val b = nodes.firstOrNull { it.person.contactId == link.personBId }
@@ -867,14 +889,15 @@ private fun RelationshipNetwork(
             }
             nodes.forEach { node ->
                 val chosen = node.person.contactId == selectedId
-                drawCircle(if (chosen) primary else secondary, nodeRadius * (if (chosen) selectedNodeScale else 1f) + if (chosen) 4.dp.toPx() else 0f, node.point)
-                drawCircle(surface, nodeRadius * (if (chosen) selectedNodeScale else 1f) - 3.dp.toPx(), node.point)
+                val outerRadius = nodeRadius * (if (chosen) selectedNodeScale else 1f) + if (chosen) 4.dp.toPx() else 0f
+                drawPath(relationshipHexagonPath(node.point, outerRadius), if (chosen) primary else secondary)
+                drawPath(relationshipHexagonPath(node.point, outerRadius - 3.dp.toPx()), surface)
                 val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = textColor.toArgb(); textAlign = Paint.Align.CENTER; textSize = 10.dp.toPx(); isFakeBoldText = chosen
                 }
                 drawContext.canvas.nativeCanvas.drawText(node.person.displayName.take(11), node.point.x, node.point.y + nodeRadius + 14.dp.toPx(), paint)
             }
-            drawCircle(primary, nodeRadius * 1.18f, center)
+            drawPath(relationshipHexagonPath(center, nodeRadius * 1.22f), primary)
             val youPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = youTextColor.toArgb(); textAlign = Paint.Align.CENTER; textSize = 11.dp.toPx(); isFakeBoldText = true
             }
