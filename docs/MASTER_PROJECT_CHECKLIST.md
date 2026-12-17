@@ -726,3 +726,5 @@ This is separate from ordinary reply generation.
 - PR #195 People profile activity display refinement: the communication card now exposes both sides' distinct activity-day counts (their incoming messages and the user's outgoing replies) in separate compact stat rows, alongside linked-chat coverage and longest incoming message length. This avoids computing an outgoing activity metric that the UI never displayed. UTC-day labelling remains explicit.
 
 - PR #195 first test-only compile checkpoint found three source issues: an extra closing brace in Conversation Archive, missing Compose animation imports in Meta import UI, and a missing UTC day constant in the communication analyzer. All three were corrected on the branch; the first run was a compile failure, not a test pass. Corrected-head verification is pending.
+
+- Screenshot overlap implementation check: wired the previously added NFC normalization into the actual row comparison function (the regression test had been added before this call-site correction). Punctuation/case preservation and two-adjacent-row minimum remain intact. Corrected-head verification pending.
