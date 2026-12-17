@@ -104,6 +104,30 @@ object LocalModelPromptBuilder {
      * Keep recent turns, but sample older selected evidence across the available time span so
      * the prompt's safety budget does not silently discard every older message.
      */
+
+    /**
+     * Seeds a multi-turn assistant conversation with imported history.
+     * Subsequent user turns are sent to the same LiteRT-LM Conversation.
+     */
+    fun buildAssistantContextPrompt(
+        messages: List<SocialMessage>,
+        userMessage: String,
+        focus: String = "",
+        mediaContext: List<MediaContextExcerpt> = emptyList(),
+        personInsights: List<PersonInsightPromptContext> = emptyList(),
+        styleProfile: CommunicationStyleProfile? = null,
+        replyLanguage: ReplyLanguagePreference = ReplyLanguagePreference.ENGLISH
+    ): String {
+        val prompt = buildReplyPrompt(messages, focus, mediaContext, personInsights, styleProfile, replyLanguage)
+            .replace("TASK: Suggest three possible replies to the latest incoming message.", "TASK: Be a helpful, thoughtful conversational assistant discussing the imported conversation with the user.")
+            .replace("Write all three replies in clear, natural English.", "Use clear, natural English.")
+            .replace("Write all three replies in natural, conversational Hinglish using Latin script, comfortably mixing Hindi and English. Do not use Devanagari for the generated replies.", "Use natural conversational Hinglish in Latin script when appropriate. Do not use Devanagari unless the user explicitly requests it.")
+            .replace("Return exactly these three labelled options: NATURAL, FRIENDLY, THOUGHTFUL.", "Do not produce multiple options unless the user asks for them.")
+            .replace("Keep each option concise, human-sounding, and grounded only in the supplied conversation and analysed media notes.", "Respond naturally and directly. Explain your reasoning when useful, and ground claims only in the supplied conversation and analysed media notes.")
+            .replace("Produce only the three reply options in the selected output language. These are drafts; never send anything.", "Answer the user's message as an ongoing assistant conversation. You may analyse, explain, ask a clarifying question, or draft a reply when requested. Never claim to send anything.")
+        return prompt + "\\nUSER MESSAGE: " + userMessage.filterNot { it.isISOControl() }.take(2_000)
+    }
+
     internal fun selectMessagesForPrompt(messages: List<SocialMessage>): List<SocialMessage> {
         // Persisted rows have positive IDs and can be de-duplicated. Unsaved messages
         // commonly share the default ID 0, so preserve each of those prompt inputs.
