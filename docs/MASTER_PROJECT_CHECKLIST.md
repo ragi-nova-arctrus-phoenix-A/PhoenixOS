@@ -734,3 +734,20 @@ This is separate from ordinary reply generation.
 
 
 - PR #197 current release-readiness cycle: corrected the app-wide Aurora Dark × Glassmorphism theme and ChatGPT-style side drawer; added destination transitions, one-time onboarding, Android splash branding, hexagonal honeycomb nodes, password-gated full local-data wipe, per-conversation AI transcript reset, and a standalone ARM64 APK verification script. APK packaging is configured as one non-split ARM64 APK for the Lava Blaze 5G and Poco C75. No APK was built in this cycle. Latest test-only CI is pending; physical installation, parsing, model inference and visual acceptance on both phones remain unverified.
+
+
+## Final consolidated implementation cycle — 17 Dec 2026
+
+The four requested implementation areas have been consolidated on the active PR #197 branch. This section records implementation state separately from device/release acceptance.
+
+- [~] WhatsApp import hardening: cumulative re-import reconciliation remains in place; parser input/message limits, attachment-reference caps, Unicode and Windows ZIP basename matching, confirmed self-alias reuse and explicit merge selection are integrated. Regression coverage added; consolidated CI and target-device import checks pending.
+- [~] Writing-style intelligence: persistent trusted baseline remains the approved-source-of-truth; persisted duplicate message IDs are normalized deterministically before comparison. Regression coverage added; consolidated CI pending.
+- [~] People Intelligence: recurring-topic analysis and communication-pattern statistics now traverse complete linked history in bounded keyset pages; only bounded evidence/examples are retained. Confirmed corrections remain distinct from reviewable observations. Regression coverage added; consolidated CI and device checks pending.
+- [~] Relationship map: deterministic axial honeycomb layout, bounded two-ring node geometry, summary metrics and locale-independent neighbour ordering integrated. Visual, accessibility and touch-target acceptance on both target phones pending.
+- [~] Option 4 UI: Aurora Dark × Glassmorphism, ChatGPT-style drawer, theme controls, animated section/card transitions and People/Map polish integrated. Full visual acceptance on Lava Blaze 5G and Poco C75 pending.
+- [~] Instagram/Messenger import safeguards: strict JSON field types, exact integral timestamps, source-path-based thread identity and persisted confirmed self-sender corrections integrated. Regression coverage added; real-export/device checks pending.
+- [~] Telegram: optional contacts-only Desktop JSON import stores contact names and phone numbers only; chat-bearing exports are rejected and no Telegram message enters AI/intelligence. Compliance caveat and real-export/device verification remain.
+- [ ] Final test-only CI pass on the consolidated head.
+- [ ] Real install, upgrade and import validation on Lava Blaze 5G (Android 14, 6 GB RAM) and Poco C75 (4 GB RAM).
+- [ ] Verify standalone ARM64 APK package/signature/ZIP integrity and confirm parsing/installation on both devices.
+- [ ] Only after all preceding gates pass: run the one-time APK workflow. No APK build or artifact is authorised by this checklist update.
