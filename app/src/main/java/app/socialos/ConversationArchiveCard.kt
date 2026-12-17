@@ -409,7 +409,7 @@ fun ConversationArchiveCard() {
             onDismissRequest = { if (!resettingAssistantSessionBusy) resettingAssistantSession = null },
             title = { Text("Reset this conversation's AI chat?") },
             text = {
-                Text("This clears only PhoenixOS's saved assistant transcript for undefined. Imported messages, source files, People profiles and confirmed relationships are kept. The assistant can prepare a fresh conversation from the same imported history.")
+                Text("This clears only PhoenixOS's saved assistant transcript for ${target.displayLabel}. Imported messages, source files, People profiles and confirmed relationships are kept. The assistant can prepare a fresh conversation from the same imported history.")
             },
             confirmButton = {
                 TextButton(
@@ -419,7 +419,7 @@ fun ConversationArchiveCard() {
                         scope.launch {
                             resettingAssistantSessionBusy = true
                             try {
-                                val sessionId = "conversation:undefined"
+                                val sessionId = "conversation:${target.conversationKey}"
                                 DatabaseAccess.scope.withAccess {
                                     LocalDatabase.get(context).archiveDao().clearLocalAiChatTurns(sessionId)
                                 }
