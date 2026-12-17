@@ -210,6 +210,44 @@ internal fun LocalAiHomeScreen(
             workspaceLoading = false
         }
     }
+    LaunchedEffect(contextBundle, localModelState.ready, localModelState.generating, replyContextRevision) {
+        val bundle = contextBundle ?: return@LaunchedEffect
+        if (!localModelState.ready || localModelState.generating || replyRequestInProgress ||
+            generatedForRevision == replyContextRevision
+        ) return@LaunchedEffect
+        if (LocalModelPromptBuilder.latestIncomingMessage(bundle.messages) == null) return@LaunchedEffect
+
+        val requestRevision = replyContextRevision
+        replyRequestInProgress = true
+        replyGenerationJob = scope.launch {
+            replyStatus = ""
+            try {
+                localModelRuntime.resetConversation()
+                if (requestRevision != replyContextRevision) return@launch
+                generatedForRevision = requestRevision
+                localModelRuntime.generate(
+                    LocalModelPromptBuilder.buildReplyPrompt(
+                        messages = bundle.messages,
+                        focus = focus,
+                        mediaContext = bundle.mediaContext,
+                        personInsights = bundle.personInsights,
+                        styleProfile = styleProfile,
+                        replyLanguage = replyLanguage
+                    )
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                replyStatus = error.message ?: "Local generation failed."
+            } finally {
+                if (requestRevision == replyContextRevision) {
+                    replyRequestInProgress = false
+                    replyGenerationJob = null
+                }
+            }
+        }
+    }
+
     LaunchedEffect(initialContactId, contacts) {
         val target = initialContactId?.let { id -> contacts.firstOrNull { it.contactId == id } }
         if (target != null) {
