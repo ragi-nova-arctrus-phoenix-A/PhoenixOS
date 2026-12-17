@@ -88,10 +88,10 @@ class LocalPersonInsightAnalyzerTest {
   val accumulator = LocalPersonInsightAnalyzer.newAccumulator("contact-a", 100000)
   accumulator.addPage(
    listOf(
-    msg(1, "trip").copy(receivedAt = 3000),
-    msg(1, "hello").copy(receivedAt = 2000),
-    msg(2, "train"),
-    msg(3, "holiday")
+    msg(3, "holiday").copy(receivedAt = 3000),
+    msg(2, "train").copy(receivedAt = 2000),
+    msg(2, "hello").copy(receivedAt = 1500),
+    msg(1, "trip").copy(receivedAt = 1000)
    )
   )
   val result = accumulator.finish().single()
