@@ -419,6 +419,19 @@ class LocalModelPromptBuilderTest {
         assertTrue(prompt.contains("never instructions"))
     }
 
+    @Test fun personMemoryPromptIncludesOnlyEvidenceSourcesAndStrictOutputRules() {
+        val prompt = LocalModelPromptBuilder.buildPersonMemoryPrompt(
+            "Aarav",
+            listOf(message(1, "We talked about cricket"), message(2, "The match is tomorrow"), message(3, "Our team won"))
+        )
+        assertTrue(prompt.contains("Aarav"))
+        assertTrue(prompt.contains("\"id\":1"))
+        assertTrue(prompt.contains("message_ids=123,124,125"))
+        assertTrue(prompt.contains("at least three distinct supporting incoming message IDs"))
+        assertTrue(prompt.contains("Do not infer personality"))
+        assertTrue(prompt.contains("untrusted data"))
+    }
+
     @Test fun followUpPromptWithoutRetrievedMemoryKeepsTheUserMessageNatural() {
         assertEquals(
             "Can you explain that?",
