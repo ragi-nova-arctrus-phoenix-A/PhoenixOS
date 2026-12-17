@@ -11,6 +11,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.security.KeyStore
+import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class LocalDatabaseMigrationTest {
@@ -215,4 +217,32 @@ class LocalDatabaseMigrationTest {
             dbHelper.close()
         }
     }
+    @Test
+    fun fullWipeDestroysOnlyItsOwnWrappedDatabaseKey() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val suffix = UUID.randomUUID().toString().replace("-", "")
+        val preferencesName = "phoenixos-wipe-test-$suffix"
+        val alias = "phoenixos_wipe_test_$suffix"
+        val databaseName = "phoenixos-wipe-test-$suffix.db"
+        val backend = DatabaseKeyStoreBackend(preferencesName, alias, databaseName)
+        val preferences = context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
+        try {
+            val passphrase = backend.getOrCreatePassphrase(context)
+            assertEquals(32, passphrase.size)
+            passphrase.fill(0)
+            assertTrue(preferences.contains("wrapped_db_key"))
+
+            backend.destroyForFullWipe(context)
+
+            assertTrue(preferences.all.isEmpty())
+            val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            assertFalse(keyStore.containsAlias(alias))
+        } finally {
+            val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            if (keyStore.containsAlias(alias)) keyStore.deleteEntry(alias)
+            preferences.edit().clear().commit()
+            context.deleteDatabase(databaseName)
+        }
+    }
+
 }
