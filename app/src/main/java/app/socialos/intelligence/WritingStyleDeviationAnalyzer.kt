@@ -147,8 +147,11 @@ object WritingStyleDeviationAnalyzer {
      */
     private fun normalizePersistedMessages(messages: List<SocialMessage>): List<SocialMessage> {
         val indexed = messages.withIndex()
-        val unsaved = indexed.filter { it.value.id <= 0L }
-        val persisted = indexed.asSequence()
+        // Ignore blank and incoming rows before resolving duplicate persisted IDs.
+        // Otherwise an invalid duplicate could shadow a valid outgoing sample.
+        val eligible = indexed.filter { it.value.isOutgoing && it.value.body.isNotBlank() }
+        val unsaved = eligible.filter { it.value.id <= 0L }
+        val persisted = eligible.asSequence()
             .filter { it.value.id > 0L }
             .groupBy { it.value.id }
             .values
