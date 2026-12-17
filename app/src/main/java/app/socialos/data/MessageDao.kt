@@ -11,6 +11,10 @@ interface MessageDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(message: SocialMessage): Long
 
+    /** Applies an explicit self-sender correction to messages imported before identity was selected. */
+    @Query("UPDATE social_messages SET isOutgoing = 1 WHERE conversationKey = :conversationKey AND sender = :sender")
+    suspend fun markSenderOutgoing(conversationKey: String, sender: String): Int
+
     @Query("""
         SELECT id FROM social_messages
         WHERE conversationKey = :conversationKey
