@@ -130,7 +130,7 @@ private fun PhoenixOSHome() {
     DisposableEffect(localModelRuntime) {
         onDispose { localModelRuntime.close() }
     }
-    var importStatus by remember { mutableStateOf("Choose a WhatsApp .txt export to inspect it privately.") }
+    var importStatus by remember { mutableStateOf("Choose a WhatsApp .txt export to inspect.") }
     var importing by remember { mutableStateOf(false) }
     var importedCount by remember { mutableIntStateOf(0) }
     var preview by remember { mutableStateOf<ImportPreview?>(null) }
