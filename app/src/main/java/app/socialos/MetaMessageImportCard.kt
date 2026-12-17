@@ -35,6 +35,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.room.withTransaction
 import app.socialos.connectors.meta.MetaMessageExportParser
+import app.socialos.connectors.meta.MetaConversationIdentityPolicy
+import app.socialos.connectors.meta.MetaSelfIdentityPolicy
 import app.socialos.connectors.meta.MetaExportZipReader
 import app.socialos.connectors.meta.MetaExportZipThread
 import app.socialos.connectors.meta.MetaExportParseResult
@@ -120,7 +122,8 @@ internal fun MetaMessageImportCard() {
                             val sourceLabel = if (filename.endsWith(".zip", ignoreCase = true)) {
                                 "$filename · ${threadFile.entryPath}"
                             } else filename
-                            val saved = saveMetaMessageExport(context, platform, sourceLabel, threadFile.json, parsed, selfSender.trim())
+                            val threadIdentity = uri.toString() + if (filename.endsWith(".zip", ignoreCase = true)) "|${threadFile.entryPath}" else ""
+                            val saved = saveMetaMessageExport(context, platform, sourceLabel, threadIdentity, threadFile.json, parsed, selfSender.trim())
                             importedMessages += saved.first
                             importedThreads += saved.second
                             if (saved.second == 0) duplicateFiles++
@@ -200,14 +203,21 @@ private suspend fun saveMetaMessageExport(
     context: Context,
     platform: String,
     filename: String,
+    threadIdentity: String,
     raw: String,
     parsed: MetaExportParseResult,
     selfSender: String
 ): Pair<Int, Int> {
     val sourcePlatform = if (platform == "Facebook Messenger") "Facebook Messenger" else "Instagram"
-    val sortedParticipants = parsed.participants.sortedBy { it.lowercase() }
-    val conversationKey = "${sourcePlatform.lowercase().replace(' ', '-') }:${sha256(parsed.title.lowercase() + "|" + sortedParticipants.joinToString("|"))}"
-    val contentHash = sha256(sourcePlatform + "|" + raw)
+    val conversationKey = MetaConversationIdentityPolicy.createConversationKey(
+        platform = sourcePlatform,
+        sourceIdentity = threadIdentity,
+        title = parsed.title,
+        participants = parsed.participants
+    )
+    // Scope identical JSON content to its own selected thread; same-named conversations
+    // in separate folders must not collide on the globally unique source-import hash.
+    val contentHash = sha256(sourcePlatform + "|" + conversationKey + "|" + raw)
     return DatabaseAccess.scope.withAccess {
         val db = LocalDatabase.get(context)
         val archive = db.archiveDao()
@@ -217,6 +227,14 @@ private suspend fun saveMetaMessageExport(
         db.withTransaction {
             val now = System.currentTimeMillis()
             val importId = UUID.randomUUID().toString()
+            val previouslyConfirmedSelfLabels = archive.aliasesForConversation(conversationKey)
+                .filter { it.isSelf }
+                .map { it.senderLabel }
+            val effectiveSelfLabels = MetaSelfIdentityPolicy.resolveSelfLabels(
+                participantLabels = parsed.participants,
+                previouslyConfirmedSelfLabels = previouslyConfirmedSelfLabels,
+                selectedSelfSender = selfSender
+            )
             val insertedImport = archive.insertImport(
                 SourceImport(
                     importId = importId,
@@ -237,10 +255,10 @@ private suspend fun saveMetaMessageExport(
                     lastImportedAt = parsed.messages.maxOf { it.timestampMillis }
                 )
                 archive.saveAliases(parsed.participants.map { sender ->
-                    ParticipantAlias(conversationKey, sender, sender.equals(selfSender, ignoreCase = true), now)
+                    ParticipantAlias(conversationKey, sender, sender in effectiveSelfLabels, now)
                 })
                 parsed.messages.forEach { message ->
-                    val outgoing = selfSender.isNotBlank() && message.sender.equals(selfSender, ignoreCase = true)
+                    val outgoing = message.sender in effectiveSelfLabels
                     val row = SocialMessage(
                         platform = sourcePlatform,
                         sender = message.sender,
@@ -264,6 +282,14 @@ private suspend fun saveMetaMessageExport(
                     }
                 )
                 importedThreads++
+            } else if (selfSender.isNotBlank()) {
+                // Apply a newly explicit self correction to a previously imported identical export.
+                archive.saveAliases(parsed.participants.map { sender ->
+                    ParticipantAlias(conversationKey, sender, sender in effectiveSelfLabels, now)
+                })
+                effectiveSelfLabels.forEach { sender ->
+                    messageDao.markSenderOutgoing(conversationKey, sender)
+                }
             }
         }
         insertedCount to importedThreads
