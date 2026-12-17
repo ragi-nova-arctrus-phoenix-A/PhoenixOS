@@ -223,7 +223,8 @@ internal fun relationshipMapAccessibilityDescription(
     val confirmedCount = relationshipMapConfirmedConnectionCount(people, links)
     val selectedName = people.firstOrNull { it.contactId == selectedPersonId }?.displayName
     val selection = selectedName?.let { name -> name + " is selected." } ?: "No person is selected."
-    return "Relationship network. " + people.size + " people and " + confirmedCount + " confirmed connections. " + selection + " " +
+    return "Relationship network. " + people.size + " people and " + confirmedCount + " confirmed person-to-person connections. " + selection + " " +
+        "Only connecting lines represent confirmed relationships between people; circular rings are layout guides. " +
         "Use the Select a person list below to choose someone and inspect their confirmed neighbours."
 }
 
@@ -545,6 +546,11 @@ internal fun RelationshipMapCard(
                     LegendDot(MaterialTheme.colorScheme.secondary, "People")
                     LegendDot(MaterialTheme.colorScheme.tertiary, "Confirmed person-to-person link")
                 }
+                Text(
+                    "The rings organise the map visually. A line appears only when you have explicitly confirmed a connection between two people.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 HorizontalDivider()
                 Text("Confirmed connections · ${relationshipMapConfirmedConnectionCount(people, links)}", style = MaterialTheme.typography.labelLarge)
                 if (duplicateRelationshipCounts.isNotEmpty() || invalidRelationshipCount > 0 || missingEndpointCount > 0) {
