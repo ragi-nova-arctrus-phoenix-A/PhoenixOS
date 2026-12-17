@@ -293,6 +293,7 @@ internal fun ContactsManagerCard(
     var communicationPatterns by remember { mutableStateOf<CommunicationPatternSummary?>(null) }
     var communicationPatternExamples by remember { mutableStateOf<List<SocialMessage>>(emptyList()) }
     var communicationPatternsLoading by remember { mutableStateOf(false) }
+    var communicationPatternsProgress by remember { mutableStateOf("") }
     var profileInsights by remember { mutableStateOf<List<PersonInsight>>(emptyList()) }
     var profileEvidence by remember { mutableStateOf<Map<String, List<PersonInsightEvidence>>>(emptyMap()) }
     var expandedInsightEvidenceIds by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -562,21 +563,40 @@ internal fun ContactsManagerCard(
         profileMessagesHasMore = initialMessagePage.hasMore
         profileMessagesLoading = false
         communicationPatternsLoading = contactId != null
+        communicationPatternsProgress = if (contactId == null) "" else "Reviewing linked message history…"
         val communicationData = if (contactId == null) null else runCatchingCancellable {
-            val thread = DatabaseAccess.scope.withAccess {
-                LocalDatabase.get(context).messageDao().contextMessagesForContact(contactId, 500)
-            }
-            val summary = CommunicationPatternAnalyzer.analyse(thread)
+            val accumulator = CommunicationPatternAnalyzer.newAccumulator()
+            var beforeReceivedAt: Long? = null
+            var beforeMessageId: Long? = null
+            var processedCount = 0
+            var page: List<SocialMessage>
+            do {
+                page = DatabaseAccess.scope.withAccess {
+                    LocalDatabase.get(context).messageDao().contextMessagesForContactPage(
+                        contactId, 250, beforeReceivedAt, beforeMessageId
+                    )
+                }
+                accumulator.addNewestFirst(page)
+                processedCount += page.size
+                communicationPatternsProgress = "Reviewed $processedCount linked messages…"
+                page.lastOrNull()?.let { last ->
+                    beforeReceivedAt = last.receivedAt
+                    beforeMessageId = last.id
+                }
+                kotlinx.coroutines.yield()
+            } while (page.size == 250)
+            val summary = accumulator.finish()
             val examples = if (summary.sampleMessageIds.isEmpty()) emptyList() else {
                 DatabaseAccess.scope.withAccess {
                     LocalDatabase.get(context).messageDao().messagesByIds(summary.sampleMessageIds)
                 }
             }
-            summary to examples.sortedByDescending { it.receivedAt }
+            summary to examples.sortedWith(compareByDescending<SocialMessage> { it.receivedAt }.thenBy { it.id })
         }.getOrNull()
         communicationPatterns = communicationData?.first
         communicationPatternExamples = communicationData?.second.orEmpty()
         communicationPatternsLoading = false
+        communicationPatternsProgress = ""
         profileInsightsLoading = contactId != null
         val insightData = if (contactId == null) Triple(emptyList<PersonInsight>(), emptyMap<String, List<PersonInsightEvidence>>(), emptyList<PendingPersonInsightUpdate>() to (emptyMap<String, List<PendingPersonInsightUpdateEvidence>>() to emptyMap<Long, InsightHistoryMessagePreview>())) else runCatchingCancellable {
             DatabaseAccess.scope.withAccess {
@@ -1107,7 +1127,7 @@ internal fun ContactsManagerCard(
                     HorizontalDivider()
                     Text("Communication patterns", style = MaterialTheme.typography.titleSmall)
                     when {
-                        communicationPatternsLoading -> Text("Calculating descriptive message statistics…", style = MaterialTheme.typography.bodySmall)
+                        communicationPatternsLoading -> Text(communicationPatternsProgress.ifBlank { "Calculating descriptive message statistics…" }, style = MaterialTheme.typography.bodySmall)
                         communicationPatterns == null || communicationPatterns?.personMessageCount == 0 -> Text("Import and link messages from this person to see communication patterns.", style = MaterialTheme.typography.bodySmall)
                         else -> {
                             val pattern = communicationPatterns!!
