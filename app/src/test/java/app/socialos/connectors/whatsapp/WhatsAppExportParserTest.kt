@@ -78,6 +78,20 @@ class WhatsAppExportParserTest {
     }
 
     @Test
+    fun stableMessageIdentityIgnoresOnlyExplicitAttachmentFilenames() {
+        val first = "Look at this IMG-01.jpg (file attached)"
+        val renamed = "Look at this IMG-99.jpg (file attached)"
+        assertEquals(
+            WhatsAppExportParser.stableMessageBodyForReconciliation(first),
+            WhatsAppExportParser.stableMessageBodyForReconciliation(renamed)
+        )
+        assertEquals(
+            "I sent a photo yesterday",
+            WhatsAppExportParser.stableMessageBodyForReconciliation("I sent a photo yesterday")
+        )
+    }
+
+    @Test
     fun doesNotTreatOrdinaryTextAsAnAttachment() {
         val messages = WhatsAppExportParser.parse(
             "13/12/26, 9:41 pm - Contact A: I sent a photo yesterday"
