@@ -35,6 +35,7 @@ import app.socialos.data.ArchivedConversation
 import app.socialos.data.ContactIdentity
 import app.socialos.intelligence.LocalContextBundle
 import app.socialos.intelligence.LocalContextEngine
+import app.socialos.intelligence.LocalMemoryEngine
 import app.socialos.intelligence.ContextPreviewWindow
 import app.socialos.intelligence.ContextMessageDirection
 import app.socialos.intelligence.ConversationMemoryIndexer
@@ -693,6 +694,18 @@ internal fun LocalAiHomeScreen(
                                 }
                                 if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
                                 val selected = LocalContextEngine.build(recent + historical, retrievalFocus, maxMessages = 32, maxCharacters = 8_000)
+                                val linkedSenderLabels = links.map { it.senderLabel }.toSet()
+                                val authoredPersonMessages = recent.filter { !it.isOutgoing && it.sender in linkedSenderLabels }
+                                val memoryDrafts = withContext(Dispatchers.Default) {
+                                    LocalMemoryEngine.analysePerson(person.contactId, authoredPersonMessages, System.currentTimeMillis())
+                                }
+                                DatabaseAccess.scope.withAccess {
+                                    LocalMemoryEngine.persistPersonMemory(
+                                        LocalDatabase.get(context).archiveDao(),
+                                        memoryDrafts,
+                                        authoredPersonMessages.count { it.id > 0L }
+                                    )
+                                }
                                 val personPreferences = context.getSharedPreferences("phoenixos_ai", Context.MODE_PRIVATE)
                                 val includePersonContext = PersonContextPreference.decode(
                                     if (personPreferences.contains(PersonContextPreference.STORAGE_KEY)) personPreferences.getBoolean(PersonContextPreference.STORAGE_KEY, true) else null
