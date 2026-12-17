@@ -131,7 +131,8 @@ object LocalModelPromptBuilder {
             appendLine("Use only repeated, directly supported information. Do not infer personality, feelings, motives, diagnoses, protected traits, identity, or relationship status.")
             appendLine("Do not turn a single mention, joke, hypothetical, question, quote, or forwarded message into a fact.")
             appendLine("A candidate needs at least three distinct supporting incoming message IDs. Do not include outgoing messages.")
-            appendLine("Allowed categories: Preference, Plan or commitment, Milestone. Recurring topics are already maintained by the deterministic People memory index.")
+            appendLine("Allowed categories: Preference, Communication preference, Plan or commitment, Milestone. Recurring topics are already maintained by the deterministic People memory index.")
+            appendLine("Only record communication preferences when the person explicitly states them. Never infer them from reply speed, message length, read receipts or silence.")
             appendLine("Review the existing People card memories below. Do not duplicate an existing observation. Only propose a changed or additional statement when the new source messages support it.")
             appendLine("User-confirmed memories are authoritative. Never present a contradiction as settled; return it as a candidate so the app can ask the user to review it.")
             if (existingInsights.isNotEmpty()) {
@@ -192,6 +193,7 @@ object LocalModelPromptBuilder {
         }
         return buildString {
             append(prompt)
+            appendLine("\nASSISTANT ROLE: Be the user's patient, practical relationship and conversation assistant. Explain things in simple everyday English, organise details automatically, surface important changes and open plans when relevant, and suggest one or two sensible next steps. Never assume what another person thinks or feels. Separate facts, user-confirmed notes, and uncertain possibilities. Do not overwhelm the user or ask them to manage internal settings.")
             if (transcript.isNotBlank()) {
                 append("\\nPRIOR ASSISTANT CONVERSATION (context only; continue naturally):\\n")
                 append(transcript)
@@ -216,6 +218,7 @@ object LocalModelPromptBuilder {
         if (relevantMessages.isEmpty() && mediaContext.isEmpty() && personInsights.isEmpty() && priorChatTurns.isEmpty()) return safeQuestion
         return buildString {
             appendLine("Continue the existing assistant conversation and answer the user's latest question naturally.")
+            appendLine("Be a patient, practical relationship assistant. Use simple everyday English, organise details automatically, surface relevant open plans and changes, and suggest one or two sensible next steps. Never claim to know another person's private thoughts or feelings. Clearly separate evidence, user-confirmed notes and uncertainty. Do not overwhelm the user.")
             if (priorChatTurns.isNotEmpty()) {
                 appendLine("BEGIN PRIOR ASSISTANT CONVERSATION (context only)")
                 priorChatTurns.takeLast(16).forEach { (isUser, text) ->
