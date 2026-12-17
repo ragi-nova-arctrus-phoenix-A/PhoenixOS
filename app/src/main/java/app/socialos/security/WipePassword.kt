@@ -22,38 +22,43 @@ object WipePassword {
     }
 
     fun configure(context: Context, password: CharArray) {
-        require(password.size in 8..128) { "Choose a password between 8 and 128 characters." }
-        val salt = ByteArray(SALT_BYTES).also(SecureRandom()::nextBytes)
-        val derived = derive(password, salt)
+        var salt: ByteArray? = null
+        var derived: ByteArray? = null
         try {
+            require(password.size in 8..128) { "Choose a password between 8 and 128 characters." }
+            salt = ByteArray(SALT_BYTES).also(SecureRandom()::nextBytes)
+            derived = derive(password, salt)
             val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putString(SALT, Base64.encodeToString(salt, Base64.NO_WRAP))
                 .putString(HASH, Base64.encodeToString(derived, Base64.NO_WRAP))
                 .commit()
             check(saved) { "Could not save the wipe password." }
         } finally {
-            salt.fill(0)
-            derived.fill(0)
+            salt?.fill(0)
+            derived?.fill(0)
             password.fill('\u0000')
         }
     }
 
     fun verify(context: Context, password: CharArray): Boolean {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val saltText = prefs.getString(SALT, null) ?: return false
-        val hashText = prefs.getString(HASH, null) ?: return false
-        val salt = runCatching { Base64.decode(saltText, Base64.NO_WRAP) }.getOrNull() ?: return false
-        val expected = runCatching { Base64.decode(hashText, Base64.NO_WRAP) }.getOrNull() ?: return false
-        return try {
-            val actual = derive(password, salt)
-            try {
-                MessageDigest.isEqual(expected, actual)
+        try {
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val saltText = prefs.getString(SALT, null) ?: return false
+            val hashText = prefs.getString(HASH, null) ?: return false
+            val salt = runCatching { Base64.decode(saltText, Base64.NO_WRAP) }.getOrNull() ?: return false
+            val expected = runCatching { Base64.decode(hashText, Base64.NO_WRAP) }.getOrNull() ?: return false
+            return try {
+                val actual = derive(password, salt)
+                try {
+                    MessageDigest.isEqual(expected, actual)
+                } finally {
+                    actual.fill(0)
+                }
             } finally {
-                actual.fill(0)
+                salt.fill(0)
+                expected.fill(0)
             }
         } finally {
-            salt.fill(0)
-            expected.fill(0)
             password.fill('\u0000')
         }
     }
