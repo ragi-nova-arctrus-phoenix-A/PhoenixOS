@@ -188,7 +188,7 @@ object LocalPersonInsightAnalyzer {
             // Keep separate claims in the same category instead of collapsing every
             // preference (or milestone) for this person into one mutable slot.
             val claimKey = statement.lowercase(Locale.ROOT)
-                .replace(Regex("[^\\\\p{L}\\\\p{M}\\\\p{N}]+"), " ")
+                .replace(Regex("[^\\p{L}\\p{M}\\p{N}]+"), " ")
                 .trim()
                 .replace(Regex("\\s+"), " ")
             val insightId = stableId(contactId, "model|$category|$claimKey")
