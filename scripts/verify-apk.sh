@@ -45,6 +45,10 @@ grep -Fq "targetSdkVersion:'35'" <<<"$BADGING" || {
   echo "Unexpected targetSdkVersion; expected 35." >&2
   exit 1
 }
+grep -Fq "versionCode='2' versionName='0.2.0'" <<<"$BADGING" || {
+  echo "Unexpected release version; expected versionCode 2 / versionName 0.2.0." >&2
+  exit 1
+}
 
 echo "[4/5] Checking standalone ARM64 native runtime"
 NATIVE_ABIS="$(unzip -Z1 "$APK_PATH" | awk -F/ '$1 == "lib" { print $2 }' | sort -u | paste -sd, -)"
@@ -56,4 +60,4 @@ fi
 echo "[5/5] Reporting final package size"
 BYTES="$(wc -c < "$APK_PATH" | tr -d ' ')"
 MIB="$((BYTES / 1024 / 1024))"
-echo "Verified app.socialos · minSdk 26 · targetSdk 35 · ARM64 present · ${MIB} MiB"
+echo "Verified app.socialos v0.2.0 (2) · minSdk 26 · targetSdk 35 · ARM64 present · ${MIB} MiB"
