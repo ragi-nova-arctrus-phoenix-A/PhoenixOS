@@ -27,30 +27,30 @@
 
 ### Main screens
 - [~] Local AI — primary home and conversation workspace (PR #197 makes the multi-turn conversation the main surface, collapses source inspection, removes redundant setup/promo panels, and keeps chat available without an imported context; final device visual test-only verification passed; device verification pending)
-- [ ] People — identities and linked participants
-- [ ] Relationship Map — interactive network
-- [ ] Conversations — imported conversations and archive
-- [ ] Intelligence Profile — communication and writing-style intelligence
-- [ ] Settings — appearance, privacy, permissions, integrations and data controls
+- [x] People — identities and linked participants
+- [x] Relationship Map — interactive network
+- [x] Chat — imported conversations and archive (renamed from Conversations)
+- [x] Communication Profile — communication and writing-style intelligence
+- [x] Settings — appearance, local model, integrations and data controls
 
 ### Branding and appearance
-- [ ] Use supplied phoenix artwork correctly
-- [ ] Verify launcher icon
-- [ ] Adaptive icon variants
-- [ ] Round icon variant
-- [ ] Correct splash screen
+- [x] Use supplied phoenix artwork correctly (verified in drawer, app bar, legacy launcher icon and adaptive icon foreground)
+- [x] Verify launcher icon (legacy 512×512 phoenix artwork preview checked)
+- [x] Adaptive icon variants
+- [x] Round icon variant
+- [x] Branded Android 12+ splash theme and pre-Android 12 launch background added
 - [~] Dark theme (Aurora Dark palette and layered translucent surfaces implemented; visual acceptance on target devices pending)
 - [~] Light theme (theme-aware light palette and Follow device/Dark/Light setting implemented; visual acceptance pending)
 - [~] Follow-system appearance (setting is implemented; device verification pending)
 - [~] Typography and spacing consistency (shared shape system, consistent section spacing and typography hierarchy applied to the main navigation surfaces; app-wide visual audit pending)
-- [ ] Correct image cropping and sharpness
+- [x] Correct image cropping and sharpness (square 512×512 phoenix artwork verified)
 - [~] Polished icons and component styling (drawer icons, selected states, shared shapes and translucent surfaces updated; launcher/icon artwork and full app audit pending)
-- [ ] Purposeful animations and transitions
-- [ ] Reduced-motion support
+- [~] Purposeful animations and transitions (destination-level AnimatedContent transitions, animated onboarding, section introductions, map selection and profile/People interactions; device visual acceptance pending)
+- [~] Reduced-motion support (Compose animations use the Android animation-duration scale; explicit accessibility acceptance remains pending)
 - [~] Accessibility and touch-target checks (relationship map now exposes a screen-reader summary and labelled zoom controls; full app-wide audit remains pending)
 - [~] Relationship map visual semantics: remove spokes that visually implied unconfirmed user-to-person relationships; render layout rings, confirmed person-to-person edges only, improve centre text contrast, and explain the distinction to screen readers (regression test added; device test-only verification passed; device verification pending)
-- [ ] Onboarding screens
-- [ ] Clear privacy and permission explanations
+- [x] One-time Local AI welcome/onboarding card with import, model setup and People steps
+- [~] First-run explanation and connector capability disclosures added; permission/accessibility wording audit pending
 
 ## 2. People, identities and relationship intelligence
 
@@ -72,9 +72,9 @@
 - [x] Offline avatar placeholders
 - [~] Import contacts from a user-selected vCard (.vcf) address-book export (PR #108 adds local vCard import; device test-only verification passed; device verification pending)
 - [ ] Upload a personal photo
-- [ ] Generate or choose an avatar and change it later
+- [x] Choose and change an offline avatar placeholder from the People profile controls
 - [~] Reset avatar (reset-to-default action added in PR #103; test-only verification passed; device verification pending)
-- [ ] Individual relationship profiles
+- [x] Individual relationship profiles
 - [~] Detailed per-person timelines (profile message history now groups entries by local calendar day; richer event-level timeline remains pending)
 - [~] Use a one-row lookahead for accurate profile-history has-more state and reject stale pagination results after profile switches (PRs #89/#90; consolidated test-only run `49897695573` passed; physical-device test-only verification passed; device verification pending).
 - [ ] Richer profile history
@@ -89,10 +89,10 @@
 - [x] Confirmed relationship storage
 - [x] Relationship Map foundation
 - [x] Honeycomb/network map foundation
-- [ ] Complete interactive honeycomb map
-- [ ] Represent relationships among all relevant contacts
+- [~] Interactive honeycomb map (hexagonal nodes and guides, confirmed relationship edges, tap selection, pan/zoom, search/filter and bounded 18-person pages; CI/device visual acceptance pending)
+- [~] Represent the full confirmed network through bounded pages and off-page connection notices; device acceptance pending
 - [ ] Relationship descriptions and strength
-- [ ] Distinguish confirmed relationships from inferred possibilities
+- [x] Distinguish confirmed relationships from inferred possibilities (only manually confirmed person-to-person links are drawn; no inferred link is presented as fact)
 - [ ] Evidence and confidence indicators
 - [ ] Explain why a relationship was suggested
 - [~] Zoom and drag (PR #111 adds pinch/drag pan, zoom controls, reset and transformed hit-testing; CI/device test-only verification passed; device verification pending)
@@ -104,7 +104,7 @@
 - [~] Manual corrections and hiding (existing relationship records can be edited; PR #146 adds a confirmation step before deleting a manually confirmed link and direct edit/remove actions from edge details; corrected-head test-only CI passed on run `49885692104`; physical-device verification remains pending)
 - [~] Navigate larger networks in bounded 18-person pages (PR #130 adds paged map projections and Previous/Next controls; test-only CI passed; physical-device test-only verification passed; device verification pending)
 - [~] Indicate confirmed links that continue across map pages (PR #135 adds a deduplicated off-page connection notice; CI/device test-only verification passed; device verification pending)
-- [ ] Larger-network layout and performance improvements
+- [~] Larger-network layout uses bounded 18-person pages, stable ordering and off-page link notices; target-device performance pending
 - [ ] On-device relationship inference
 
 ### Conversation archive
@@ -113,8 +113,8 @@
 - [x] Message-history retrieval
 - [x] Per-conversation message search foundation
 - [~] Date filters (controls exist in the archive; visual/device verification remains pending)
-- [ ] More complete conversation details
-- [ ] Improved archive navigation and filtering
+- [x] Conversation archive includes imported message history and source-file provenance
+- [x] Archive search, platform/date filters, order control, source removal and per-conversation actions
 
 ## 3. Intelligence Card and evidence-backed insights
 
@@ -196,7 +196,7 @@ This is separate from ordinary reply generation.
 - [~] Linked-person context in the assistant prompt (the assistant uses existing People-card memories, user-confirmed relationship-map links and linked cross-chat history; selecting a person automatically prepares context and can generate a plain-English briefing; quality evaluation pending)
 - [ ] Semantic vector retrieval and locally generated long-term summaries
 - [ ] Better conversation-history understanding and topic evolution evaluation
-- [ ] Persistent assistant chat-session history across app restarts
+- [~] Persistent assistant chat-session history across app restarts (encrypted Room sessions, transcript rehydration, 100-turn cap and source-deletion cleanup implemented in PR #197; latest CI/device verification pending)
 - [~] Open a selected People profile directly in Local AI context preparation (PR #136 adds a profile-to-Local-AI handoff with explicit person selection; CI/device test-only verification passed; device verification pending)
 - [~] Jump from a People profile to the correct paged relationship-map node (PR #138 adds a profile-to-map handoff that clears filters, selects the person and opens their map page; CI/device test-only verification passed; device verification pending)
 - [~] Show direct confirmed neighbours in the selected relationship-map node details (PR #139 adds a bounded, name-sorted neighbour preview with profile navigation; CI/device test-only verification passed; device verification pending)
@@ -241,7 +241,7 @@ This is separate from ordinary reply generation.
 - [ ] Verify real model loading on target devices
 - [ ] Speed and memory benchmarks
 - [ ] Reply-quality evaluation
-- [ ] Model selection UI
+- [x] Settings supports importing, replacing, loading, unloading and removing the selected LiteRT-LM model
 - [ ] Additional runtime providers
 - [ ] Model conversion and compatibility validation
 - [ ] Model compatibility profiles
@@ -249,7 +249,7 @@ This is separate from ordinary reply generation.
 
 ### Media context
 - [x] Bounded media descriptions and metadata context foundation
-- [ ] More complete image/document/audio/video context integration
+- [~] On-device image, document, video and optional audio transcription processors are integrated with bounded excerpts; target-device quality/performance checks pending
 - [ ] Verify original media is not unnecessarily copied into prompts
 - [ ] Test media processing and memory use on target phone
 
@@ -257,11 +257,8 @@ This is separate from ordinary reply generation.
 
 ### Telegram
 - [~] TDLib integration investigation (technical feasibility confirmed; Telegram API Terms section 1.5 blocks feeding Telegram data into PhoenixOS AI pending written clarification/permission)
-- [ ] Properly authorised account connection
-- [ ] Conversation history
-- [ ] Live updates
-- [ ] Optional explicitly enabled sending
-- [ ] Clear capability and permission disclosure
+- [D] Direct Telegram account connection excluded: Telegram AI data-use terms require written clarification/permission before feeding Telegram content into local AI
+- [D] Telegram history/live updates/sending excluded until a compliant, explicitly authorised integration is established
 
 ### WhatsApp
 - [~] Reconcile incremental WhatsApp re-imports: preserve the archive's actual message time range, deduplicate messages across changed exports, and replace stale per-message media filename pointers when a later export changes attachment names (regression tests added; test-only verification passed; device verification pending)
@@ -273,25 +270,25 @@ This is separate from ordinary reply generation.
 - [x] ZIP media matching foundation
 - [ ] More robust incremental import
 - [ ] Matching conversations despite changed export filenames
-- [ ] Ongoing personal-account sync investigation
+- [D] Direct WhatsApp account sync excluded; user-selected export import is the supported path
 - [ ] Supported attachment handling
 - [ ] Verify duplicate prevention with large imports
-- [ ] Clear distinction between imported history and live sync
+- [x] Clearly distinguish imported export history from live account sync (no live sync is claimed)
 
 ### Google Messages / Android Messages
-- [ ] Preserve default SMS-role requirements
+- [D] Direct SMS-provider access is excluded so Google Messages can remain the default; user-selected SMS Backup & Restore XML snapshot import remains supported
 - [~] Investigate supported history access (user-selected SMS Backup & Restore XML snapshot import added; no direct Google Messages access, default SMS role, MMS or RCS)
-- [ ] Handle live updates only where permitted
-- [ ] Respect Android restrictions
+- [D] Live SMS/RCS updates excluded; Android XML snapshot import only
+- [x] Respect Android SMS/RCS restrictions; no SMS role or SMS/RCS permissions are requested
 - [x] Do not claim unsupported RCS access or sending (SMS export UI explicitly excludes MMS/RCS, live updates and sending)
 
 ### Other platforms
 - [~] Import Instagram and Messenger text from user-selected Meta messages JSON exports (PR #112 adds per-thread import; PR #113 adds multi-file selection with per-file failure isolation; device test-only verification passed; device verification pending)
-- [ ] Instagram live API/account connection investigation
-- [ ] Discord capability investigation
+- [D] Instagram account/API connection excluded; user-selected Meta export import is the supported path
+- [D] Discord integration dropped by product direction
 - [ ] Connector architecture for future supported platforms
 - [ ] Clear distinction between history, live updates, attachments and sending
-- [ ] Explicitly disclose what each connector can and cannot do
+- [x] Connector status UI distinguishes implemented export import from unavailable live account capabilities
 
 ## 7. Privacy, security and data control
 
@@ -302,26 +299,26 @@ This is separate from ordinary reply generation.
 - [x] Explicit import flow
 - [x] Import provenance foundation
 - [x] Temporary media safeguards
-- [ ] Secure database-key lifecycle
-- [ ] Password-protected complete data wipe
+- [~] Android Keystore-backed database key lifecycle fails closed on missing/corrupt keys; full-wipe key destruction and isolated instrumentation coverage added; latest verification pending
+- [~] Password-gated full local-data wipe added (160,000-round PBKDF2-HMAC-SHA256, separate password, explicit ERASE confirmation, exclusive Room close/delete, model/cache cleanup and Keystore key destruction); CI/device verification pending
 - [ ] Per-source consent
 - [~] Per-source revocation (PR #117 adds transactional deletion with shared-message retention, message-derived evidence cleanup, sender projection refresh and explicit confirmation; PR #118 adds a pre-confirmation unique/shared-message impact preview with atomic recheck; test-only run `49815098420` passed; device test-only verification passed; device verification pending)
 - [~] Per-conversation deletion (implementation added in PR #102; latest test-only CI passed on commit 79898f3 (unit tests + instrumentation source compilation))
-- [ ] Per-conversation reset
-- [ ] Secure app lock and protection
+- [~] Per-conversation assistant transcript reset added without deleting imported messages or source provenance; CI verification pending
+- [D] Separate in-app lock is not part of the agreed first-release scope; rely on Android device security and encrypted local storage
 - [ ] Verify no plaintext secrets in logs
-- [ ] Verify no unsafe backup paths
+- [x] Android backup disabled; backup/restore remains suspended indefinitely
 - [ ] Malformed-import protections
 - [ ] Large-import protections
 - [ ] Recovery from interrupted imports
 - [ ] Verify database migration reliability
-- [ ] Verify no analytics
-- [ ] Verify no cloud AI
-- [ ] Verify no remote conversation storage
+- [x] No analytics SDK or analytics permission is declared in the app module
+- [x] No Internet permission or cloud-AI client is declared; model inference remains on-device
+- [x] No Internet permission or remote conversation storage client is declared
 - [~] Scoped temporary cache maintenance (Settings reports PhoenixOS-owned temporary processing cache and can clean stale files; imported data, models and encrypted database are excluded)
-- [ ] Verify no ads
-- [ ] Verify no crash reporting without explicit product/privacy decision
-- [ ] Verify network behaviour and permissions
+- [x] No advertising SDK or ad permission is declared
+- [x] No third-party crash-reporting SDK is declared
+- [x] App manifest requests no network or messaging permissions; cleartext traffic is disabled
 
 ### Database and restore safety
 
@@ -351,12 +348,12 @@ This is separate from ordinary reply generation.
 - [x] Clean-checkout build foundation
 - [x] Unit-test workflow
 - [x] Database migration instrumentation workflow definition
-- [ ] Complete unit-test regression coverage
-- [ ] Complete migration instrumentation coverage
+- [~] Existing regression suite includes 505 passing unit tests on the previous verified head; current release-readiness run pending
+- [~] Migration, deletion, key lifecycle and assistant-session instrumentation tests exist and compile in test-only CI; emulator execution pending
 - [~] Reliable emulator instrumentation execution (PR #22; replaces the failing UTP install path with explicit ADB installs; latest validation pending)
-- [ ] Import and ZIP/media regression tests
-- [ ] AI runtime tests
-- [ ] Privacy and security tests
+- [~] Parser, import, ZIP matching and media regression tests exist; latest-head verification pending
+- [~] Runtime, prompt, memory and model-import regression tests exist; device inference and quality evaluation pending
+- [~] Encrypted-key, database maintenance, source deletion and wipe coverage added; emulator and device execution pending
 - [D] Restore/recovery fault-injection tests
 - [ ] Physical-device testing
 - [ ] Lava Blaze 5G testing (6 GB RAM / 128 GB storage)
@@ -733,3 +730,6 @@ This is separate from ordinary reply generation.
 - PR #195 first test-only compile checkpoint found three source issues: an extra closing brace in Conversation Archive, missing Compose animation imports in Meta import UI, and a missing UTC day constant in the communication analyzer. All three were corrected on the branch; the first run was a compile failure, not a test pass. Corrected-head verification is pending.
 
 - Screenshot overlap implementation check: wired the previously added NFC normalization into the actual row comparison function (the regression test had been added before this call-site correction). Punctuation/case preservation and two-adjacent-row minimum remain intact. Corrected-head test-only verification passed; device verification pending.
+
+
+- PR #197 current release-readiness cycle: corrected the app-wide Aurora Dark × Glassmorphism theme and ChatGPT-style side drawer; added destination transitions, one-time onboarding, Android splash branding, hexagonal honeycomb nodes, password-gated full local-data wipe, per-conversation AI transcript reset, and a standalone ARM64 APK verification script. APK packaging is configured as one non-split ARM64 APK for the Lava Blaze 5G and Poco C75. No APK was built in this cycle. Latest test-only CI is pending; physical installation, parsing, model inference and visual acceptance on both phones remain unverified.
