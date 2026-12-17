@@ -632,8 +632,8 @@ private fun PhoenixOSHome() {
                     ) else SolidColor(MaterialTheme.colorScheme.background)
                 )
                 .padding(padding)
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             if (databaseRecoveryError.isNotBlank()) item {
                 ElevatedCard {
