@@ -20,6 +20,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
@@ -501,37 +502,67 @@ private fun PhoenixOSHome() {
         }
     }
 
-    val phoenixDark = darkColorScheme(primary = Color(0xFFB58CFF), onPrimary = Color(0xFF21103F), secondary = Color(0xFF72D8F2), onSecondary = Color(0xFF082A35), tertiary = Color(0xFFE18BFF), background = Color(0xFF080A14), surface = Color(0xFF101426), surfaceVariant = Color(0xFF202744), onSurface = Color(0xFFF5F2FF), onSurfaceVariant = Color(0xFFC0C4DA))
-    val phoenixLight = lightColorScheme(primary = Color(0xFF6840B8), onPrimary = Color(0xFFFFFFFF), secondary = Color(0xFF087E9B), tertiary = Color(0xFF9A42B5), background = Color(0xFFF5F2FC), surface = Color(0xFFFFFBFF), surfaceVariant = Color(0xFFEAE3F8))
-    MaterialTheme(colorScheme = if (darkMode) phoenixDark else phoenixLight) {
+    val phoenixDark = darkColorScheme(
+        primary = Color(0xFFB99AFF), onPrimary = Color(0xFF24123F),
+        secondary = Color(0xFF80DCEB), onSecondary = Color(0xFF062C35),
+        tertiary = Color(0xFFE6A0FF), background = Color(0xFF090A0F),
+        surface = Color(0xFF11131B), surfaceVariant = Color(0xFF1B1E2A),
+        onSurface = Color(0xFFF4F1FA), onSurfaceVariant = Color(0xFFB7B4C4),
+        outline = Color(0xFF393747), surfaceTint = Color(0xFFB99AFF)
+    )
+    val phoenixLight = lightColorScheme(
+        primary = Color(0xFF6844B8), onPrimary = Color(0xFFFFFFFF),
+        secondary = Color(0xFF087E91), tertiary = Color(0xFF9146A8),
+        background = Color(0xFFF6F4FA), surface = Color(0xFFFFFDFF),
+        surfaceVariant = Color(0xFFECE8F3), outline = Color(0xFFD0CADB)
+    )
+    val phoenixShapes = Shapes(
+        extraSmall = RoundedCornerShape(10.dp),
+        small = RoundedCornerShape(14.dp),
+        medium = RoundedCornerShape(20.dp),
+        large = RoundedCornerShape(26.dp),
+        extraLarge = RoundedCornerShape(32.dp)
+    )
+    MaterialTheme(colorScheme = if (darkMode) phoenixDark else phoenixLight, shapes = phoenixShapes) {
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
-            ModalDrawerSheet {
+            ModalDrawerSheet(
+                drawerContainerColor = MaterialTheme.colorScheme.surface,
+                drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)
+            ) {
                 Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 26.dp),
                     horizontalAlignment = Alignment.Start,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Image(
                         painter = painterResource(R.drawable.phoenixos_brand_art),
                         contentDescription = "PhoenixOS phoenix emblem",
-                        modifier = Modifier.size(76.dp),
+                        modifier = Modifier.size(58.dp),
                         contentScale = ContentScale.Crop
                     )
-                    Text("PhoenixOS", style = MaterialTheme.typography.headlineSmall)
-                    Text("People · Conversations · Insights", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("PhoenixOS", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                    Text("Your space", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                HorizontalDivider()
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+                Text("WORKSPACE", modifier = Modifier.padding(start = 24.dp, top = 18.dp, bottom = 8.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 navigationItems.forEach { destination ->
+                    val glyph = when (destination) {
+                        "Local AI" -> "✦"
+                        "Chat" -> "▤"
+                        "People" -> "◎"
+                        "Relationship Map" -> "⌘"
+                        "Communication Profile" -> "◈"
+                        else -> "⚙"
+                    }
                     NavigationDrawerItem(
-                        label = { Text(destination) },
+                        icon = { Text(glyph, style = MaterialTheme.typography.titleMedium) },
+                        label = { Text(destination, fontWeight = if (selectedSection == destination) FontWeight.SemiBold else FontWeight.Normal) },
                         selected = selectedSection == destination,
-                        onClick = {
-                            selectedSection = destination
-                            scope.launch { drawerState.close() }
-                        },
-                        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+                        onClick = { selectedSection = destination; scope.launch { drawerState.close() } },
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
                     )
                 }
             }
@@ -539,52 +570,6 @@ private fun PhoenixOSHome() {
     ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                listOf("Local AI", "People", "Relationship Map", "Chat", "Settings").forEach { destination ->
-                    val selected = selectedSection == destination
-                    val iconScale by animateFloatAsState(
-                        targetValue = if (selected) 1.12f else 1f,
-                        label = "navigation icon scale"
-                    )
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = { selectedSection = destination },
-                        icon = {
-                            Text(
-                                when (destination) {
-                                    "Local AI" -> "✦"
-                                    "People" -> "◎"
-                                    "Relationship Map" -> "⌖"
-                                    "Chat" -> "▤"
-                                    else -> "⚙"
-                                },
-                                modifier = Modifier
-                                    .graphicsLayer(scaleX = iconScale, scaleY = iconScale)
-                                    .semantics {
-                                        contentDescription = "$destination navigation icon"
-                                    },
-                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                        },
-                        label = {
-                            Text(
-                                when (destination) {
-                                    "Local AI" -> "Home"
-                                    "People" -> "People"
-                                    "Relationship Map" -> "Map"
-                                    "Chat" -> "Chats"
-                                    else -> "Settings"
-                                },
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    )
-                }
-            }
-        },
         topBar = {
         TopAppBar(
             navigationIcon = { IconButton(onClick = { scope.launch { drawerState.open() } }) { Text("☰") } },
@@ -600,7 +585,7 @@ private fun PhoenixOSHome() {
                         AnimatedContent(targetState = selectedSection, label = "Phoenix app section title") { section ->
                             Text(section, style = MaterialTheme.typography.titleLarge)
                         }
-                        Text("Your conversations, connected.", style = MaterialTheme.typography.labelSmall)
+                        Text(selectedSection, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             },
