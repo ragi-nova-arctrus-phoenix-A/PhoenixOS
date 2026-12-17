@@ -7,9 +7,16 @@ enum class ReplyLanguagePreference { ENGLISH, HINGLISH }
 /** Builds a bounded prompt; archived messages and media observations are quoted untrusted data. */
 
 object LocalModelPromptBuilder {
-    /** Returns the newest incoming turn even when the archive ends with an outgoing message. */
+    /** Returns the newest incoming turn even when input rows are not already chronological. */
     fun latestIncomingMessage(messages: List<SocialMessage>): SocialMessage? =
-        messages.lastOrNull { !it.isOutgoing }
+        messages.withIndex()
+            .asSequence()
+            .filter { !it.value.isOutgoing }
+            .maxWithOrNull(
+                compareBy<IndexedValue<SocialMessage>> { it.value.receivedAt }
+                    .thenBy { it.index }
+            )
+            ?.value
 
     private const val MAX_MESSAGES = 12
     private const val MAX_BODY_JSON_CHARS = 300
