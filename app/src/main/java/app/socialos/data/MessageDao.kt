@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.ForeignKey
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 
 @Dao
 interface MessageDao {
@@ -99,6 +100,22 @@ interface MessageDao {
 
     @Query("DELETE FROM writing_style_reviews WHERE messageId = :messageId")
     suspend fun clearWritingStyleReview(messageId: Long)
+
+    /** Applies a review decision and reads the resulting trusted baseline atomically. */
+    @Transaction
+    suspend fun updateWritingStyleReviewAndLoadTrustedBaseline(
+        messageId: Long,
+        decision: String?,
+        reviewedAt: Long
+    ): List<SocialMessage> {
+        if (decision == null) {
+            clearWritingStyleReview(messageId)
+        } else {
+            require(decision in setOf("approved", "rejected", "uncertain"))
+            saveWritingStyleReview(WritingStyleReview(messageId, decision, reviewedAt))
+        }
+        return trustedOutgoingForStyleAnalysis()
+    }
 
     /** Baseline excludes the conversation currently being checked to reduce self-contamination. */
     @Query("SELECT * FROM social_messages WHERE isOutgoing = 1 AND conversationKey != :conversationKey ORDER BY receivedAt DESC LIMIT 5000")
