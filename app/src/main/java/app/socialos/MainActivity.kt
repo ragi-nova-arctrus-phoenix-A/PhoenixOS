@@ -245,8 +245,9 @@ private fun PhoenixOSHome() {
                 val refreshedProfile = withContext(Dispatchers.Default) {
                     CommunicationStyleAnalyzer.analyze(refreshed.trustedMessages)
                 }
-                persistWritingStyleProfileSnapshot(context, refreshed.trustedMessages, refreshedProfile)
+                val snapshotSaved = persistWritingStyleProfileSnapshot(context, refreshed.trustedMessages, refreshedProfile)
                 styleProfile = refreshedProfile
+                if (!snapshotSaved) styleReviewActionStatus = "Decision saved; the local profile snapshot will rebuild on the next refresh."
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -1992,11 +1993,13 @@ private suspend fun persistWritingStyleProfileSnapshot(
     context: Context,
     approvedMessages: List<SocialMessage>,
     profile: CommunicationStyleProfile
-) {
+): Boolean {
     val snapshot = WritingStyleProfileSnapshotStore.create(profile, approvedMessages, System.currentTimeMillis())
-    DatabaseAccess.scope.withAccess {
-        LocalDatabase.get(context).messageDao().saveWritingStyleProfileSnapshot(snapshot)
-    }
+    return runCatching {
+        DatabaseAccess.scope.withAccess {
+            LocalDatabase.get(context).messageDao().saveWritingStyleProfileSnapshot(snapshot)
+        }
+    }.isSuccess
 }
 
 private fun normalizeParticipantLabel(value: String): String =
