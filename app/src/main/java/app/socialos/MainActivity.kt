@@ -596,7 +596,8 @@ private fun PhoenixOSHome() {
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = if (darkMode) 0.78f else 1f))
         )
     }) { padding ->
-        LazyColumn(
+        AnimatedContent(targetState = selectedSection, label = "Phoenix destination transition") { section ->
+            LazyColumn(
             modifier = Modifier.fillMaxSize()
                 .background(
                     if (darkMode) Brush.linearGradient(
@@ -616,14 +617,14 @@ private fun PhoenixOSHome() {
                     }
                 }
             }
-            if (selectedSection != "Local AI" && databaseRecoveryError.isBlank()) item {
+            if (section != "Local AI" && databaseRecoveryError.isBlank()) item {
                 PhoenixSectionHeader(
                     section = selectedSection,
-                    actionLabel = if (selectedSection == "Chat") "Import chat" else null,
+                    actionLabel = if (section == "Chat") "Import chat" else null,
                     onAction = { importLauncher.launch(arrayOf("text/plain", "application/octet-stream")) }
                 )
             }
-            if (selectedSection == "Chat" && databaseRecoveryError.isBlank()) item {
+            if (section == "Chat" && databaseRecoveryError.isBlank()) item {
                 ElevatedCard {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Import conversation history", style = MaterialTheme.typography.titleMedium)
@@ -638,13 +639,13 @@ private fun PhoenixOSHome() {
                     }
                 }
             }
-            if (selectedSection == "Chat" && databaseRecoveryError.isBlank()) item {
+            if (section == "Chat" && databaseRecoveryError.isBlank()) item {
                 AndroidSmsBackupImportCard()
             }
-            if (selectedSection == "Chat" && databaseRecoveryError.isBlank()) item {
+            if (section == "Chat" && databaseRecoveryError.isBlank()) item {
                 MetaMessageImportCard()
             }
-            if (selectedSection == "Chat") item {
+            if (section == "Chat") item {
                 ElevatedCard {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Import a chat screenshot", style = MaterialTheme.typography.titleMedium)
@@ -922,7 +923,7 @@ private fun PhoenixOSHome() {
                     }
                 }
             }
-            if (selectedSection == "Chat" && pendingMedia.isNotEmpty()) item {
+            if (section == "Chat" && pendingMedia.isNotEmpty()) item {
                 ElevatedCard {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Matched media ready for local analysis", style = MaterialTheme.typography.titleMedium)
@@ -1006,7 +1007,7 @@ private fun PhoenixOSHome() {
                     }
                 }
             }
-            if (selectedSection == "Chat" && preview != null) {
+            if (section == "Chat" && preview != null) {
                 val currentPreview = preview!!
                 item {
                     ElevatedCard {
@@ -1143,10 +1144,10 @@ private fun PhoenixOSHome() {
                     }
                 }
             }
-            if (selectedSection == "Chat" && importedCount > 0) {
+            if (section == "Chat" && importedCount > 0) {
                 item { Text("$importedCount new messages added to the archive.", style = MaterialTheme.typography.labelMedium) }
             }
-            if (selectedSection == "Local AI") item {
+            if (section == "Local AI") item {
                 LocalAiHomeScreen(
                     localModelRuntime = localModelRuntime,
                     styleProfile = styleProfile,
@@ -1156,7 +1157,7 @@ private fun PhoenixOSHome() {
                     onInitialContactConsumed = { requestedAiContactId = null }
                 )
             }
-            if (selectedSection == "Communication Profile") item {
+            if (section == "Communication Profile") item {
                 ElevatedCard {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Communication style profile", style = MaterialTheme.typography.titleMedium)
@@ -1479,9 +1480,9 @@ private fun PhoenixOSHome() {
                     }
                 }
             }
-            if (selectedSection == "Chat") item { ConversationArchiveCard() }
-            if (selectedSection == "People") item { VCardImportCard() }
-            if (selectedSection == "People") item {
+            if (section == "Chat") item { ConversationArchiveCard() }
+            if (section == "People") item { VCardImportCard() }
+            if (section == "People") item {
                 ContactsManagerCard(
                     localModelRuntime = localModelRuntime,
                     initialContactId = requestedProfileId,
@@ -1496,23 +1497,23 @@ private fun PhoenixOSHome() {
                     }
                 )
             }
-            if (selectedSection == "Relationship Map") item {
+            if (section == "Relationship Map") item {
                 RelationshipMapCard(
                     onOpenPerson = { contactId -> requestedProfileId = contactId; selectedSection = "People" },
                     initialContactId = requestedMapContactId,
                     onInitialContactConsumed = { requestedMapContactId = null }
                 )
             }
-            if (selectedSection == "Settings") item {
+            if (section == "Settings") item {
                 LocalModelSettingsCard(localModelRuntime)
             }
-            if (selectedSection == "Settings") item {
+            if (section == "Settings") item {
                 StorageMaintenanceCard(localModelRuntime)
             }
-            if (selectedSection == "Settings") item {
+            if (section == "Settings") item {
                 PersonContextSettingsCard()
             }
-            if (selectedSection == "Settings") item {
+            if (section == "Settings") item {
                 ElevatedCard(modifier = Modifier.fillMaxWidth().animateContentSize()) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Appearance", style = MaterialTheme.typography.titleMedium)
@@ -1553,7 +1554,7 @@ private fun PhoenixOSHome() {
                     }
                 }
             }
-            if (selectedSection == "Settings") item {
+            if (section == "Settings") item {
                 ElevatedCard {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Offline speech transcription", style = MaterialTheme.typography.titleMedium)
@@ -1629,8 +1630,8 @@ private fun PhoenixOSHome() {
                     }
                 }
             }
-            if (selectedSection == "Settings") item { Text("Platform connectors", style = MaterialTheme.typography.titleLarge) }
-            if (selectedSection == "Settings") items(ConnectorRegistry.connectors) { connector ->
+            if (section == "Settings") item { Text("Platform connectors", style = MaterialTheme.typography.titleLarge) }
+            if (section == "Settings") items(ConnectorRegistry.connectors) { connector ->
                 ElevatedCard {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -1656,7 +1657,7 @@ private fun PhoenixOSHome() {
                     }
                 }
             }
-            if (selectedSection == "Settings") item {
+            if (section == "Settings") item {
                 Text("Connector status describes the integration contract, not a claim that every platform connection is already implemented.", style = MaterialTheme.typography.bodySmall)
             }
         }
