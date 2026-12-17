@@ -875,7 +875,7 @@ internal fun ContactsManagerCard(
                     AvatarBadge(person.avatarKey, "${person.displayName} avatar")
                     Column(Modifier.weight(1f)) {
                         Text(person.displayName, style = MaterialTheme.typography.titleLarge)
-                        Text("Local people profile", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("People card", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (profileNavigationStack.isNotEmpty()) {
                         TextButton(onClick = {
@@ -889,22 +889,32 @@ internal fun ContactsManagerCard(
             },
             text = {
                 Column(
-                    Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()).animateContentSize(),
+                    Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()).animateContentSize(),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ProfileStat("Chats", conversationCount.toString(), Modifier.weight(1f))
-                        ProfileStat("Messages", totalMessages.toString(), Modifier.weight(1f))
-                        ProfileStat("Labels", linked.size.toString(), Modifier.weight(1f))
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.primaryContainer
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                            Text(
+                                "$conversationCount linked chats · $totalMessages messages",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = { onOpenLocalAiForPerson(person.contactId) },
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("Ask AI") }
+                                OutlinedButton(
+                                    onClick = { onOpenRelationshipMapForPerson(person.contactId) },
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("Network") }
+                            }
+                        }
                     }
-                    OutlinedButton(
-                        onClick = { onOpenLocalAiForPerson(person.contactId) },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Open this person in Local AI") }
-                    OutlinedButton(
-                        onClick = { onOpenRelationshipMapForPerson(person.contactId) },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Show this person on relationship map") }
                     if (person.phoneNumbers.isNotBlank() || person.emailAddresses.isNotBlank() || person.organization.isNotBlank() || person.notes.isNotBlank()) {
                         Text("Address book details", style = MaterialTheme.typography.titleSmall)
                         if (person.organization.isNotBlank()) Text("Organisation: ${person.organization}", style = MaterialTheme.typography.bodySmall)
@@ -1154,24 +1164,20 @@ internal fun ContactsManagerCard(
                         communicationPatterns == null || communicationPatterns?.personMessageCount == 0 -> Text("Import and link messages from this person to see communication patterns.", style = MaterialTheme.typography.bodySmall)
                         else -> {
                             val pattern = communicationPatterns!!
-                            Text("Based on ${pattern.personMessageCount} messages from this person and ${pattern.userMessageCount} of your replies across explicitly linked conversations.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                "${pattern.personMessageCount} incoming messages · ${pattern.userMessageCount} of your replies",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 ProfileStat("Avg. words", pattern.averagePersonWords.toString(), Modifier.weight(1f))
                                 ProfileStat("Questions", "${pattern.personQuestionPercent}%", Modifier.weight(1f))
                                 ProfileStat("Emoji use", "${pattern.personEmojiPercent}%", Modifier.weight(1f))
                             }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                ProfileStat("Linked chats", pattern.linkedConversationCount.toString(), Modifier.weight(1f))
-                                ProfileStat("Their days", pattern.personActiveDayCount.toString(), Modifier.weight(1f))
-                            }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                ProfileStat("Your days", pattern.userActiveDayCount.toString(), Modifier.weight(1f))
-                                ProfileStat("Longest", "${pattern.longestPersonMessageWords} words", Modifier.weight(1f))
-                            }
-                            Text("Counts use the recent linked-message sample; days are UTC calendar-day buckets. These are observable message statistics, not personality, mood, intent or identity conclusions.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("These are message statistics, not conclusions about personality or feelings.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (communicationPatternExamples.isNotEmpty()) {
-                                Text("Recent examples from the linked sender", style = MaterialTheme.typography.labelLarge)
-                                communicationPatternExamples.forEach { example ->
+                                Text("Recent examples", style = MaterialTheme.typography.labelLarge)
+                                communicationPatternExamples.take(2).forEach { example ->
                                     Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.small) {
                                         Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                             Text(java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(example.receivedAt)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1213,7 +1219,7 @@ internal fun ContactsManagerCard(
                     }
                     HorizontalDivider()
                     Text("Local AI memory and evidence", style = MaterialTheme.typography.titleSmall)
-                    Text("Local AI refreshes this card from linked conversations with evidence-backed topics, preferences, plans and milestones. Every observation links to source messages; changed claims wait for your review and confirmed corrections stay protected.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Evidence-backed topics, preferences and plans are kept separate from your confirmed notes. New or changed observations wait for your review.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ProfileStat("Observations", profileInsights.size.toString(), Modifier.weight(1f))
                         ProfileStat("Evidence", profileEvidence.values.sumOf { it.size }.toString(), Modifier.weight(1f))
