@@ -969,12 +969,14 @@ internal fun LocalAiHomeScreen(
         Text("YOUR WORKSPACE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             WorkspaceTile(
+                icon = "▤",
                 title = "Conversation archive",
                 detail = "Search imported chats",
                 modifier = Modifier.weight(1f),
                 onClick = { onNavigate("Conversations") }
             )
             WorkspaceTile(
+                icon = "◎",
                 title = "People",
                 detail = "Build a connected view",
                 modifier = Modifier.weight(1f),
@@ -983,12 +985,14 @@ internal fun LocalAiHomeScreen(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             WorkspaceTile(
+                icon = "⌘",
                 title = "Relationship map",
                 detail = "Explore confirmed links",
                 modifier = Modifier.weight(1f),
                 onClick = { onNavigate("Relationship Map") }
             )
             WorkspaceTile(
+                icon = "✧",
                 title = "Your style",
                 detail = "Communication profile",
                 modifier = Modifier.weight(1f),
@@ -1217,6 +1221,7 @@ private fun LocalAiSetupStepRow(
 
 @Composable
 private fun WorkspaceTile(
+    icon: String,
     title: String,
     detail: String,
     modifier: Modifier = Modifier,
@@ -1224,17 +1229,37 @@ private fun WorkspaceTile(
 ) {
     Surface(
         onClick = onClick,
-        modifier = modifier.heightIn(min = 112.dp).animateContentSize(),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
+        modifier = modifier.heightIn(min = 124.dp).animateContentSize(),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.62f),
         tonalElevation = 1.dp
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(15.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.82f)
+                ) {
+                    Text(
+                        icon,
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                Text("↗", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }
