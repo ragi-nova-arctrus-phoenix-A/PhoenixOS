@@ -15,7 +15,7 @@
 - [x] Tile-based navigation between major sections
 - [x] Appearance settings foundation
 - [~] Final navigation structure and transitions (five primary destinations are now directly accessible from the bottom bar; final responsive/device verification remains pending)
-- [~] Natural multi-turn Local AI conversation interface (PR #197 replaces the reply-card workflow with an ongoing local-model chat; test-only test-only verification passed; device verification pending, transcript persistence and device UX still outstanding)
+- [~] Natural multi-turn Local AI conversation interface (PR #197 replaces the reply-card workflow with an ongoing local-model chat; transcript persistence and model-context rehydration are implemented and test-only CI passed; device verification pending)
 - [ ] Unified visual language across every screen
 - [~] Shared theme-aware section introductions for People, Relationship Map, Conversations, Communication Profile and Settings; Local AI hero/context surfaces use theme colour roles; section/top-bar titles animate between destinations and navigation glyphs have explicit descriptions (test-only CI and device visual test-only verification passed; device verification pending)
 - [~] Local AI home now animates initial archive loading, distinguishes load failure from an empty archive, offers retry, and displays a compact model-loading indicator; primary bottom-navigation icons scale on selection (CI and device test-only verification passed; device verification pending)
@@ -130,9 +130,9 @@
 - [x] Delete observations
 - [x] Protect user-confirmed observations from silent replacement
 - [x] Evidence refresh foundation
-- [ ] Actual local-model-generated summaries
+- [~] Actual local-model-generated summaries (opening a selected person's Local AI workspace can automatically generate a concise relationship briefing using linked history, saved People memories, confirmed relationship links and plan/reminder evidence; model/device quality evaluation pending)
 - [ ] Better communication-style and recurring-topic intelligence
-- [ ] Richer relationship context
+- [~] Richer relationship context (Local AI now receives user-confirmed relationship-map links and the existing People-card memories; broader relationship inference remains intentionally evidence-gated)
 - [ ] More complete confidence explanations
 - [ ] Shared identity/intelligence card across app
 - [ ] Full validation of insight generation on realistic datasets
@@ -193,7 +193,7 @@ This is separate from ordinary reply generation.
 - [~] Persistent local archive memory index (PR #197 incrementally indexes all imported conversations with source-linked keyword evidence and plan/commitment/decision/date/preference/milestone/reminder markers; test-only CI passed on commit 79898f3 (unit tests + instrumentation source compilation))
 - [~] Evidence-backed people memory builder (PR #197 automatically refreshes existing People cards when opened with the local model loaded; model sees existing confirmed/observed memories, validates every candidate against at least three linked incoming messages, and queues changed claims for review; test-only CI passed on commit 79898f3 (unit tests + instrumentation source compilation))
 - [~] Query-time memory retrieval for every assistant turn (PR #197 retrieves relevant evidence across linked conversations using lexical/synonym and event-signal matching; test-only CI passed on commit 79898f3 (unit tests + instrumentation source compilation))
-- [~] Linked-person context in the assistant prompt (the assistant uses the existing People card memories, including user-confirmed notes and evidence-backed observations; selecting a person automatically prepares linked cross-chat context and refreshes their card memory; quality evaluation pending)
+- [~] Linked-person context in the assistant prompt (the assistant uses existing People-card memories, user-confirmed relationship-map links and linked cross-chat history; selecting a person automatically prepares context and can generate a plain-English briefing; quality evaluation pending)
 - [ ] Semantic vector retrieval and locally generated long-term summaries
 - [ ] Better conversation-history understanding and topic evolution evaluation
 - [ ] Persistent assistant chat-session history across app restarts
@@ -211,11 +211,11 @@ This is separate from ordinary reply generation.
 - [x] Thoughtful reply style
 - [D] Three-alternative reply workflow removed by product direction; reply drafts remain available only when explicitly requested inside the assistant conversation
 - [~] Guarantee the latest incoming turn survives bounded prompt sampling, resolve it by timestamp even when caller rows are unsorted, and reject reply prompts when no incoming message exists (regression tests added; test-only verification passed; device verification pending)
-- [~] Natural multi-turn local assistant conversation seeded with imported history and query-specific memory retrieval (PR #197; test-only CI passed on commit 79898f3 (unit tests + instrumentation source compilation))
-- [ ] Persist assistant turns and restore active chat sessions
-- [ ] Improve response quality
+- [~] Natural multi-turn local assistant conversation seeded with imported history and query-specific memory retrieval (PR #197; encrypted per-context transcript persistence and model rehydration added; test-only CI passed on commit befaec8 (unit tests + instrumentation source compilation))
+- [~] Persist assistant turns and restore active chat sessions (encrypted Room storage, per-context restoration and model rehydration implemented; bounded retention and source-deletion cleanup covered by regression tests; device verification pending)
+- [~] Improve response quality (system role now assumes a novice user, explains in simple everyday English, proactively organises People context and suggests practical next steps without guessing feelings; realistic-model evaluation pending)
 - [ ] Learn user's communication style
-- [ ] Use relationship context appropriately
+- [~] Use relationship context appropriately (assistant receives saved People memories and explicitly confirmed relationship-map links; no unconfirmed relationship is asserted)
 - [ ] Better fallback behaviour
 - [ ] Test replies against realistic conversations
 

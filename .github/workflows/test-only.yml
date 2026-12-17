@@ -86,6 +86,7 @@ on:
       - "app/src/main/java/app/socialos/ConversationArchiveCard.kt"
       - "docs/MASTER_PROJECT_CHECKLIST.md"
       - "app/src/androidTest/java/app/socialos/data/ConversationDeletionTest.kt"
+      - "app/src/androidTest/java/app/socialos/security/LocalDatabaseMigrationTest.kt"
       - "app/src/main/java/app/socialos/StorageMaintenanceCard.kt"
       - "app/src/main/java/app/socialos/PersonContextSettingsCard.kt"
       - "app/src/main/java/app/socialos/intelligence/ContextPreviewWindow.kt"

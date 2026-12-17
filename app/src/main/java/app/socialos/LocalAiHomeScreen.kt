@@ -1090,6 +1090,21 @@ internal fun LocalAiHomeScreen(
                     }
                     Text("Conversation", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text("Talk naturally. PhoenixOS uses your imported chats and reviewed People memories as context, and keeps the conversation going turn by turn.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Saved on this device · your last 100 turns are kept for each chat or person.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (workspaceLoading || preparing || loadedChatSessionId != chatSessionId) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Text(
+                                when {
+                                    workspaceLoading -> "Opening your private workspace…"
+                                    preparing -> "Preparing your conversations and People memories…"
+                                    else -> "Restoring your conversation…"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                     Column(Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 440.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (chatMessages.isEmpty()) {
                             Text(if (localModelState.ready) "Your conversation is ready. Ask a question, request an analysis, or ask for help writing a reply." else "Load your on-device model in Settings to start chatting.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1112,7 +1127,7 @@ internal fun LocalAiHomeScreen(
                             }
                         }
                     }
-                    OutlinedTextField(value = chatInput, onValueChange = { chatInput = it.take(2_000) }, modifier = Modifier.fillMaxWidth(), label = { Text("Message PhoenixOS") }, placeholder = { Text("Ask about the conversation…") }, minLines = 1, maxLines = 5, enabled = localModelState.ready && !localModelState.generating && !chatSending)
+                    OutlinedTextField(value = chatInput, onValueChange = { chatInput = it.take(2_000) }, modifier = Modifier.fillMaxWidth(), label = { Text("Message PhoenixOS") }, placeholder = { Text("Ask about the conversation…") }, minLines = 1, maxLines = 5, enabled = localModelState.ready && !localModelState.generating && !chatSending && !workspaceLoading && !preparing && loadedChatSessionId == chatSessionId)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = {
                             chatGenerationJob?.cancel()
@@ -1230,7 +1245,7 @@ internal fun LocalAiHomeScreen(
                                     }
                                 }
                             }
-                        }, enabled = chatInput.isNotBlank() && localModelState.ready && !localModelState.generating && !chatSending) { Text("Send") }
+                        }, enabled = chatInput.isNotBlank() && localModelState.ready && !localModelState.generating && !chatSending && !workspaceLoading && !preparing && loadedChatSessionId == chatSessionId) { Text("Send") }
                     }
                     if (!localModelState.ready) {
                         Text("Your chat stays on this device. Import and load a compatible .litertlm model in Settings before messaging the assistant.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
