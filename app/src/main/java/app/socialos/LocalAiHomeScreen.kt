@@ -676,7 +676,7 @@ internal fun LocalAiHomeScreen(
                                 val sourceData = DatabaseAccess.scope.withAccess {
                                     val db = LocalDatabase.get(context)
                                     db.archiveDao().linkedParticipants().filter { it.contactId == person.contactId } to
-                                        db.messageDao().contextMessagesForContact(person.contactId, 160)
+                                        db.messageDao().contextMessagesForContact(person.contactId, 1_000)
                                 }
                                 if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
                                 val links = sourceData.first
