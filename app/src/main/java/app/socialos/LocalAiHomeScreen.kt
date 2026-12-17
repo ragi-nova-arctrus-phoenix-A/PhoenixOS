@@ -139,6 +139,9 @@ internal fun LocalAiHomeScreen(
         replyRequestInProgress = false
         replyDrafts = emptyList()
         replyStatus = ""
+        chatMessages = emptyList()
+        chatContextRevision = -1
+        chatInput = ""
     }
 
     fun clearContextSelection() {
