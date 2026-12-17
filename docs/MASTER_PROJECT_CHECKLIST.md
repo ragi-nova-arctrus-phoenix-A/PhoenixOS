@@ -761,3 +761,11 @@ The four requested implementation areas have been consolidated on the active PR 
 - [~] A newly confirmed sender-to-person link invalidates the previous analysis marker and requests a fresh complete-history pass, including when the profile is already open. Verification pending.
 - [ ] Verify the complete-history analysis path with more than 500 linked incoming messages, multiple conversations, duplicate page boundaries, model batch failures/cancellation, and existing user-confirmed corrections.
 - [ ] Run the planned test-only CI checkpoint after the next implementation batch window; no APK build or artifact is authorised by this checklist entry.
+
+
+### Post-import analysis wiring
+
+- [~] Add a shared coordinator that finds only explicitly linked people for an imported conversation and runs the full-history local memory engine. When the local model is not ready, deterministic evidence-backed topic analysis still runs; when ready, model batches are isolated with conversation resets.
+- [~] Invoke the coordinator after successful WhatsApp, reviewed screenshot, Meta/Instagram/Messenger, and Android SMS backup imports. Unlinked conversations are not guessed or auto-associated; they remain eligible for analysis after the user explicitly links a sender label.
+- [ ] Verify that post-import analysis never blocks import persistence, does not hold the database maintenance gate longer than intended, and behaves correctly under cancellation, model failure, duplicate imports and very large histories.
+- [ ] Add regression coverage for linked-contact lookup and each import callback; run compilation and test-only CI at the planned checkpoint.
