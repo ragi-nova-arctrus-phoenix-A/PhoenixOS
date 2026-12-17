@@ -1671,6 +1671,7 @@ private fun PhoenixOSHome() {
                 Text("Connector status describes the integration contract, not a claim that every platform connection is already implemented.", style = MaterialTheme.typography.bodySmall)
             }
         }
+        }
     }
     }
     }
