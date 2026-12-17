@@ -355,7 +355,7 @@ internal fun ContactsManagerCard(
     LaunchedEffect(viewingProfile?.contactId, localModelState.ready, profileInsightsLoading, autoAnalysisRequestToken) {
         delay(100)
         val person = viewingProfile ?: return@LaunchedEffect
-        if (!localModelState.ready || profileInsightsLoading || analysingProfile ||
+        if (profileInsightsLoading || analysingProfile ||
             autoModelAnalysisContactId == person.contactId
         ) return@LaunchedEffect
         autoModelAnalysisContactId = person.contactId
@@ -467,6 +467,9 @@ internal fun ContactsManagerCard(
                 "People card refreshed · $processedMessages linked messages reviewed, $modelBatches local-AI batches analysed, ${data.first.size} observation(s), $evidenceCount supporting message(s)." +
                     if (data.third.second.isNotEmpty()) " ${data.third.second.size} update(s) await your review." else ""
             }
+            // Keep deterministic observations available immediately, but allow the
+            // same profile to receive a richer model pass if the user loads a model later.
+            if (!localModelState.ready) autoModelAnalysisContactId = null
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
