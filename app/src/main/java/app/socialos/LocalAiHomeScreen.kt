@@ -309,7 +309,7 @@ internal fun LocalAiHomeScreen(
         contextPreparationJob = scope.launch {
             preparing = true
             contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
-            contextStatus = "Preparing $\{person.displayName}'s linked conversations and People memory…"
+            contextStatus = "Preparing ${person.displayName}'s linked conversations and People memory…"
             indexingProgress = "Loading linked message history…"
             try {
                 val sourceData = DatabaseAccess.scope.withAccess {
@@ -326,14 +326,14 @@ internal fun LocalAiHomeScreen(
                 }
                 val keys = links.map { it.conversationKey }.distinct()
                 keys.forEachIndexed { index, key ->
-                    indexingProgress = "Indexing linked conversation $\{index + 1}/$\{keys.size}…"
+                    indexingProgress = "Indexing linked conversation ${index + 1}/${keys.size}…"
                     ConversationMemoryIndexer.indexConversation(context, key) { progress ->
                         val stage = when (progress.stage) {
                             ConversationMemoryIndexStage.KEYWORDS -> "Indexing topics"
                             ConversationMemoryIndexStage.SIGNALS -> "Indexing plans and decisions"
                         }
                         if (contextPreparationGuard.isCurrent(operationToken)) {
-                            indexingProgress = "$\{stage} · conversation $\{index + 1}/$\{keys.size} · $\{progress.processedMessages} messages"
+                            indexingProgress = "${stage} · conversation ${index + 1}/${keys.size} · ${progress.processedMessages} messages"
                         }
                     }
                     if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
@@ -384,7 +384,7 @@ internal fun LocalAiHomeScreen(
                     },
                     personInsights = personInsights
                 )
-                contextStatus = "Ready · $\{selected.messages.size} messages across $\{keys.size} linked chats · $\{personInsights.size} People card memories attached."
+                contextStatus = "Ready · ${selected.messages.size} messages across ${keys.size} linked chats · ${personInsights.size} People card memories attached."
                 contextDetailsExpanded = false
             } catch (cancelled: CancellationException) {
                 throw cancelled
