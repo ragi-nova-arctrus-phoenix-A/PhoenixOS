@@ -26,13 +26,13 @@ if [[ -z "$APKSIGNER" || -z "$AAPT" || -z "$ZIPALIGN" ]]; then
   exit 2
 fi
 
-echo "[1/5] Checking APK ZIP integrity"
+echo "[1/6] Checking APK ZIP integrity"
 unzip -t "$APK_PATH" >/dev/null
 
-echo "[2/5] Verifying APK signature"
+echo "[2/6] Verifying APK signature"
 "$APKSIGNER" verify --verbose --print-certs "$APK_PATH"
 
-echo "[3/5] Checking package and Android SDK requirements"
+echo "[3/6] Checking package and Android SDK requirements"
 BADGING="$("$AAPT" dump badging "$APK_PATH")"
 grep -Fq "package: name='app.socialos'" <<<"$BADGING" || {
   echo "Unexpected application ID; expected app.socialos." >&2
@@ -51,7 +51,7 @@ grep -Fq "versionCode='2' versionName='0.2.0'" <<<"$BADGING" || {
   exit 1
 }
 
-echo "[4/5] Checking standalone ARM64 native runtime"
+echo "[4/6] Checking standalone ARM64 native runtime"
 NATIVE_ABIS="$(unzip -Z1 "$APK_PATH" | awk -F/ '$1 == "lib" { print $2 }' | sort -u | paste -sd, -)"
 if [[ "$NATIVE_ABIS" != "arm64-v8a" ]]; then
   echo "Expected a single-ABI ARM64 APK; found native ABI set: ${NATIVE_ABIS:-none}." >&2
