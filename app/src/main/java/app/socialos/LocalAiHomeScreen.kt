@@ -67,7 +67,6 @@ import androidx.compose.foundation.background
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-@Composable
 private data class LocalAiChatMessage(val isUser: Boolean, val text: String)
 
 @Composable
