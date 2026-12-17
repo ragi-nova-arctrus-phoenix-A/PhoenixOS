@@ -1,5 +1,7 @@
 package app.socialos
 
+import androidx.compose.animation.animateContentSize
+
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -138,7 +140,7 @@ internal fun MetaMessageImportCard() {
         }
     }
 
-    ElevatedCard {
+    ElevatedCard(modifier = Modifier.fillMaxWidth().animateContentSize()) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Import Instagram / Messenger exports", style = MaterialTheme.typography.titleMedium)
             Text("Select individual thread JSON files or a Meta export ZIP. ZIP imports extract only messages/inbox thread JSON files in memory; each thread is validated separately. Text only; no account connection, live sync or media import.", style = MaterialTheme.typography.bodySmall)
