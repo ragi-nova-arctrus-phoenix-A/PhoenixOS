@@ -58,7 +58,7 @@ class ContextPreviewWindowTest {
     }
 
     @Test fun outgoingSenderSearchUsesANamePrefixInsteadOfMatchingAnyContainedLetter() {
-        val outgoing = listOf(message(1, "Thanks for checking", outgoing = true))
+        val outgoing = listOf(message(1, "Thanks!", outgoing = true))
         assertEquals(emptyList<Long>(), ContextPreviewWindow.filter(outgoing, "o").map { it.id })
         assertEquals(listOf(1L), ContextPreviewWindow.filter(outgoing, "y").map { it.id })
         assertEquals(listOf(1L), ContextPreviewWindow.filter(outgoing, "you").map { it.id })
