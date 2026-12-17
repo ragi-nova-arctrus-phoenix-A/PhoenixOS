@@ -300,6 +300,18 @@ class LocalModelPromptBuilderTest {
         assertTrue(selected.takeLast(8).map { it.id } == (33L..40L).toList())
     }
 
+    @Test fun promptSamplingAlwaysRetainsLatestIncomingTurnAfterLongOutgoingRun() {
+        val messages = (1L..40L).map { id ->
+            message(id, "message-$id", outgoing = id >= 31L)
+        } + message(30, "latest incoming before long outgoing run").copy(receivedAt = 30L)
+
+        val selected = LocalModelPromptBuilder.selectMessagesForPrompt(messages)
+        assertEquals(12, selected.size)
+        assertTrue(selected.any { it.body == "latest incoming before long outgoing run" })
+        assertEquals((33L..40L).toList(), selected.takeLast(8).map { it.id })
+        assertEquals(30L, LocalModelPromptBuilder.latestIncomingMessage(messages)?.receivedAt)
+    }
+
     @Test fun findsLatestIncomingMessageWhenArchiveEndsWithOutgoingTurn() {
         val messages = listOf(
             message(1, "Hi", outgoing = false),
