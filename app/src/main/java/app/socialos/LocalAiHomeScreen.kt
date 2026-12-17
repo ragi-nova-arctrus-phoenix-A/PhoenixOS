@@ -740,11 +740,11 @@ internal fun LocalAiHomeScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                        "Showing ${previewMessages.size} of ${bundle.messages.size} prepared messages · preview filters do not change the prompt.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (previewMessages.isEmpty()) {
+                            "Showing ${previewMessages.size} of ${bundle.messages.size} prepared messages · preview filters do not change the prompt.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (previewMessages.isEmpty()) {
                             Text("No prepared messages match these filters.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         previewMessages.forEach { message ->
