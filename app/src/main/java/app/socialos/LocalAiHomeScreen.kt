@@ -356,7 +356,7 @@ internal fun LocalAiHomeScreen(
         }
     }
 
-    LaunchedEffect(workspaceLoadAttempt) {
+    LaunchedEffect(workspaceLoadAttempt, localModelState.ready) {
         workspaceLoading = true
         workspaceLoadError = null
         try {
@@ -427,7 +427,15 @@ internal fun LocalAiHomeScreen(
                     DatabaseAccess.scope.withAccess {
                         LocalMemoryEngine.buildPersonMemoryFromArchive(
                             archiveDao = LocalDatabase.get(context).archiveDao(),
-                            contactId = person.contactId
+                            contactId = person.contactId,
+                            generateModelResponse = if (localModelState.ready) {
+                                { prompt ->
+                                    localModelRuntime.resetConversation()
+                                    localModelRuntime.generate(prompt)
+                                    val state = localModelRuntime.state.value
+                                    if (state.error != null) "" else state.response
+                                }
+                            } else null
                         )
                     }
                 }
@@ -537,7 +545,15 @@ internal fun LocalAiHomeScreen(
                 DatabaseAccess.scope.withAccess {
                     LocalMemoryEngine.buildPersonMemoryFromArchive(
                         archiveDao = LocalDatabase.get(context).archiveDao(),
-                        contactId = person.contactId
+                        contactId = person.contactId,
+                        generateModelResponse = if (localModelState.ready) {
+                            { prompt ->
+                                localModelRuntime.resetConversation()
+                                localModelRuntime.generate(prompt)
+                                val state = localModelRuntime.state.value
+                                if (state.error != null) "" else state.response
+                            }
+                        } else null
                     )
                 }
                 val preferences = context.getSharedPreferences("phoenixos_ai", Context.MODE_PRIVATE)
