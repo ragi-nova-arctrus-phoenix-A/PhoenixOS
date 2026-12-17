@@ -362,10 +362,32 @@ internal fun ContactsManagerCard(
         analysisStatus = "Local AI is reviewing this person's linked messages and updating their People card…"
         try {
             val now = System.currentTimeMillis()
+            // Keep model prompt context bounded, but calculate deterministic topic counts
+            // across every explicitly linked incoming message using stable keyset pages.
             val messages = DatabaseAccess.scope.withAccess {
                 LocalDatabase.get(context).archiveDao().incomingMessagesForContactAnalysis(person.contactId, 500)
             }
-            val deterministicDrafts = LocalPersonInsightAnalyzer.analyse(person.contactId, messages, now)
+            val accumulator = LocalPersonInsightAnalyzer.newAccumulator(person.contactId, now)
+            var beforeReceivedAt: Long? = null
+            var beforeMessageId: Long? = null
+            var processedMessages = 0
+            while (true) {
+                val page = DatabaseAccess.scope.withAccess {
+                    LocalDatabase.get(context).archiveDao().incomingMessagesForContactAnalysisPage(
+                        person.contactId, 250, beforeReceivedAt, beforeMessageId
+                    )
+                }
+                if (page.isEmpty()) break
+                accumulator.addPage(page)
+                processedMessages += page.size
+                analysisStatus = "Reviewed $processedMessages linked messages for recurring topics…"
+                page.lastOrNull()?.let { last ->
+                    beforeReceivedAt = last.receivedAt
+                    beforeMessageId = last.id
+                }
+                kotlinx.coroutines.yield()
+            }
+            val deterministicDrafts = accumulator.finish()
             val existingCardInsights = DatabaseAccess.scope.withAccess {
                 LocalDatabase.get(context).archiveDao().promptInsightsForContact(person.contactId)
             }
