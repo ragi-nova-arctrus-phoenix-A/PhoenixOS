@@ -71,8 +71,8 @@ internal fun PhoenixSectionHeader(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.68f),
-        tonalElevation = 1.dp
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.56f),
+        tonalElevation = 0.dp
     ) {
         AnimatedContent(
             targetState = section,
