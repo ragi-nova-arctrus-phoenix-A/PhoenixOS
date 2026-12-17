@@ -26,6 +26,9 @@ object LocalModelPromptBuilder {
         styleProfile: CommunicationStyleProfile? = null,
         replyLanguage: ReplyLanguagePreference = ReplyLanguagePreference.ENGLISH
     ): String {
+        require(latestIncomingMessage(messages) != null) {
+            "There is no incoming message in this conversation to reply to."
+        }
         val selected = selectMessagesForPrompt(messages)
         require(selected.isNotEmpty()) { "There are no conversation messages to analyse." }
         val safeFocus = focus.filterNot { it.isISOControl() }.takeCodePoints(MAX_FOCUS_CHARS).trim()
