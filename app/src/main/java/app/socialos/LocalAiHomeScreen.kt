@@ -35,6 +35,7 @@ import app.socialos.data.ArchivedConversation
 import app.socialos.data.ContactIdentity
 import app.socialos.data.LocalAiChatTurn
 import app.socialos.data.PersonInsightPromptContext
+import app.socialos.data.SocialMessage
 import app.socialos.intelligence.LocalContextBundle
 import app.socialos.intelligence.LocalContextEngine
 import app.socialos.intelligence.LocalMemoryEngine
@@ -388,12 +389,17 @@ internal fun LocalAiHomeScreen(
                 // but retrieve historical evidence across every imported conversation.
                 val recent = DatabaseAccess.scope.withAccess {
                     val messageDao = LocalDatabase.get(context).messageDao()
-                    allConversationKeys.asSequence()
-                        .map { key -> messageDao.contextMessages(key, 16) }
-                        .filter { it.isNotEmpty() }
-                        .take(8)
-                        .flatten()
-                        .toList()
+                    val recentMessages = mutableListOf<SocialMessage>()
+                    var nonEmptyChats = 0
+                    for (key in allConversationKeys) {
+                        if (nonEmptyChats >= 8) break
+                        val rows = messageDao.contextMessages(key, 16)
+                        if (rows.isNotEmpty()) {
+                            recentMessages.addAll(rows)
+                            nonEmptyChats += 1
+                        }
+                    }
+                    recentMessages
                 }
                 val retrievalFocus = recent.firstOrNull { !it.isOutgoing }?.body
                     ?: recent.firstOrNull()?.body.orEmpty()
