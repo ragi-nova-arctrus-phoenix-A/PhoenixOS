@@ -1234,19 +1234,32 @@ internal fun LocalAiHomeScreen(
                                         }
                                         val retrievedMessages = DatabaseAccess.scope.withAccess {
                                             val db = LocalDatabase.get(context)
-                                            val conversationKeys = if (selectedContact != null) {
+                                            val archive = db.archiveDao()
+                                            val participantLinks = archive.linkedParticipants()
+                                            val namedPeopleIds = archive.contacts().filter { person ->
+                                                val name = person.displayName.trim()
+                                                name.length >= 3 && question.contains(name, ignoreCase = true)
+                                            }.map { it.contactId }.toSet()
+                                            val selectedKeys = if (selectedContact != null) {
                                                 bundle.messages.map { it.conversationKey } +
-                                                    db.archiveDao().linkedParticipants()
-                                                        .filter { it.contactId == selectedContact?.contactId }
+                                                    participantLinks.filter { it.contactId == selectedContact?.contactId }
                                                         .map { it.conversationKey }
                                             } else {
                                                 listOfNotNull(selectedConversation?.conversationKey) +
                                                     conversations.map { it.conversationKey }
                                             }
+                                            // A named second person must contribute their own linked
+                                            // conversations even when the chat is currently scoped to
+                                            // someone else; otherwise cross-person comparisons are
+                                            // missing the very evidence they ask the model to compare.
+                                            val namedPeopleKeys = participantLinks
+                                                .filter { it.contactId in namedPeopleIds }
+                                                .map { it.conversationKey }
+                                            val conversationKeys = (selectedKeys + namedPeopleKeys).distinct()
                                             LocalMemoryEngine.retrieveRelevantMessages(
-                                                archiveDao = db.archiveDao(),
+                                                archiveDao = archive,
                                                 messageDao = db.messageDao(),
-                                                conversationKeys = conversationKeys.distinct(),
+                                                conversationKeys = conversationKeys,
                                                 query = question,
                                                 maxMessages = 18
                                             )
