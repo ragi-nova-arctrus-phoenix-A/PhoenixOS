@@ -257,6 +257,7 @@ internal fun LocalAiHomeScreen(
                         }
                         Text(
                             if (localModelState.ready) "Your local model is ready. Prepare a conversation to explore its context and draft replies."
+                            else if (localModelState.loading) "Your local model is loading. You can keep exploring the rest of your workspace."
                             else "Choose or switch your local model in Settings to prepare context and draft replies.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
