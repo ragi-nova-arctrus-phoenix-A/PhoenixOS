@@ -125,9 +125,7 @@ object WhatsAppMediaZipReader {
     }
 
     private fun normaliseName(value: String): String =
-        Normalizer.normalize(value.replace('\\', '/').substringAfterLast('/'), Normalizer.Form.NFKC)
-            .trim()
-            .lowercase(Locale.ROOT)
+        Normalizer.normalize(value.replace('\\', '/').substringAfterLast('/').trim(), Normalizer.Form.NFC).lowercase(Locale.ROOT)
 
     private fun isSafeEntryPath(path: String): Boolean {
         if (path.isBlank() || path.startsWith('/') || path.startsWith('\\')) return false
