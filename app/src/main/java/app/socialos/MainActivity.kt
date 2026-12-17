@@ -18,6 +18,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,6 +32,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.font.FontWeight
@@ -507,7 +509,7 @@ private fun PhoenixOSHome() {
         primary = Color(0xFFB99AFF), onPrimary = Color(0xFF24123F),
         secondary = Color(0xFF80DCEB), onSecondary = Color(0xFF062C35),
         tertiary = Color(0xFFE6A0FF), background = Color(0xFF090A0F),
-        surface = Color(0xFF11131B), surfaceVariant = Color(0xFF1B1E2A),
+        surface = Color(0xE611131B), surfaceVariant = Color(0xC51B1E2A),
         onSurface = Color(0xFFF4F1FA), onSurfaceVariant = Color(0xFFB7B4C4),
         outline = Color(0xFF393747), surfaceTint = Color(0xFFB99AFF)
     )
@@ -595,7 +597,14 @@ private fun PhoenixOSHome() {
         )
     }) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(20.dp),
+            modifier = Modifier.fillMaxSize()
+                .background(
+                    if (darkMode) Brush.linearGradient(
+                        listOf(Color(0xFF171225), Color(0xFF090A0F), Color(0xFF0C1820))
+                    ) else MaterialTheme.colorScheme.background
+                )
+                .padding(padding)
+                .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             if (databaseRecoveryError.isNotBlank()) item {
