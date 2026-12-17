@@ -303,6 +303,7 @@ internal fun ContactsManagerCard(
     var pendingUpdateMessages by remember { mutableStateOf<Map<Long, InsightHistoryMessagePreview>>(emptyMap()) }
     var analysingProfile by remember { mutableStateOf(false) }
     var autoModelAnalysisContactId by remember { mutableStateOf<String?>(null) }
+    var autoAnalysisRequestToken by remember { mutableStateOf(0) }
     var analysisStatus by remember { mutableStateOf("") }
     var editingInsight by remember { mutableStateOf<PersonInsight?>(null) }
     var editedInsightStatement by remember { mutableStateOf("") }
@@ -351,7 +352,7 @@ internal fun ContactsManagerCard(
         }
     }
 
-    LaunchedEffect(viewingProfile?.contactId, localModelState.ready, profileInsightsLoading) {
+    LaunchedEffect(viewingProfile?.contactId, localModelState.ready, profileInsightsLoading, autoAnalysisRequestToken) {
         delay(100)
         val person = viewingProfile ?: return@LaunchedEffect
         if (!localModelState.ready || profileInsightsLoading || analysingProfile ||
@@ -428,7 +429,7 @@ internal fun ContactsManagerCard(
                 kotlinx.coroutines.yield()
             }
 
-            val deterministicDrafts = withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val deterministicDrafts = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                 accumulator.finish()
             }
             val drafts = (deterministicDrafts + modelDrafts.values)
@@ -985,6 +986,8 @@ internal fun ContactsManagerCard(
                                             )
                                         }
                                         status = "Confirmed ${match.senderLabel} as ${person.displayName}."
+                                        autoModelAnalysisContactId = null
+                                        autoAnalysisRequestToken++
                                         refresh()
                                     }
                                 }) { Text("Confirm link") }
@@ -1905,6 +1908,8 @@ internal fun ContactsManagerCard(
                                 }
                                 linking = null
                                 status = "Link confirmed. This label now belongs to ${person.displayName}."
+                                autoModelAnalysisContactId = null
+                                autoAnalysisRequestToken++
                                 refresh()
                             }
                         }) { Text(person.displayName) }
