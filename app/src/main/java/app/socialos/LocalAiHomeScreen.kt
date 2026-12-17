@@ -170,7 +170,7 @@ internal fun LocalAiHomeScreen(
         Surface(
             modifier = Modifier.fillMaxWidth().animateContentSize(),
             shape = RoundedCornerShape(28.dp),
-            color = Color(0xFF080D19),
+            color = MaterialTheme.colorScheme.surface,
             tonalElevation = 3.dp
         ) {
             Column(
@@ -178,7 +178,7 @@ internal fun LocalAiHomeScreen(
                     .fillMaxWidth()
                     .background(
                         Brush.linearGradient(
-                            listOf(Color(0xFF10182B), Color(0xFF080D19), Color(0xFF241A20))
+                            listOf(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.surfaceVariant)
                         )
                     )
                     .padding(22.dp),
@@ -193,34 +193,34 @@ internal fun LocalAiHomeScreen(
                     )
                     Spacer(Modifier.width(12.dp))
                     Column {
-                        Text("PHOENIXOS", style = MaterialTheme.typography.labelMedium, color = Color(0xFFFFC34D), fontWeight = FontWeight.Bold)
-                        Text("Private. On-device. Yours.", style = MaterialTheme.typography.bodySmall, color = Color(0xFFD1D8E8))
+                        Text("PHOENIXOS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                        Text("Private. On-device. Yours.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Your conversations,", style = MaterialTheme.typography.headlineSmall, color = Color(0xFFF4F5FA), fontWeight = FontWeight.Medium)
-                    Text("understood.", style = MaterialTheme.typography.headlineMedium, color = Color(0xFFFFC34D), fontWeight = FontWeight.Bold)
+                    Text("Your conversations,", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
+                    Text("understood.", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 }
                 Text(
                     "A private space to make sense of the people and conversations that matter.",
                     style = MaterialTheme.typography.bodyLarge,
-                    color = Color(0xFFD1D8E8)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Surface(
                     shape = RoundedCornerShape(18.dp),
-                    color = Color(0xFF171F32),
-                    contentColor = Color(0xFFF4F5FA)
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onSurface
                 ) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("✦  LOCAL AI", style = MaterialTheme.typography.labelLarge, color = Color(0xFFFFC34D), fontWeight = FontWeight.Bold)
+                            Text("✦  LOCAL AI", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.weight(1f))
-                            Surface(shape = RoundedCornerShape(50), color = Color(0xFF164C3C)) {
+                            Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.secondaryContainer) {
                                 Text(
                                     if (localModelState.ready) "● Ready" else if (localModelState.loading) "● Loading" else "● On-device",
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFF9CE8B8)
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
                                 )
                             }
                         }
@@ -228,7 +228,7 @@ internal fun LocalAiHomeScreen(
                             if (localModelState.ready) "Your local model is ready. Prepare a conversation to explore its context and draft replies."
                             else "Choose or switch your on-device model in Settings to generate replies privately. Your archive stays on this device.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = Color(0xFFD1D8E8)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Button(onClick = onImportHistory, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
                             Text("Bring in conversation history")
@@ -236,7 +236,7 @@ internal fun LocalAiHomeScreen(
                         Text(
                             "Nothing is uploaded. No cloud AI. No ad tracking.",
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFABB6CB)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -246,26 +246,26 @@ internal fun LocalAiHomeScreen(
         Surface(
             modifier = Modifier.fillMaxWidth().animateContentSize(),
             shape = RoundedCornerShape(22.dp),
-            color = Color(0xFF10182B),
+            color = MaterialTheme.colorScheme.surfaceVariant,
             tonalElevation = 1.dp
         ) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("▥", color = Color(0xFFFFC34D), style = MaterialTheme.typography.titleLarge)
                     Spacer(Modifier.width(10.dp))
-                    Text("YOUR CONTEXT", color = Color(0xFFF4F5FA), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("YOUR CONTEXT", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("Recent conversations", color = Color(0xFFABB6CB), style = MaterialTheme.typography.bodySmall)
-                        Text(conversations.size.toString(), color = Color(0xFFF4F5FA), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                        Text("Recent conversations", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                        Text(conversations.size.toString(), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("People profiles", color = Color(0xFFABB6CB), style = MaterialTheme.typography.bodySmall)
-                        Text(contacts.size.toString(), color = Color(0xFFF4F5FA), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                        Text("People profiles", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                        Text(contacts.size.toString(), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                     }
                 }
-                Text("Counts reflect only information you have imported or added to PhoenixOS.", color = Color(0xFFABB6CB), style = MaterialTheme.typography.labelSmall)
+                Text("Counts reflect only information you have imported or added to PhoenixOS.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
             }
         }
 
