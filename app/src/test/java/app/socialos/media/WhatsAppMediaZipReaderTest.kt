@@ -28,7 +28,7 @@ class WhatsAppMediaZipReaderTest {
     fun matchesUnicodeFilenameAfterCanonicalNormalisationAndWindowsPathSeparator() {
         val dir = Files.createTempDirectory("phoenix-zip-test").toFile()
         try {
-            val zip = createZip(dir, "WhatsApp\\\\Media\\\\résumé final.pdf" to "document")
+            val zip = createZip(dir, "WhatsApp\\Media\\résumé final.pdf" to "document")
             val result = WhatsAppMediaZipReader.inspect(zip, listOf("résumé final.pdf"))
             assertTrue(result["résumé final.pdf"] is MediaZipMatch.Available)
         } finally {
