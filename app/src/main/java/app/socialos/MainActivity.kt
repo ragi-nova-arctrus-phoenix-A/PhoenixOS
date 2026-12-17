@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
+import androidx.compose.animation.AnimatedContent
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -32,6 +33,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.room.withTransaction
 import app.socialos.connectors.ConnectorRegistry
 import app.socialos.connectors.ImplementationStatus
@@ -549,6 +552,9 @@ private fun PhoenixOSHome() {
                                     "Conversations" -> "▤"
                                     else -> "⚙"
                                 },
+                                modifier = Modifier.semantics {
+                                    contentDescription = "$destination navigation icon"
+                                },
                                 color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 style = MaterialTheme.typography.titleMedium
                             )
@@ -582,7 +588,9 @@ private fun PhoenixOSHome() {
                         contentScale = ContentScale.Crop
                     )
                     Column {
-                        Text(selectedSection, style = MaterialTheme.typography.titleLarge)
+                        AnimatedContent(targetState = selectedSection, label = "Phoenix app section title") { section ->
+                            Text(section, style = MaterialTheme.typography.titleLarge)
+                        }
                         Text("PhoenixOS · private and on-device", style = MaterialTheme.typography.labelSmall)
                     }
                 }
