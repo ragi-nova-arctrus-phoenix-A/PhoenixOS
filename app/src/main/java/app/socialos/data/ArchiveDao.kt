@@ -141,7 +141,7 @@ interface ArchiveDao {
     savePersonInsight(insight.copy(createdAt = existing.createdAt))
     deleteEvidenceForInsight(insight.insightId)
     nextEvidence.forEach { addPersonInsightEvidence(it) }
-    deletePendingInsightProposal(insight.insightId)
+    deletePendingUpdate(insight.insightId)
     deletePendingUpdateEvidence(insight.insightId)
     deletePendingUpdate(insight.insightId)
     return true
@@ -240,7 +240,6 @@ interface ArchiveDao {
     return true
  }
  @Query("DELETE FROM pending_person_insight_updates WHERE insightId=:insightId") suspend fun deletePendingUpdate(insightId:String)
- @Query("DELETE FROM pending_person_insight_updates WHERE insightId=:insightId") suspend fun deletePendingInsightProposal(insightId:String)
 
  @Query("SELECT * FROM source_imports WHERE importId=:importId LIMIT 1")
  suspend fun sourceImport(importId:String):SourceImport?
