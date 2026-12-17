@@ -7,9 +7,7 @@
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
         <item name="android:windowSplashScreenBackground">@color/phoenix_splash_background</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/phoenix_icon_foreground</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/phoenixos_icon</item>
         <item name="android:windowSplashScreenIconBackgroundColor">@color/phoenix_icon_background</item>
-        <item name="android:windowSplashScreenAnimationDuration">420</item>
-        <item name="android:windowSplashScreenBrandingImage">@drawable/phoenixos_brand_art</item>
     </style>
 </resources>
