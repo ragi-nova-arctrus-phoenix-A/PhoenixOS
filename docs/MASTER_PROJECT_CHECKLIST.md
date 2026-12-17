@@ -198,7 +198,7 @@ This is separate from ordinary reply generation.
 - [x] Friendly reply style
 - [x] Thoughtful reply style
 - [~] Complete three-alternative reply workflow (three AI/fallback alternatives can be edited in place and copied individually or together; final device UX verification pending)
-- [~] Guarantee the latest incoming turn survives bounded prompt sampling when an archive ends with many outgoing messages (implementation and regression test added in PR; verification pending)
+- [~] Guarantee the latest incoming turn survives bounded prompt sampling and reject reply prompts when no incoming message exists (implementation and regression tests added in PR; verification pending)
 - [ ] Improve response quality
 - [ ] Learn user's communication style
 - [ ] Use relationship context appropriately
