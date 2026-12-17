@@ -1,6 +1,11 @@
 package app.socialos
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -546,7 +551,44 @@ internal fun ContactsManagerCard(
                         TextButton(onClick = { deleting = person }) { Text("Delete") }
                     }
                 }
-            } else Text("No people added yet. Create a person above, then link chat participants below.", style = MaterialTheme.typography.bodySmall)
+            }
+            AnimatedVisibility(
+                visible = contacts.isEmpty(),
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().animateContentSize(),
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.secondaryContainer
+                        ) {
+                            Text(
+                                "◎",
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("Your people list starts here", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "Add a person above, then explicitly link matching sender labels from imported chats.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
 
             HorizontalDivider()
             Text("Sender labels from imported chats", style = MaterialTheme.typography.titleSmall)
