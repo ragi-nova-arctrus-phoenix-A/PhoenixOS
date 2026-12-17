@@ -253,7 +253,7 @@ This is separate from ordinary reply generation.
 - [x] Snapshot import
 - [x] Duplicate-safe import foundation
 - [x] Participant identification
-- [x] ZIP media matching foundation
+- [~] ZIP media matching foundation (PR #178 adds Unicode and parenthesized attachment filename recognition; regression coverage added, verification pending)
 - [ ] More robust incremental import
 - [ ] Matching conversations despite changed export filenames
 - [ ] Ongoing personal-account sync investigation
