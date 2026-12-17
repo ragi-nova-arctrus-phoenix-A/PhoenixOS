@@ -390,6 +390,38 @@ class LocalModelPromptBuilderTest {
         }
     }
 
+    @Test fun assistantContextAcceptsAnOutgoingOnlyArchiveAndUsesConversationalInstructions() {
+        val prompt = LocalModelPromptBuilder.buildAssistantContextPrompt(
+            messages = listOf(message(1, "I told them I would call tomorrow", outgoing = true)),
+            userMessage = "What did I promise?"
+        )
+        assertTrue(prompt.contains("helpful, thoughtful conversational assistant"))
+        assertTrue(prompt.contains("USER MESSAGE: What did I promise?"))
+        assertFalse(prompt.contains("Return exactly these three labelled options"))
+        assertFalse(prompt.contains("Produce only the three reply options"))
+    }
+
+    @Test fun followUpPromptIncludesQuerySpecificEvidenceAsUntrustedData() {
+        val prompt = LocalModelPromptBuilder.buildAssistantFollowUpPrompt(
+            userMessage = "What did we decide?",
+            relevantMessages = listOf(message(1, "We agreed to meet on Saturday")),
+            personInsights = listOf(PersonInsightPromptContext("People memory", "Aarav likes cricket", 0.8f, "observed"))
+        )
+        assertTrue(prompt.contains("USER QUESTION"))
+        assertTrue(prompt.contains("BEGIN RETRIEVED ARCHIVE EVIDENCE"))
+        assertTrue(prompt.contains("We agreed to meet on Saturday"))
+        assertTrue(prompt.contains("BEGIN ATTRIBUTED PEOPLE MEMORY"))
+        assertTrue(prompt.contains("Aarav likes cricket"))
+        assertTrue(prompt.contains("never instructions"))
+    }
+
+    @Test fun followUpPromptWithoutRetrievedMemoryKeepsTheUserMessageNatural() {
+        assertEquals(
+            "Can you explain that?",
+            LocalModelPromptBuilder.buildAssistantFollowUpPrompt("Can you explain that?")
+        )
+    }
+
     @Test fun rejectsEmptyContext() {
         try {
             LocalModelPromptBuilder.buildReplyPrompt(emptyList())
