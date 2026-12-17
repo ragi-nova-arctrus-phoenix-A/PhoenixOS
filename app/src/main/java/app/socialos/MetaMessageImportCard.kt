@@ -55,7 +55,7 @@ import java.security.MessageDigest
 import java.util.UUID
 
 @Composable
-internal fun MetaMessageImportCard() {
+internal fun MetaMessageImportCard(onImportComplete: suspend (String) -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var platform by remember { mutableStateOf("Instagram") }
@@ -124,9 +124,12 @@ internal fun MetaMessageImportCard() {
                             } else filename
                             val threadIdentity = uri.toString() + if (filename.endsWith(".zip", ignoreCase = true)) "|${threadFile.entryPath}" else ""
                             val saved = saveMetaMessageExport(context, platform, sourceLabel, threadIdentity, threadFile.json, parsed, selfSender.trim())
-                            importedMessages += saved.first
-                            importedThreads += saved.second
-                            if (saved.second == 0) duplicateFiles++
+                            importedMessages += saved.insertedMessages
+                            importedThreads += saved.importedThreads
+                            if (saved.importedThreads == 0) duplicateFiles++
+                            if (saved.importedThreads > 0) {
+                                runCatching { onImportComplete(saved.conversationKey) }
+                            }
                             skippedRecords += parsed.skippedRecordCount
                         }
                     } catch (cancelled: CancellationException) {
@@ -199,6 +202,8 @@ internal fun MetaMessageImportCard() {
     }
 }
 
+private data class MetaImportSaveResult(val insertedMessages: Int, val importedThreads: Int, val conversationKey: String)
+
 private suspend fun saveMetaMessageExport(
     context: Context,
     platform: String,
@@ -207,7 +212,7 @@ private suspend fun saveMetaMessageExport(
     raw: String,
     parsed: MetaExportParseResult,
     selfSender: String
-): Pair<Int, Int> {
+): MetaImportSaveResult {
     val sourcePlatform = if (platform == "Facebook Messenger") "Facebook Messenger" else "Instagram"
     val conversationKey = MetaConversationIdentityPolicy.createConversationKey(
         platform = sourcePlatform,
@@ -292,7 +297,7 @@ private suspend fun saveMetaMessageExport(
                 }
             }
         }
-        insertedCount to importedThreads
+        MetaImportSaveResult(insertedCount, importedThreads, conversationKey)
     }
 }
 
