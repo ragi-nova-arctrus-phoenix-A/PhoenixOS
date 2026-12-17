@@ -1838,11 +1838,14 @@ private suspend fun saveWhatsAppImport(
             }
             if (messageId != null) {
                 archive.linkMessageSource(MessageSource(messageId, importId))
-                val previousAttachmentNames = archive.attachmentsForMessage(messageId)
-                    .mapNotNull { it.fileName }
-                    .toSet()
+                val previousAttachments = archive.attachmentsForMessage(messageId)
+                val previousAttachmentsByName = previousAttachments.mapNotNull { attachment ->
+                    attachment.fileName?.let { it to attachment }
+                }.toMap()
+                val previousAttachmentNames = previousAttachmentsByName.keys
                 val currentAttachmentNames = message.attachmentFileNames.toSet()
-                if (previousAttachmentNames != currentAttachmentNames) {
+                val attachmentNamesChanged = previousAttachmentNames != currentAttachmentNames
+                if (attachmentNamesChanged) {
                     // A later export is authoritative for the attachment markers on this message.
                     // Remove stale filename pointers (and their derived observations) before adding replacements.
                     archive.deleteAttachmentsForMessage(messageId)
@@ -1871,6 +1874,9 @@ private suspend fun saveWhatsAppImport(
                         "json" -> "application/json"
                         else -> "application/octet-stream"
                     }
+                    val existingAttachment = if (attachmentNamesChanged) null else previousAttachmentsByName[fileName]
+                    val zipMatch = mediaZipMatches[fileName]
+                    val selectedZipHasMatch = mediaZipUri != null && zipMatch != null
                     archive.saveArchivedAttachment(
                         ArchivedAttachment(
                             attachmentId = sha256("$messageId|$fileName"),
@@ -1884,8 +1890,8 @@ private suspend fun saveWhatsAppImport(
                             durationMillis = null,
                             width = null,
                             height = null,
-                            sourceUri = if (mediaZipMatches[fileName] is MediaZipMatch.Available) mediaZipUri else null,
-                            analysisState = when (mediaZipMatches[fileName]) {
+                            sourceUri = if (zipMatch is MediaZipMatch.Available && mediaZipUri != null) mediaZipUri else existingAttachment?.sourceUri,
+                            analysisState = if (existingAttachment != null && !selectedZipHasMatch) existingAttachment.analysisState else when (zipMatch) {
                                 is MediaZipMatch.Available -> if (mediaZipUri != null) "matched_zip_pending" else "matched_zip_access_not_persisted"
                                 MediaZipMatch.Ambiguous -> "ambiguous_zip_match"
                                 is MediaZipMatch.Rejected -> "rejected_zip_entry"
