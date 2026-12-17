@@ -2,6 +2,7 @@ package app.socialos.intelligence
 
 import app.socialos.data.ArchiveDao
 import app.socialos.data.PersonInsight
+import app.socialos.data.MessageDao
 import app.socialos.data.SocialMessage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -71,6 +72,37 @@ object LocalMemoryEngine {
             savedMemories = saved,
             protectedMemories = (drafts.size - saved).coerceAtLeast(0)
         )
+    }
+
+    /**
+     * Query-time retrieval over the persistent full-history lexical and event indexes.
+     * It returns only source messages; indexed terms/signals are never treated as facts.
+     */
+    suspend fun retrieveRelevantMessages(
+        archiveDao: ArchiveDao,
+        messageDao: MessageDao,
+        conversationKeys: List<String>,
+        query: String,
+        maxMessages: Int = 24
+    ): List<SocialMessage> {
+        require(maxMessages > 0)
+        val terms = ConversationMemoryIndexer.expandQueryTerms(query).take(24)
+        val signalTypes = ConversationMemoryIndexer.signalTypesForQuery(query)
+        if (terms.isEmpty() && signalTypes.isEmpty()) return emptyList()
+        val ids = LinkedHashSet<Long>()
+        conversationKeys.filter(String::isNotBlank).distinct().take(12).forEach { key ->
+            if (terms.isNotEmpty()) {
+                archiveDao.conversationMemoryEvidenceForTerms(key, terms, maxMessages)
+                    .forEach { ids += it.messageId }
+            }
+            if (signalTypes.isNotEmpty()) {
+                archiveDao.conversationMemorySignalsForTypes(key, signalTypes, maxMessages)
+                    .forEach { ids += it.messageId }
+            }
+        }
+        if (ids.isEmpty()) return emptyList()
+        return messageDao.messagesByIds(ids.take(maxMessages).toList())
+            .sortedWith(compareBy<SocialMessage> { it.receivedAt }.thenBy { it.id })
     }
 
     /** A compact, clearly attributed prompt line; never implies a verified personality trait. */
