@@ -6,6 +6,7 @@ import app.socialos.data.MessageDao
 import app.socialos.data.SocialMessage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.UUID
 
 /**
  * Builds persistent, evidence-linked people memory from imported messages.
@@ -54,6 +55,51 @@ object LocalMemoryEngine {
             archiveDao = archiveDao,
             drafts = drafts,
             analysedMessages = authoredMessages.count { !it.isOutgoing && it.id > 0L }
+        )
+    }
+
+    /**
+     * Analyses every linked incoming message using bounded keyset pages. No fixed
+     * 1,000-message cutoff: large archives are processed without loading the full
+     * person's history into memory at once.
+     */
+    suspend fun buildPersonMemoryFromArchive(
+        archiveDao: ArchiveDao,
+        contactId: String,
+        pageSize: Int = 250,
+        now: Long = System.currentTimeMillis()
+    ): LocalMemoryBuildResult {
+        require(contactId.isNotBlank() && pageSize in 50..500)
+        val accumulator = LocalPersonInsightAnalyzer.newAccumulator(contactId, now)
+        var beforeTime: Long? = null
+        var beforeId: Long? = null
+        var analysed = 0
+        while (true) {
+            val page = archiveDao.incomingMessagesForContactAnalysisPage(
+                contactId, pageSize, beforeTime, beforeId
+            )
+            if (page.isEmpty()) break
+            accumulator.addPage(page)
+            analysed += page.size
+            val oldest = page.last()
+            beforeTime = oldest.receivedAt
+            beforeId = oldest.id
+            if (page.size < pageSize) break
+        }
+        val drafts = withContext(Dispatchers.Default) { accumulator.finish() }
+        var saved = 0
+        for (draft in drafts) {
+            val historyId = UUID.randomUUID().toString()
+            if (archiveDao.rememberObservedPersonInsightAutomatically(
+                    draft.insight, draft.evidence, historyId
+                )
+            ) saved++
+        }
+        return LocalMemoryBuildResult(
+            analysedMessages = analysed,
+            candidateMemories = drafts.size,
+            savedMemories = saved,
+            protectedMemories = (drafts.size - saved).coerceAtLeast(0)
         )
     }
 
