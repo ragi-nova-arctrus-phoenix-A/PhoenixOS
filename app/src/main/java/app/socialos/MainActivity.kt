@@ -72,6 +72,7 @@ import app.socialos.intelligence.WritingStyleSampleParser
 import app.socialos.intelligence.WritingStyleProfileSnapshotStore
 import app.socialos.intelligence.LocalModelProviderRegistry
 import app.socialos.intelligence.LocalModelRuntimeAdapter
+import app.socialos.intelligence.analyseLinkedPeopleAfterImport
 import app.socialos.intelligence.ScreenshotChatParser
 import app.socialos.intelligence.ScreenshotOcrLine
 import app.socialos.intelligence.ScreenshotChatParseResult
@@ -125,7 +126,7 @@ private data class ImportPreview(
             .map { it.key to it.value }
 }
 
-private data class ImportSaveResult(val insertedMessages: Int, val alreadyImported: Boolean)
+private data class ImportSaveResult(val insertedMessages: Int, val alreadyImported: Boolean, val conversationKey: String? = null)
 
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -924,6 +925,17 @@ private fun PhoenixOSHome() {
                                                 } else {
                                                     "Imported ${saved.insertedMessages} reviewed messages. Original screenshot bytes were not retained."
                                                 }
+                                                if (!saved.alreadyImported && saved.conversationKey != null) {
+                                                    screenshotChatImportStatus += " Building linked People Intelligence locally…"
+                                                    runCatchingCancellable {
+                                                        analyseLinkedPeopleAfterImport(context, saved.conversationKey, localModelRuntime)
+                                                    }.onSuccess { results ->
+                                                        val count = results.sumOf { it.savedMemories }
+                                                        screenshotChatImportStatus += " Updated ${results.size} linked profile(s); ${count} supported observation(s) saved."
+                                                    }.onFailure { error ->
+                                                        screenshotChatImportStatus += " People analysis will retry when the profile is opened: ${error.message ?: "local analysis unavailable"}."
+                                                    }
+                                                }
                                                 screenshotChatContacts = DatabaseAccess.scope.withAccess {
                                                     LocalDatabase.get(context).archiveDao().contacts()
                                                 }
@@ -1149,6 +1161,17 @@ private fun PhoenixOSHome() {
                                                 saved.alreadyImported -> "This exact export is already in your archive. No duplicate import was created."
                                                 saved.insertedMessages == 0 -> "Export recorded. All its messages were already present in the archive."
                                                 else -> "Added ${saved.insertedMessages} new messages from “${currentPreview.label}”. Previous chats remain stored."
+                                            }
+                                            if (!saved.alreadyImported && saved.conversationKey != null) {
+                                                importStatus += " Building linked People Intelligence locally…"
+                                                runCatchingCancellable {
+                                                    analyseLinkedPeopleAfterImport(context, saved.conversationKey, localModelRuntime)
+                                                }.onSuccess { results ->
+                                                    val count = results.sumOf { it.savedMemories }
+                                                    importStatus += " Updated ${results.size} linked profile(s); ${count} supported observation(s) saved."
+                                                }.onFailure { error ->
+                                                    importStatus += " People analysis will retry when the profile is opened: ${error.message ?: "local analysis unavailable"}."
+                                                }
                                             }
                                             preview = null
                                             selectedSection = "Local AI"
@@ -1764,7 +1787,7 @@ private suspend fun saveScreenshotChatImport(
     val importId = UUID.randomUUID().toString()
 
         db.withTransaction {
-        if (archive.hasImport(contentHash) > 0) return@withTransaction ImportSaveResult(0, true)
+        if (archive.hasImport(contentHash) > 0) return@withTransaction ImportSaveResult(0, true, conversationKey)
         val linkedContact = if (chatKind == "one_to_one" && contact == null) {
             val created = ContactIdentity(
                 contactId = UUID.randomUUID().toString(),
@@ -1787,7 +1810,7 @@ private suspend fun saveScreenshotChatImport(
                 messageCount = messages.size
             )
         )
-        if (importRow == -1L) return@withTransaction ImportSaveResult(0, true)
+        if (importRow == -1L) return@withTransaction ImportSaveResult(0, true, conversationKey)
 
         archive.upsertConversation(conversationKey, "Screenshot", conversationTitle, now, now)
         val participantCounts = messages.groupingBy {
@@ -1833,7 +1856,7 @@ private suspend fun saveScreenshotChatImport(
                 )
             )
         }
-        ImportSaveResult(insertedCount, false)
+        ImportSaveResult(insertedCount, false, conversationKey)
         }
     }
 }
@@ -2042,7 +2065,7 @@ private suspend fun saveWhatsAppImport(
         )
         // Recompute from the complete deduplicated archive, not from this export's arrival time.
         archive.refreshConversationMessageBounds(conversationKey)
-        ImportSaveResult(newlyInserted, false)
+        ImportSaveResult(newlyInserted, false, conversationKey)
     }
         }
     }
