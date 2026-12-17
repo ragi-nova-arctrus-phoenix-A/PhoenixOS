@@ -119,6 +119,11 @@ internal fun LocalAiHomeScreen(
     var replyRequestInProgress by remember { mutableStateOf(false) }
     var replyContextRevision by remember { mutableStateOf(0) }
     var generatedForRevision by remember { mutableStateOf(-1) }
+    var chatMessages by remember { mutableStateOf<List<LocalAiChatMessage>>(emptyList()) }
+    var chatInput by rememberSaveable { mutableStateOf("") }
+    var chatContextRevision by remember { mutableIntStateOf(-1) }
+    var chatSending by remember { mutableStateOf(false) }
+
     val setupProgress = localAiSetupProgress(
         conversationCount = conversations.size,
         peopleCount = contacts.size,
@@ -210,44 +215,6 @@ internal fun LocalAiHomeScreen(
             workspaceLoading = false
         }
     }
-    LaunchedEffect(contextBundle, localModelState.ready, localModelState.generating, replyContextRevision) {
-        val bundle = contextBundle ?: return@LaunchedEffect
-        if (!localModelState.ready || localModelState.generating || replyRequestInProgress ||
-            generatedForRevision == replyContextRevision
-        ) return@LaunchedEffect
-        if (LocalModelPromptBuilder.latestIncomingMessage(bundle.messages) == null) return@LaunchedEffect
-
-        val requestRevision = replyContextRevision
-        replyRequestInProgress = true
-        replyGenerationJob = scope.launch {
-            replyStatus = ""
-            try {
-                localModelRuntime.resetConversation()
-                if (requestRevision != replyContextRevision) return@launch
-                generatedForRevision = requestRevision
-                localModelRuntime.generate(
-                    LocalModelPromptBuilder.buildReplyPrompt(
-                        messages = bundle.messages,
-                        focus = focus,
-                        mediaContext = bundle.mediaContext,
-                        personInsights = bundle.personInsights,
-                        styleProfile = styleProfile,
-                        replyLanguage = replyLanguage
-                    )
-                )
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                replyStatus = error.message ?: "Local generation failed."
-            } finally {
-                if (requestRevision == replyContextRevision) {
-                    replyRequestInProgress = false
-                    replyGenerationJob = null
-                }
-            }
-        }
-    }
-
     LaunchedEffect(initialContactId, contacts) {
         val target = initialContactId?.let { id -> contacts.firstOrNull { it.contactId == id } }
         if (target != null) {
@@ -1019,125 +986,80 @@ internal fun LocalAiHomeScreen(
                             }
                         }
                     }
-                    val latestIncoming = LocalModelPromptBuilder.latestIncomingMessage(bundle.messages)
-                    Button(
-                        onClick = {
-                            replyGenerationJob?.cancel()
-                            val requestRevision = replyContextRevision
-                            generatedForRevision = -1
-                            editedReplyTexts = emptyMap()
-                            replyRequestInProgress = true
-                            replyGenerationJob = scope.launch {
-                                replyStatus = ""
-                                try {
-                                    localModelRuntime.resetConversation()
-                                    if (requestRevision != replyContextRevision) return@launch
-                                    generatedForRevision = requestRevision
-                                    localModelRuntime.generate(LocalModelPromptBuilder.buildReplyPrompt(
-                                        messages = bundle.messages,
-                                        focus = focus,
-                                        mediaContext = bundle.mediaContext,
-                                        personInsights = bundle.personInsights,
-                                        styleProfile = styleProfile,
-                                        replyLanguage = replyLanguage
-                                    ))
-                                } catch (cancelled: CancellationException) {
-                                    throw cancelled
-                                } catch (error: Exception) {
-                                    replyStatus = error.message ?: "Local generation failed."
-                                } finally {
-                                    if (requestRevision == replyContextRevision) {
-                                        replyRequestInProgress = false
-                                        replyGenerationJob = null
+                    Text("CHAT WITH YOUR LOCAL AI", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                    Text("Ask anything about this conversation. PhoenixOS uses the imported history as context, then keeps the discussion going turn by turn.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 440.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (chatMessages.isEmpty()) {
+                            Text(if (localModelState.ready) "Your conversation is ready. Ask a question, request an analysis, or ask for help writing a reply." else "Load your on-device model in Settings to start chatting.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        chatMessages.forEach { message ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.isUser) Arrangement.End else Arrangement.Start) {
+                                Surface(color = if (message.isUser) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(18.dp), modifier = Modifier.widthIn(max = 320.dp)) {
+                                    Text(message.text, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp), style = MaterialTheme.typography.bodyMedium, color = if (message.isUser) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                        if (localModelState.generating || chatSending) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                                Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(18.dp)) {
+                                    Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                                        Text(localModelState.response.ifBlank { "Thinking on your device…" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                             }
-                        },
-                        enabled = latestIncoming != null && localModelState.ready &&
-                            !localModelState.generating && !replyRequestInProgress,
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text(if (replyRequestInProgress || localModelState.generating) "Generating on device…" else "Generate three replies with local AI") }
-                    AnimatedVisibility(visible = replyRequestInProgress || localModelState.generating, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-                        TextButton(
-                            onClick = {
-                                replyGenerationJob?.cancel()
-                                replyGenerationJob = null
-                                replyRequestInProgress = false
-                                generatedForRevision = -1
-                                replyStatus = "Generation cancelled. Incomplete output was discarded."
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Cancel generation") }
-                    }
-                    val localAiDrafts = remember(localModelState.response) { LocalReplyParser.parse(localModelState.response) }
-                    AnimatedVisibility(visible = generatedForRevision == replyContextRevision && localModelState.response.isNotBlank(), enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("LOCAL AI DRAFTS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                                if (localAiDrafts.size == 3) {
-                                    localAiDrafts.forEach { draft ->
-                                        val editedText = editedReplyTexts[draft.style.name] ?: draft.text
-                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Text(draft.style.label.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                                            OutlinedTextField(
-                                                value = editedText,
-                                                onValueChange = { value -> editedReplyTexts = editedReplyTexts + (draft.style.name to value) },
-                                                modifier = Modifier.fillMaxWidth(),
-                                                label = { Text("Edit ${draft.style.label.lowercase()} reply") },
-                                                minLines = 2,
-                                                maxLines = 6
-                                            )
-                                            TextButton(onClick = { clipboardManager.setText(AnnotatedString(editedText)) }, enabled = editedText.isNotBlank()) {
-                                                Text("Copy edited reply")
-                                            }
-                                        }
-                                    }
-                                    TextButton(
-                                        onClick = {
-                                            clipboardManager.setText(AnnotatedString(ReplyDraftCopyFormatter.format(localAiDrafts, editedReplyTexts)))
-                                        },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) { Text("Copy all three alternatives") }
-                                } else if (LocalReplyParser.containsDevanagari(localModelState.response)) {
-                                    Text(
-                                        "The model replied using Devanagari script. PhoenixOS expects English by default or Latin-script Hinglish. Generate the replies again.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                } else {
-                                    Text("The model response did not match the required three-option format. Raw output:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(localModelState.response, style = MaterialTheme.typography.bodyMedium)
-                                }
-                                Text("Generated on this device. Review and edit before using; nothing is sent.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
                         }
                     }
-                    if (replyStatus.isNotBlank()) {
-                        Text(replyStatus, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    replyDrafts.forEach { draft ->
-                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                val editedText = editedReplyTexts[draft.style.name] ?: draft.text
-                                Text(draft.style.label.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                                OutlinedTextField(
-                                    value = editedText,
-                                    onValueChange = { value -> editedReplyTexts = editedReplyTexts + (draft.style.name to value) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    label = { Text("Edit this reply") },
-                                    minLines = 2,
-                                    maxLines = 6
-                                )
-                                TextButton(onClick = { clipboardManager.setText(AnnotatedString(editedText)) }, enabled = editedText.isNotBlank()) { Text("Copy edited reply") }
-                            }
-                        }
-                    }
-                    if (replyDrafts.isNotEmpty()) {
+                    OutlinedTextField(value = chatInput, onValueChange = { chatInput = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Message PhoenixOS") }, placeholder = { Text("Ask about the conversation…") }, minLines = 1, maxLines = 5, enabled = localModelState.ready && !localModelState.generating && !chatSending)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = {
-                            clipboardManager.setText(AnnotatedString(ReplyDraftCopyFormatter.format(replyDrafts, editedReplyTexts)))
-                        }, modifier = Modifier.fillMaxWidth()) { Text("Copy all three alternatives") }
+                            chatMessages = emptyList()
+                            chatContextRevision = -1
+                            chatInput = ""
+                            scope.launch { localModelRuntime.resetConversation() }
+                        }, enabled = chatMessages.isNotEmpty() && !localModelState.generating && !chatSending) { Text("New chat") }
+                        Spacer(Modifier.weight(1f))
+                        Button(onClick = {
+                            val question = chatInput.trim()
+                            if (question.isNotBlank() && localModelState.ready && !chatSending && !localModelState.generating) {
+                                chatInput = ""
+                                chatMessages = chatMessages + LocalAiChatMessage(isUser = true, text = question)
+                                chatSending = true
+                                val firstTurnForContext = chatContextRevision != replyContextRevision
+                                scope.launch {
+                                    try {
+                                        if (firstTurnForContext) {
+                                            localModelRuntime.resetConversation()
+                                            chatContextRevision = replyContextRevision
+                                            localModelRuntime.generate(LocalModelPromptBuilder.buildAssistantContextPrompt(
+                                                messages = bundle.messages,
+                                                userMessage = question,
+                                                focus = focus,
+                                                mediaContext = bundle.mediaContext,
+                                                personInsights = bundle.personInsights,
+                                                styleProfile = styleProfile,
+                                                replyLanguage = replyLanguage
+                                            ))
+                                        } else {
+                                            localModelRuntime.generate(question)
+                                        }
+                                        val answer = localModelRuntime.state.value.response.trim()
+                                        if (answer.isNotBlank()) chatMessages = chatMessages + LocalAiChatMessage(isUser = false, text = answer)
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (error: Exception) {
+                                        chatMessages = chatMessages + LocalAiChatMessage(isUser = false, text = "I couldn't complete that response: " + (error.message ?: "local generation failed"))
+                                    } finally {
+                                        chatSending = false
+                                    }
+                                }
+                            }
+                        }, enabled = chatInput.isNotBlank() && localModelState.ready && !localModelState.generating && !chatSending) { Text("Send") }
                     }
-                    Text("Rule-based fallback drafts, not AI-generated. Edit before using; nothing is sent.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (!localModelState.ready) {
+                        Text("Your chat stays on this device. Import and load a compatible .litertlm model in Settings before messaging the assistant.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    localModelState.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                 }
             }
         }
