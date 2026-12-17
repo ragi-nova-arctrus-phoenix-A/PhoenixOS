@@ -571,7 +571,7 @@ private fun PhoenixOSHome() {
                         painter = painterResource(R.drawable.phoenixos_brand_art),
                         contentDescription = "PhoenixOS phoenix emblem",
                         modifier = Modifier.size(58.dp),
-                        contentScale = ContentScale.Crop
+                        contentScale = ContentScale.Fit
                     )
                     Text("PhoenixOS", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                     Text("Your space", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -610,7 +610,7 @@ private fun PhoenixOSHome() {
                         painter = painterResource(R.drawable.phoenixos_brand_art),
                         contentDescription = "PhoenixOS phoenix emblem",
                         modifier = Modifier.size(34.dp),
-                        contentScale = ContentScale.Crop
+                        contentScale = ContentScale.Fit
                     )
                     Column {
                         AnimatedContent(targetState = selectedSection, label = "Phoenix app section title") { section ->
