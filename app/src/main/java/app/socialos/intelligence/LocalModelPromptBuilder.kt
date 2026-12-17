@@ -31,8 +31,14 @@ object LocalModelPromptBuilder {
         mediaContext: List<MediaContextExcerpt> = emptyList(),
         personInsights: List<PersonInsightPromptContext> = emptyList(),
         styleProfile: CommunicationStyleProfile? = null,
-        replyLanguage: ReplyLanguagePreference = ReplyLanguagePreference.ENGLISH
+        replyLanguage: ReplyLanguagePreference = ReplyLanguagePreference.ENGLISH,
+        allowOutgoingOnlyContext: Boolean = false
     ): String {
+        if (!allowOutgoingOnlyContext) {
+            require(latestIncomingMessage(messages) != null) {
+                "There is no incoming message in this conversation to reply to."
+            }
+        }
         val selected = selectMessagesForPrompt(messages)
         require(selected.isNotEmpty()) { "There are no conversation messages to analyse." }
         val safeFocus = focus.filterNot { it.isISOControl() }.takeCodePoints(MAX_FOCUS_CHARS).trim()
@@ -115,7 +121,7 @@ object LocalModelPromptBuilder {
         styleProfile: CommunicationStyleProfile? = null,
         replyLanguage: ReplyLanguagePreference = ReplyLanguagePreference.ENGLISH
     ): String {
-        val prompt = buildReplyPrompt(messages, focus, mediaContext, personInsights, styleProfile, replyLanguage)
+        val prompt = buildReplyPrompt(messages, focus, mediaContext, personInsights, styleProfile, replyLanguage, allowOutgoingOnlyContext = true)
             .replace("TASK: Suggest three possible replies to the latest incoming message.", "TASK: Be a helpful, thoughtful conversational assistant discussing the imported conversation with the user.")
             .replace("Write all three replies in clear, natural English.", "Use clear, natural English.")
             .replace("Write all three replies in natural, conversational Hinglish using Latin script, comfortably mixing Hindi and English. Do not use Devanagari for the generated replies.", "Use natural conversational Hinglish in Latin script when appropriate. Do not use Devanagari unless the user explicitly requests it.")
