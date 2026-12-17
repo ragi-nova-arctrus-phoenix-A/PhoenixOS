@@ -43,6 +43,7 @@
 - [ ] Purposeful animations and transitions
 - [ ] Reduced-motion support
 - [~] Accessibility and touch-target checks (relationship map now exposes a screen-reader summary and labelled zoom controls; full app-wide audit remains pending)
+- [~] Relationship map visual semantics: remove spokes that visually implied unconfirmed user-to-person relationships; render layout rings, confirmed person-to-person edges only, improve centre text contrast, and explain the distinction to screen readers (regression test added; device verification pending)
 - [ ] Onboarding screens
 - [ ] Clear privacy and permission explanations
 
@@ -157,7 +158,7 @@ This is separate from ordinary reply generation.
 - [x] Analyse emoji usage
 - [x] Analyse abbreviations and informal phrasing
 - [~] Analyse tone and recurring writing habits (recurring measurable signals exist; a dedicated tone model remains pending)
-- [~] Maintain local writing-style profile (local profile comparison is implemented; persistent profile lifecycle remains pending)
+- [~] Maintain a persistent encrypted local writing-style profile snapshot containing aggregate metrics and a versioned one-way fingerprint of approved message IDs; refresh after Approve/Reject/Uncertain/Undo and rebuild when the approved sample set changes (unit and migration regression tests added; verification pending)
 - [x] Analyse TXT chat exports through the supported WhatsApp import/review path
 - [x] Analyse screenshots through the reviewed OCR sample path
 - [x] OCR screenshot text
