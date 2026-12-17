@@ -436,7 +436,7 @@ private fun PhoenixOSHome() {
                 }
                 result.onSuccess { parsed ->
                     preview = parsed
-                    selectedExistingConversationKey = if (parsed.matches.size == 1) parsed.matches.first().conversation.conversationKey else ""
+                    selectedExistingConversationKey = ""
                     selectedSelf = parsed.matches.singleOrNull()?.selfSender.orEmpty()
                     preferredName = parsed.savedIdentityName.orEmpty()
                     importStatus = "Found ${parsed.messages.size} messages and ${parsed.participants.size} participant labels. Nothing has been saved yet."
@@ -990,7 +990,7 @@ private fun PhoenixOSHome() {
                             Text("Participants below were extracted from the selected export. Choose the sender label that represents you.")
                             if (currentPreview.matches.isNotEmpty()) {
                                 Text("Possible existing conversation", style = MaterialTheme.typography.titleSmall)
-                                Text("PhoenixOS compares participant labels and suggests possible matches. A match is never merged automatically; check the details before choosing an existing archive entry.")
+                                Text("PhoenixOS compares participant labels and suggests possible matches. No candidate is preselected: tap an existing archive entry to confirm the merge. If you leave the separate-conversation option selected, this export remains separate.")
                                 Row(
                                     Modifier.fillMaxWidth().selectable(
                                         selected = selectedExistingConversationKey.isBlank(),
