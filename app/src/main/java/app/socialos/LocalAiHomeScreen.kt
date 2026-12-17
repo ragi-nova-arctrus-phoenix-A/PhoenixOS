@@ -1106,7 +1106,7 @@ internal fun LocalAiHomeScreen(
                                 val firstTurnForContext = chatContextRevision != replyContextRevision
                                 scope.launch {
                                     try {
-                                        val conversationKeys = bundle.messages.map { it.conversationKey }.distinct()
+                                        val conversationKeys = if (selectedContact != null) bundle.messages.map { it.conversationKey }.distinct() else conversations.map { it.conversationKey }.distinct()
                                         val retrievedMessages = DatabaseAccess.scope.withAccess {
                                             val db = LocalDatabase.get(context)
                                             LocalMemoryEngine.retrieveRelevantMessages(
