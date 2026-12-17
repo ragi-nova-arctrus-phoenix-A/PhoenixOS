@@ -589,7 +589,6 @@ private fun PhoenixOSHome() {
                         AnimatedContent(targetState = selectedSection, label = "Phoenix app section title") { section ->
                             Text(section, style = MaterialTheme.typography.titleLarge)
                         }
-                        Text(selectedSection, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             },
