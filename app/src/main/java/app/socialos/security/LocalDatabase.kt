@@ -29,6 +29,8 @@ import app.socialos.data.ConversationMemoryEvidence
 import app.socialos.data.ConversationMemorySignal
 import app.socialos.data.WritingStyleReview
 import app.socialos.data.WritingStyleProfileSnapshot
+import app.socialos.data.LocalAiChatSession
+import app.socialos.data.LocalAiChatTurn
 import app.socialos.data.SocialMessage
 import app.socialos.data.SourceImport
 import app.socialos.data.UserIdentity
@@ -58,9 +60,11 @@ import net.sqlcipher.database.SupportFactory
         ConversationMemoryEvidence::class,
         ConversationMemorySignal::class,
         WritingStyleReview::class,
-        WritingStyleProfileSnapshot::class
+        WritingStyleProfileSnapshot::class,
+        LocalAiChatSession::class,
+        LocalAiChatTurn::class
     ],
-    version = 16,
+    version = 17,
     exportSchema = false
 )
 abstract class SocialDatabase : RoomDatabase() {
@@ -421,6 +425,31 @@ object LocalDatabase {
             )""".trimIndent())
         }
     }
+
+    /** Persists assistant turns locally so the user can return to an unfinished conversation. */
+    internal val MIGRATION_16_17 = object : Migration(16, 17) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            database.execSQL("""CREATE TABLE IF NOT EXISTS local_ai_chat_sessions (
+                sessionId TEXT NOT NULL PRIMARY KEY,
+                scopeType TEXT NOT NULL,
+                scopeLabel TEXT NOT NULL,
+                createdAt INTEGER NOT NULL,
+                updatedAt INTEGER NOT NULL
+            )""".trimIndent())
+            database.execSQL("""CREATE TABLE IF NOT EXISTS local_ai_chat_turns (
+                turnId INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                sessionId TEXT NOT NULL,
+                turnIndex INTEGER NOT NULL,
+                isUser INTEGER NOT NULL,
+                content TEXT NOT NULL,
+                createdAt INTEGER NOT NULL,
+                FOREIGN KEY(sessionId) REFERENCES local_ai_chat_sessions(sessionId)
+                    ON UPDATE NO ACTION ON DELETE CASCADE
+            )""".trimIndent())
+            database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_local_ai_chat_turns_sessionId_turnIndex ON local_ai_chat_turns(sessionId, turnIndex)")
+        }
+    }
+
     @Volatile private var instance: SocialDatabase? = null
     @Volatile private var instanceDatabaseName: String? = null
 
@@ -466,7 +495,7 @@ object LocalDatabase {
                 val factory = SupportFactory(passphrase)
                 Room.databaseBuilder(context.applicationContext, SocialDatabase::class.java, databaseName)
                     .openHelperFactory(factory)
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17)
                     .build()
                     .also {
                         instanceDatabaseName = databaseName
