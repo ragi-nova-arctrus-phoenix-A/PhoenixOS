@@ -67,6 +67,31 @@ class WhatsAppExportParserTest {
     }
 
     @Test
+    fun extractsUnicodeAndParenthesizedAttachmentFilenames() {
+        val messages = WhatsAppExportParser.parse(
+            "13/12/26, 9:41 pm - Contact A: 旅行照片 (1).jpg (file attached)\n" +
+                "13/12/26, 9:42 pm - Contact B: résumé final.pdf (file attached)"
+        )
+
+        assertEquals(listOf("旅行照片 (1).jpg"), messages[0].attachmentFileNames)
+        assertEquals(listOf("résumé final.pdf"), messages[1].attachmentFileNames)
+    }
+
+    @Test
+    fun stableMessageIdentityIgnoresOnlyExplicitAttachmentFilenames() {
+        val first = "Look at this IMG-01.jpg (file attached)"
+        val renamed = "Look at this IMG-99.jpg (file attached)"
+        assertEquals(
+            WhatsAppExportParser.stableMessageBodyForReconciliation(first),
+            WhatsAppExportParser.stableMessageBodyForReconciliation(renamed)
+        )
+        assertEquals(
+            "I sent a photo yesterday",
+            WhatsAppExportParser.stableMessageBodyForReconciliation("I sent a photo yesterday")
+        )
+    }
+
+    @Test
     fun doesNotTreatOrdinaryTextAsAnAttachment() {
         val messages = WhatsAppExportParser.parse(
             "13/12/26, 9:41 pm - Contact A: I sent a photo yesterday"

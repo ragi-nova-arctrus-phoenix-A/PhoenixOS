@@ -1,5 +1,6 @@
 package app.socialos.connectors.whatsapp
 
+import java.text.Normalizer
 import java.text.ParsePosition
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -85,12 +86,21 @@ object WhatsAppExportParser {
     }
 
     private val attachedFilePattern = Regex(
-        """([A-Za-z0-9][A-Za-z0-9._ -]{0,179}[.](?:jpe?g|png|webp|gif|mp4|mov|3gp|m4a|mp3|opus|ogg|wav|aac|pdf|docx?|xlsx?|txt|csv|md|json))[ ]*[(]file attached[)]""",
+        """([\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N}._ ()-]{0,179}[.](?:jpe?g|png|webp|gif|mp4|mov|3gp|m4a|mp3|opus|ogg|wav|aac|pdf|docx?|xlsx?|txt|csv|md|json))[ ]*[(]file attached[)]""",
         RegexOption.IGNORE_CASE
     )
 
-    private fun extractAttachmentFileNames(body: String): List<String> =
-        attachedFilePattern.findAll(body).map { it.groupValues[1].trim() }.distinct().toList()
+    /** Stable message identity across exports that rename only the attached file. */
+    internal fun stableMessageBodyForReconciliation(body: String): String =
+        attachedFilePattern.replace(Normalizer.normalize(body, Normalizer.Form.NFKC), "[attachment]")
+
+    private fun extractAttachmentFileNames(body: String): List<String> {
+        val searchable = Normalizer.normalize(body, Normalizer.Form.NFKC)
+        return attachedFilePattern.findAll(searchable)
+            .map { it.groupValues[1].trim() }
+            .distinct()
+            .toList()
+    }
 
     private fun parseTimestamp(value: String): Long? {
         val cleaned = value.trim().replace(Regex("\\s+"), " ")

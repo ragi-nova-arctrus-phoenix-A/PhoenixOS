@@ -57,6 +57,7 @@ import app.socialos.intelligence.CommunicationStyleProfile
 import app.socialos.intelligence.WritingStyleDeviation
 import app.socialos.intelligence.WritingStyleDeviationAnalyzer
 import app.socialos.intelligence.WritingStyleSampleParser
+import app.socialos.intelligence.WritingStyleProfileSnapshotStore
 import app.socialos.intelligence.LocalModelProviderRegistry
 import app.socialos.intelligence.LocalModelRuntimeAdapter
 import app.socialos.intelligence.ScreenshotChatParser
@@ -241,9 +242,12 @@ private fun PhoenixOSHome() {
                     styleReviewCandidates = styleReviewCandidates.filterNot { it.id == message.id }
                 }
                 styleReviewRecent = refreshed.recent
-                styleProfile = withContext(Dispatchers.Default) {
+                val refreshedProfile = withContext(Dispatchers.Default) {
                     CommunicationStyleAnalyzer.analyze(refreshed.trustedMessages)
                 }
+                val snapshotSaved = persistWritingStyleProfileSnapshot(context, refreshed.trustedMessages, refreshedProfile)
+                styleProfile = refreshedProfile
+                if (!snapshotSaved) styleReviewActionStatus = "Decision saved; the local profile snapshot will rebuild on the next refresh."
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -293,9 +297,11 @@ private fun PhoenixOSHome() {
                 )
             }
             styleScanConversations = profileData.conversations
-            styleProfile = withContext(Dispatchers.Default) {
+            val loadedProfile = withContext(Dispatchers.Default) {
                 CommunicationStyleAnalyzer.analyze(profileData.styleMessages)
             }
+            persistWritingStyleProfileSnapshot(context, profileData.styleMessages, loadedProfile)
+            styleProfile = loadedProfile
             val firstPage = profileData.firstPage
             styleReviewCandidates = firstPage.take(20)
             val cursor = styleReviewCandidates.lastOrNull()
@@ -1820,6 +1826,9 @@ private suspend fun saveWhatsAppImport(
 
         var newlyInserted = 0
         val messageDao = db.messageDao()
+        // A one-to-one claim set prevents two same-minute, same-sender messages with
+        // identical captions but different filenames from collapsing into one row.
+        val claimedReconciliationMessageIds = mutableSetOf<Long>()
         preview.messages.forEach { message ->
             val row = SocialMessage(
                 platform = "WhatsApp",
@@ -1829,15 +1838,39 @@ private suspend fun saveWhatsAppImport(
                 conversationKey = conversationKey,
                 isOutgoing = message.sender == selectedSelf
             )
-            val insertedId = messageDao.insert(row)
-            val messageId = if (insertedId == -1L) {
-                messageDao.findId(conversationKey, message.timestampMillis, message.sender, message.body)
-            } else {
-                newlyInserted++
-                insertedId
+            val stableBody = WhatsAppExportParser.stableMessageBodyForReconciliation(message.body)
+            val existingReconciliationCandidate = messageDao.messagesAtTimestampBySender(
+                conversationKey, message.timestampMillis, message.sender
+            ).asSequence()
+                .filter { it.id !in claimedReconciliationMessageIds }
+                .filter { existing ->
+                    WhatsAppExportParser.stableMessageBodyForReconciliation(existing.body) == stableBody
+                }
+                .minByOrNull { it.id }
+            // Existing message bodies stay immutable so previously built local indexes remain valid.
+            val insertedId = if (existingReconciliationCandidate != null) -1L else messageDao.insert(row)
+            val messageId = when {
+                existingReconciliationCandidate != null -> existingReconciliationCandidate.id
+                insertedId == -1L -> messageDao.findId(conversationKey, message.timestampMillis, message.sender, message.body)
+                else -> {
+                    newlyInserted++
+                    insertedId
+                }
             }
+            messageId?.let(claimedReconciliationMessageIds::add)
             if (messageId != null) {
                 archive.linkMessageSource(MessageSource(messageId, importId))
+                val previousAttachments = archive.attachmentsForMessage(messageId)
+                val previousAttachmentsByName = previousAttachments.mapNotNull { attachment ->
+                    attachment.fileName?.let { it to attachment }
+                }.toMap()
+                val currentAttachmentNames = message.attachmentFileNames.toSet()
+                previousAttachments
+                    .filter { it.fileName == null || it.fileName !in currentAttachmentNames }
+                    .forEach { stale ->
+                        // Remove only obsolete filename pointers; unchanged media keeps its completed analysis.
+                        archive.deleteArchivedAttachment(stale.attachmentId)
+                    }
                 message.attachmentFileNames.forEach { fileName ->
                     val extension = fileName.substringAfterLast('.', "").lowercase()
                     val mimeType = when (extension) {
@@ -1862,6 +1895,9 @@ private suspend fun saveWhatsAppImport(
                         "json" -> "application/json"
                         else -> "application/octet-stream"
                     }
+                    val existingAttachment = previousAttachmentsByName[fileName]
+                    val zipMatch = mediaZipMatches[fileName]
+                    val selectedZipHasMatch = mediaZipUri != null && zipMatch != null
                     archive.saveArchivedAttachment(
                         ArchivedAttachment(
                             attachmentId = sha256("$messageId|$fileName"),
@@ -1875,8 +1911,8 @@ private suspend fun saveWhatsAppImport(
                             durationMillis = null,
                             width = null,
                             height = null,
-                            sourceUri = if (mediaZipMatches[fileName] is MediaZipMatch.Available) mediaZipUri else null,
-                            analysisState = when (mediaZipMatches[fileName]) {
+                            sourceUri = if (zipMatch is MediaZipMatch.Available && mediaZipUri != null) mediaZipUri else existingAttachment?.sourceUri,
+                            analysisState = if (existingAttachment != null && !selectedZipHasMatch) existingAttachment.analysisState else when (zipMatch) {
                                 is MediaZipMatch.Available -> if (mediaZipUri != null) "matched_zip_pending" else "matched_zip_access_not_persisted"
                                 MediaZipMatch.Ambiguous -> "ambiguous_zip_match"
                                 is MediaZipMatch.Rejected -> "rejected_zip_entry"
@@ -1899,6 +1935,8 @@ private suspend fun saveWhatsAppImport(
                 )
             }
         )
+        // Recompute from the complete deduplicated archive, not from this export's arrival time.
+        archive.refreshConversationMessageBounds(conversationKey)
         ImportSaveResult(newlyInserted, false)
     }
         }
@@ -1916,25 +1954,14 @@ private suspend fun persistStyleReviewDecision(
     decision: String?
 ): StyleReviewMutationResult = DatabaseAccess.scope.withAccess {
     val dao = LocalDatabase.get(context).messageDao()
-    if (decision == null) {
-        dao.clearWritingStyleReview(messageId)
-        StyleReviewMutationResult(
-            recent = dao.recentlyReviewedOutgoingForStyleReview(),
-            trustedMessages = dao.trustedOutgoingForStyleAnalysis(),
-            unreviewedPage = dao.firstUnreviewedOutgoingStyleReviewPage()
-        )
-    } else {
-        require(decision in setOf("approved", "rejected", "uncertain")) {
-            "Unsupported writing-style review decision."
-        }
-        dao.saveWritingStyleReview(
-            WritingStyleReview(messageId, decision, System.currentTimeMillis())
-        )
-        StyleReviewMutationResult(
-            recent = dao.recentlyReviewedOutgoingForStyleReview(),
-            trustedMessages = dao.trustedOutgoingForStyleAnalysis()
-        )
-    }
+    val trustedMessages = dao.updateWritingStyleReviewAndLoadTrustedBaseline(
+        messageId, decision, System.currentTimeMillis()
+    )
+    StyleReviewMutationResult(
+        recent = dao.recentlyReviewedOutgoingForStyleReview(),
+        trustedMessages = trustedMessages,
+        unreviewedPage = if (decision == null) dao.firstUnreviewedOutgoingStyleReviewPage() else null
+    )
 }
 
 private data class CommunicationProfileLoadData(
@@ -1946,14 +1973,33 @@ private data class CommunicationProfileLoadData(
 )
 
 private suspend fun analyzeTrustedCommunicationStyle(context: Context): CommunicationStyleProfile {
-    val messages = DatabaseAccess.scope.withAccess {
+    val (messages, savedSnapshot) = DatabaseAccess.scope.withAccess {
         val database = LocalDatabase.get(context)
         database.openHelper.writableDatabase
-        database.messageDao().trustedOutgoingForStyleAnalysis()
+        val dao = database.messageDao()
+        dao.trustedOutgoingForStyleAnalysis() to dao.writingStyleProfileSnapshot()
     }
-    return withContext(Dispatchers.Default) {
+    if (WritingStyleProfileSnapshotStore.isCurrent(savedSnapshot, messages)) {
+        return WritingStyleProfileSnapshotStore.toProfile(savedSnapshot!!)
+    }
+    val profile = withContext(Dispatchers.Default) {
         CommunicationStyleAnalyzer.analyze(messages)
     }
+    persistWritingStyleProfileSnapshot(context, messages, profile)
+    return profile
+}
+
+private suspend fun persistWritingStyleProfileSnapshot(
+    context: Context,
+    approvedMessages: List<SocialMessage>,
+    profile: CommunicationStyleProfile
+): Boolean {
+    val snapshot = WritingStyleProfileSnapshotStore.create(profile, approvedMessages, System.currentTimeMillis())
+    return runCatching {
+        DatabaseAccess.scope.withAccess {
+            LocalDatabase.get(context).messageDao().saveWritingStyleProfileSnapshot(snapshot)
+        }
+    }.isSuccess
 }
 
 private fun normalizeParticipantLabel(value: String): String =
