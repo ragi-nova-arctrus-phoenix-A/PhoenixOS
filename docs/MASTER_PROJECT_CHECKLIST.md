@@ -253,7 +253,7 @@ This is separate from ordinary reply generation.
 - [x] Snapshot import
 - [x] Duplicate-safe import foundation
 - [x] Participant identification
-- [~] ZIP media matching foundation (PR #178 adds Unicode and parenthesized attachment filename recognition; PR #179 adds NFC canonical-equivalence matching; follow-up PR caps attachment references at 64 per message and 10,000 per export; verification pending)
+- [~] ZIP media matching foundation (PR #178 adds Unicode and parenthesized attachment filename recognition; PR #179 adds NFC canonical-equivalence matching; PR #181 caps attachment references at 64 per message and 10,000 per export; follow-up PR normalizes Windows-style ZIP path separators before basename matching; verification pending)
 - [ ] More robust incremental import
 - [ ] Matching conversations despite changed export filenames
 - [ ] Ongoing personal-account sync investigation
