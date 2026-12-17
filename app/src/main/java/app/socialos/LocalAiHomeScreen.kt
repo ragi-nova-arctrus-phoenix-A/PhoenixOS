@@ -221,18 +221,39 @@ internal fun LocalAiHomeScreen(
         chatGenerationJob = scope.launch {
             try {
                 localModelRuntime.resetConversation()
+                val relationshipHistory = DatabaseAccess.scope.withAccess {
+                    val db = LocalDatabase.get(context)
+                    val linkedKeys = db.archiveDao().linkedParticipants()
+                        .filter { it.contactId == person.contactId }
+                        .map { it.conversationKey }
+                    LocalMemoryEngine.retrieveRelevantMessages(
+                        archiveDao = db.archiveDao(),
+                        messageDao = db.messageDao(),
+                        conversationKeys = (bundle.messages.map { it.conversationKey } + linkedKeys).distinct(),
+                        query = "plans promises commitments decisions dates reminders preferences milestones",
+                        maxMessages = 24
+                    )
+                }
                 val briefingContext = LocalContextEngine.build(
-                    bundle.messages,
+                    bundle.messages + relationshipHistory,
                     "important plans, shared topics, communication preferences and recent changes",
-                    maxMessages = 24,
-                    maxCharacters = 6_000
+                    maxMessages = 32,
+                    maxCharacters = 8_000
                 )
+                val briefingMedia = if (relationshipHistory.isEmpty()) bundle.mediaContext else {
+                    val mediaRows = DatabaseAccess.scope.withAccess {
+                        LocalDatabase.get(context).archiveDao().mediaContextForMessages(relationshipHistory.map { it.id })
+                    }
+                    (bundle.mediaContext + mediaRows.map {
+                        MediaContextExcerpt(it.senderLabel, it.mimeType, it.category, it.description, it.transcript)
+                    }).distinctBy { listOf(it.senderLabel, it.mimeType, it.category, it.description, it.transcript).joinToString("|") }.take(6)
+                }
                 localModelRuntime.generate(
                     LocalModelPromptBuilder.buildAssistantContextPrompt(
                         messages = briefingContext.messages,
                         userMessage = "Give me a short, kind, practical overview of my conversations with ${person.displayName}. Organise what we usually talk about, any clearly evidenced plans or promises that may need follow-up, and any explicit communication preferences. Separate confirmed facts from uncertain possibilities. Do not guess their feelings or intentions. End with at most two useful next steps, and say when there is not enough evidence.",
                         focus = "people relationship overview and useful follow-ups",
-                        mediaContext = bundle.mediaContext,
+                        mediaContext = briefingMedia,
                         personInsights = bundle.personInsights,
                         styleProfile = styleProfile,
                         replyLanguage = replyLanguage
