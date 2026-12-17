@@ -55,11 +55,7 @@ object MetaMessageExportParser {
             // Do not coerce arrays, objects or numbers into message text or sender identities.
             val sender = (record.opt("sender_name") as? String)?.trim().orEmpty()
             val body = (record.opt("content") as? String)?.trim().orEmpty()
-            val timestamp = when (val rawTimestamp = record.opt("timestamp_ms")) {
-                is Number -> rawTimestamp.toLong()
-                is String -> rawTimestamp.toLongOrNull() ?: -1L
-                else -> -1L
-            }
+            val timestamp = parseTimestampMillis(record.opt("timestamp_ms")) ?: -1L
             val unsent = record.opt("is_unsent") == true
             if (unsent || sender.isBlank() || body.isBlank() || timestamp <= 0L || body.length > MAX_BODY_LENGTH) {
                 skipped++
@@ -82,5 +78,18 @@ object MetaMessageExportParser {
             messages = messages.distinctBy { Triple(it.timestampMillis, it.sender, it.body) }.sortedBy { it.timestampMillis },
             skippedRecordCount = skipped
         )
+    }
+
+    /**
+     * Accept only exact integral epoch-millisecond values. Number.toLong() silently
+     * truncates fractional JSON numbers, which can turn malformed export data into
+     * apparently valid message timestamps.
+     */
+    private fun parseTimestampMillis(value: Any?): Long? = when (value) {
+        is Number -> runCatching {
+            java.math.BigDecimal(value.toString()).longValueExact()
+        }.getOrNull()
+        is String -> value.toLongOrNull()
+        else -> null
     }
 }
