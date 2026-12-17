@@ -158,4 +158,52 @@ class ContactImportSourcesDaoTest {
             context.deleteDatabase(databaseName)
         }
     }
+    @Test
+    fun explicitlyLinkedSelfAliasNeverAppearsAsAContactOrOtherPersonLink() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val databaseName = "self-identity-filter-${UUID.randomUUID()}.db"
+        var openedDatabase: app.socialos.security.SocialDatabase? = null
+        try {
+            val db = DatabaseAccess.scope.withAccess {
+                LocalDatabase.get(context, databaseName).also {
+                    openedDatabase = it
+                    it.openHelper.writableDatabase
+                }
+            }
+            val archive = db.archiveDao()
+            DatabaseAccess.scope.withAccess {
+                archive.createContact(ContactIdentity("self-contact", "My Name", 1L, 1L))
+                archive.createContact(ContactIdentity("friend-contact", "Asha", 1L, 1L))
+                archive.upsertConversation("self-filter-chat", "WhatsApp", "Group chat", 1L, 1L)
+                archive.saveAliases(
+                    listOf(
+                        ParticipantAlias("self-filter-chat", "Me", true, 2L),
+                        ParticipantAlias("self-filter-chat", "Asha", false, 2L)
+                    )
+                )
+                archive.confirmParticipantContactLink(
+                    ParticipantContactLink("self-filter-chat", "Me", "self-contact", 2L)
+                )
+                archive.confirmParticipantContactLink(
+                    ParticipantContactLink("self-filter-chat", "Asha", "friend-contact", 2L)
+                )
+            }
+
+            assertEquals(listOf("friend-contact"), DatabaseAccess.scope.withAccess {
+                archive.contacts().map { it.contactId }
+            })
+            assertEquals(listOf("friend-contact"), DatabaseAccess.scope.withAccess {
+                archive.linkedParticipants().map { it.contactId }.distinct()
+            })
+            assertTrue(DatabaseAccess.scope.withAccess {
+                archive.participantCandidates().none { it.senderLabel == "Me" }
+            })
+        } finally {
+            if (openedDatabase != null) {
+                DatabaseAccess.scope.withMaintenance { LocalDatabase.closeForMaintenance() }
+            }
+            context.deleteDatabase(databaseName)
+        }
+    }
+
 }
