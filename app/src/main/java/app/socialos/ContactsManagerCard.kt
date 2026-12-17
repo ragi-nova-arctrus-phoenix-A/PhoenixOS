@@ -1191,6 +1191,12 @@ internal fun ContactsManagerCard(
                     HorizontalDivider()
                     Text("Local AI memory and evidence", style = MaterialTheme.typography.titleSmall)
                     Text("Local AI refreshes this card from linked conversations with evidence-backed topics, preferences, plans and milestones. Every observation links to source messages; changed claims wait for your review and confirmed corrections stay protected.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ProfileStat("Observations", profileInsights.size.toString(), Modifier.weight(1f))
+                        ProfileStat("Evidence", profileEvidence.values.sumOf { it.size }.toString(), Modifier.weight(1f))
+                        ProfileStat("Pending review", pendingProfileUpdates.size.toString(), Modifier.weight(1f))
+                    }
+                    Text("Evidence is kept separate from your corrections. Review source messages before relying on an observation.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Button(
                         onClick = {
                             scope.launch {
