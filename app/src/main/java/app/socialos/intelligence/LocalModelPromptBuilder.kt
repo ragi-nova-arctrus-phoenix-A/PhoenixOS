@@ -121,7 +121,7 @@ object LocalModelPromptBuilder {
             appendLine("Use only repeated, directly supported information. Do not infer personality, feelings, motives, diagnoses, protected traits, identity, or relationship status.")
             appendLine("Do not turn a single mention, joke, hypothetical, question, quote, or forwarded message into a fact.")
             appendLine("A candidate needs at least three distinct supporting incoming message IDs. Do not include outgoing messages.")
-            appendLine("Allowed categories: Recurring topic, Preference, Plan or commitment, Milestone.")
+            appendLine("Allowed categories: Preference, Plan or commitment, Milestone. Recurring topics are already maintained by the deterministic People memory index.")
             appendLine("Return only plain text lines in this exact format:")
             appendLine("CATEGORY | short factual observation | message_ids=123,124,125")
             appendLine("Do not invent IDs. If nothing meets the evidence threshold, return exactly: NO_UPDATES")
