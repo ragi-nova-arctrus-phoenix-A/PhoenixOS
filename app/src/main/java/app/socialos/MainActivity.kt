@@ -1507,7 +1507,7 @@ private fun PhoenixOSHome() {
                 LocalModelSettingsCard(localModelRuntime)
             }
             if (selectedSection == "Settings") item {
-                StorageMaintenanceCard()
+                StorageMaintenanceCard(localModelRuntime)
             }
             if (selectedSection == "Settings") item {
                 PersonContextSettingsCard()
