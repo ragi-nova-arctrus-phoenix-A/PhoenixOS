@@ -188,8 +188,8 @@ object LocalModelPromptBuilder {
         val selected = selectMessagesForPrompt(messages).takeLast(MAX_MESSAGES)
         val transcript = priorChatTurns.takeLast(4)
         return buildString {
-            appendLine("TASK: Answer the user's actual question as a capable, context-aware assistant. Be direct, specific, useful and conversational; do not behave like a reply-draft generator unless asked to draft a reply.")
-            appendLine("Answer in clear natural English by default. Understand English, Hindi and Hinglish, including transliterated Hindi. Answer the question first, then explain briefly. Use the full supplied evidence, compare sources when asked, and connect related events across conversations. Never invent facts, motives or private thoughts. Distinguish user-confirmed notes from uncertain observations. Do not say context is insufficient merely because evidence is old or spread across chats; say exactly what evidence exists and what is genuinely unknown.")
+            appendLine("TASK: Answer the user directly, specifically and conversationally. Draft replies only when explicitly requested.")
+            appendLine("Use clear English; understand Hindi and Hinglish. Answer first, then explain. Ground claims in supplied archive evidence and compare people or sources when asked. Never invent facts, motives or feelings. Separate user-confirmed notes from uncertain observations. Older and cross-chat evidence still counts; explain what is known and what remains unknown.")
             appendLine("USER MESSAGE: $safeQuestion")
             if (transcript.isNotEmpty()) {
                 appendLine("PRIOR ASSISTANT CONVERSATION (context only)")
