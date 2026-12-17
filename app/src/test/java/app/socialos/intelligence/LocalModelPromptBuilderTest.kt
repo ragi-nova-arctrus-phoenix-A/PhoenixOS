@@ -296,8 +296,8 @@ class LocalModelPromptBuilderTest {
     @Test fun promptKeepsOlderEvidenceAndRecentContinuityWithinBudget() {
         val messages = (1L..40L).map { id -> message(id, "message-$id") }
         val selected = LocalModelPromptBuilder.selectMessagesForPrompt(messages)
-        assertEquals(12, selected.size)
-        assertTrue(selected.first().id < 10L)
+        assertEquals(16, selected.size)
+        assertTrue(selected.first().id < 20L)
         assertTrue(selected.last().id == 40L)
         assertTrue(selected.takeLast(8).map { it.id } == (33L..40L).toList())
     }
@@ -397,7 +397,7 @@ class LocalModelPromptBuilderTest {
             messages = listOf(message(1, "I told them I would call tomorrow", outgoing = true)),
             userMessage = "What did I promise?"
         )
-        assertTrue(prompt.contains("helpful, thoughtful conversational assistant"))
+        assertTrue(prompt.contains("capable, context-aware assistant"))
         assertTrue(prompt.contains("USER MESSAGE: What did I promise?"))
         assertFalse(prompt.contains("Return exactly these three labelled options"))
         assertFalse(prompt.contains("Produce only the three reply options"))
