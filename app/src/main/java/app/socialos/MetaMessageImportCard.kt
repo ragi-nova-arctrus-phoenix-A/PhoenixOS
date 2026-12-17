@@ -55,7 +55,7 @@ import java.security.MessageDigest
 import java.util.UUID
 
 @Composable
-internal fun MetaMessageImportCard(onImportComplete: suspend (String) -> Unit = {}) {
+internal fun MetaMessageImportCard(onImportComplete: (String) -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var platform by remember { mutableStateOf("Instagram") }
@@ -71,7 +71,6 @@ internal fun MetaMessageImportCard(onImportComplete: suspend (String) -> Unit = 
             var failedFiles = 0
             var skippedRecords = 0
             val failures = mutableListOf<String>()
-            val analysisFailures = mutableListOf<String>()
             try {
                 uris.forEachIndexed { index, uri ->
                     status = "Importing file ${index + 1} of ${uris.size}…"
@@ -129,13 +128,7 @@ internal fun MetaMessageImportCard(onImportComplete: suspend (String) -> Unit = 
                             importedThreads += saved.importedThreads
                             if (saved.importedThreads == 0) duplicateFiles++
                             if (saved.importedThreads > 0) {
-                                try {
-                                    onImportComplete(saved.conversationKey)
-                                } catch (cancelled: CancellationException) {
-                                    throw cancelled
-                                } catch (error: Exception) {
-                                    analysisFailures += "People analysis will retry when the profile is opened: ${error.message ?: "local analysis unavailable"}"
-                                }
+                                onImportComplete(saved.conversationKey)
                             }
                             skippedRecords += parsed.skippedRecordCount
                         }
@@ -150,8 +143,7 @@ internal fun MetaMessageImportCard(onImportComplete: suspend (String) -> Unit = 
                 val duplicates = if (duplicateFiles > 0) " $duplicateFiles already-imported/duplicate file(s) ignored." else ""
                 val skipped = if (skippedRecords > 0) " $skippedRecords unsupported or incomplete record(s) skipped." else ""
                 val failed = if (failedFiles > 0) " $failedFiles file(s) could not be imported: ${failures.take(2).joinToString("; ")}" else ""
-                val analysis = if (analysisFailures.isNotEmpty()) " ${analysisFailures.take(2).joinToString("; ")}" else ""
-                status = summary + duplicates + skipped + failed + analysis + " Attachments remain unimported."
+                status = summary + duplicates + skipped + failed + " Local People analysis was scheduled for linked conversations. Attachments remain unimported."
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } finally {
