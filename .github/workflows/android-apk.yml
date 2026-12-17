@@ -22,7 +22,7 @@ jobs:
     steps:
       - name: Check out merged main
         uses: actions/checkout@v4
-      - name: Verify adaptive launcher icon stays inside the mask-safe area
+      - name: Verify installed launcher icon asset and adaptive mask-safe scaling
         run: |
           test -s app/src/main/res/drawable/phoenix_icon_foreground.xml
           grep -Fq 'android:scaleX="0.72"' app/src/main/res/drawable/phoenix_icon_foreground.xml
