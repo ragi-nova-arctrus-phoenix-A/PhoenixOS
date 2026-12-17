@@ -453,7 +453,7 @@ object LocalDatabase {
     @Volatile private var instance: SocialDatabase? = null
     @Volatile private var instanceDatabaseName: String? = null
 
-    private const val DATABASE_NAME = "phoenixos.db"
+    internal const val DATABASE_NAME = "phoenixos.db"
 
     /**
      * Closes the process-wide Room instance while the exclusive process-wide maintenance
