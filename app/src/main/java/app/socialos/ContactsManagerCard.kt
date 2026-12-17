@@ -1104,21 +1104,10 @@ internal fun ContactsManagerCard(
                                         val db = LocalDatabase.get(context)
                                         val archive = db.archiveDao()
                                         drafts.forEach { draft ->
-                                            val existing = archive.personInsight(draft.insight.insightId)
-                                            if (existing == null || (existing.status == "active" && existing.origin != "user_confirmed")) {
-                                                archive.savePersonInsight(draft.insight.copy(status = "active", origin = "observed", createdAt = existing?.createdAt ?: now))
-                                                archive.deleteEvidenceForInsight(draft.insight.insightId)
-                                                draft.evidence.forEach { archive.addPersonInsightEvidence(it) }
-                                            } else if (existing.status == "active" && existing.origin == "user_confirmed") {
-                                                val oldEvidence = archive.evidenceForInsight(draft.insight.insightId)
-                                                val priorProposal = archive.pendingUpdateForInsight(draft.insight.insightId)
-                                                val newFingerprint = PersonInsightUpdatePolicy.fingerprint(draft.evidence.map { it.messageId })
-                                                if (PersonInsightUpdatePolicy.shouldCreateProposal(oldEvidence.map { it.messageId }, draft.evidence.map { it.messageId }, priorProposal?.fingerprint)) {
-                                                    archive.deletePendingUpdateEvidence(draft.insight.insightId)
-                                                    archive.savePendingPersonInsightUpdate(PendingPersonInsightUpdate(draft.insight.insightId,draft.insight.statement,draft.insight.confidence,newFingerprint,draft.insight.lastObservedAt,"pending"))
-                                                    archive.savePendingPersonInsightUpdateEvidence(draft.evidence.map { PendingPersonInsightUpdateEvidence(it.insightId,it.messageId,it.conversationKey,it.observedAt) })
-                                                }
-                                            }
+                                            archive.rememberObservedPersonInsight(
+                                                draft.insight.copy(status = "active", origin = "observed"),
+                                                draft.evidence
+                                            )
                                         }
                                         val saved = archive.activePersonInsights(person.contactId)
                                         val evidence = saved.associate { it.insightId to archive.evidenceForInsight(it.insightId) }
