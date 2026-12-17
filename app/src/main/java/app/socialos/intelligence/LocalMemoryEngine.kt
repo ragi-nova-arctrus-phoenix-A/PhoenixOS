@@ -97,12 +97,11 @@ object LocalMemoryEngine {
                         contactId, batch, response, now
                     )
                     observations.forEach { draft ->
-                        val previous = modelDrafts[draft.insight.insightId]
-                        val mergedEvidence = (previous?.evidence.orEmpty() + draft.evidence)
-                            .distinctBy { it.messageId }
-                            .sortedBy { it.observedAt }
-                            .takeLast(50)
-                        modelDrafts[draft.insight.insightId] = draft.copy(evidence = mergedEvidence)
+                        modelDrafts[draft.insight.insightId] =
+                            LocalPersonInsightAnalyzer.mergeModelDrafts(
+                                modelDrafts[draft.insight.insightId],
+                                draft
+                            )
                     }
                 }
             }
