@@ -12,6 +12,9 @@ android {
         applicationId = "app.socialos"
         minSdk = 26
         targetSdk = 35
+        // Both supported phones are 64-bit ARM; ship one complete, non-split APK
+        // with only the native ABI they can execute.
+        ndk { abiFilters += "arm64-v8a" }
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
