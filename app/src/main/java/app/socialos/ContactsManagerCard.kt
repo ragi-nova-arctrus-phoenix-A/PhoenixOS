@@ -981,7 +981,12 @@ internal fun ContactsManagerCard(
                                 ProfileStat("Questions", "${pattern.personQuestionPercent}%", Modifier.weight(1f))
                                 ProfileStat("Emoji use", "${pattern.personEmojiPercent}%", Modifier.weight(1f))
                             }
-                            Text("These are observable message statistics, not personality, mood, intent or identity conclusions.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ProfileStat("Linked chats", pattern.linkedConversationCount.toString(), Modifier.weight(1f))
+                                ProfileStat("Active days", pattern.personActiveDayCount.toString(), Modifier.weight(1f))
+                                ProfileStat("Longest", "${pattern.longestPersonMessageWords} words", Modifier.weight(1f))
+                            }
+                            Text("Counts use the recent linked-message sample; days are UTC calendar-day buckets. These are observable message statistics, not personality, mood, intent or identity conclusions.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (communicationPatternExamples.isNotEmpty()) {
                                 Text("Recent examples from the linked sender", style = MaterialTheme.typography.labelLarge)
                                 communicationPatternExamples.forEach { example ->
