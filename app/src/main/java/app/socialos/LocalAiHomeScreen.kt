@@ -1050,6 +1050,7 @@ internal fun LocalAiHomeScreen(
                                     } catch (cancelled: CancellationException) {
                                         throw cancelled
                                     } catch (error: Exception) {
+                                        chatContextRevision = -1
                                         chatMessages = chatMessages + LocalAiChatMessage(isUser = false, text = "I couldn't complete that response: " + (error.message ?: "local generation failed"))
                                     } finally {
                                         chatSending = false
