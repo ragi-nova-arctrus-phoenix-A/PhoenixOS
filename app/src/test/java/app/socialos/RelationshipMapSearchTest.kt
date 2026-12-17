@@ -188,7 +188,7 @@ class RelationshipMapSearchTest {
         val links = listOf(link("a", "b"), link("b", "a"), link("b", "c"), link("c", "c"))
 
         val unselected = relationshipMapAccessibilityDescription(people, links, null)
-        assertTrue(unselected.contains("3 people and 2 confirmed connections"))
+        assertTrue(unselected.contains("3 people and 2 confirmed person-to-person connections"))
         assertTrue(unselected.contains("No person is selected."))
         assertTrue(unselected.contains("Select a person list below"))
 
