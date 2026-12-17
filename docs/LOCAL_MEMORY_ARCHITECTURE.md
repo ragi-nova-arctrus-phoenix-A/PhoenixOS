@@ -19,13 +19,14 @@ Message bodies are not copied into the memory index. The evidence rows point bac
 `LocalMemoryEngine` builds on `LocalPersonInsightAnalyzer` for explicitly linked, non-self sender messages. It currently records repeated topic observations across study, work, travel, food, entertainment, sports and technology.
 
 Rules:
-- A topic needs at least three separate authored messages.
-- Per-message analysis is capped at 4,000 characters.
+- People analysis pages through the complete linked incoming-message history using bounded keyset pages; it does not stop at a fixed 1,000-message sample.
+- Deterministic recurring-topic signals and local-model semantic extraction both run over the imported history when the on-device model is loaded.
+- The model is asked to extract recurring topics, explicit preferences, communication preferences, concrete plans/commitments and milestones. It must cite at least three distinct incoming message IDs from the current batch.
+- App-side validation rejects outgoing, unlinked, unknown or insufficient evidence IDs before anything is saved.
 - At most 50 recent evidence references are retained per observation.
-- Every observation keeps exact source message and conversation references.
-- The prompt labels these as observed patterns, not personality traits, feelings, motives or relationship facts.
-
-A user-confirmed correction is authoritative. New evidence or a changed machine observation becomes a pending review proposal. It does not silently replace the active wording. Dismissed observations are not automatically revived.
+- New observations are persisted automatically and immediately become available to the person's card and future assistant prompts; the user does not need to approve each one.
+- Changed machine observations are refreshed automatically with a local history snapshot. User-confirmed corrections remain authoritative and are never overwritten by machine inference.
+- Machine observations remain visibly distinct from user-confirmed facts. They are evidence-backed observations, not diagnoses, personality labels or claims about private feelings or motives.
 
 ## 3. Query-time working memory
 
@@ -34,8 +35,9 @@ Every assistant turn can trigger local retrieval using the user's question:
 2. Identify relevant event-signal types.
 3. Retrieve source-message evidence from the imported conversations (or only the selected person's linked conversations).
 4. Balance retrieval across a bounded set of source conversations.
-5. Merge retrieved evidence with recent continuity and the current conversation context.
-6. Pass a bounded, provenance-labelled prompt to LiteRT-LM.
+5. Attach saved observations for the selected person and other matching people represented in the question or retrieved conversations.
+6. Merge retrieved evidence with recent continuity and the current conversation context.
+7. Pass a bounded, provenance-labelled prompt to LiteRT-LM.
 
 The assistant prompt is bounded to 32 context messages and 8,000 characters during context selection. Follow-up evidence is separately bounded before prompt construction. Media notes are included only when an attachment has already been analysed locally.
 
@@ -49,4 +51,4 @@ The assistant prompt is bounded to 32 context messages and 8,000 characters duri
 
 ## 5. Current limitations
 
-This is an explainable lexical/synonym and event-signal memory system, not semantic vector search. It does not yet generate model-written long-term summaries. People topic analysis currently uses a bounded recent linked-message window during workspace preparation; the archive keyword/event index itself is incremental across the full imported conversation history. Assistant chat transcripts are not yet persisted as separate sessions across app restarts. Device-level performance and reply-quality benchmarks are still required on the Lava Blaze 5G and Poco C75.
+The local model is optional for the semantic People-analysis pass: if no model is loaded, the deterministic recurring-topic analyser still processes the full linked history, and semantic extraction runs when the model is next available. Model extraction is chunked to keep memory and prompt sizes bounded; it is not one giant prompt containing an entire export. Retrieval remains lexical/synonym and event-signal based rather than vector search. Matching across platforms depends on explicit identity links; PhoenixOS must not merge people solely because display names look similar. Device-level performance, analysis completeness and reply-quality benchmarks are still required on the Lava Blaze 5G and Poco C75.
