@@ -66,10 +66,10 @@ interface ArchiveDao {
     if (evidence.isEmpty() || evidence.any { it.insightId != insight.insightId || it.messageId <= 0L || it.conversationKey.isBlank() }) return false
     val existing = personInsight(insight.insightId)
     if (existing != null) {
-        // A user-confirmed correction or dismissed observation is authoritative.
-        if (existing.origin == "user_confirmed" || existing.status != "active") return false
-        if (existing.statement != insight.statement) {
-            // A changed machine observation is queued for review, never silently applied.
+        if (existing.status != "active") return false
+        if (existing.origin == "user_confirmed" || existing.statement != insight.statement) {
+            // New evidence or changed machine observations become review proposals.
+            // The active, user-confirmed wording is never replaced automatically.
             val currentEvidenceIds = evidenceForInsight(insight.insightId).map { it.messageId }
             val proposedEvidenceIds = evidence.map { it.messageId }
             val previousProposal = pendingUpdateForInsight(insight.insightId)
