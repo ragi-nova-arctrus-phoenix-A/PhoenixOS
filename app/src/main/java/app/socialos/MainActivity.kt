@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.font.FontWeight
@@ -601,7 +602,7 @@ private fun PhoenixOSHome() {
                 .background(
                     if (darkMode) Brush.linearGradient(
                         listOf(Color(0xFF171225), Color(0xFF090A0F), Color(0xFF0C1820))
-                    ) else MaterialTheme.colorScheme.background
+                    ) else SolidColor(MaterialTheme.colorScheme.background)
                 )
                 .padding(padding)
                 .padding(20.dp),
