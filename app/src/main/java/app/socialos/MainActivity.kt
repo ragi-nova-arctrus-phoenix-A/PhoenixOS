@@ -498,8 +498,8 @@ private fun PhoenixOSHome() {
         }
     }
 
-    val phoenixDark = darkColorScheme(primary = Color(0xFFFFB84D), onPrimary = Color(0xFF241500), secondary = Color(0xFFFF8057), background = Color(0xFF080D19), surface = Color(0xFF111A2B), surfaceVariant = Color(0xFF1B2740), onSurface = Color(0xFFF2F4FA), onSurfaceVariant = Color(0xFFB4BED1))
-    val phoenixLight = lightColorScheme(primary = Color(0xFF9A5700), secondary = Color(0xFFB64C2C), background = Color(0xFFF5F6FA), surface = Color(0xFFFFFFFF), surfaceVariant = Color(0xFFE8ECF4))
+    val phoenixDark = darkColorScheme(primary = Color(0xFFB58CFF), onPrimary = Color(0xFF21103F), secondary = Color(0xFF72D8F2), onSecondary = Color(0xFF082A35), tertiary = Color(0xFFE18BFF), background = Color(0xFF080A14), surface = Color(0xFF101426), surfaceVariant = Color(0xFF202744), onSurface = Color(0xFFF5F2FF), onSurfaceVariant = Color(0xFFC0C4DA))
+    val phoenixLight = lightColorScheme(primary = Color(0xFF6840B8), onPrimary = Color(0xFFFFFFFF), secondary = Color(0xFF087E9B), tertiary = Color(0xFF9A42B5), background = Color(0xFFF5F2FC), surface = Color(0xFFFFFBFF), surfaceVariant = Color(0xFFEAE3F8))
     MaterialTheme(colorScheme = if (darkMode) phoenixDark else phoenixLight) {
     ModalNavigationDrawer(
         drawerState = drawerState,
@@ -517,7 +517,7 @@ private fun PhoenixOSHome() {
                         contentScale = ContentScale.Crop
                     )
                     Text("PhoenixOS", style = MaterialTheme.typography.headlineSmall)
-                    Text("Private. On-device. Yours.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("People · Conversations · Insights", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 HorizontalDivider()
                 navigationItems.forEach { destination ->
@@ -591,7 +591,7 @@ private fun PhoenixOSHome() {
                         AnimatedContent(targetState = selectedSection, label = "Phoenix app section title") { section ->
                             Text(section, style = MaterialTheme.typography.titleLarge)
                         }
-                        Text("PhoenixOS · private and on-device", style = MaterialTheme.typography.labelSmall)
+                        Text("Your conversations, connected.", style = MaterialTheme.typography.labelSmall)
                     }
                 }
             },
@@ -1511,7 +1511,7 @@ private fun PhoenixOSHome() {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Appearance", style = MaterialTheme.typography.titleMedium)
                         Text("Choose how PhoenixOS should look.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        listOf("system" to "Follow system", "dark" to "Dark", "light" to "Light").forEach { (value, label) ->
+                        listOf("system" to "Follow device", "dark" to "Dark (default)", "light" to "Light").forEach { (value, label) ->
                             Row(
                                 Modifier.fillMaxWidth().selectable(
                                     selected = appearanceMode == value,
