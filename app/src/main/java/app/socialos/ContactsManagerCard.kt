@@ -954,14 +954,33 @@ internal fun ContactsManagerCard(
                             scope.launch {
                                 analysingProfile = true
                                 analysisStatus = "Analysing linked messages on this device…"
+                                var processedMessageCount = 0
                                 val result = runCatching {
                                     val now = System.currentTimeMillis()
-                                    val messages = DatabaseAccess.scope.withAccess {
-                                        LocalDatabase.get(context).archiveDao()
-                                            .incomingMessagesForContactAnalysis(person.contactId, 500)
-                                    }
-                                    // CPU-bound analysis runs after releasing the database lease.
-                                    val drafts = LocalPersonInsightAnalyzer.analyse(person.contactId, messages, now)
+                                    // Read the complete linked-person history in small keyset pages.
+                                    // Each database lease is released before tokenization to keep maintenance
+                                    // operations responsive and avoid retaining the full history in memory.
+                                    val accumulator = LocalPersonInsightAnalyzer.newAccumulator(person.contactId, now)
+                                    var beforeReceivedAt: Long? = null
+                                    var beforeMessageId: Long? = null
+                                    var page: List<SocialMessage>
+                                    do {
+                                        page = DatabaseAccess.scope.withAccess {
+                                            LocalDatabase.get(context).archiveDao()
+                                                .incomingMessagesForContactAnalysisPage(
+                                                    person.contactId, 250, beforeReceivedAt, beforeMessageId
+                                                )
+                                        }
+                                        accumulator.addNewestFirst(page)
+                                        processedMessageCount += page.size
+                                        analysisStatus = "Analysed $processedMessageCount linked messages on this device…"
+                                        page.lastOrNull()?.let { last ->
+                                            beforeReceivedAt = last.receivedAt
+                                            beforeMessageId = last.id
+                                        }
+                                    } while (page.size == 250)
+                                    // Only compact topic counts and up to 50 evidence IDs per topic remain in memory.
+                                    val drafts = accumulator.finish()
                                     DatabaseAccess.scope.withAccess {
                                         val db = LocalDatabase.get(context)
                                         val archive = db.archiveDao()
@@ -1001,7 +1020,7 @@ internal fun ContactsManagerCard(
                                     pendingUpdateEvidence = data.third.third.first
                                     pendingUpdateMessages = data.third.third.second
                                     val evidenceCount = data.second.values.sumOf { it.size }
-                                    analysisStatus = if (data.first.isEmpty()) "No recurring topics met the minimum evidence threshold yet. At least three separate matching messages are required." else "Updated " + data.first.size + " observation(s) from " + evidenceCount + " supporting message(s)." + (if (data.third.second.isNotEmpty()) " · ${data.third.second.size} update(s) await your review." else "")
+                                    analysisStatus = if (data.first.isEmpty()) "Reviewed " + processedMessageCount + " linked messages. No recurring topics met the minimum evidence threshold yet; at least three separate matching messages are required." else "Reviewed " + processedMessageCount + " linked messages; updated " + data.first.size + " observation(s) with " + evidenceCount + " retained evidence message(s)." + (if (data.third.second.isNotEmpty()) " · ${data.third.second.size} update(s) await your review." else "")
                                 }.onFailure { error ->
                                     analysisStatus = error.message ?: "Could not analyse linked messages."
                                 }

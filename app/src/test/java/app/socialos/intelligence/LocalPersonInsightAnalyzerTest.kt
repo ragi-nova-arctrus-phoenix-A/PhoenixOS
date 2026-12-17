@@ -74,4 +74,32 @@ class LocalPersonInsightAnalyzerTest {
   assertEquals((26L..75L).toList(), result.evidence.map { it.messageId })
  }
 
+ @Test fun streamingPagesMatchOneShotAnalysisAcrossCompleteHistory() {
+  val messages = (1L..1_275L).map { id ->
+   msg(id, if (id % 3L == 0L) "trip planned" else if (id % 3L == 1L) "train tomorrow" else "holiday later", chat = "chat-${id % 4L}")
+  }.reversed()
+  val oneShot = LocalPersonInsightAnalyzer.analyse("contact-a", messages, 99_000)
+  val accumulator = LocalPersonInsightAnalyzer.newAccumulator("contact-a", 99_000)
+  messages.chunked(125).forEach(accumulator::addNewestFirst)
+  val streamed = accumulator.finish()
+
+  assertEquals(oneShot.map { it.insight.statement }, streamed.map { it.insight.statement })
+  assertEquals(oneShot.map { it.insight.confidence }, streamed.map { it.insight.confidence })
+  assertEquals(oneShot.map { it.evidence.map { item -> item.messageId } }, streamed.map { it.evidence.map { item -> item.messageId } })
+  assertEquals(1_275, accumulator.processedMessageCount())
+ }
+
+ @Test fun streamingAnalysisBoundsEvidenceToNewestFiftyWithoutHistorySizedDedupState() {
+  val messages = (1L..80L).map { id -> msg(id, "trip planned") }.reversed()
+  val accumulator = LocalPersonInsightAnalyzer.newAccumulator("contact-a", 99_000)
+  accumulator.addNewestFirst(messages.take(40))
+  accumulator.addNewestFirst(messages.drop(40))
+
+  val result = accumulator.finish().single()
+  assertTrue(result.insight.statement.contains("80 separate messages"))
+  assertEquals(50, result.evidence.size)
+  assertEquals((31L..80L).toList(), result.evidence.map { it.messageId })
+  assertEquals(80, accumulator.processedMessageCount())
+ }
+
 }
