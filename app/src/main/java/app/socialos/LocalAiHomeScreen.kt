@@ -189,12 +189,17 @@ internal fun LocalAiHomeScreen(
                 val newest = loaded.first.first()
                 selectedConversation = newest
                 contextStatus = "Building local memory from the imported history…"
-                val memoryIndex = ConversationMemoryIndexer.indexConversation(context, newest.conversationKey) { progress ->
-                    val stage = when (progress.stage) {
-                        ConversationMemoryIndexStage.KEYWORDS -> "Indexing conversation topics"
-                        ConversationMemoryIndexStage.SIGNALS -> "Indexing plans, decisions, preferences and milestones"
+                var indexedThisPass = 0
+                loaded.first.forEachIndexed { index, conversation ->
+                    contextStatus = "Building local memory · conversation ${index + 1}/${loaded.first.size}"
+                    val memoryIndex = ConversationMemoryIndexer.indexConversation(context, conversation.conversationKey) { progress ->
+                        val stage = when (progress.stage) {
+                            ConversationMemoryIndexStage.KEYWORDS -> "Indexing conversation topics"
+                            ConversationMemoryIndexStage.SIGNALS -> "Indexing plans, decisions, preferences and milestones"
+                        }
+                        contextStatus = "${stage} · conversation ${index + 1}/${loaded.first.size} · ${progress.processedMessages} messages"
                     }
-                    contextStatus = "${stage} · ${progress.processedMessages} messages"
+                    indexedThisPass += memoryIndex.processedThisRun
                 }
                 val recent = DatabaseAccess.scope.withAccess {
                     LocalDatabase.get(context).messageDao().contextMessages(newest.conversationKey, 120)
@@ -222,28 +227,26 @@ internal fun LocalAiHomeScreen(
                 }
                 val linkedPeople = loaded.third.filter { it.conversationKey == newest.conversationKey }
                     .distinctBy { it.contactId }
-                val personHistories = DatabaseAccess.scope.withAccess {
-                    val db = LocalDatabase.get(context)
-                    linkedPeople.map { person ->
-                        val senderLabels = loaded.third.filter { it.contactId == person.contactId }
-                            .map { it.senderLabel }.toSet()
-                        val authored = db.messageDao().contextMessagesForContact(person.contactId, 1_000)
+                loaded.third.distinctBy { it.contactId }.forEachIndexed { index, person ->
+                    contextStatus = "Building people memory · person ${index + 1}/${loaded.third.distinctBy { it.contactId }.size}"
+                    val senderLabels = loaded.third.filter { it.contactId == person.contactId }
+                        .map { it.senderLabel }.toSet()
+                    val authored = DatabaseAccess.scope.withAccess {
+                        LocalDatabase.get(context).messageDao()
+                            .contextMessagesForContact(person.contactId, 1_000)
                             .filter { !it.isOutgoing && it.sender in senderLabels }
-                        person to authored
                     }
-                }
-                val memoryDrafts = withContext(Dispatchers.Default) {
-                    personHistories.flatMap { (person, authored) ->
+                    val memoryDrafts = withContext(Dispatchers.Default) {
                         LocalMemoryEngine.analysePerson(person.contactId, authored, System.currentTimeMillis())
                     }
-                }
-                if (memoryDrafts.isNotEmpty()) {
-                    DatabaseAccess.scope.withAccess {
-                        LocalMemoryEngine.persistPersonMemory(
-                            LocalDatabase.get(context).archiveDao(),
-                            memoryDrafts,
-                            personHistories.sumOf { it.second.size }
-                        )
+                    if (memoryDrafts.isNotEmpty()) {
+                        DatabaseAccess.scope.withAccess {
+                            LocalMemoryEngine.persistPersonMemory(
+                                LocalDatabase.get(context).archiveDao(),
+                                memoryDrafts,
+                                authored.count { it.id > 0L }
+                            )
+                        }
                     }
                 }
                 val personMemory = if (linkedPeople.isEmpty()) emptyList() else DatabaseAccess.scope.withAccess {
@@ -266,7 +269,7 @@ internal fun LocalAiHomeScreen(
                 contextStatus = if (prepared.messages.isEmpty()) {
                     "The latest chat has no usable messages yet."
                 } else {
-                    "Latest chat ready · ${memoryIndex.totalIndexed} messages indexed, ${prepared.messages.size} relevant/recent messages prepared for local AI."
+                    "Latest chat ready · ${indexedThisPass} new messages indexed across imported chats, ${prepared.messages.size} relevant/recent messages prepared for local AI."
                 }
             }
         } catch (cancelled: CancellationException) {
