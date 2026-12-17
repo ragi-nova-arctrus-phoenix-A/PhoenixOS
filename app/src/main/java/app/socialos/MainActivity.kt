@@ -604,6 +604,13 @@ private fun PhoenixOSHome() {
                     }
                 }
             }
+            if (selectedSection != "Local AI" && databaseRecoveryError.isBlank()) item {
+                PhoenixSectionHeader(
+                    section = selectedSection,
+                    actionLabel = if (selectedSection == "Conversations") "Import chat" else null,
+                    onAction = { importLauncher.launch(arrayOf("text/plain", "application/octet-stream")) }
+                )
+            }
             if (selectedSection == "Conversations" && databaseRecoveryError.isBlank()) item {
                 ElevatedCard {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
