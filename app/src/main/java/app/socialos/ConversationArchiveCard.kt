@@ -176,6 +176,29 @@ fun ConversationArchiveCard() {
             TextButton(onClick = { newestFirst = !newestFirst }) {
                 Text(if (newestFirst) "Newest first · change order" else "Oldest first · change order")
             }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+            ) {
+                Text(
+                    if (visible.size == conversations.size) "${visible.size} conversations"
+                    else "${visible.size} of ${conversations.size} conversations",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                val hasActiveFilters = search.isNotBlank() || platformFilter != "All" || dateFilter != "All time" || !newestFirst
+                if (hasActiveFilters) {
+                    TextButton(
+                        onClick = {
+                            search = ""
+                            platformFilter = "All"
+                            dateFilter = "All time"
+                            newestFirst = true
+                        }
+                    ) { Text("Reset view") }
+                }
+            }
             AnimatedVisibility(
                 visible = loading,
                 enter = fadeIn() + expandVertically(),
@@ -206,20 +229,7 @@ fun ConversationArchiveCard() {
                     )
                 }
             }
-            if (!loading && visible.isEmpty()) {
-                if (conversations.isNotEmpty()) {
-                    OutlinedButton(
-                        onClick = {
-                            search = ""
-                            platformFilter = "All"
-                            dateFilter = "All time"
-                            newestFirst = true
-                        },
-                        modifier = Modifier.fillMaxWidth().animateContentSize()
-                    ) { Text("Clear all filters") }
-                }
-            } else if (!loading) {
-                Text("${visible.size} conversations", style = MaterialTheme.typography.labelMedium)
+            if (!loading && visible.isNotEmpty()) {
                 visible.forEach { conversation ->
                     TextButton(
                         onClick = {
