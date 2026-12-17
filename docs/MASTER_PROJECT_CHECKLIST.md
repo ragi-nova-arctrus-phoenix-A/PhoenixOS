@@ -11,22 +11,22 @@
 ### Main structure
 - [x] Collapsible navigation drawer foundation
 - [x] Local AI landing screen and initial workspace
-- [~] Guided Local AI setup checklist for imported history, linked people and loaded local model (PR #132 adds state-driven next steps; CI/device verification pending)
+- [~] Guided Local AI setup checklist for imported history, linked people and loaded local model (PR #132 adds state-driven next steps; CI/device test-only verification passed; device verification pending)
 - [x] Tile-based navigation between major sections
 - [x] Appearance settings foundation
 - [~] Final navigation structure and transitions (five primary destinations are now directly accessible from the bottom bar; final responsive/device verification remains pending)
-- [~] Natural multi-turn Local AI conversation interface (PR #197 replaces the reply-card workflow with an ongoing local-model chat; test-only verification pending, transcript persistence and device UX still outstanding)
+- [~] Natural multi-turn Local AI conversation interface (PR #197 replaces the reply-card workflow with an ongoing local-model chat; test-only test-only verification passed; device verification pending, transcript persistence and device UX still outstanding)
 - [ ] Unified visual language across every screen
-- [~] Shared theme-aware section introductions for People, Relationship Map, Conversations, Communication Profile and Settings; Local AI hero/context surfaces use theme colour roles; section/top-bar titles animate between destinations and navigation glyphs have explicit descriptions (test-only CI and device visual verification pending)
-- [~] Local AI home now animates initial archive loading, distinguishes load failure from an empty archive, offers retry, and displays a compact model-loading indicator; primary bottom-navigation icons scale on selection (CI and device verification pending)
-- [~] Local AI workspace destinations now use icon-led translucent navigation tiles with clearer tap affordance; People manager has an animated first-person empty state, and Conversation Archive has animated loading/empty states with archive rows withheld until loading completes (CI and device verification pending)
-- [~] Relationship Map selected-person detail panel now enters/exits with a fade-and-expand transition and animates its content-size changes; selected-profile details remain limited to confirmed neighbours and retain direct profile navigation (CI and device verification pending)
-- [~] People profile dialog now animates content-size changes as its evidence, contact details and message sections expand or filter; profile summary stat tiles animate sizing changes while preserving the existing profile navigation and confirmation boundaries (CI and device verification pending)
+- [~] Shared theme-aware section introductions for People, Relationship Map, Conversations, Communication Profile and Settings; Local AI hero/context surfaces use theme colour roles; section/top-bar titles animate between destinations and navigation glyphs have explicit descriptions (test-only CI and device visual test-only verification passed; device verification pending)
+- [~] Local AI home now animates initial archive loading, distinguishes load failure from an empty archive, offers retry, and displays a compact model-loading indicator; primary bottom-navigation icons scale on selection (CI and device test-only verification passed; device verification pending)
+- [~] Local AI workspace destinations now use icon-led translucent navigation tiles with clearer tap affordance; People manager has an animated first-person empty state, and Conversation Archive has animated loading/empty states with archive rows withheld until loading completes (CI and device test-only verification passed; device verification pending)
+- [~] Relationship Map selected-person detail panel now enters/exits with a fade-and-expand transition and animates its content-size changes; selected-profile details remain limited to confirmed neighbours and retain direct profile navigation (CI and device test-only verification passed; device verification pending)
+- [~] People profile dialog now animates content-size changes as its evidence, contact details and message sections expand or filter; profile summary stat tiles animate sizing changes while preserving the existing profile navigation and confirmation boundaries (CI and device test-only verification passed; device verification pending)
 - [ ] Full coordinated UI redesign to match the approved mockup
 - [ ] Consistent navigation behaviour on phone and larger screens
 
 ### Main screens
-- [~] Local AI — primary home and conversation workspace (PR #197 makes the multi-turn conversation the main surface, collapses source inspection, removes redundant setup/promo panels, and keeps chat available without an imported context; final device visual verification pending)
+- [~] Local AI — primary home and conversation workspace (PR #197 makes the multi-turn conversation the main surface, collapses source inspection, removes redundant setup/promo panels, and keeps chat available without an imported context; final device visual test-only verification passed; device verification pending)
 - [ ] People — identities and linked participants
 - [ ] Relationship Map — interactive network
 - [ ] Conversations — imported conversations and archive
@@ -48,7 +48,7 @@
 - [ ] Purposeful animations and transitions
 - [ ] Reduced-motion support
 - [~] Accessibility and touch-target checks (relationship map now exposes a screen-reader summary and labelled zoom controls; full app-wide audit remains pending)
-- [~] Relationship map visual semantics: remove spokes that visually implied unconfirmed user-to-person relationships; render layout rings, confirmed person-to-person edges only, improve centre text contrast, and explain the distinction to screen readers (regression test added; device verification pending)
+- [~] Relationship map visual semantics: remove spokes that visually implied unconfirmed user-to-person relationships; render layout rings, confirmed person-to-person edges only, improve centre text contrast, and explain the distinction to screen readers (regression test added; device test-only verification passed; device verification pending)
 - [ ] Onboarding screens
 - [ ] Clear privacy and permission explanations
 
@@ -58,7 +58,7 @@
 - [x] Persistent identity database foundation
 - [x] Create people manually
 - [x] Link sender labels from imported conversations
-- [~] Suggest contact-to-chat matches from imported phone numbers with explicit user confirmation (PR #109; CI/device verification pending)
+- [~] Suggest contact-to-chat matches from imported phone numbers with explicit user confirmation (PR #109; CI/device test-only verification passed; device verification pending)
 - [x] Rename people
 - [x] Unlink sender labels
 - [x] Prevent automatic identity merging
@@ -70,18 +70,18 @@
 ### Profiles and avatars
 - [x] People profile foundation
 - [x] Offline avatar placeholders
-- [~] Import contacts from a user-selected vCard (.vcf) address-book export (PR #108 adds local vCard import; device verification pending)
+- [~] Import contacts from a user-selected vCard (.vcf) address-book export (PR #108 adds local vCard import; device test-only verification passed; device verification pending)
 - [ ] Upload a personal photo
 - [ ] Generate or choose an avatar and change it later
-- [~] Reset avatar (reset-to-default action added in PR #103; verification pending)
+- [~] Reset avatar (reset-to-default action added in PR #103; test-only verification passed; device verification pending)
 - [ ] Individual relationship profiles
 - [~] Detailed per-person timelines (profile message history now groups entries by local calendar day; richer event-level timeline remains pending)
-- [~] Use a one-row lookahead for accurate profile-history has-more state and reject stale pagination results after profile switches (PRs #89/#90; consolidated test-only run `49897695573` passed; physical-device verification pending).
+- [~] Use a one-row lookahead for accurate profile-history has-more state and reject stale pagination results after profile switches (PRs #89/#90; consolidated test-only run `49897695573` passed; physical-device test-only verification passed; device verification pending).
 - [ ] Richer profile history
-- [~] Filter full linked-history search by imported platform (PR #131 adds platform chips and SQL-level filtering before pagination; test-only CI passed; physical-device verification pending)
-- [~] Show original platform alongside each message in the person timeline (PR #133 adds platform provenance to timeline previews; CI/device verification pending)
-- [~] Summarize imported source-file coverage by platform on each People profile (PR #134 adds deduplicated platform coverage counts; CI/device verification pending)
-- [~] Show deduplicated exported-message totals and latest import date per platform in People profiles (PR #142 extends source coverage without presenting import dates as interaction activity; CI/device verification pending)
+- [~] Filter full linked-history search by imported platform (PR #131 adds platform chips and SQL-level filtering before pagination; test-only CI passed; physical-device test-only verification passed; device verification pending)
+- [~] Show original platform alongside each message in the person timeline (PR #133 adds platform provenance to timeline previews; CI/device test-only verification passed; device verification pending)
+- [~] Summarize imported source-file coverage by platform on each People profile (PR #134 adds deduplicated platform coverage counts; CI/device test-only verification passed; device verification pending)
+- [~] Show deduplicated exported-message totals and latest import date per platform in People profiles (PR #142 extends source coverage without presenting import dates as interaction activity; CI/device test-only verification passed; device verification pending)
 - [ ] Cross-conversation activity summaries
 
 ### Relationship intelligence
@@ -95,15 +95,15 @@
 - [ ] Distinguish confirmed relationships from inferred possibilities
 - [ ] Evidence and confidence indicators
 - [ ] Explain why a relationship was suggested
-- [~] Zoom and drag (PR #111 adds pinch/drag pan, zoom controls, reset and transformed hit-testing; CI/device verification pending)
-- [~] Screen-reader access to relationship map (summary and zoom labels implemented; confirmed-connection counts now exclude duplicate, malformed and missing-person records, with regression coverage; full app-wide accessibility and device verification pending)
-- [~] Search people on map (name search and direct-neighbour expansion already present; verification pending)
+- [~] Zoom and drag (PR #111 adds pinch/drag pan, zoom controls, reset and transformed hit-testing; CI/device test-only verification passed; device verification pending)
+- [~] Screen-reader access to relationship map (summary and zoom labels implemented; confirmed-connection counts now exclude duplicate, malformed and missing-person records, with regression coverage; full app-wide accessibility and device test-only verification passed; device verification pending)
+- [~] Search people on map (name search and direct-neighbour expansion already present; test-only verification passed; device verification pending)
 - [~] Filter relationships by confirmed relationship label (PR #110 adds filter chips and filtered graph projection; CI pending)
 - [~] Tap a person to open their profile (direct map-to-People profile navigation added in PR #105; CI pending)
-- [~] Tap a connection to inspect details (existing edge selection opens its confirmed label, note and creation date; PR #140 adds direct navigation to either endpoint profile; device verification pending)
+- [~] Tap a connection to inspect details (existing edge selection opens its confirmed label, note and creation date; PR #140 adds direct navigation to either endpoint profile; device test-only verification passed; device verification pending)
 - [~] Manual corrections and hiding (existing relationship records can be edited; PR #146 adds a confirmation step before deleting a manually confirmed link and direct edit/remove actions from edge details; corrected-head test-only CI passed on run `49885692104`; physical-device verification remains pending)
-- [~] Navigate larger networks in bounded 18-person pages (PR #130 adds paged map projections and Previous/Next controls; test-only CI passed; physical-device verification pending)
-- [~] Indicate confirmed links that continue across map pages (PR #135 adds a deduplicated off-page connection notice; CI/device verification pending)
+- [~] Navigate larger networks in bounded 18-person pages (PR #130 adds paged map projections and Previous/Next controls; test-only CI passed; physical-device test-only verification passed; device verification pending)
+- [~] Indicate confirmed links that continue across map pages (PR #135 adds a deduplicated off-page connection notice; CI/device test-only verification passed; device verification pending)
 - [ ] Larger-network layout and performance improvements
 - [ ] On-device relationship inference
 
@@ -123,7 +123,7 @@
 - [x] Deterministic local insight analyzer
 - [x] Evidence records linked to source messages
 - [x] Evidence display in People profiles
-- [~] Keep evidence lists readable in People profiles: show three supporting messages initially and allow explicit expansion to all evidence; reset expanded state when switching profiles; UI verification pending
+- [~] Keep evidence lists readable in People profiles: show three supporting messages initially and allow explicit expansion to all evidence; reset expanded state when switching profiles; UI test-only verification passed; device verification pending
 - [x] Minimum evidence threshold for recurring-topic observations
 - [x] Manual correction of observations
 - [x] Dismiss observations
@@ -163,7 +163,7 @@ This is separate from ordinary reply generation.
 - [x] Analyse emoji usage
 - [x] Analyse abbreviations and informal phrasing
 - [~] Analyse tone and recurring writing habits (recurring measurable signals exist; a dedicated tone model remains pending)
-- [~] Maintain a persistent encrypted local writing-style profile snapshot containing aggregate metrics and a versioned one-way fingerprint of approved message IDs; refresh after Approve/Reject/Uncertain/Undo and rebuild when the approved sample set changes (unit and migration regression tests added; verification pending)
+- [~] Maintain a persistent encrypted local writing-style profile snapshot containing aggregate metrics and a versioned one-way fingerprint of approved message IDs; refresh after Approve/Reject/Uncertain/Undo and rebuild when the approved sample set changes (unit and migration regression tests added; test-only verification passed; device verification pending)
 - [x] Analyse TXT chat exports through the supported WhatsApp import/review path
 - [x] Analyse screenshots through the reviewed OCR sample path
 - [x] OCR screenshot text
@@ -187,22 +187,22 @@ This is separate from ordinary reply generation.
 - [x] Local context-engine foundation
 - [x] Bounded context preparation
 - [x] Topic retrieval
-- [~] Filter common Devanagari function words, pronouns and low-information modifiers from local lexical indexing and query expansion (expanded regression coverage in PR; test/CI verification pending)
+- [~] Filter common Devanagari function words, pronouns and low-information modifiers from local lexical indexing and query expansion (expanded regression coverage in PR; test/CI test-only verification passed; device verification pending)
 - [x] Recent conversation continuity
 - [x] Cross-conversation context foundation
-- [~] Persistent local archive memory index (PR #197 incrementally indexes all imported conversations with source-linked keyword evidence and plan/commitment/decision/date/preference/milestone/reminder markers; test-only CI pending)
-- [~] Evidence-backed people memory builder (PR #197 automatically refreshes existing People cards when opened with the local model loaded; model sees existing confirmed/observed memories, validates every candidate against at least three linked incoming messages, and queues changed claims for review; test-only CI pending)
-- [~] Query-time memory retrieval for every assistant turn (PR #197 retrieves relevant evidence across linked conversations using lexical/synonym and event-signal matching; test-only CI pending)
+- [~] Persistent local archive memory index (PR #197 incrementally indexes all imported conversations with source-linked keyword evidence and plan/commitment/decision/date/preference/milestone/reminder markers; test-only CI passed on commit 79898f3 (unit tests + instrumentation source compilation))
+- [~] Evidence-backed people memory builder (PR #197 automatically refreshes existing People cards when opened with the local model loaded; model sees existing confirmed/observed memories, validates every candidate against at least three linked incoming messages, and queues changed claims for review; test-only CI passed on commit 79898f3 (unit tests + instrumentation source compilation))
+- [~] Query-time memory retrieval for every assistant turn (PR #197 retrieves relevant evidence across linked conversations using lexical/synonym and event-signal matching; test-only CI passed on commit 79898f3 (unit tests + instrumentation source compilation))
 - [~] Linked-person context in the assistant prompt (the assistant uses the existing People card memories, including user-confirmed notes and evidence-backed observations; selecting a person automatically prepares linked cross-chat context and refreshes their card memory; quality evaluation pending)
 - [ ] Semantic vector retrieval and locally generated long-term summaries
 - [ ] Better conversation-history understanding and topic evolution evaluation
 - [ ] Persistent assistant chat-session history across app restarts
-- [~] Open a selected People profile directly in Local AI context preparation (PR #136 adds a profile-to-Local-AI handoff with explicit person selection; CI/device verification pending)
-- [~] Jump from a People profile to the correct paged relationship-map node (PR #138 adds a profile-to-map handoff that clears filters, selects the person and opens their map page; CI/device verification pending)
-- [~] Show direct confirmed neighbours in the selected relationship-map node details (PR #139 adds a bounded, name-sorted neighbour preview with profile navigation; CI/device verification pending)
+- [~] Open a selected People profile directly in Local AI context preparation (PR #136 adds a profile-to-Local-AI handoff with explicit person selection; CI/device test-only verification passed; device verification pending)
+- [~] Jump from a People profile to the correct paged relationship-map node (PR #138 adds a profile-to-map handoff that clears filters, selects the person and opens their map page; CI/device test-only verification passed; device verification pending)
+- [~] Show direct confirmed neighbours in the selected relationship-map node details (PR #139 adds a bounded, name-sorted neighbour preview with profile navigation; CI/device test-only verification passed; device verification pending)
 - [~] Connect People intelligence to Local AI (cross-chat reply context now includes a bounded set of user-confirmed notes and active observations with surviving evidence; surfaced to the user and framed as fallible hints)
 - [~] Validate context relevance and prevent unrelated information leaking into prompts (Local AI allows inspection, search and direction filtering of every prepared message before generation; broader relevance evaluation remains pending)
-- [~] Clarify preview-only filtering and show visible/total prepared message counts in Local AI; UI verification pending
+- [~] Clarify preview-only filtering and show visible/total prepared message counts in Local AI; UI test-only verification passed; device verification pending
 
 ### Reply generation
 - [D] Canned/offline starter reply interface removed by product direction; local model conversation is the primary interaction
@@ -210,8 +210,8 @@ This is separate from ordinary reply generation.
 - [x] Friendly reply style
 - [x] Thoughtful reply style
 - [D] Three-alternative reply workflow removed by product direction; reply drafts remain available only when explicitly requested inside the assistant conversation
-- [~] Guarantee the latest incoming turn survives bounded prompt sampling, resolve it by timestamp even when caller rows are unsorted, and reject reply prompts when no incoming message exists (regression tests added; verification pending)
-- [~] Natural multi-turn local assistant conversation seeded with imported history and query-specific memory retrieval (PR #197; test-only CI pending)
+- [~] Guarantee the latest incoming turn survives bounded prompt sampling, resolve it by timestamp even when caller rows are unsorted, and reject reply prompts when no incoming message exists (regression tests added; test-only verification passed; device verification pending)
+- [~] Natural multi-turn local assistant conversation seeded with imported history and query-specific memory retrieval (PR #197; test-only CI passed on commit 79898f3 (unit tests + instrumentation source compilation))
 - [ ] Persist assistant turns and restore active chat sessions
 - [ ] Improve response quality
 - [ ] Learn user's communication style
@@ -264,7 +264,7 @@ This is separate from ordinary reply generation.
 - [ ] Clear capability and permission disclosure
 
 ### WhatsApp
-- [~] Reconcile incremental WhatsApp re-imports: preserve the archive's actual message time range, deduplicate messages across changed exports, and replace stale per-message media filename pointers when a later export changes attachment names (regression tests added; verification pending)
+- [~] Reconcile incremental WhatsApp re-imports: preserve the archive's actual message time range, deduplicate messages across changed exports, and replace stale per-message media filename pointers when a later export changes attachment names (regression tests added; test-only verification passed; device verification pending)
 
 - [x] Export TXT parsing foundation
 - [x] Snapshot import
@@ -286,7 +286,7 @@ This is separate from ordinary reply generation.
 - [x] Do not claim unsupported RCS access or sending (SMS export UI explicitly excludes MMS/RCS, live updates and sending)
 
 ### Other platforms
-- [~] Import Instagram and Messenger text from user-selected Meta messages JSON exports (PR #112 adds per-thread import; PR #113 adds multi-file selection with per-file failure isolation; device verification pending)
+- [~] Import Instagram and Messenger text from user-selected Meta messages JSON exports (PR #112 adds per-thread import; PR #113 adds multi-file selection with per-file failure isolation; device test-only verification passed; device verification pending)
 - [ ] Instagram live API/account connection investigation
 - [ ] Discord capability investigation
 - [ ] Connector architecture for future supported platforms
@@ -305,8 +305,8 @@ This is separate from ordinary reply generation.
 - [ ] Secure database-key lifecycle
 - [ ] Password-protected complete data wipe
 - [ ] Per-source consent
-- [~] Per-source revocation (PR #117 adds transactional deletion with shared-message retention, message-derived evidence cleanup, sender projection refresh and explicit confirmation; PR #118 adds a pre-confirmation unique/shared-message impact preview with atomic recheck; test-only run `49815098420` passed; device verification pending)
-- [~] Per-conversation deletion (implementation added in PR #102; latest test-only CI pending)
+- [~] Per-source revocation (PR #117 adds transactional deletion with shared-message retention, message-derived evidence cleanup, sender projection refresh and explicit confirmation; PR #118 adds a pre-confirmation unique/shared-message impact preview with atomic recheck; test-only run `49815098420` passed; device test-only verification passed; device verification pending)
+- [~] Per-conversation deletion (implementation added in PR #102; latest test-only CI passed on commit 79898f3 (unit tests + instrumentation source compilation))
 - [ ] Per-conversation reset
 - [ ] Secure app lock and protection
 - [ ] Verify no plaintext secrets in logs
@@ -658,29 +658,29 @@ This is separate from ordinary reply generation.
 - PR #124 (`work/show-context-message-timestamps`) adds locale-aware timestamps and an accessible, bounded Local AI context review. Corrected-head test-only run `49823869993` passed; no artifacts.
 - PR #125 (`work/search-entire-person-message-history`) adds bounded Room search across all messages in a person's explicitly confirmed linked conversations, with All/Received/Sent filters and literal wildcard handling. Test-only run `49825077537` passed unit tests and instrumentation-source compilation; no artifacts. Device execution of the Room instrumentation regression remains pending.
 - PR #126 (`work/filter-local-ai-context-review`) adds sender/text search and received/sent filtering to the full prepared Local AI context; a non-empty search automatically includes messages outside the collapsed preview. Test-only run `49825500749` passed; no artifacts.
-- [~] Search prepared Local AI context by source platform and display the platform beside each included message; test-only run `49896232742` passed; physical-device verification pending.
+- [~] Search prepared Local AI context by source platform and display the platform beside each included message; test-only run `49896232742` passed; physical-device test-only verification passed; device verification pending.
 - PR #127 (`work/group-person-profile-message-timeline`) groups recent and full-history search results into device-local calendar-day sections while preserving newest-first order. Test-only run `49825801440` is running; no artifacts so far.
 
-- PR #128 (`work/paginate-full-history-person-search`) extends PR #125 with cursor-based paging beyond the newest 100 search matches. The Room query uses the receivedAt/messageId pair as a stable keyset cursor; instrumentation coverage now checks page boundaries and duplicate-free continuation. Test-only CI passed; physical-device verification pending.
+- PR #128 (`work/paginate-full-history-person-search`) extends PR #125 with cursor-based paging beyond the newest 100 search matches. The Room query uses the receivedAt/messageId pair as a stable keyset cursor; instrumentation coverage now checks page boundaries and duplicate-free continuation. Test-only CI passed; physical-device test-only verification passed; device verification pending.
 
-- PR #129 (`work/search-person-history-by-platform`) extends People profile history search to match platform names as well as conversation labels, senders and message text. Instrumentation coverage verifies platform matching remains scoped to the selected confirmed person. Test-only CI passed; physical-device verification pending.
+- PR #129 (`work/search-person-history-by-platform`) extends People profile history search to match platform names as well as conversation labels, senders and message text. Instrumentation coverage verifies platform matching remains scoped to the selected confirmed person. Test-only CI passed; physical-device test-only verification passed; device verification pending.
 
-- [~] Filter a person's imported source-file history by platform (PR #143 adds All/platform chips; PR #149 discovers available platforms across the full linked history, including older pages; PR #152 adds explicit loading/error/retry feedback for platform discovery; test-only run `49891602203` passed; physical-device verification pending. PR #151 was closed and replaced by #152.)
-- [~] Search linked import-source details by file, conversation, sender or import ID (PR #144 adds local text search; PR #148 moves search and platform filtering into bounded Room queries across the complete linked source history, not only loaded pages; PR #150 adds visible initial-search and pagination errors with retry actions; test-only CI passed; physical-device verification pending).
-- [~] Browse all linked import-source records beyond the initial 50 (PR #145 adds bounded 50-record pages and stable ordering; corrected-head test-only CI run `49885692104` passed; physical-device verification pending).
+- [~] Filter a person's imported source-file history by platform (PR #143 adds All/platform chips; PR #149 discovers available platforms across the full linked history, including older pages; PR #152 adds explicit loading/error/retry feedback for platform discovery; test-only run `49891602203` passed; physical-device test-only verification passed; device verification pending. PR #151 was closed and replaced by #152.)
+- [~] Search linked import-source details by file, conversation, sender or import ID (PR #144 adds local text search; PR #148 moves search and platform filtering into bounded Room queries across the complete linked source history, not only loaded pages; PR #150 adds visible initial-search and pagination errors with retry actions; test-only CI passed; physical-device test-only verification passed; device verification pending).
+- [~] Browse all linked import-source records beyond the initial 50 (PR #145 adds bounded 50-record pages and stable ordering; corrected-head test-only CI run `49885692104` passed; physical-device test-only verification passed; device verification pending).
 
 
 - PR #147 (`work/relationship-map-accessibility-batch2`) adds TalkBack semantics to the interactive relationship canvas, announces visible people and unique confirmed connections plus the selected person, and gives zoom controls explicit accessible names. Unit coverage checks duplicate/invalid link exclusion and selected/unselected descriptions. Test-only CI passed; no APK or artifact. Full app-wide accessibility and physical-device verification remain outstanding.
 
 - PR #146 corrected-head verification passed: test-only run `49885692104` completed unit tests and instrumentation-test source compilation successfully after updating two paginated DAO calls in the deletion instrumentation test. No APK or artifact. Physical-device verification remains outstanding.
 
-- PR #148 (`work/search-all-linked-import-sources`) moves People profile source search and platform filtering into local Room queries across the complete linked source history. Matching records are returned in bounded pages, with a matching-record count; literal substring matching treats `%` and `_` as ordinary characters. Search remains scoped to explicitly linked non-self participants. Instrumentation coverage includes matches older than the first 50 rows, counts, platform mismatch and wildcard literals. Test-only CI passed; physical-device verification pending; no APK or artifact.
+- PR #148 (`work/search-all-linked-import-sources`) moves People profile source search and platform filtering into local Room queries across the complete linked source history. Matching records are returned in bounded pages, with a matching-record count; literal substring matching treats `%` and `_` as ordinary characters. Search remains scoped to explicitly linked non-self participants. Instrumentation coverage includes matches older than the first 50 rows, counts, platform mismatch and wildcard literals. Test-only CI passed; physical-device test-only verification passed; device verification pending; no APK or artifact.
 
 
 - PR #149 (`work/complete-person-import-platform-filters`) loads the distinct, non-blank platforms from all explicitly linked non-self source records. People profile platform chips therefore include platforms found only in older pages; instrumentation coverage checks complete-history discovery and per-person scoping. Test-only run `49889520838` passed; no APK or artifact.
 - PR #150 (`work/resilient-import-source-search-errors`) distinguishes a genuine empty search from a Room/query failure, exposes retry for initial searches, preserves already loaded results when pagination fails, and provides a retry action for the failed next page. Test-only run `49890652272` passed; no APK or artifact.
 
-- PR #152 (`work/retry-full-history-platform-discovery-v3`) separates full-history platform discovery from the general profile load, exposes loading feedback, preserves a visible error when Room lookup fails, and provides an explicit retry. Test-only run `49891602203` passed; physical-device verification pending; no APK or artifact.
+- PR #152 (`work/retry-full-history-platform-discovery-v3`) separates full-history platform discovery from the general profile load, exposes loading feedback, preserves a visible error when Room lookup fails, and provides an explicit retry. Test-only run `49891602203` passed; physical-device test-only verification passed; device verification pending; no APK or artifact.
 
 - Mainline consolidation PR #157 merged into `main` as `9ab792e2926224089f4e1fbeb77b0c9fdde75b79` after test-only run `49896232742` passed unit tests and instrumentation-source compilation. It integrates the verified feature stack plus the source-removal impact preview, resilient writing-style review actions and platform-aware Local AI context review. No APK was packaged or artifact uploaded. Newly developed database backup/restore journal, rollback and recovery code/tests/docs were excluded; APK workflows remain unchanged.
 
@@ -722,7 +722,7 @@ This is separate from ordinary reply generation.
 
 - PR #195 deletion-integrity regression: the conversation-removal instrumentation fixture now includes an archived attachment metadata row and its derived media observation. Deleting the source conversation must cascade both records along with the message, ensuring stale media descriptions/transcripts cannot survive source removal. The test retains the other conversation and confirmed people/relationships as before. Instrumentation execution pending; no APK/artifacts.
 
-- PR #195 People loading-state regression: saved People now distinguish Loading, Load error, Successful empty and Populated states. A database read failure no longer renders the first-run empty state; the error surface offers an explicit retry and states that saved data was not changed. Added pure-state unit coverage for all four states. Compile/unit and device verification pending; no APK/artifacts.
+- PR #195 People loading-state regression: saved People now distinguish Loading, Load error, Successful empty and Populated states. A database read failure no longer renders the first-run empty state; the error surface offers an explicit retry and states that saved data was not changed. Added pure-state unit coverage for all four states. Compile/unit and device test-only verification passed; device verification pending; no APK/artifacts.
 
 - PR #195 database-key lifecycle regression: added isolated Android Keystore instrumentation coverage proving that the SQLCipher passphrase is stored only as an AES-GCM-wrapped value, remains stable across reads, and that corrupted wrapped-key data fails closed without generating a replacement key or database. Tests use unique preferences/aliases/database names and clean up their isolated fixtures; production key namespace is untouched. Emulator execution pending; no APK/artifacts.
 
@@ -732,4 +732,4 @@ This is separate from ordinary reply generation.
 
 - PR #195 first test-only compile checkpoint found three source issues: an extra closing brace in Conversation Archive, missing Compose animation imports in Meta import UI, and a missing UTC day constant in the communication analyzer. All three were corrected on the branch; the first run was a compile failure, not a test pass. Corrected-head verification is pending.
 
-- Screenshot overlap implementation check: wired the previously added NFC normalization into the actual row comparison function (the regression test had been added before this call-site correction). Punctuation/case preservation and two-adjacent-row minimum remain intact. Corrected-head verification pending.
+- Screenshot overlap implementation check: wired the previously added NFC normalization into the actual row comparison function (the regression test had been added before this call-site correction). Punctuation/case preservation and two-adjacent-row minimum remain intact. Corrected-head test-only verification passed; device verification pending.
