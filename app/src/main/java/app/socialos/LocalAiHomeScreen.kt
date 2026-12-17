@@ -542,8 +542,9 @@ internal fun LocalAiHomeScreen(
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        if (false) {
         AnimatedVisibility(
             visible = !onboardingComplete,
             enter = fadeIn() + expandVertically(),
@@ -644,6 +645,7 @@ internal fun LocalAiHomeScreen(
                 }
             }
         }
+        }
 
         Surface(
             modifier = Modifier.fillMaxWidth(),
@@ -651,7 +653,8 @@ internal fun LocalAiHomeScreen(
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 1.dp
         ) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (false) {
                 Text("YOUR CONTEXT", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 Text("Choose what PhoenixOS should focus on. Your imported history and reviewed People memories are brought in automatically.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(
@@ -1158,8 +1161,9 @@ internal fun LocalAiHomeScreen(
     
                         }
                     }
-                    Text("Chat with PhoenixOS", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                    Text("Ask about one person, compare people, or explore any imported conversation.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                    Text("PhoenixOS", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("Ask about your conversations, people, plans or anything you want to understand.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (workspaceLoading || preparing || loadedChatSessionId != chatSessionId) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
@@ -1174,7 +1178,7 @@ internal fun LocalAiHomeScreen(
                             )
                         }
                     }
-                    Column(Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 440.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.fillMaxWidth().heightIn(min = 100.dp, max = 360.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (chatMessages.isEmpty()) {
                             Text(if (localModelState.ready) "What would you like to understand?" else "Load your on-device model in Settings to start chatting.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -1196,7 +1200,7 @@ internal fun LocalAiHomeScreen(
                             }
                         }
                     }
-                    OutlinedTextField(value = chatInput, onValueChange = { chatInput = it.take(2_000) }, modifier = Modifier.fillMaxWidth(), label = { Text("Message PhoenixOS") }, placeholder = { Text("Ask anything about your imported chats…") }, minLines = 1, maxLines = 5, enabled = localModelState.ready && !localModelState.generating && !chatSending && !workspaceLoading && !preparing && loadedChatSessionId == chatSessionId)
+                    OutlinedTextField(value = chatInput, onValueChange = { chatInput = it.take(2_000) }, modifier = Modifier.fillMaxWidth(), label = { Text("Message PhoenixOS") }, placeholder = { Text("Ask anything…") }, minLines = 1, maxLines = 3, enabled = localModelState.ready && !localModelState.generating && !chatSending && !workspaceLoading && !preparing && loadedChatSessionId == chatSessionId)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = {
                             chatGenerationJob?.cancel()
@@ -1217,7 +1221,7 @@ internal fun LocalAiHomeScreen(
                             val question = chatInput.trim().take(2_000)
                             if (question.isNotBlank() && localModelState.ready && !chatSending && !localModelState.generating) {
                                 val sessionIdForTurn = chatSessionId
-                                val priorChatTurns = chatMessages.takeLast(4).map { it.isUser to it.text }
+                                val priorChatTurns = chatMessages.takeLast(6).map { it.isUser to it.text }
                                 chatInput = ""
                                 chatMessages = chatMessages + LocalAiChatMessage(isUser = true, text = question)
                                 chatSending = true
@@ -1264,7 +1268,7 @@ internal fun LocalAiHomeScreen(
                                                 messageDao = db.messageDao(),
                                                 conversationKeys = conversationKeys,
                                                 query = question,
-                                                maxMessages = 18
+                                                maxMessages = 24
                                             )
                                         }
                                         // Pull profile memories for every explicitly named person, plus
@@ -1325,8 +1329,8 @@ internal fun LocalAiHomeScreen(
                                         val queryContext = LocalContextEngine.build(
                                             bundle.messages + retrievedMessages,
                                             question,
-                                            maxMessages = 12,
-                                            maxCharacters = 3_000
+                                            maxMessages = 20,
+                                            maxCharacters = 5_200
                                         )
                                         // Start each turn with a fresh LiteRT conversation. The last
                                         // four visible turns are rehydrated above, so native KV-cache
@@ -1388,14 +1392,12 @@ internal fun LocalAiHomeScreen(
                             }
                         }, enabled = chatInput.isNotBlank() && localModelState.ready && !localModelState.generating && !chatSending && !workspaceLoading && !preparing && loadedChatSessionId == chatSessionId) { Text("Send") }
                     }
-                    if (!localModelState.ready) {
-                        Text("Your chat stays on this device. Import and load a compatible .litertlm model in Settings before messaging the assistant.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
                     localModelState.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                 }
             }
         }
 
+        if (false) {
         Text("EXPLORE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             WorkspaceTile(
@@ -1428,6 +1430,7 @@ internal fun LocalAiHomeScreen(
                 modifier = Modifier.weight(1f),
                 onClick = { onNavigate("Communication Profile") }
             )
+        }
         }
 
     }
