@@ -519,12 +519,17 @@ internal fun ContactsManagerCard(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                val visibleContacts = remember(contacts, peopleSearchQuery, peopleSortMode, candidates) {
+                val senderLinkCounts = remember(candidates) {
+                    candidates.mapNotNull { it.linkedContactId }
+                        .groupingBy { it }
+                        .eachCount()
+                }
+                val visibleContacts = remember(contacts, peopleSearchQuery, peopleSortMode, senderLinkCounts) {
                     val filtered = filterPeopleByName(contacts, peopleSearchQuery)
                     when (peopleSortMode) {
                         "linked" -> filtered.sortedWith(
                             compareByDescending<ContactIdentity> { person ->
-                                candidates.count { it.linkedContactId == person.contactId }
+                                senderLinkCounts[person.contactId] ?: 0
                             }.thenBy { it.displayName.lowercase() }
                         )
                         else -> filtered.sortedBy { it.displayName.lowercase() }
@@ -572,7 +577,7 @@ internal fun ContactsManagerCard(
                             Column {
                                 Text(person.displayName, style = MaterialTheme.typography.bodyLarge)
                                 if (person.organization.isNotBlank()) Text(person.organization, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text("${candidates.count { it.linkedContactId == person.contactId }} linked sender labels · View profile", style = MaterialTheme.typography.bodySmall)
+                                Text("${senderLinkCounts[person.contactId] ?: 0} linked sender labels · View profile", style = MaterialTheme.typography.bodySmall)
                             }
                         }
                         TextButton(onClick = { avatarEditing = person }) { Text("Avatar") }
