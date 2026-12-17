@@ -424,24 +424,11 @@ internal fun LocalAiHomeScreen(
                 val linkedPeople = loaded.third.distinctBy { it.contactId }
                 loaded.third.distinctBy { it.contactId }.forEachIndexed { index, person ->
                     contextStatus = "Building people memory · person ${index + 1}/${loaded.third.distinctBy { it.contactId }.size}"
-                    val senderLabels = loaded.third.filter { it.contactId == person.contactId }
-                        .map { it.senderLabel }.toSet()
-                    val authored = DatabaseAccess.scope.withAccess {
-                        LocalDatabase.get(context).messageDao()
-                            .contextMessagesForContact(person.contactId, 1_000)
-                            .filter { !it.isOutgoing && it.sender in senderLabels }
-                    }
-                    val memoryDrafts = withContext(Dispatchers.Default) {
-                        LocalMemoryEngine.analysePerson(person.contactId, authored, System.currentTimeMillis())
-                    }
-                    if (memoryDrafts.isNotEmpty()) {
-                        DatabaseAccess.scope.withAccess {
-                            LocalMemoryEngine.persistPersonMemory(
-                                LocalDatabase.get(context).archiveDao(),
-                                memoryDrafts,
-                                authored.count { it.id > 0L }
-                            )
-                        }
+                    DatabaseAccess.scope.withAccess {
+                        LocalMemoryEngine.buildPersonMemoryFromArchive(
+                            archiveDao = LocalDatabase.get(context).archiveDao(),
+                            contactId = person.contactId
+                        )
                     }
                 }
                 val personMemory = if (linkedPeople.isEmpty()) emptyList() else DatabaseAccess.scope.withAccess {
@@ -547,16 +534,10 @@ internal fun LocalAiHomeScreen(
                 }
                 if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
                 val selected = LocalContextEngine.build(recent + historical, retrievalFocus, maxMessages = 32, maxCharacters = 8_000)
-                val linkedLabels = links.map { it.senderLabel }.toSet()
-                val authored = recent.filter { !it.isOutgoing && it.sender in linkedLabels }
-                val drafts = withContext(Dispatchers.Default) {
-                    LocalMemoryEngine.analysePerson(person.contactId, authored, System.currentTimeMillis())
-                }
                 DatabaseAccess.scope.withAccess {
-                    LocalMemoryEngine.persistPersonMemory(
-                        LocalDatabase.get(context).archiveDao(),
-                        drafts,
-                        authored.count { it.id > 0L }
+                    LocalMemoryEngine.buildPersonMemoryFromArchive(
+                        archiveDao = LocalDatabase.get(context).archiveDao(),
+                        contactId = person.contactId
                     )
                 }
                 val preferences = context.getSharedPreferences("phoenixos_ai", Context.MODE_PRIVATE)
@@ -728,7 +709,7 @@ internal fun LocalAiHomeScreen(
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (false) {
                 Text("YOUR CONTEXT", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                Text("Choose what PhoenixOS should focus on. Your imported history and reviewed People memories are brought in automatically.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Choose what PhoenixOS should focus on. Your imported history and automatically analysed People memories are brought in automatically.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(
                     selectedContact?.displayName ?: selectedConversation?.displayLabel ?: "All imported conversations",
                     style = MaterialTheme.typography.titleSmall,
