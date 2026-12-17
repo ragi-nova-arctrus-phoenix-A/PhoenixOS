@@ -89,7 +89,7 @@ class WhatsAppExportParserTest {
     @Test
     fun capsAttachmentReferencesAcrossTheEntireExport() {
         val count = WhatsAppExportParser.MAX_ATTACHMENT_REFERENCES_PER_EXPORT + 1
-        val text = (1..count).joinToString("\\n") { index ->
+        val text = (1..count).joinToString("\n") { index ->
             "13/12/26, 9:41 pm - Contact A: photo-$index.jpg (file attached)"
         }
 
