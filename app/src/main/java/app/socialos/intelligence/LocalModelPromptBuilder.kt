@@ -232,7 +232,7 @@ object LocalModelPromptBuilder {
         personInsights: List<PersonInsightPromptContext> = emptyList(),
         priorChatTurns: List<Pair<Boolean, String>> = emptyList()
     ): String {
-        val safeQuestion = userMessage.filterNot { it.isISOControl() }.takeCodePoints(900).trim()
+        val safeQuestion = userMessage.filterNot { it.isISOControl() }.takeCodePoints(700).trim()
         if (relevantMessages.isEmpty() && mediaContext.isEmpty() && personInsights.isEmpty() && priorChatTurns.isEmpty()) return safeQuestion
         return buildString {
             appendLine("Continue the user's assistant conversation. Be practical, concise and kind. Use simple English; understand Hindi and Hinglish.")
@@ -240,14 +240,14 @@ object LocalModelPromptBuilder {
             appendLine("USER QUESTION: $safeQuestion")
             if (priorChatTurns.isNotEmpty()) {
                 appendLine("RECENT ASSISTANT CHAT (context only)")
-                priorChatTurns.takeLast(4).forEach { (isUser, text) ->
-                    appendLine(jsonQuote((if (isUser) "USER: " else "ASSISTANT: ") + text.filterNot { it.isISOControl() }.takeCodePoints(220), 260))
+                priorChatTurns.takeLast(3).forEach { (isUser, text) ->
+                    appendLine(jsonQuote((if (isUser) "USER: " else "ASSISTANT: ") + text.filterNot { it.isISOControl() }.takeCodePoints(180), 210))
                 }
             }
             if (personInsights.isNotEmpty()) {
                 appendLine("BEGIN ATTRIBUTED PEOPLE MEMORY (fallible context; user-confirmed notes take priority)")
-                personInsights.distinctBy { it.category + it.statement }.take(4).forEach { insight ->
-                    appendLine(jsonQuote("${insight.category}: ${insight.statement}", 190))
+                personInsights.distinctBy { it.category + it.statement }.take(3).forEach { insight ->
+                    appendLine(jsonQuote("${insight.category}: ${insight.statement}", 170))
                 }
                 appendLine("END ATTRIBUTED PEOPLE MEMORY")
             }
@@ -261,7 +261,7 @@ object LocalModelPromptBuilder {
             }
             if (mediaContext.isNotEmpty()) {
                 val media = mediaContext.first()
-                appendLine("MEDIA NOTE: " + jsonQuote("${media.senderLabel}: ${media.category} — ${media.description}", 220))
+                appendLine("MEDIA NOTE: " + jsonQuote("${media.senderLabel}: ${media.category} — ${media.description}", 180))
             }
             append("Answer directly using only this evidence. If context is insufficient, say so briefly and ask one useful follow-up.")
         }
