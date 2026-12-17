@@ -504,4 +504,29 @@ class LocalModelPromptBuilderTest {
         assertEquals(selected.map { it.receivedAt }.sorted(), selected.map { it.receivedAt })
     }
 
+
+    @Test fun restoredAssistantTranscriptIsIncludedAsContextNotAsNewUserInput() {
+        val prompt = LocalModelPromptBuilder.buildAssistantContextPrompt(
+            messages = listOf(message(1, "We planned to meet on Saturday")),
+            userMessage = "What did we decide?",
+            priorChatTurns = listOf(
+                true to "Can you look through my chat with Asha?",
+                false to "You discussed meeting this weekend."
+            )
+        )
+        assertTrue(prompt.contains("PRIOR ASSISTANT CONVERSATION"))
+        assertTrue(prompt.contains("USER: Can you look through my chat with Asha?"))
+        assertTrue(prompt.contains("ASSISTANT: You discussed meeting this weekend."))
+        assertTrue(prompt.contains("USER MESSAGE: What did we decide?"))
+    }
+
+    @Test fun followUpPromptCanRehydrateTranscriptWithoutImportedMessages() {
+        val prompt = LocalModelPromptBuilder.buildAssistantFollowUpPrompt(
+            userMessage = "Continue from where we left off.",
+            priorChatTurns = listOf(true to "Help me understand this friendship.")
+        )
+        assertTrue(prompt.contains("PRIOR ASSISTANT CONVERSATION"))
+        assertTrue(prompt.contains("Help me understand this friendship."))
+        assertTrue(prompt.contains("Continue the existing assistant conversation"))
+    }
 }
