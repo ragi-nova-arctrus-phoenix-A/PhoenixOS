@@ -191,6 +191,23 @@ class ConversationMemoryIndexerTest {
         assertFalse(expanded.contains("क्यों"))
     }
 
+    @Test fun filtersAdditionalHindiPronounsAndFunctionWordsButKeepsTopicTerms() {
+        val terms = ConversationMemoryIndexer.extractTerms("इस यात्रा में अपने दोस्तों के साथ बहुत कुछ हुआ")
+        assertTrue(terms.contains("यात्रा"))
+        assertTrue(terms.contains("दोस्तों"))
+        assertFalse(terms.contains("इस"))
+        assertFalse(terms.contains("अपने"))
+        assertFalse(terms.contains("बहुत"))
+        assertFalse(terms.contains("कुछ"))
+        assertFalse(terms.contains("हुआ"))
+
+        val expanded = ConversationMemoryIndexer.expandQueryTerms("उस यात्रा के बारे में कुछ बताओ")
+        assertTrue(expanded.contains("यात्रा"))
+        assertFalse(expanded.contains("उस"))
+        assertFalse(expanded.contains("कुछ"))
+        assertFalse(expanded.contains("बारे"))
+    }
+
     @Test fun ignoresNumericNoiseAndShortTokens() {
         val terms = ConversationMemoryIndexer.extractTerms("ok 123 45 x2 plan 2026")
         assertFalse(terms.contains("123"))
