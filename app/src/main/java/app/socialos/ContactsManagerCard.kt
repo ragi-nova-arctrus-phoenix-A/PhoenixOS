@@ -966,7 +966,7 @@ internal fun ContactsManagerCard(
                                                 )
                                         }
                                         if (page.isEmpty()) break
-                                        // Keyset pages are newest-first. The accumulator keeps only IDs
+                                        // Keyset pages are newest-first. The accumulator retains bounded evidence and page-local IDs only.
                                         // and bounded evidence rather than retaining every message body.
                                         accumulator.addPage(page)
                                         processedMessages += page.size
