@@ -721,7 +721,7 @@ internal fun LocalAiHomeScreen(
                     }
                     if (contextMessageQuery.isNotBlank()) {
                         Text(
-                            "Search checks every message prepared for this context, including older messages outside the collapsed preview.",
+                            "Search checks every message prepared for this context, including older messages outside the collapsed preview. Search and direction filters affect this preview only; all prepared messages remain available to local reply generation.",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -739,6 +739,11 @@ internal fun LocalAiHomeScreen(
                             .semantics { contentDescription = "Prepared conversation context messages" },
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        Text(
+                            "Showing ${previewMessages.size} of ${bundle.messages.size} prepared messages · preview filters do not change the prompt.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         if (previewMessages.isEmpty()) {
                             Text("No prepared messages match these filters.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
