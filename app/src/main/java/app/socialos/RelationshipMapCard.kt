@@ -254,7 +254,7 @@ private fun mapNodes(people: List<ContactIdentity>, width: Float, height: Float)
         } else {
             val outerIndex = index - 6
             angle = (-90.0 + outerIndex * 30.0) * Math.PI / 180.0
-            radius = unit * 0.46f
+            radius = unit * 0.40f
         }
         MapNode(person, Offset(center.x + cos(angle).toFloat() * radius, center.y + sin(angle).toFloat() * radius))
     }
@@ -875,7 +875,7 @@ private fun RelationshipNetwork(
                 style = Stroke(width = 1.dp.toPx())
             )
             drawPath(
-                relationshipHexagonPath(center, orbitUnit * 0.46f),
+                relationshipHexagonPath(center, orbitUnit * 0.40f),
                 secondary.copy(alpha = 0.12f),
                 style = Stroke(width = 1.dp.toPx())
             )
