@@ -3,6 +3,10 @@ package app.socialos.intelligence
 import android.content.Context
 import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+private val postImportAnalysisMutex = Mutex()
 
 /**
  * Starts evidence-backed People memory construction immediately after an import
@@ -15,7 +19,8 @@ internal suspend fun analyseLinkedPeopleAfterImport(
     runtime: LocalModelRuntimeAdapter
 ): List<LocalMemoryBuildResult> {
     if (conversationKey.isBlank()) return emptyList()
-    return DatabaseAccess.scope.withAccess {
+    return postImportAnalysisMutex.withLock {
+        DatabaseAccess.scope.withAccess {
         val db = LocalDatabase.get(context)
         val archive = db.archiveDao()
         val linkedContactIds = archive.linkedContactIdsForConversation(conversationKey)
