@@ -2,6 +2,11 @@ package app.socialos
 
 import androidx.compose.foundation.layout.Box
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 
@@ -501,47 +506,53 @@ internal fun RelationshipMapCard(
                         }
                     }
                 }
-                selectedId?.let { id ->
-                    people.firstOrNull { it.contactId == id }?.let { person ->
-                        val neighbours = relationshipMapNeighbours(id, people, links)
-                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
-                            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(person.displayName, style = MaterialTheme.typography.titleSmall)
-                                Text("Confirmed connections: ${neighbours.size}", style = MaterialTheme.typography.bodySmall)
-                                TextButton(onClick = { onOpenPerson(person.contactId) }) {
-                                    Text("Open profile")
-                                }
-                                if (neighbours.isEmpty()) {
-                                    Text("No confirmed connections have been added for this person yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                } else {
-                                    Text("Directly confirmed people", style = MaterialTheme.typography.labelLarge)
-                                    neighbours.take(6).forEach { neighbour ->
-                                        Row(
-                                            Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                Text(neighbour.person.displayName, style = MaterialTheme.typography.bodyMedium)
-                                                Text(
-                                                    neighbour.relationship.relationshipLabel +
-                                                        if (neighbour.relationship.note.isBlank()) "" else " · " + neighbour.relationship.note,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    maxLines = 2
-                                                )
-                                            }
-                                            TextButton(onClick = { onOpenPerson(neighbour.person.contactId) }) {
-                                                Text("Profile")
+                AnimatedVisibility(
+                    visible = selectedId != null,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
+                    selectedId?.let { id ->
+                        people.firstOrNull { it.contactId == id }?.let { person ->
+                            val neighbours = relationshipMapNeighbours(id, people, links)
+                            Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
+                                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(person.displayName, style = MaterialTheme.typography.titleSmall)
+                                    Text("Confirmed connections: ${neighbours.size}", style = MaterialTheme.typography.bodySmall)
+                                    TextButton(onClick = { onOpenPerson(person.contactId) }) {
+                                        Text("Open profile")
+                                    }
+                                    if (neighbours.isEmpty()) {
+                                        Text("No confirmed connections have been added for this person yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    } else {
+                                        Text("Directly confirmed people", style = MaterialTheme.typography.labelLarge)
+                                        neighbours.take(6).forEach { neighbour ->
+                                            Row(
+                                                Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text(neighbour.person.displayName, style = MaterialTheme.typography.bodyMedium)
+                                                    Text(
+                                                        neighbour.relationship.relationshipLabel +
+                                                            if (neighbour.relationship.note.isBlank()) "" else " · " + neighbour.relationship.note,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 2
+                                                    )
+                                                }
+                                                TextButton(onClick = { onOpenPerson(neighbour.person.contactId) }) {
+                                                    Text("Profile")
+                                                }
                                             }
                                         }
-                                    }
-                                    if (neighbours.size > 6) {
-                                        Text(
-                                            "Showing 6 of ${neighbours.size} confirmed connections. The full connection list remains below.",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
+                                        if (neighbours.size > 6) {
+                                            Text(
+                                                "Showing 6 of ${neighbours.size} confirmed connections. The full connection list remains below.",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
                                     }
                                 }
                             }
