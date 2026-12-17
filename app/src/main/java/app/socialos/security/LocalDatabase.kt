@@ -28,6 +28,7 @@ import app.socialos.data.ConversationMemoryTerm
 import app.socialos.data.ConversationMemoryEvidence
 import app.socialos.data.ConversationMemorySignal
 import app.socialos.data.WritingStyleReview
+import app.socialos.data.WritingStyleProfileSnapshot
 import app.socialos.data.SocialMessage
 import app.socialos.data.SourceImport
 import app.socialos.data.UserIdentity
@@ -56,9 +57,10 @@ import net.sqlcipher.database.SupportFactory
         ConversationMemoryTerm::class,
         ConversationMemoryEvidence::class,
         ConversationMemorySignal::class,
-        WritingStyleReview::class
+        WritingStyleReview::class,
+        WritingStyleProfileSnapshot::class
     ],
-    version = 15,
+    version = 16,
     exportSchema = false
 )
 abstract class SocialDatabase : RoomDatabase() {
@@ -401,6 +403,24 @@ object LocalDatabase {
         }
     }
 
+    /** Stores aggregate metrics and a one-way fingerprint of approved sample IDs. */
+    internal val MIGRATION_15_16 = object : Migration(15, 16) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            database.execSQL("""CREATE TABLE IF NOT EXISTS writing_style_profile_snapshot (
+                profileId INTEGER NOT NULL PRIMARY KEY,
+                messageCount INTEGER NOT NULL,
+                averageWords INTEGER NOT NULL,
+                shortMessagePercent INTEGER NOT NULL,
+                questionPercent INTEGER NOT NULL,
+                exclamationPercent INTEGER NOT NULL,
+                emojiMessagePercent INTEGER NOT NULL,
+                lowercaseStartPercent INTEGER NOT NULL,
+                greetingPercent INTEGER NOT NULL,
+                sourceFingerprint TEXT NOT NULL,
+                updatedAt INTEGER NOT NULL
+            )""".trimIndent())
+        }
+    }
     @Volatile private var instance: SocialDatabase? = null
     @Volatile private var instanceDatabaseName: String? = null
 
@@ -446,7 +466,7 @@ object LocalDatabase {
                 val factory = SupportFactory(passphrase)
                 Room.databaseBuilder(context.applicationContext, SocialDatabase::class.java, databaseName)
                     .openHelperFactory(factory)
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16)
                     .build()
                     .also {
                         instanceDatabaseName = databaseName
