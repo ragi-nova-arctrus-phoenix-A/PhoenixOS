@@ -1181,7 +1181,7 @@ internal fun LocalAiHomeScreen(
                 title = "Conversation archive",
                 detail = "Search imported chats",
                 modifier = Modifier.weight(1f),
-                onClick = { onNavigate("Conversations") }
+                onClick = { onNavigate("Chat") }
             )
             WorkspaceTile(
                 icon = "◎",
