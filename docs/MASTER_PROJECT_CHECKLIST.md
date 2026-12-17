@@ -291,7 +291,7 @@ This is separate from ordinary reply generation.
 - [~] Per-source revocation (PR #117 adds transactional deletion with shared-message retention, message-derived evidence cleanup, sender projection refresh and explicit confirmation; PR #118 adds a pre-confirmation unique/shared-message impact preview with atomic recheck; test-only run `49815098420` passed; device verification pending)
 - [~] Per-conversation deletion (implementation added in PR #102; latest test-only CI pending)
 - [ ] Per-conversation reset
-- [ ] Secure app lock and protection
+- [D] Secure app lock and protection (suspended indefinitely by user direction on 2026-12-17; do not implement, expose, test or schedule until the user explicitly reinstates it)
 - [ ] Verify no plaintext secrets in logs
 - [ ] Verify no unsafe backup paths
 - [ ] Malformed-import protections
