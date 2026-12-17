@@ -302,8 +302,12 @@ class LocalModelPromptBuilderTest {
 
     @Test fun promptSamplingAlwaysRetainsLatestIncomingTurnAfterLongOutgoingRun() {
         val messages = (1L..40L).map { id ->
-            message(id, "message-$id", outgoing = id >= 31L)
-        } + message(30, "latest incoming before long outgoing run").copy(receivedAt = 30L)
+            message(
+                id,
+                if (id == 30L) "latest incoming before long outgoing run" else "message-$id",
+                outgoing = id >= 31L
+            )
+        }
 
         val selected = LocalModelPromptBuilder.selectMessagesForPrompt(messages)
         assertEquals(12, selected.size)
