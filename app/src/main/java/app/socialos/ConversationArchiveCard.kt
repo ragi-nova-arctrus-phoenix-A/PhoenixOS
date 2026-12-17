@@ -186,14 +186,13 @@ fun ConversationArchiveCard() {
                             dateFilter = "All time"
                             newestFirst = true
                         },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().animateContentSize()
                     ) { Text("Clear all filters") }
                 }
             } else {
                 Text("${visible.size} conversations", style = MaterialTheme.typography.labelMedium)
                 visible.forEach { conversation ->
                     TextButton(
-                        modifier = Modifier.fillMaxWidth().animateContentSize(),
                         onClick = {
                             val opening = selected?.conversationKey != conversation.conversationKey
                             selected = if (opening) conversation else null
