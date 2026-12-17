@@ -37,6 +37,7 @@ import app.socialos.data.RelationshipLink
 import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
 import kotlinx.coroutines.launch
+import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sqrt
@@ -115,7 +116,7 @@ internal fun relationshipMapNeighbours(
             else -> return@mapNotNull null
         }
         peopleById[neighbourId]?.let { RelationshipMapNeighbour(it, link) }
-    }.sortedBy { it.person.displayName.lowercase() }
+    }.sortedBy { it.person.displayName.lowercase(Locale.ROOT) }
 }
 
 internal fun relationshipMapOffPageConnectionCount(
