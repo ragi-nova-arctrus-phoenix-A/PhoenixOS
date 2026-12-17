@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.socialos.media.TemporaryMediaCacheCleanup
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -229,7 +230,7 @@ fun StorageMaintenanceCard(localModelRuntime: LocalModelRuntimeAdapter) {
                             wipeBusy = true
                             status = "Erasing encrypted local data…"
                             try {
-                                LocalDataWiper.wipe(context, localModelRuntime)
+                                withContext(NonCancellable) { LocalDataWiper.wipe(context, localModelRuntime) }
                                 wipeConfigured = false
                                 wipeDialogOpen = false
                                 context.findActivity()?.finish()
