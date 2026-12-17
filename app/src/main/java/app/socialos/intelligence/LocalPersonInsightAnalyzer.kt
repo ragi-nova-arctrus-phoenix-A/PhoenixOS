@@ -65,7 +65,8 @@ object LocalPersonInsightAnalyzer {
                 Draft(
                     PersonInsight(
                         insightId, contactId, "Recurring topic",
-                        "This person has discussed " + topic.label.lowercase(Locale.ROOT) + " in " + count + " separate messages.",
+                        "This person has discussed " + topic.label.lowercase(Locale.ROOT) + " in " + count + " separate messages" +
+                            if (count > evidenceRows.size) "; ${evidenceRows.size} recent examples retained." else ".",
                         prevalence, "observed", "active", now, now, newest.firstOrNull()?.receivedAt ?: now
                     ),
                     evidenceRows
