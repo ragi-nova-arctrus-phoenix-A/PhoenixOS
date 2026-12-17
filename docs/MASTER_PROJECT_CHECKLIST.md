@@ -43,6 +43,7 @@
 - [ ] Purposeful animations and transitions
 - [ ] Reduced-motion support
 - [~] Accessibility and touch-target checks (relationship map now exposes a screen-reader summary and labelled zoom controls; full app-wide audit remains pending)
+- [~] Relationship map visual semantics: remove spokes that visually implied unconfirmed user-to-person relationships; render layout rings, confirmed person-to-person edges only, improve centre text contrast, and explain the distinction to screen readers (regression test added; device verification pending)
 - [ ] Onboarding screens
 - [ ] Clear privacy and permission explanations
 
