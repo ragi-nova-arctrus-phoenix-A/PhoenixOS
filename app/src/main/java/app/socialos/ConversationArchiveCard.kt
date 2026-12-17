@@ -198,7 +198,7 @@ fun ConversationArchiveCard() {
                             selected = if (opening) conversation else null
                             if (opening) messageSearch = ""
                         },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().animateContentSize()
                     ) {
                         Column(Modifier.fillMaxWidth()) {
                             Text(conversation.displayLabel, color = MaterialTheme.colorScheme.onSurface)
