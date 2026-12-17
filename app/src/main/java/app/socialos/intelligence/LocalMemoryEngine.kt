@@ -69,6 +69,31 @@ object LocalMemoryEngine {
         pageSize: Int = 250,
         now: Long = System.currentTimeMillis(),
         generateModelResponse: (suspend (String) -> String)? = null
+    ): LocalMemoryBuildResult = buildPersonMemoryFromArchive(
+        contactId = contactId,
+        pageSize = pageSize,
+        now = now,
+        generateModelResponse = generateModelResponse,
+        loadPage = { beforeTime, beforeId ->
+            archiveDao.incomingMessagesForContactAnalysisPage(contactId, pageSize, beforeTime, beforeId)
+        },
+        persistDraft = { draft, historyId ->
+            archiveDao.rememberObservedPersonInsightAutomatically(draft.insight, draft.evidence, historyId)
+        }
+    )
+
+    /**
+     * Callback-based archive traversal. The callbacks let callers acquire a short
+     * database-access lease for each page/write rather than holding maintenance
+     * admission open while local model inference runs.
+     */
+    internal suspend fun buildPersonMemoryFromArchive(
+        contactId: String,
+        pageSize: Int,
+        now: Long,
+        generateModelResponse: (suspend (String) -> String)?,
+        loadPage: suspend (beforeTime: Long?, beforeId: Long?) -> List<SocialMessage>,
+        persistDraft: suspend (Draft, historyId: String) -> Boolean
     ): LocalMemoryBuildResult {
         require(contactId.isNotBlank() && pageSize in 50..500)
         val accumulator = LocalPersonInsightAnalyzer.newAccumulator(contactId, now)
@@ -77,9 +102,7 @@ object LocalMemoryEngine {
         var analysed = 0
         val modelDrafts = linkedMapOf<String, LocalPersonInsightAnalyzer.Draft>()
         while (true) {
-            val page = archiveDao.incomingMessagesForContactAnalysisPage(
-                contactId, pageSize, beforeTime, beforeId
-            )
+            val page = loadPage(beforeTime, beforeId)
             if (page.isEmpty()) break
             accumulator.addPage(page)
             analysed += page.size
@@ -122,10 +145,7 @@ object LocalMemoryEngine {
         var saved = 0
         for (draft in drafts) {
             val historyId = UUID.randomUUID().toString()
-            if (archiveDao.rememberObservedPersonInsightAutomatically(
-                    draft.insight, draft.evidence, historyId
-                )
-            ) saved++
+            if (persistDraft(draft, historyId)) saved++
         }
         return LocalMemoryBuildResult(
             analysedMessages = analysed,
