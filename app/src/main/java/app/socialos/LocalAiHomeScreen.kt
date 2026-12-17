@@ -604,8 +604,8 @@ internal fun LocalAiHomeScreen(
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 1.dp
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (MaterialTheme.colorScheme.background == Color(0xFF090A0F)) 0.72f else 0.92f),
+            tonalElevation = 2.dp
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(18.dp),
@@ -628,6 +628,26 @@ internal fun LocalAiHomeScreen(
                 Button(onClick = onImportHistory, shape = RoundedCornerShape(12.dp)) {
                     Text("Open Chat")
                 }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            OutlinedButton(
+                onClick = { onNavigate("People") },
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Text("Explore people", maxLines = 1)
+            }
+            OutlinedButton(
+                onClick = { onNavigate("Relationship Map") },
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Text("Open network", maxLines = 1)
             }
         }
 
