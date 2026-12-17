@@ -475,4 +475,19 @@ interface ArchiveDao {
     }
  }
 
+
+ @Query("""INSERT INTO local_ai_chat_sessions (sessionId,scopeType,scopeLabel,createdAt,updatedAt)
+  VALUES (:sessionId,:scopeType,:scopeLabel,:now,:now)
+  ON CONFLICT(sessionId) DO UPDATE SET scopeType=excluded.scopeType,scopeLabel=excluded.scopeLabel,updatedAt=excluded.updatedAt""")
+ suspend fun touchLocalAiChatSession(sessionId:String,scopeType:String,scopeLabel:String,now:Long)
+ @Query("SELECT * FROM local_ai_chat_turns WHERE sessionId=:sessionId ORDER BY turnIndex ASC")
+ suspend fun localAiChatTurns(sessionId:String):List<LocalAiChatTurn>
+ @Query("SELECT MAX(turnIndex) FROM local_ai_chat_turns WHERE sessionId=:sessionId")
+ suspend fun lastLocalAiChatTurnIndex(sessionId:String):Int?
+ @Insert(onConflict=OnConflictStrategy.IGNORE)
+ suspend fun insertLocalAiChatTurn(turn:LocalAiChatTurn):Long
+ @Query("DELETE FROM local_ai_chat_turns WHERE sessionId=:sessionId")
+ suspend fun clearLocalAiChatTurns(sessionId:String)
+ @Query("DELETE FROM local_ai_chat_sessions WHERE sessionId=:sessionId")
+ suspend fun deleteLocalAiChatSession(sessionId:String)
 }
