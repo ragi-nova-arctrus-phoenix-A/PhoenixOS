@@ -78,6 +78,18 @@ class RelationshipMapDuplicateAuditTest {
         assertEquals(2, relationshipPairDuplicateCounts(listOf(duplicate, duplicate))["a" to "b"])
     }
     @Test
+    fun mapAccessibilityExplainsThatOnlyEdgesAreConfirmedRelationships() {
+        val people = listOf(
+            app.socialos.data.ContactIdentity("a", "Aarav", 1L, 1L),
+            app.socialos.data.ContactIdentity("b", "Mira", 1L, 1L)
+        )
+        val description = relationshipMapAccessibilityDescription(people, listOf(link("a", "b")), "a")
+        org.junit.Assert.assertTrue(description.contains("confirmed person-to-person connections"))
+        org.junit.Assert.assertTrue(description.contains("circular rings are layout guides"))
+        org.junit.Assert.assertTrue(description.contains("Aarav is selected"))
+    }
+
+    @Test
     fun confirmedConnectionCountExcludesDuplicatesMalformedAndMissingPeople() {
         val people = listOf(
             app.socialos.data.ContactIdentity("a", "Aarav", 1L, 1L),
