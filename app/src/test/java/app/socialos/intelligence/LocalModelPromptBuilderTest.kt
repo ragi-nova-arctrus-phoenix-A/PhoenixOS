@@ -316,6 +316,17 @@ class LocalModelPromptBuilderTest {
         assertEquals(30L, LocalModelPromptBuilder.latestIncomingMessage(messages)?.receivedAt)
     }
 
+    @Test fun findsLatestIncomingMessageByTimestampWhenInputIsUnsorted() {
+        val newestIncoming = message(30, "Newest incoming", outgoing = false)
+        val rows = listOf(
+            newestIncoming,
+            message(40, "Later outgoing", outgoing = true),
+            message(10, "Older incoming", outgoing = false)
+        )
+
+        assertEquals(newestIncoming, LocalModelPromptBuilder.latestIncomingMessage(rows))
+    }
+
     @Test fun findsLatestIncomingMessageWhenArchiveEndsWithOutgoingTurn() {
         val messages = listOf(
             message(1, "Hi", outgoing = false),
