@@ -205,7 +205,7 @@ private fun PhoenixOSHome() {
     var requestedProfileId by remember { mutableStateOf<String?>(null) }
     var requestedAiContactId by remember { mutableStateOf<String?>(null) }
     var requestedMapContactId by remember { mutableStateOf<String?>(null) }
-    val navigationItems = listOf("Local AI", "Conversations", "People", "Relationship Map", "Communication Profile", "Settings")
+    val navigationItems = listOf("Local AI", "Chat", "People", "Relationship Map", "Communication Profile", "Settings")
 
     SideEffect {
         context.getSharedPreferences("phoenixos_ui", Context.MODE_PRIVATE).edit()
@@ -282,7 +282,7 @@ private fun PhoenixOSHome() {
     }
 
     LaunchedEffect(selectedSection, mediaRefreshToken) {
-        if (selectedSection == "Conversations" && databaseRecoveryError.isBlank()) {
+        if (selectedSection == "Chat" && databaseRecoveryError.isBlank()) {
             pendingMedia = DatabaseAccess.scope.withAccess {
                 LocalDatabase.get(context).archiveDao().pendingMediaAttachments(100)
             }
@@ -541,7 +541,7 @@ private fun PhoenixOSHome() {
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                listOf("Local AI", "People", "Relationship Map", "Conversations", "Settings").forEach { destination ->
+                listOf("Local AI", "People", "Relationship Map", "Chat", "Settings").forEach { destination ->
                     val selected = selectedSection == destination
                     val iconScale by animateFloatAsState(
                         targetValue = if (selected) 1.12f else 1f,
@@ -556,7 +556,7 @@ private fun PhoenixOSHome() {
                                     "Local AI" -> "✦"
                                     "People" -> "◎"
                                     "Relationship Map" -> "⌖"
-                                    "Conversations" -> "▤"
+                                    "Chat" -> "▤"
                                     else -> "⚙"
                                 },
                                 modifier = Modifier
@@ -574,7 +574,7 @@ private fun PhoenixOSHome() {
                                     "Local AI" -> "Home"
                                     "People" -> "People"
                                     "Relationship Map" -> "Map"
-                                    "Conversations" -> "Chats"
+                                    "Chat" -> "Chats"
                                     else -> "Settings"
                                 },
                                 maxLines = 1,
@@ -624,11 +624,11 @@ private fun PhoenixOSHome() {
             if (selectedSection != "Local AI" && databaseRecoveryError.isBlank()) item {
                 PhoenixSectionHeader(
                     section = selectedSection,
-                    actionLabel = if (selectedSection == "Conversations") "Import chat" else null,
+                    actionLabel = if (selectedSection == "Chat") "Import chat" else null,
                     onAction = { importLauncher.launch(arrayOf("text/plain", "application/octet-stream")) }
                 )
             }
-            if (selectedSection == "Conversations" && databaseRecoveryError.isBlank()) item {
+            if (selectedSection == "Chat" && databaseRecoveryError.isBlank()) item {
                 ElevatedCard {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Import conversation history", style = MaterialTheme.typography.titleMedium)
@@ -643,13 +643,13 @@ private fun PhoenixOSHome() {
                     }
                 }
             }
-            if (selectedSection == "Conversations" && databaseRecoveryError.isBlank()) item {
+            if (selectedSection == "Chat" && databaseRecoveryError.isBlank()) item {
                 AndroidSmsBackupImportCard()
             }
-            if (selectedSection == "Conversations" && databaseRecoveryError.isBlank()) item {
+            if (selectedSection == "Chat" && databaseRecoveryError.isBlank()) item {
                 MetaMessageImportCard()
             }
-            if (selectedSection == "Conversations") item {
+            if (selectedSection == "Chat") item {
                 ElevatedCard {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Import a chat screenshot", style = MaterialTheme.typography.titleMedium)
@@ -927,7 +927,7 @@ private fun PhoenixOSHome() {
                     }
                 }
             }
-            if (selectedSection == "Conversations" && pendingMedia.isNotEmpty()) item {
+            if (selectedSection == "Chat" && pendingMedia.isNotEmpty()) item {
                 ElevatedCard {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Matched media ready for local analysis", style = MaterialTheme.typography.titleMedium)
@@ -1011,7 +1011,7 @@ private fun PhoenixOSHome() {
                     }
                 }
             }
-            if (selectedSection == "Conversations" && preview != null) {
+            if (selectedSection == "Chat" && preview != null) {
                 val currentPreview = preview!!
                 item {
                     ElevatedCard {
@@ -1147,14 +1147,14 @@ private fun PhoenixOSHome() {
                     }
                 }
             }
-            if (selectedSection == "Conversations" && importedCount > 0) {
+            if (selectedSection == "Chat" && importedCount > 0) {
                 item { Text("$importedCount new messages added to the archive.", style = MaterialTheme.typography.labelMedium) }
             }
             if (selectedSection == "Local AI") item {
                 LocalAiHomeScreen(
                     localModelRuntime = localModelRuntime,
                     styleProfile = styleProfile,
-                    onImportHistory = { selectedSection = "Conversations" },
+                    onImportHistory = { selectedSection = "Chat" },
                     onNavigate = { destination -> selectedSection = destination },
                     initialContactId = requestedAiContactId,
                     onInitialContactConsumed = { requestedAiContactId = null }
@@ -1483,7 +1483,7 @@ private fun PhoenixOSHome() {
                     }
                 }
             }
-            if (selectedSection == "Conversations") item { ConversationArchiveCard() }
+            if (selectedSection == "Chat") item { ConversationArchiveCard() }
             if (selectedSection == "People") item { VCardImportCard() }
             if (selectedSection == "People") item {
                 ContactsManagerCard(
