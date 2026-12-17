@@ -117,6 +117,7 @@
 - [x] Deterministic local insight analyzer
 - [x] Evidence records linked to source messages
 - [x] Evidence display in People profiles
+- [~] Keep evidence lists readable in People profiles: show three supporting messages initially and allow explicit expansion to all evidence; reset expanded state when switching profiles; UI verification pending
 - [x] Minimum evidence threshold for recurring-topic observations
 - [x] Manual correction of observations
 - [x] Dismiss observations
