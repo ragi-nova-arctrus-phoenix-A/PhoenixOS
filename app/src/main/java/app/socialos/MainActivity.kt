@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -27,6 +28,7 @@ import androidx.compose.runtime.*
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -540,6 +542,10 @@ private fun PhoenixOSHome() {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                 listOf("Local AI", "People", "Relationship Map", "Conversations", "Settings").forEach { destination ->
                     val selected = selectedSection == destination
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (selected) 1.12f else 1f,
+                        label = "navigation icon scale"
+                    )
                     NavigationBarItem(
                         selected = selected,
                         onClick = { selectedSection = destination },
@@ -552,9 +558,11 @@ private fun PhoenixOSHome() {
                                     "Conversations" -> "▤"
                                     else -> "⚙"
                                 },
-                                modifier = Modifier.semantics {
-                                    contentDescription = "$destination navigation icon"
-                                },
+                                modifier = Modifier
+                                    .graphicsLayer(scaleX = iconScale, scaleY = iconScale)
+                                    .semantics {
+                                        contentDescription = "$destination navigation icon"
+                                    },
                                 color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 style = MaterialTheme.typography.titleMedium
                             )
