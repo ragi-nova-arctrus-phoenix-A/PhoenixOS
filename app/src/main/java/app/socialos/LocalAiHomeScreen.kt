@@ -228,7 +228,6 @@ internal fun LocalAiHomeScreen(
             bundle.messages.isEmpty() || chatMessages.isNotEmpty() || chatSending ||
             autoBriefedSessionId == chatSessionId
         ) return@LaunchedEffect
-        autoBriefedSessionId = chatSessionId
         chatSending = true
         chatGenerationJob = scope.launch {
             try {
@@ -281,6 +280,7 @@ internal fun LocalAiHomeScreen(
                             LocalAiChatTurn(sessionId = chatSessionId, turnIndex = 0, isUser = false, content = answer.take(8_000), createdAt = System.currentTimeMillis())
                         )
                         archive.pruneLocalAiChatTurns(chatSessionId)
+                        autoBriefedSessionId = chatSessionId
                     }
                     chatContextRevision = replyContextRevision
                 }
@@ -301,7 +301,6 @@ internal fun LocalAiHomeScreen(
         ) return@LaunchedEffect
         val bundle = contextBundle ?: return@LaunchedEffect
         if (bundle.messages.isEmpty()) return@LaunchedEffect
-        autoBriefedSessionId = chatSessionId
         chatSending = true
         chatGenerationJob = scope.launch {
             try {
@@ -343,6 +342,7 @@ internal fun LocalAiHomeScreen(
                             LocalAiChatTurn(sessionId = chatSessionId, turnIndex = 0, isUser = false, content = answer.take(8_000), createdAt = System.currentTimeMillis())
                         )
                         archive.pruneLocalAiChatTurns(chatSessionId)
+                        autoBriefedSessionId = chatSessionId
                     }
                 }
             } catch (cancelled: CancellationException) {
