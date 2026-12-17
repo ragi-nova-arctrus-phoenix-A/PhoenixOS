@@ -20,8 +20,9 @@ latest_tool() {
 
 APKSIGNER="$(latest_tool apksigner)"
 AAPT="$(latest_tool aapt)"
-if [[ -z "$APKSIGNER" || -z "$AAPT" ]]; then
-  echo "Android build-tools apksigner and aapt are required." >&2
+ZIPALIGN="$(latest_tool zipalign)"
+if [[ -z "$APKSIGNER" || -z "$AAPT" || -z "$ZIPALIGN" ]]; then
+  echo "Android build-tools apksigner, aapt and zipalign are required." >&2
   exit 2
 fi
 
@@ -57,7 +58,10 @@ if [[ "$NATIVE_ABIS" != "arm64-v8a" ]]; then
   exit 1
 fi
 
-echo "[5/5] Reporting final package size"
+echo "[5/6] Checking Android ZIP alignment"
+"$ZIPALIGN" -c -v 4 "$APK_PATH"
+
+echo "[6/6] Reporting final package size"
 BYTES="$(wc -c < "$APK_PATH" | tr -d ' ')"
 MIB="$((BYTES / 1024 / 1024))"
 echo "Verified app.socialos v0.2.0 (2) · minSdk 26 · targetSdk 35 · ARM64 present · ${MIB} MiB"
