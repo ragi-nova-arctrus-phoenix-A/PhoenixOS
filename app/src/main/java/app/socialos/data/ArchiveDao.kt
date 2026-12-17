@@ -303,6 +303,8 @@ interface ArchiveDao {
  suspend fun deleteSourceImportData(importId:String):SourceImportDeletionResult? {
     if (importId.isBlank()) return null
     val source = sourceImport(importId) ?: return null
+    // Assistant transcripts can quote removed source material; purge affected local sessions.
+    deleteLocalAiChatSessionsForConversation(source.conversationKey)
     // Keep this set-based: large exports can contain more message IDs than SQLite's
     // bind-parameter limit, so do not materialize a giant IN (:ids) collection.
     val orphanedCount = orphanedMessageCountForImport(importId)
@@ -377,6 +379,8 @@ interface ArchiveDao {
  @Transaction
  suspend fun deleteConversationData(conversationKey:String):Int? {
     if (conversationKey.isBlank() || conversationExists(conversationKey) == 0) return null
+    // Assistant transcripts can quote this conversation or a linked person's history.
+    deleteLocalAiChatSessionsForConversation(conversationKey)
     // A proposal that loses any of its source evidence must no longer be accept-able.
     dismissPendingProposalsForConversation(conversationKey)
     deletePendingUpdateEvidenceForConversation(conversationKey)
@@ -492,4 +496,9 @@ interface ArchiveDao {
  suspend fun clearLocalAiChatTurns(sessionId:String)
  @Query("DELETE FROM local_ai_chat_sessions WHERE sessionId=:sessionId")
  suspend fun deleteLocalAiChatSession(sessionId:String)
+ @Query("""DELETE FROM local_ai_chat_sessions
+  WHERE sessionId='all-conversations'
+     OR sessionId='conversation:' || :conversationKey
+     OR sessionId IN (SELECT 'person:' || contactId FROM participant_contact_links WHERE conversationKey=:conversationKey)""")
+ suspend fun deleteLocalAiChatSessionsForConversation(conversationKey:String):Int
 }
