@@ -1252,10 +1252,13 @@ internal fun LocalAiHomeScreen(
                                             // conversations even when the chat is currently scoped to
                                             // someone else; otherwise cross-person comparisons are
                                             // missing the very evidence they ask the model to compare.
-                                            val namedPeopleKeys = participantLinks
-                                                .filter { it.contactId in namedPeopleIds }
-                                                .map { it.conversationKey }
-                                            val conversationKeys = (selectedKeys + namedPeopleKeys).distinct()
+                                            val namedPeopleKeys = namedPeopleIds.flatMap { contactId ->
+                                                participantLinks.filter { it.contactId == contactId }
+                                                    .take(2).map { it.conversationKey }
+                                            }
+                                            // Reserve up to two conversations per named person before
+                                            // filling remaining retrieval slots from the current scope.
+                                            val conversationKeys = (namedPeopleKeys + selectedKeys).distinct()
                                             LocalMemoryEngine.retrieveRelevantMessages(
                                                 archiveDao = archive,
                                                 messageDao = db.messageDao(),
