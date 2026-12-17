@@ -245,8 +245,9 @@ internal fun LocalAiHomeScreen(
                         val archive = LocalDatabase.get(context).archiveDao()
                         archive.touchLocalAiChatSession(chatSessionId, chatScopeType, chatScopeLabel, System.currentTimeMillis())
                         archive.insertLocalAiChatTurn(
-                            LocalAiChatTurn(sessionId = chatSessionId, turnIndex = 0, isUser = false, content = answer, createdAt = System.currentTimeMillis())
+                            LocalAiChatTurn(sessionId = chatSessionId, turnIndex = 0, isUser = false, content = answer.take(8_000), createdAt = System.currentTimeMillis())
                         )
+                        archive.pruneLocalAiChatTurns(chatSessionId)
                     }
                     chatContextRevision = replyContextRevision
                 }
@@ -1090,7 +1091,7 @@ internal fun LocalAiHomeScreen(
                             }
                         }
                     }
-                    OutlinedTextField(value = chatInput, onValueChange = { chatInput = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Message PhoenixOS") }, placeholder = { Text("Ask about the conversation…") }, minLines = 1, maxLines = 5, enabled = localModelState.ready && !localModelState.generating && !chatSending)
+                    OutlinedTextField(value = chatInput, onValueChange = { chatInput = it.take(2_000) }, modifier = Modifier.fillMaxWidth(), label = { Text("Message PhoenixOS") }, placeholder = { Text("Ask about the conversation…") }, minLines = 1, maxLines = 5, enabled = localModelState.ready && !localModelState.generating && !chatSending)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = {
                             chatGenerationJob?.cancel()
@@ -1107,7 +1108,7 @@ internal fun LocalAiHomeScreen(
                         }, enabled = chatMessages.isNotEmpty() && !localModelState.generating && !chatSending) { Text("New chat") }
                         Spacer(Modifier.weight(1f))
                         Button(onClick = {
-                            val question = chatInput.trim()
+                            val question = chatInput.trim().take(2_000)
                             if (question.isNotBlank() && localModelState.ready && !chatSending && !localModelState.generating) {
                                 val sessionIdForTurn = chatSessionId
                                 val priorChatTurns = chatMessages.map { it.isUser to it.text }
@@ -1124,6 +1125,7 @@ internal fun LocalAiHomeScreen(
                                             archive.insertLocalAiChatTurn(
                                                 LocalAiChatTurn(sessionId = sessionIdForTurn, turnIndex = nextIndex, isUser = true, content = question, createdAt = System.currentTimeMillis())
                                             )
+                                            archive.pruneLocalAiChatTurns(sessionIdForTurn)
                                         }
                                         val retrievedMessages = DatabaseAccess.scope.withAccess {
                                             val db = LocalDatabase.get(context)
@@ -1192,8 +1194,9 @@ internal fun LocalAiHomeScreen(
                                                 val archive = LocalDatabase.get(context).archiveDao()
                                                 val nextIndex = (archive.lastLocalAiChatTurnIndex(sessionIdForTurn) ?: -1) + 1
                                                 archive.insertLocalAiChatTurn(
-                                                    LocalAiChatTurn(sessionId = sessionIdForTurn, turnIndex = nextIndex, isUser = false, content = answer, createdAt = System.currentTimeMillis())
+                                                    LocalAiChatTurn(sessionId = sessionIdForTurn, turnIndex = nextIndex, isUser = false, content = answer.take(8_000), createdAt = System.currentTimeMillis())
                                                 )
+                                                archive.pruneLocalAiChatTurns(sessionIdForTurn)
                                             }
                                         }
                                     } catch (cancelled: CancellationException) {
