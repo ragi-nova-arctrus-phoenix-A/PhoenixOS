@@ -24,6 +24,13 @@ interface MessageDao {
     @Query("SELECT sender AS senderLabel, COUNT(*) AS messageCount FROM social_messages WHERE conversationKey = :key GROUP BY sender")
     suspend fun senderCounts(key: String): List<SenderMessageCount>
 
+    /** Candidate rows for reconciling a WhatsApp message whose attachment filename changed. */
+    @Query("SELECT * FROM social_messages WHERE conversationKey = :conversationKey AND receivedAt = :receivedAt AND sender = :sender ORDER BY id DESC")
+    suspend fun messagesAtTimestampBySender(conversationKey: String, receivedAt: Long, sender: String): List<SocialMessage>
+
+    @Query("UPDATE social_messages SET body = :body WHERE id = :messageId")
+    suspend fun updateMessageBody(messageId: Long, body: String): Int
+
     @Query("SELECT * FROM social_messages ORDER BY receivedAt DESC LIMIT 100")
     suspend fun latest(): List<SocialMessage>
 
