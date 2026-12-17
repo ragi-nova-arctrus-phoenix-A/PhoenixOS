@@ -235,7 +235,7 @@ internal fun relationshipMapAccessibilityDescription(
     val selectedName = people.firstOrNull { it.contactId == selectedPersonId }?.displayName
     val selection = selectedName?.let { name -> name + " is selected." } ?: "No person is selected."
     return "Relationship network. " + people.size + " people and " + confirmedCount + " confirmed person-to-person connections. " + selection + " " +
-        "Only connecting lines represent confirmed relationships between people; circular rings are layout guides. " +
+        "Only connecting lines represent confirmed relationships between people; hexagonal rings are layout guides. " +
         "Use the Select a person list below to choose someone and inspect their confirmed neighbours."
 }
 
