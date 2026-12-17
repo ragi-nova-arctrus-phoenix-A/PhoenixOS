@@ -58,6 +58,35 @@ class ConversationDeletionTest {
                 assertTrue(retainedMessageId > 0L)
                 archive.linkMessageSource(MessageSource(deletedMessageId, "import-a"))
                 archive.linkMessageSource(MessageSource(retainedMessageId, "import-b"))
+                archive.saveArchivedAttachment(
+                    ArchivedAttachment(
+                        attachmentId = "attachment-chat-a",
+                        messageId = deletedMessageId,
+                        conversationKey = "chat-a",
+                        senderLabel = "Asha",
+                        platform = "WhatsApp",
+                        mimeType = "image/jpeg",
+                        fileName = "photo.jpg",
+                        sizeBytes = 1024L,
+                        durationMillis = null,
+                        width = 640,
+                        height = 480,
+                        sourceUri = null,
+                        analysisState = "analysed",
+                        createdAt = 3L
+                    )
+                )
+                archive.saveMediaObservation(
+                    MediaObservation(
+                        observationId = "observation-chat-a",
+                        attachmentId = "attachment-chat-a",
+                        category = "image",
+                        description = "A locally analysed image",
+                        transcript = null,
+                        analyzerId = "test",
+                        createdAt = 3L
+                    )
+                )
 
                 val insight = PersonInsight("insight-a", "person-a", "Recurring topic", "Discusses plans", 0.8f, "observed", "active", 1L, 2L, 2L)
                 archive.savePersonInsight(insight)
@@ -78,6 +107,8 @@ class ConversationDeletionTest {
                 assertEquals(0, count(sql, "SELECT COUNT(*) FROM conversations WHERE conversationKey='chat-a'"))
                 assertEquals(0, count(sql, "SELECT COUNT(*) FROM source_imports WHERE conversationKey='chat-a'"))
                 assertEquals(0, count(sql, "SELECT COUNT(*) FROM social_messages WHERE conversationKey='chat-a'"))
+                assertEquals(0, count(sql, "SELECT COUNT(*) FROM archived_attachments WHERE attachmentId='attachment-chat-a'"))
+                assertEquals(0, count(sql, "SELECT COUNT(*) FROM media_observations WHERE observationId='observation-chat-a'"))
                 assertEquals(0, count(sql, "SELECT COUNT(*) FROM message_sources WHERE importId='import-a'"))
                 assertEquals(0, count(sql, "SELECT COUNT(*) FROM conversation_participants WHERE conversationKey='chat-a'"))
                 assertEquals(0, count(sql, "SELECT COUNT(*) FROM participant_aliases WHERE conversationKey='chat-a'"))
