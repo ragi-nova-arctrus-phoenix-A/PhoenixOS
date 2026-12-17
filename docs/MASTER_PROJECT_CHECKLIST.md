@@ -19,6 +19,7 @@
 - [ ] Unified visual language across every screen
 - [~] Shared theme-aware section introductions for People, Relationship Map, Conversations, Communication Profile and Settings; Local AI hero/context surfaces use theme colour roles; section/top-bar titles animate between destinations and navigation glyphs have explicit descriptions (test-only CI and device visual verification pending)
 - [~] Local AI home now animates initial archive loading, distinguishes load failure from an empty archive, offers retry, and displays a compact model-loading indicator; primary bottom-navigation icons scale on selection (CI and device verification pending)
+- [~] Local AI workspace destinations now use icon-led translucent navigation tiles with clearer tap affordance; People manager has an animated first-person empty state, and Conversation Archive has animated loading/empty states with archive rows withheld until loading completes (CI and device verification pending)
 - [ ] Full coordinated UI redesign to match the approved mockup
 - [ ] Consistent navigation behaviour on phone and larger screens
 
