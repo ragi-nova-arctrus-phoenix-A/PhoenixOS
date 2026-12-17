@@ -93,7 +93,7 @@ object LocalMemoryEngine {
         now: Long,
         generateModelResponse: (suspend (String) -> String)?,
         loadPage: suspend (beforeTime: Long?, beforeId: Long?) -> List<SocialMessage>,
-        persistDraft: suspend (Draft, historyId: String) -> Boolean
+        persistDraft: suspend (LocalPersonInsightAnalyzer.Draft, historyId: String) -> Boolean
     ): LocalMemoryBuildResult {
         require(contactId.isNotBlank() && pageSize in 50..500)
         val accumulator = LocalPersonInsightAnalyzer.newAccumulator(contactId, now)
