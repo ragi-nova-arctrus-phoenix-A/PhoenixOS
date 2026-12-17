@@ -253,6 +253,8 @@ This is separate from ordinary reply generation.
 - [ ] Clear capability and permission disclosure
 
 ### WhatsApp
+- [~] Reconcile incremental WhatsApp re-imports: preserve the archive's actual message time range, deduplicate messages across changed exports, and replace stale per-message media filename pointers when a later export changes attachment names (regression tests added; verification pending)
+
 - [x] Export TXT parsing foundation
 - [x] Snapshot import
 - [x] Duplicate-safe import foundation
