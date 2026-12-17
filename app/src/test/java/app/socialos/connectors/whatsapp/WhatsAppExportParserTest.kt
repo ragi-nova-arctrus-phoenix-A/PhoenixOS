@@ -99,4 +99,40 @@ class WhatsAppExportParserTest {
         assertTrue(messages.single().attachmentFileNames.isEmpty())
     }
 
+
+    @Test
+    fun rejectsExportsAboveTheCharacterSafetyLimit() {
+        val oversized = "x".repeat(WhatsAppExportParser.MAX_EXPORT_CHARACTERS + 1)
+        val error = runCatching { WhatsAppExportParser.parse(oversized) }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+        assertTrue(error?.message.orEmpty().contains("20-million-character"))
+    }
+
+    @Test
+    fun rejectsAnOversizedMessageInsteadOfSilentlyTruncatingIt() {
+        val body = "x".repeat(WhatsAppExportParser.MAX_MESSAGE_BODY_CHARACTERS + 1)
+        val export = "13/12/26, 9:41 pm - Contact A: $body"
+        val error = runCatching { WhatsAppExportParser.parse(export) }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+        assertTrue(error?.message.orEmpty().contains("32,768-character"))
+    }
+
+    @Test
+    fun capsAttachmentReferencesPerMessage() {
+        val markers = (1..(WhatsAppExportParser.MAX_ATTACHMENT_REFERENCES_PER_MESSAGE + 5))
+            .joinToString(" ") { "photo-$it.jpg (file attached)" }
+        val messages = WhatsAppExportParser.parse("13/12/26, 9:41 pm - Contact A: $markers")
+        assertEquals(WhatsAppExportParser.MAX_ATTACHMENT_REFERENCES_PER_MESSAGE, messages.single().attachmentFileNames.size)
+    }
+
+    @Test
+    fun capsAttachmentReferencesAcrossTheEntireExport() {
+        val count = WhatsAppExportParser.MAX_ATTACHMENT_REFERENCES_PER_EXPORT + 1
+        val text = (1..count).joinToString("\n") { index ->
+            "13/12/26, 9:41 pm - Contact A: photo-$index.jpg (file attached)"
+        }
+        val messages = WhatsAppExportParser.parse(text)
+        assertEquals(WhatsAppExportParser.MAX_ATTACHMENT_REFERENCES_PER_EXPORT, messages.sumOf { it.attachmentFileNames.size })
+    }
+
 }
