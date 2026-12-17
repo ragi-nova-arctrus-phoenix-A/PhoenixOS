@@ -365,10 +365,15 @@ internal fun ContactsManagerCard(
                 LocalDatabase.get(context).archiveDao().incomingMessagesForContactAnalysis(person.contactId, 500)
             }
             val deterministicDrafts = LocalPersonInsightAnalyzer.analyse(person.contactId, messages, now)
+            val existingCardInsights = DatabaseAccess.scope.withAccess {
+                LocalDatabase.get(context).archiveDao().promptInsightsForContact(person.contactId)
+            }
             var modelResponse = ""
             try {
                 localModelRuntime.resetConversation()
-                localModelRuntime.generate(LocalModelPromptBuilder.buildPersonMemoryPrompt(person.displayName, messages))
+                localModelRuntime.generate(
+                    LocalModelPromptBuilder.buildPersonMemoryPrompt(person.displayName, messages, existingCardInsights)
+                )
                 modelResponse = localModelRuntime.state.value.response
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -1179,12 +1184,15 @@ internal fun ContactsManagerCard(
                                     }
                                     // CPU-bound analysis runs after releasing the database lease.
                                     val deterministicDrafts = LocalPersonInsightAnalyzer.analyse(person.contactId, messages, now)
+                                    val existingCardInsights = DatabaseAccess.scope.withAccess {
+                                        LocalDatabase.get(context).archiveDao().promptInsightsForContact(person.contactId)
+                                    }
                                     val modelDrafts = if (localModelState.ready) {
                                         var modelResponse = ""
                                         try {
                                             localModelRuntime.resetConversation()
                                             localModelRuntime.generate(
-                                                LocalModelPromptBuilder.buildPersonMemoryPrompt(person.displayName, messages)
+                                                LocalModelPromptBuilder.buildPersonMemoryPrompt(person.displayName, messages, existingCardInsights)
                                             )
                                             modelResponse = localModelRuntime.state.value.response
                                         } catch (cancelled: CancellationException) {
