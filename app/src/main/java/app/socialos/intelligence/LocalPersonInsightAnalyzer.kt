@@ -31,19 +31,19 @@ object LocalPersonInsightAnalyzer {
     class Accumulator internal constructor(private val contactId: String, private val now: Long) {
         private val seenIds = HashSet<Long>()
         private var authoredCount = 0
-        private val matchCounts = topics.associate { it.key to 0 }.toMutableMap()
-        private val evidence = topics.associate { it.key to mutableListOf<SocialMessage>() }
+        private val matchCounts = LocalPersonInsightAnalyzer.topics.associate { it.key to 0 }.toMutableMap()
+        private val evidence = LocalPersonInsightAnalyzer.topics.associate { it.key to mutableListOf<SocialMessage>() }
 
         fun addPage(newestFirstMessages: List<SocialMessage>) {
             newestFirstMessages.forEach { message ->
                 if (message.isOutgoing || message.id <= 0L || message.body.isBlank() || !seenIds.add(message.id)) return@forEach
                 authoredCount += 1
-                val terms = message.body.lowercase(Locale.ROOT).split(wordSeparator).filter(String::isNotBlank).toSet()
+                val terms = message.body.lowercase(Locale.ROOT).split(LocalPersonInsightAnalyzer.wordSeparator).filter(String::isNotBlank).toSet()
                 topics.forEach { topic ->
                     if (terms.any { it in topic.terms }) {
                         matchCounts[topic.key] = (matchCounts[topic.key] ?: 0) + 1
                         val retained = evidence.getValue(topic.key)
-                        if (retained.size < MAX_EVIDENCE_PER_INSIGHT) retained += message
+                        if (retained.size < LocalPersonInsightAnalyzer.MAX_EVIDENCE_PER_INSIGHT) retained += message
                     }
                 }
             }
@@ -51,11 +51,11 @@ object LocalPersonInsightAnalyzer {
 
         fun finish(): List<Draft> {
             if (authoredCount < 3) return emptyList()
-            return topics.mapNotNull { topic ->
+            return LocalPersonInsightAnalyzer.topics.mapNotNull { topic ->
                 val count = matchCounts[topic.key] ?: 0
                 if (count < 3) return@mapNotNull null
                 val newest = evidence.getValue(topic.key)
-                val insightId = stableId(contactId, topic.key)
+                val insightId = LocalPersonInsightAnalyzer.stableId(contactId, topic.key)
                 val evidenceRows = newest.asReversed().map { message ->
                     PersonInsightEvidence(insightId, message.id, message.conversationKey, message.receivedAt)
                 }
