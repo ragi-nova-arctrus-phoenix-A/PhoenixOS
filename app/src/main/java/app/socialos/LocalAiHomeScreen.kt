@@ -1074,20 +1074,51 @@ internal fun LocalAiHomeScreen(
                                 val firstTurnForContext = chatContextRevision != replyContextRevision
                                 scope.launch {
                                     try {
+                                        val conversationKeys = bundle.messages.map { it.conversationKey }.distinct()
+                                        val retrievedMessages = DatabaseAccess.scope.withAccess {
+                                            val db = LocalDatabase.get(context)
+                                            LocalMemoryEngine.retrieveRelevantMessages(
+                                                archiveDao = db.archiveDao(),
+                                                messageDao = db.messageDao(),
+                                                conversationKeys = conversationKeys,
+                                                query = question,
+                                                maxMessages = 24
+                                            )
+                                        }
+                                        val retrievedMedia = if (retrievedMessages.isEmpty()) emptyList() else DatabaseAccess.scope.withAccess {
+                                            LocalDatabase.get(context).archiveDao().mediaContextForMessages(retrievedMessages.map { it.id })
+                                                .distinctBy { it.attachmentId }.take(6).map {
+                                                    MediaContextExcerpt(it.senderLabel, it.mimeType, it.category, it.description, it.transcript)
+                                                }
+                                        }
+                                        val queryMedia = (bundle.mediaContext + retrievedMedia).distinctBy {
+                                            listOf(it.senderLabel, it.mimeType, it.category, it.description, it.transcript).joinToString("|")
+                                        }.take(6)
                                         if (firstTurnForContext) {
                                             localModelRuntime.resetConversation()
                                             chatContextRevision = replyContextRevision
+                                            val queryContext = LocalContextEngine.build(
+                                                bundle.messages + retrievedMessages,
+                                                question,
+                                                maxMessages = 32,
+                                                maxCharacters = 8_000
+                                            )
                                             localModelRuntime.generate(LocalModelPromptBuilder.buildAssistantContextPrompt(
-                                                messages = bundle.messages,
+                                                messages = queryContext.messages,
                                                 userMessage = question,
-                                                focus = focus,
-                                                mediaContext = bundle.mediaContext,
+                                                focus = question,
+                                                mediaContext = queryMedia,
                                                 personInsights = bundle.personInsights,
                                                 styleProfile = styleProfile,
                                                 replyLanguage = replyLanguage
                                             ))
                                         } else {
-                                            localModelRuntime.generate(question)
+                                            localModelRuntime.generate(LocalModelPromptBuilder.buildAssistantFollowUpPrompt(
+                                                userMessage = question,
+                                                relevantMessages = retrievedMessages,
+                                                mediaContext = retrievedMedia,
+                                                personInsights = bundle.personInsights
+                                            ))
                                         }
                                         val answer = localModelRuntime.state.value.response.trim()
                                         if (answer.isNotBlank()) chatMessages = chatMessages + LocalAiChatMessage(isUser = false, text = answer)
