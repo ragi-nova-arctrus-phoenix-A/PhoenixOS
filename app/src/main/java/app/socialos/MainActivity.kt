@@ -594,7 +594,7 @@ private fun PhoenixOSHome() {
                 }
             },
             actions = { TextButton(onClick = { selectedSection = "Settings" }) { Text("Settings") } },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = if (darkMode) 0.78f else 1f))
         )
     }) { padding ->
         LazyColumn(
