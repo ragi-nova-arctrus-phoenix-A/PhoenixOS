@@ -539,4 +539,29 @@ class LocalModelPromptBuilderTest {
         assertTrue(prompt.contains("Never infer them from reply speed"))
         assertTrue(prompt.contains("Do not infer personality"))
     }
+    @Test fun assistantPromptsStayWithinSmallOnDeviceContextBudget() {
+        val history = (1..40).map { index -> message(index.toLong(), "A detailed message about plans and shared conversations ".repeat(3)) }
+        val transcript = (1..20).map { (it % 2 == 0) to "Earlier assistant conversation ".repeat(20) }
+        val memories = (1..12).map { index ->
+            PersonInsightPromptContext("Person $index · Preference", "Person $index likes a different activity and has a long detailed note. ".repeat(3), 0.8f, "observed")
+        }
+        val contextPrompt = LocalModelPromptBuilder.buildAssistantContextPrompt(
+            messages = history,
+            userMessage = "Compare these people and explain what we discussed. ".repeat(12),
+            personInsights = memories,
+            priorChatTurns = transcript
+        )
+        val followUpPrompt = LocalModelPromptBuilder.buildAssistantFollowUpPrompt(
+            userMessage = "Compare these people and explain what we discussed. ".repeat(12),
+            relevantMessages = history,
+            personInsights = memories,
+            priorChatTurns = transcript
+        )
+        assertTrue(contextPrompt.length <= 4_500, "Context seed was ${contextPrompt.length} characters")
+        assertTrue(followUpPrompt.length <= 4_000, "Follow-up was ${followUpPrompt.length} characters")
+        assertTrue(contextPrompt.contains("USER MESSAGE:"))
+        assertTrue(followUpPrompt.contains("USER QUESTION:"))
+    }
+
+
 }
