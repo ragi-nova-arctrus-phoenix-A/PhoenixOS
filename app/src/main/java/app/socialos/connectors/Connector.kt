@@ -44,9 +44,9 @@ object ConnectorRegistry {
                 sendMessages = false,
                 supportsAttachments = false,
                 accessMode = "User-selected Telegram Desktop contacts-only JSON export",
-                limitations = "Contact names and phone numbers only; chat-bearing exports are rejected. No account connection, message import, live sync, AI analysis, indexing or sending. This is not a Telegram message connector."
+                limitations = "Contact names and phone numbers only; chat-bearing exports are rejected. Message import remains unavailable pending written clarification or permission. No account connection, live sync, AI analysis, indexing or sending."
             ),
-            ImplementationStatus.PARTIAL
+            ImplementationStatus.PLANNED
         ),
         ConnectorDescriptor(
             PlatformId.WHATSAPP,
