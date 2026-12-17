@@ -7,7 +7,7 @@ PhoenixOS memory is an on-device evidence and retrieval system around the local 
 `ConversationMemoryIndexer` walks every imported conversation in ascending message-ID batches of 64. Its two independent cursors allow keyword indexing and event-signal indexing to resume separately after cancellation or an app update.
 
 For each message it stores:
-- Up to eight useful lexical terms after bounded tokenization, stop-word filtering and English/Hinglish/Devanagari normalization.
+- Up to eight useful lexical terms after bounded tokenization, stop-word filtering and English/Hinglish/Devanagari synonym expansion.
 - Aggregate term counts and the latest evidence message ID.
 - Exact message-ID evidence rows for each term.
 - Candidate event markers for plans, commitments, decisions, dates, preferences, milestones and reminders.
@@ -45,7 +45,7 @@ The assistant prompt is bounded to 32 context messages and 8,000 characters duri
 - A keyword or event marker is only a retrieval hint; the original message is the evidence.
 - The assistant must say when evidence is insufficient and must not invent commitments, emotions, motives or facts.
 - Memory and inference remain on-device. No cloud inference, outbound conversation data or automatic message sending is introduced.
-- Removing source messages removes their evidence; existing encrypted archive deletion and database-wipe controls remain the source of truth.
+- Removing source messages removes their evidence through the existing encrypted-archive deletion paths.
 
 ## 5. Current limitations
 
