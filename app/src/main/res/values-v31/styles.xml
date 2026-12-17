@@ -1,0 +1,13 @@
+<resources>
+    <style name="Theme.PhoenixOS" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#B99AFF</item>
+        <item name="android:statusBarColor">#090A0F</item>
+        <item name="android:navigationBarColor">#090A0F</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowSplashScreenBackground">@color/phoenix_splash_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/phoenix_splash_icon</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/phoenix_icon_background</item>
+    </style>
+</resources>

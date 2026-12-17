@@ -14,6 +14,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
@@ -35,7 +36,8 @@ import app.socialos.data.PersonInsightReviewPolicy
 import app.socialos.data.SocialMessage
 import app.socialos.data.InsightHistoryMessagePreview
 import app.socialos.intelligence.LocalPersonInsightAnalyzer
-import app.socialos.intelligence.PersonInsightUpdatePolicy
+import app.socialos.intelligence.LocalModelPromptBuilder
+import app.socialos.intelligence.LocalModelRuntimeAdapter
 import app.socialos.intelligence.CommunicationPatternAnalyzer
 import app.socialos.intelligence.CommunicationPatternSummary
 import app.socialos.security.DatabaseAccess
@@ -230,6 +232,7 @@ internal fun popProfileNavigationTarget(
 
 @Composable
 internal fun ContactsManagerCard(
+    localModelRuntime: LocalModelRuntimeAdapter,
     initialContactId: String? = null,
     onProfileOpened: () -> Unit = {},
     onOpenLocalAiForPerson: (String) -> Unit = {},
@@ -237,6 +240,7 @@ internal fun ContactsManagerCard(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val localModelState by localModelRuntime.state.collectAsState()
     var contacts by remember { mutableStateOf<List<ContactIdentity>>(emptyList()) }
     var contactsLoaded by remember { mutableStateOf(false) }
     var contactsLoadError by remember { mutableStateOf<String?>(null) }
@@ -289,6 +293,7 @@ internal fun ContactsManagerCard(
     var communicationPatterns by remember { mutableStateOf<CommunicationPatternSummary?>(null) }
     var communicationPatternExamples by remember { mutableStateOf<List<SocialMessage>>(emptyList()) }
     var communicationPatternsLoading by remember { mutableStateOf(false) }
+    var communicationPatternsProgress by remember { mutableStateOf("") }
     var profileInsights by remember { mutableStateOf<List<PersonInsight>>(emptyList()) }
     var profileEvidence by remember { mutableStateOf<Map<String, List<PersonInsightEvidence>>>(emptyMap()) }
     var expandedInsightEvidenceIds by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -297,6 +302,7 @@ internal fun ContactsManagerCard(
     var pendingUpdateEvidence by remember { mutableStateOf<Map<String, List<PendingPersonInsightUpdateEvidence>>>(emptyMap()) }
     var pendingUpdateMessages by remember { mutableStateOf<Map<Long, InsightHistoryMessagePreview>>(emptyMap()) }
     var analysingProfile by remember { mutableStateOf(false) }
+    var autoModelAnalysisContactId by remember { mutableStateOf<String?>(null) }
     var analysisStatus by remember { mutableStateOf("") }
     var editingInsight by remember { mutableStateOf<PersonInsight?>(null) }
     var editedInsightStatement by remember { mutableStateOf("") }
@@ -342,6 +348,107 @@ internal fun ContactsManagerCard(
         if (target != null) {
             viewingProfile = target
             onProfileOpened()
+        }
+    }
+
+    LaunchedEffect(viewingProfile?.contactId, localModelState.ready, profileInsightsLoading) {
+        delay(100)
+        val person = viewingProfile ?: return@LaunchedEffect
+        if (!localModelState.ready || profileInsightsLoading || analysingProfile ||
+            autoModelAnalysisContactId == person.contactId
+        ) return@LaunchedEffect
+        autoModelAnalysisContactId = person.contactId
+        analysingProfile = true
+        analysisStatus = "Local AI is reviewing this person's linked messages and updating their People card…"
+        try {
+            val now = System.currentTimeMillis()
+            // Keep model prompt context bounded, but calculate deterministic topic counts
+            // across every explicitly linked incoming message using stable keyset pages.
+            val messages = DatabaseAccess.scope.withAccess {
+                LocalDatabase.get(context).archiveDao().incomingMessagesForContactAnalysis(person.contactId, 500)
+            }
+            val accumulator = LocalPersonInsightAnalyzer.newAccumulator(person.contactId, now)
+            var beforeReceivedAt: Long? = null
+            var beforeMessageId: Long? = null
+            var processedMessages = 0
+            while (true) {
+                val page = DatabaseAccess.scope.withAccess {
+                    LocalDatabase.get(context).archiveDao().incomingMessagesForContactAnalysisPage(
+                        person.contactId, 250, beforeReceivedAt, beforeMessageId
+                    )
+                }
+                if (page.isEmpty()) break
+                accumulator.addPage(page)
+                processedMessages += page.size
+                analysisStatus = "Reviewed $processedMessages linked messages for recurring topics…"
+                page.lastOrNull()?.let { last ->
+                    beforeReceivedAt = last.receivedAt
+                    beforeMessageId = last.id
+                }
+                kotlinx.coroutines.yield()
+            }
+            val deterministicDrafts = accumulator.finish()
+            val existingCardInsights = DatabaseAccess.scope.withAccess {
+                LocalDatabase.get(context).archiveDao().promptInsightsForContact(person.contactId)
+            }
+            var modelResponse = ""
+            try {
+                localModelRuntime.resetConversation()
+                localModelRuntime.generate(
+                    LocalModelPromptBuilder.buildPersonMemoryPrompt(person.displayName, messages, existingCardInsights)
+                )
+                modelResponse = localModelRuntime.state.value.response
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Deterministic source-linked observations still refresh the card if inference fails.
+            } finally {
+                try {
+                    localModelRuntime.resetConversation()
+                } catch (_: Exception) {
+                    // Do not discard validated archive evidence if native conversation reset fails.
+                }
+            }
+            val modelDrafts = LocalPersonInsightAnalyzer.parseModelObservations(
+                person.contactId, messages, modelResponse, now
+            )
+            val drafts = (deterministicDrafts + modelDrafts).distinctBy { it.insight.insightId }
+            val data = DatabaseAccess.scope.withAccess {
+                val db = LocalDatabase.get(context)
+                val archive = db.archiveDao()
+                drafts.forEach { draft ->
+                    archive.rememberObservedPersonInsight(draft.insight.copy(status = "active", origin = "observed"), draft.evidence)
+                }
+                val saved = archive.activePersonInsights(person.contactId)
+                val evidence = saved.associate { it.insightId to archive.evidenceForInsight(it.insightId) }
+                val evidenceIds = evidence.values.flatten().map { it.messageId }.distinct()
+                val evidenceMessages = if (evidenceIds.isEmpty()) emptyList() else db.messageDao().historyMessagePreviewsByIds(evidenceIds)
+                val updates = archive.pendingUpdatesForContact(person.contactId)
+                val updateEvidence = updates.associate { it.insightId to archive.pendingUpdateEvidence(it.insightId) }
+                val updateIds = updateEvidence.values.flatten().map { it.messageId }.distinct()
+                val updateMessages = if (updateIds.isEmpty()) emptyList() else db.messageDao().historyMessagePreviewsByIds(updateIds)
+                Triple(saved, evidence, Triple(evidenceMessages.associateBy { it.id }, updates, updateEvidence to updateMessages.associateBy { it.id }))
+            }
+            profileInsights = data.first
+            profileEvidence = data.second
+            profileEvidenceMessages = data.third.first
+            pendingProfileUpdates = data.third.second
+            pendingUpdateEvidence = data.third.third.first
+            pendingUpdateMessages = data.third.third.second
+            val evidenceCount = data.second.values.sumOf { it.size }
+            analysisStatus = if (data.first.isEmpty()) {
+                "No supported observations yet. PhoenixOS needs repeated source-message evidence before adding a People card memory."
+            } else {
+                "People card refreshed · ${data.first.size} observation(s), ${evidenceCount} supporting message(s), ${modelDrafts.size} local-AI candidate(s)." +
+                    if (data.third.second.isNotEmpty()) " ${data.third.second.size} changed/new-evidence update(s) await your review." else ""
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            analysisStatus = error.message ?: "Local AI could not refresh this People card."
+            autoModelAnalysisContactId = null
+        } finally {
+            analysingProfile = false
         }
     }
 
@@ -478,21 +585,41 @@ internal fun ContactsManagerCard(
         profileMessagesHasMore = initialMessagePage.hasMore
         profileMessagesLoading = false
         communicationPatternsLoading = contactId != null
+        communicationPatternsProgress = if (contactId == null) "" else "Reviewing linked message history…"
         val communicationData = if (contactId == null) null else runCatchingCancellable {
-            val thread = DatabaseAccess.scope.withAccess {
-                LocalDatabase.get(context).messageDao().contextMessagesForContact(contactId, 500)
-            }
-            val summary = CommunicationPatternAnalyzer.analyse(thread)
+            // Keyset pages cover the complete linked history; the accumulator retains bounded counters and five examples.
+            val accumulator = CommunicationPatternAnalyzer.newAccumulator()
+            var beforeReceivedAt: Long? = null
+            var beforeMessageId: Long? = null
+            var processedCount = 0
+            var page: List<SocialMessage>
+            do {
+                page = DatabaseAccess.scope.withAccess {
+                    LocalDatabase.get(context).messageDao().contextMessagesForContactPage(
+                        contactId, 250, beforeReceivedAt, beforeMessageId
+                    )
+                }
+                accumulator.addNewestFirst(page)
+                processedCount += page.size
+                communicationPatternsProgress = "Reviewed $processedCount linked messages…"
+                page.lastOrNull()?.let { last ->
+                    beforeReceivedAt = last.receivedAt
+                    beforeMessageId = last.id
+                }
+                kotlinx.coroutines.yield()
+            } while (page.size == 250)
+            val summary = accumulator.finish()
             val examples = if (summary.sampleMessageIds.isEmpty()) emptyList() else {
                 DatabaseAccess.scope.withAccess {
                     LocalDatabase.get(context).messageDao().messagesByIds(summary.sampleMessageIds)
                 }
             }
-            summary to examples.sortedByDescending { it.receivedAt }
+            summary to examples.sortedWith(compareByDescending<SocialMessage> { it.receivedAt }.thenBy { it.id })
         }.getOrNull()
         communicationPatterns = communicationData?.first
         communicationPatternExamples = communicationData?.second.orEmpty()
         communicationPatternsLoading = false
+        communicationPatternsProgress = ""
         profileInsightsLoading = contactId != null
         val insightData = if (contactId == null) Triple(emptyList<PersonInsight>(), emptyMap<String, List<PersonInsightEvidence>>(), emptyList<PendingPersonInsightUpdate>() to (emptyMap<String, List<PendingPersonInsightUpdateEvidence>>() to emptyMap<Long, InsightHistoryMessagePreview>())) else runCatchingCancellable {
             DatabaseAccess.scope.withAccess {
@@ -748,7 +875,7 @@ internal fun ContactsManagerCard(
                     AvatarBadge(person.avatarKey, "${person.displayName} avatar")
                     Column(Modifier.weight(1f)) {
                         Text(person.displayName, style = MaterialTheme.typography.titleLarge)
-                        Text("Local people profile", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("People card", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (profileNavigationStack.isNotEmpty()) {
                         TextButton(onClick = {
@@ -762,22 +889,52 @@ internal fun ContactsManagerCard(
             },
             text = {
                 Column(
-                    Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()).animateContentSize(),
+                    Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()).animateContentSize(),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ProfileStat("Chats", conversationCount.toString(), Modifier.weight(1f))
-                        ProfileStat("Messages", totalMessages.toString(), Modifier.weight(1f))
-                        ProfileStat("Labels", linked.size.toString(), Modifier.weight(1f))
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.primaryContainer
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                            Text(
+                                "$conversationCount linked chats · $totalMessages messages",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = { onOpenLocalAiForPerson(person.contactId) },
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("Ask AI") }
+                                OutlinedButton(
+                                    onClick = { onOpenRelationshipMapForPerson(person.contactId) },
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("Network") }
+                            }
+                        }
                     }
-                    OutlinedButton(
-                        onClick = { onOpenLocalAiForPerson(person.contactId) },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Open this person in Local AI") }
-                    OutlinedButton(
-                        onClick = { onOpenRelationshipMapForPerson(person.contactId) },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Show this person on relationship map") }
+                    if (profileInsights.isNotEmpty()) {
+                        Text("Quick highlights", style = MaterialTheme.typography.titleSmall)
+                        profileInsights.take(2).forEach { insight ->
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = MaterialTheme.shapes.medium
+                            ) {
+                                Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(insight.category, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                    Text(insight.statement, style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        if (insight.origin == "user_confirmed") "Confirmed by you" else "Observed in linked messages",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
                     if (person.phoneNumbers.isNotBlank() || person.emailAddresses.isNotBlank() || person.organization.isNotBlank() || person.notes.isNotBlank()) {
                         Text("Address book details", style = MaterialTheme.typography.titleSmall)
                         if (person.organization.isNotBlank()) Text("Organisation: ${person.organization}", style = MaterialTheme.typography.bodySmall)
@@ -1023,28 +1180,24 @@ internal fun ContactsManagerCard(
                     HorizontalDivider()
                     Text("Communication patterns", style = MaterialTheme.typography.titleSmall)
                     when {
-                        communicationPatternsLoading -> Text("Calculating descriptive message statistics…", style = MaterialTheme.typography.bodySmall)
+                        communicationPatternsLoading -> Text(communicationPatternsProgress.ifBlank { "Calculating descriptive message statistics…" }, style = MaterialTheme.typography.bodySmall)
                         communicationPatterns == null || communicationPatterns?.personMessageCount == 0 -> Text("Import and link messages from this person to see communication patterns.", style = MaterialTheme.typography.bodySmall)
                         else -> {
                             val pattern = communicationPatterns!!
-                            Text("Based on ${pattern.personMessageCount} messages from this person and ${pattern.userMessageCount} of your replies across explicitly linked conversations.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                "${pattern.personMessageCount} incoming messages · ${pattern.userMessageCount} of your replies",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 ProfileStat("Avg. words", pattern.averagePersonWords.toString(), Modifier.weight(1f))
                                 ProfileStat("Questions", "${pattern.personQuestionPercent}%", Modifier.weight(1f))
                                 ProfileStat("Emoji use", "${pattern.personEmojiPercent}%", Modifier.weight(1f))
                             }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                ProfileStat("Linked chats", pattern.linkedConversationCount.toString(), Modifier.weight(1f))
-                                ProfileStat("Their days", pattern.personActiveDayCount.toString(), Modifier.weight(1f))
-                            }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                ProfileStat("Your days", pattern.userActiveDayCount.toString(), Modifier.weight(1f))
-                                ProfileStat("Longest", "${pattern.longestPersonMessageWords} words", Modifier.weight(1f))
-                            }
-                            Text("Counts use the recent linked-message sample; days are UTC calendar-day buckets. These are observable message statistics, not personality, mood, intent or identity conclusions.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("These are message statistics, not conclusions about personality or feelings.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (communicationPatternExamples.isNotEmpty()) {
-                                Text("Recent examples from the linked sender", style = MaterialTheme.typography.labelLarge)
-                                communicationPatternExamples.forEach { example ->
+                                Text("Recent examples", style = MaterialTheme.typography.labelLarge)
+                                communicationPatternExamples.take(2).forEach { example ->
                                     Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.small) {
                                         Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                             Text(java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(example.receivedAt)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1085,8 +1238,14 @@ internal fun ContactsManagerCard(
                         }
                     }
                     HorizontalDivider()
-                    Text("Recurring topics and evidence", style = MaterialTheme.typography.titleSmall)
-                    Text("Recurring-topic observations use transparent on-device matching and include exact source messages. No personality or feelings are inferred.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Local AI memory and evidence", style = MaterialTheme.typography.titleSmall)
+                    Text("Evidence-backed topics, preferences and plans are kept separate from your confirmed notes. New or changed observations wait for your review.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ProfileStat("Observations", profileInsights.size.toString(), Modifier.weight(1f))
+                        ProfileStat("Evidence", profileEvidence.values.sumOf { it.size }.toString(), Modifier.weight(1f))
+                        ProfileStat("Pending review", pendingProfileUpdates.size.toString(), Modifier.weight(1f))
+                    }
+                    Text("Deterministic observations scan the complete linked incoming history while retaining bounded recent evidence previews. Evidence is kept separate from your corrections; review source messages before relying on an observation.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Button(
                         onClick = {
                             scope.launch {
@@ -1094,31 +1253,70 @@ internal fun ContactsManagerCard(
                                 analysisStatus = "Analysing linked messages on this device…"
                                 val result = runCatching {
                                     val now = System.currentTimeMillis()
+                                    // Keep a bounded recent sample for optional local-model proposals.
                                     val messages = DatabaseAccess.scope.withAccess {
                                         LocalDatabase.get(context).archiveDao()
                                             .incomingMessagesForContactAnalysis(person.contactId, 500)
                                     }
-                                    // CPU-bound analysis runs after releasing the database lease.
-                                    val drafts = LocalPersonInsightAnalyzer.analyse(person.contactId, messages, now)
+                                    // Deterministic recurring-topic analysis traverses the complete linked
+                                    // incoming history in stable keyset pages, retaining only bounded evidence.
+                                    val accumulator = LocalPersonInsightAnalyzer.newAccumulator(person.contactId, now)
+                                    var beforeReceivedAt: Long? = null
+                                    var beforeMessageId: Long? = null
+                                    var processedMessages = 0
+                                    while (true) {
+                                        val page = DatabaseAccess.scope.withAccess {
+                                            LocalDatabase.get(context).archiveDao()
+                                                .incomingMessagesForContactAnalysisPage(
+                                                    person.contactId, 250, beforeReceivedAt, beforeMessageId
+                                                )
+                                        }
+                                        if (page.isEmpty()) break
+                                        accumulator.addPage(page)
+                                        processedMessages += page.size
+                                        val oldest = page.last()
+                                        beforeReceivedAt = oldest.receivedAt
+                                        beforeMessageId = oldest.id
+                                        analysisStatus = "Analysed " + processedMessages + " linked incoming messages…"
+                                        if (page.size < 250) break
+                                    }
+                                    // CPU-bound aggregation runs after releasing every database lease.
+                                    val deterministicDrafts = accumulator.finish()
+                                    val existingCardInsights = DatabaseAccess.scope.withAccess {
+                                        LocalDatabase.get(context).archiveDao().promptInsightsForContact(person.contactId)
+                                    }
+                                    val modelDrafts = if (localModelState.ready) {
+                                        var modelResponse = ""
+                                        try {
+                                            localModelRuntime.resetConversation()
+                                            localModelRuntime.generate(
+                                                LocalModelPromptBuilder.buildPersonMemoryPrompt(person.displayName, messages, existingCardInsights)
+                                            )
+                                            modelResponse = localModelRuntime.state.value.response
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (_: Exception) {
+                                            // Keep deterministic evidence-backed analysis available if inference fails.
+                                        } finally {
+                                            try {
+                                                localModelRuntime.resetConversation()
+                                            } catch (_: Exception) {
+                                                // A failed reset must not discard already validated archive evidence.
+                                            }
+                                        }
+                                        LocalPersonInsightAnalyzer.parseModelObservations(
+                                            person.contactId, messages, modelResponse, now
+                                        )
+                                    } else emptyList()
+                                    val drafts = (deterministicDrafts + modelDrafts).distinctBy { it.insight.insightId }
                                     DatabaseAccess.scope.withAccess {
                                         val db = LocalDatabase.get(context)
                                         val archive = db.archiveDao()
                                         drafts.forEach { draft ->
-                                            val existing = archive.personInsight(draft.insight.insightId)
-                                            if (existing == null || (existing.status == "active" && existing.origin != "user_confirmed")) {
-                                                archive.savePersonInsight(draft.insight.copy(status = "active", origin = "observed", createdAt = existing?.createdAt ?: now))
-                                                archive.deleteEvidenceForInsight(draft.insight.insightId)
-                                                draft.evidence.forEach { archive.addPersonInsightEvidence(it) }
-                                            } else if (existing.status == "active" && existing.origin == "user_confirmed") {
-                                                val oldEvidence = archive.evidenceForInsight(draft.insight.insightId)
-                                                val priorProposal = archive.pendingUpdateForInsight(draft.insight.insightId)
-                                                val newFingerprint = PersonInsightUpdatePolicy.fingerprint(draft.evidence.map { it.messageId })
-                                                if (PersonInsightUpdatePolicy.shouldCreateProposal(oldEvidence.map { it.messageId }, draft.evidence.map { it.messageId }, priorProposal?.fingerprint)) {
-                                                    archive.deletePendingUpdateEvidence(draft.insight.insightId)
-                                                    archive.savePendingPersonInsightUpdate(PendingPersonInsightUpdate(draft.insight.insightId,draft.insight.statement,draft.insight.confidence,newFingerprint,draft.insight.lastObservedAt,"pending"))
-                                                    archive.savePendingPersonInsightUpdateEvidence(draft.evidence.map { PendingPersonInsightUpdateEvidence(it.insightId,it.messageId,it.conversationKey,it.observedAt) })
-                                                }
-                                            }
+                                            archive.rememberObservedPersonInsight(
+                                                draft.insight.copy(status = "active", origin = "observed"),
+                                                draft.evidence
+                                            )
                                         }
                                         val saved = archive.activePersonInsights(person.contactId)
                                         val evidence = saved.associate { it.insightId to archive.evidenceForInsight(it.insightId) }
@@ -1139,7 +1337,7 @@ internal fun ContactsManagerCard(
                                     pendingUpdateEvidence = data.third.third.first
                                     pendingUpdateMessages = data.third.third.second
                                     val evidenceCount = data.second.values.sumOf { it.size }
-                                    analysisStatus = if (data.first.isEmpty()) "No recurring topics met the minimum evidence threshold yet. At least three separate matching messages are required." else "Updated " + data.first.size + " observation(s) from " + evidenceCount + " supporting message(s)." + (if (data.third.second.isNotEmpty()) " · ${data.third.second.size} update(s) await your review." else "")
+                                    analysisStatus = if (data.first.isEmpty()) "No recurring topics met the minimum evidence threshold yet. At least three separate matching messages are required." else "Updated " + data.first.size + " observation(s) from " + evidenceCount + " supporting message(s)." + (if (localModelState.ready) " Local AI candidates were checked against source messages." else " Load your local model to enable language-model observations.") + (if (data.third.second.isNotEmpty()) " · ${data.third.second.size} update(s) await your review." else "")
                                 }.onFailure { error ->
                                     analysisStatus = error.message ?: "Could not analyse linked messages."
                                 }
@@ -1148,7 +1346,7 @@ internal fun ContactsManagerCard(
                         },
                         enabled = !analysingProfile && !profileInsightsLoading && linked.isNotEmpty(),
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text(if (analysingProfile) "Analysing…" else "Analyse linked messages on this device") }
+                    ) { Text(if (analysingProfile) "Analysing…" else if (localModelState.ready) "Update People card with local AI" else "Update People card from linked messages") }
                     if (analysisStatus.isNotBlank()) Text(analysisStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (insightReviewStatus.isNotBlank()) Text(insightReviewStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     when {
@@ -1975,6 +2173,7 @@ internal fun ContactsManagerCard(
                 scope.launch {
                     DatabaseAccess.scope.withAccess {
                         val dao = LocalDatabase.get(context).archiveDao()
+                        dao.deleteLocalAiChatSession("person:${person.contactId}")
                         dao.deleteLinksForContact(person.contactId)
                         dao.deleteContact(person.contactId)
                     }

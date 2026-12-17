@@ -34,6 +34,30 @@ class ConversationMemoryIndexerTest {
         assertTrue(ConversationMemoryIndexer.extractSignals("कल मिलते हैं, मैं भेज दूँगा").containsAll(listOf("plan", "commitment")))
     }
 
+    @Test fun indexesExplicitPreferenceAndMilestoneCandidatesWithEvidenceTypes() {
+        assertTrue(ConversationMemoryIndexer.extractSignals("I really prefer tea and I love music").contains("preference"))
+        assertTrue(ConversationMemoryIndexer.extractSignals("I graduated and got a new job").contains("milestone"))
+        assertTrue(ConversationMemoryIndexer.extractSignals("Mujhe chai pasand hai").contains("preference"))
+        assertTrue(ConversationMemoryIndexer.extractSignals("मुझे संगीत पसंद है").contains("preference"))
+    }
+
+    @Test fun indexesReminderCandidatesAcrossEnglishAndHinglish() {
+        assertTrue(ConversationMemoryIndexer.extractSignals("Please remind me to call tomorrow").containsAll(listOf("reminder", "date")))
+        assertTrue(ConversationMemoryIndexer.extractSignals("Yaad rakhna, kal milna hai").contains("reminder"))
+        assertTrue(ConversationMemoryIndexer.extractSignals("याद दिलाना कि टिकट बुक करनी है").contains("reminder"))
+    }
+
+    @Test fun routesMemoryQuestionsAboutInterestsAndReminders() {
+        assertTrue(ConversationMemoryIndexer.signalTypesForQuery("What are their hobbies and interests?").contains("preference"))
+        assertTrue(ConversationMemoryIndexer.signalTypesForQuery("What did I ask you to remember?").contains("reminder"))
+        assertTrue(ConversationMemoryIndexer.expandQueryTerms("hobbies").containsAll(listOf("hobbies", "hobby", "interest", "शौक")))
+    }
+
+    @Test fun routesPreferenceAndMilestoneQuestionsToTheirEvidenceTypes() {
+        assertTrue(ConversationMemoryIndexer.signalTypesForQuery("What kind of music do they like?").contains("preference"))
+        assertTrue(ConversationMemoryIndexer.signalTypesForQuery("Did they graduate or get selected?").contains("milestone"))
+    }
+
     @Test fun routesQuestionsToRelevantCandidateSignalTypes() {
         val types = ConversationMemoryIndexer.signalTypesForQuery("What did we decide about the meeting tomorrow?")
         assertTrue(types.contains("decision"))

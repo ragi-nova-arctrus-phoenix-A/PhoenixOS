@@ -11,6 +11,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.security.KeyStore
+import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class LocalDatabaseMigrationTest {
@@ -186,6 +188,60 @@ class LocalDatabaseMigrationTest {
             }
         } finally {
             dbHelper.close()
+        }
+    }
+
+
+    @Test
+    fun assistantChatMigrationCreatesEncryptedSessionTablesWithCascadeDelete() {
+        val dbHelper = helper(16) { }
+        try {
+            val db = dbHelper.writableDatabase
+            LocalDatabase.MIGRATION_16_17.migrate(db)
+            db.execSQL("INSERT INTO local_ai_chat_sessions VALUES ('person:asha','person','Asha',100,200)")
+            db.execSQL("INSERT INTO local_ai_chat_turns (sessionId,turnIndex,isUser,content,createdAt) VALUES ('person:asha',0,1,'Hello',101)")
+            db.query("SELECT content,isUser FROM local_ai_chat_turns WHERE sessionId='person:asha'").use {
+                assertTrue(it.moveToFirst())
+                assertEquals("Hello", it.getString(0))
+                assertEquals(1, it.getInt(1))
+            }
+            db.execSQL("DELETE FROM local_ai_chat_sessions WHERE sessionId='person:asha'")
+            db.query("SELECT COUNT(*) FROM local_ai_chat_turns").use {
+                assertTrue(it.moveToFirst())
+                assertEquals(0, it.getInt(0))
+            }
+            db.query("PRAGMA index_list(local_ai_chat_turns)").use {
+                assertTrue(it.moveToFirst())
+            }
+        } finally {
+            dbHelper.close()
+        }
+    }
+    @Test
+    fun fullWipeDestroysOnlyItsOwnWrappedDatabaseKey() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val suffix = UUID.randomUUID().toString().replace("-", "")
+        val preferencesName = "phoenixos-wipe-test-$suffix"
+        val alias = "phoenixos_wipe_test_$suffix"
+        val databaseName = "phoenixos-wipe-test-$suffix.db"
+        val backend = DatabaseKeyStoreBackend(preferencesName, alias, databaseName)
+        val preferences = context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
+        try {
+            val passphrase = backend.getOrCreatePassphrase(context)
+            assertEquals(32, passphrase.size)
+            passphrase.fill(0)
+            assertTrue(preferences.contains("wrapped_db_key"))
+
+            backend.destroyForFullWipe(context)
+
+            assertTrue(preferences.all.isEmpty())
+            val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            assertFalse(keyStore.containsAlias(alias))
+        } finally {
+            val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            if (keyStore.containsAlias(alias)) keyStore.deleteEntry(alias)
+            preferences.edit().clear().commit()
+            context.deleteDatabase(databaseName)
         }
     }
 

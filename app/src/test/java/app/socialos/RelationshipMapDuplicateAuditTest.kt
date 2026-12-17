@@ -85,7 +85,7 @@ class RelationshipMapDuplicateAuditTest {
         )
         val description = relationshipMapAccessibilityDescription(people, listOf(link("a", "b")), "a")
         org.junit.Assert.assertTrue(description.contains("confirmed person-to-person connections"))
-        org.junit.Assert.assertTrue(description.contains("circular rings are layout guides"))
+        org.junit.Assert.assertTrue("the honeycomb layout guides must be announced", description.contains("hexagonal rings are layout guides"))
         org.junit.Assert.assertTrue(description.contains("Aarav is selected"))
     }
 

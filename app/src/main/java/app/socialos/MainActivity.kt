@@ -18,8 +18,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
@@ -30,8 +32,11 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -43,6 +48,7 @@ import app.socialos.connectors.ConnectorRegistry
 import app.socialos.connectors.ImplementationStatus
 import app.socialos.connectors.whatsapp.ImportedChatMessage
 import app.socialos.connectors.whatsapp.WhatsAppExportParser
+import app.socialos.connectors.whatsapp.WhatsAppSelfIdentityMatcher
 import app.socialos.data.ArchivedAttachment
 import app.socialos.data.ArchivedConversation
 import app.socialos.data.ConversationParticipant
@@ -205,7 +211,7 @@ private fun PhoenixOSHome() {
     var requestedProfileId by remember { mutableStateOf<String?>(null) }
     var requestedAiContactId by remember { mutableStateOf<String?>(null) }
     var requestedMapContactId by remember { mutableStateOf<String?>(null) }
-    val navigationItems = listOf("Local AI", "Conversations", "People", "Relationship Map", "Communication Profile", "Settings")
+    val navigationItems = listOf("Local AI", "Chat", "People", "Relationship Map", "Communication Profile", "Settings")
 
     SideEffect {
         context.getSharedPreferences("phoenixos_ui", Context.MODE_PRIVATE).edit()
@@ -282,7 +288,7 @@ private fun PhoenixOSHome() {
     }
 
     LaunchedEffect(selectedSection, mediaRefreshToken) {
-        if (selectedSection == "Conversations" && databaseRecoveryError.isBlank()) {
+        if (selectedSection == "Chat" && databaseRecoveryError.isBlank()) {
             pendingMedia = DatabaseAccess.scope.withAccess {
                 LocalDatabase.get(context).archiveDao().pendingMediaAttachments(100)
             }
@@ -414,8 +420,18 @@ private fun PhoenixOSHome() {
                         val identity = archive.identity()
                         val incomingLabels = parsed.participants.map { it.first }
                         val incomingNormalized = incomingLabels.map(::normalizeParticipantLabel).toSet()
-                        val matches = archive.conversations()
+                        val existingConversations = archive.conversations()
                             .filter { it.platform.equals("WhatsApp", ignoreCase = true) }
+                        val confirmedSelfAliases = existingConversations.flatMap { conversation ->
+                            archive.aliasesForConversation(conversation.conversationKey)
+                                .filter { it.isSelf }
+                                .map { it.senderLabel }
+                        }
+                        val inferredSelfSender = WhatsAppSelfIdentityMatcher.findConfirmedSelfSender(
+                            incomingSenderLabels = incomingLabels,
+                            previouslyConfirmedSelfSenderLabels = confirmedSelfAliases
+                        )
+                        val matches = existingConversations
                             .mapNotNull { conversation ->
                                 val existingLabels = archive.participants(conversation.conversationKey)
                                     .map { it.senderLabel }
@@ -437,9 +453,15 @@ private fun PhoenixOSHome() {
                                 .thenByDescending { it.sharedParticipants }
                                 .thenByDescending { it.conversation.lastImportedAt })
                             .take(5)
+                        val matchedSelfSender = matches.singleOrNull()?.selfSender?.let { savedLabel ->
+                            incomingLabels.singleOrNull {
+                                normalizeParticipantLabel(it) == normalizeParticipantLabel(savedLabel)
+                            }
+                        }
                         parsed.copy(
                             matches = matches,
-                            savedIdentityName = identity?.preferredName
+                            savedIdentityName = identity?.preferredName,
+                            savedSelfSender = matchedSelfSender ?: inferredSelfSender
                         )
                         }
                     }
@@ -448,8 +470,8 @@ private fun PhoenixOSHome() {
                 }
                 result.onSuccess { parsed ->
                     preview = parsed
-                    selectedExistingConversationKey = if (parsed.matches.size == 1) parsed.matches.first().conversation.conversationKey else ""
-                    selectedSelf = parsed.matches.singleOrNull()?.selfSender.orEmpty()
+                    selectedExistingConversationKey = ""
+                    selectedSelf = parsed.savedSelfSender.orEmpty()
                     preferredName = parsed.savedIdentityName.orEmpty()
                     importStatus = "Found ${parsed.messages.size} messages and ${parsed.participants.size} participant labels. Nothing has been saved yet."
                 }.onFailure { error ->
@@ -501,37 +523,77 @@ private fun PhoenixOSHome() {
         }
     }
 
-    val phoenixDark = darkColorScheme(primary = Color(0xFFB58CFF), onPrimary = Color(0xFF21103F), secondary = Color(0xFF72D8F2), onSecondary = Color(0xFF082A35), tertiary = Color(0xFFE18BFF), background = Color(0xFF080A14), surface = Color(0xFF101426), surfaceVariant = Color(0xFF202744), onSurface = Color(0xFFF5F2FF), onSurfaceVariant = Color(0xFFC0C4DA))
-    val phoenixLight = lightColorScheme(primary = Color(0xFF6840B8), onPrimary = Color(0xFFFFFFFF), secondary = Color(0xFF087E9B), tertiary = Color(0xFF9A42B5), background = Color(0xFFF5F2FC), surface = Color(0xFFFFFBFF), surfaceVariant = Color(0xFFEAE3F8))
-    MaterialTheme(colorScheme = if (darkMode) phoenixDark else phoenixLight) {
+    val phoenixDark = darkColorScheme(
+        primary = Color(0xFFB99AFF), onPrimary = Color(0xFF24123F),
+        secondary = Color(0xFF80DCEB), onSecondary = Color(0xFF062C35),
+        tertiary = Color(0xFFE6A0FF), background = Color(0xFF090A0F),
+        surface = Color(0xE611131B), surfaceVariant = Color(0xC51B1E2A),
+        onSurface = Color(0xFFF4F1FA), onSurfaceVariant = Color(0xFFB7B4C4),
+        outline = Color(0xFF393747), surfaceTint = Color(0xFFB99AFF),
+        surfaceContainerLowest = Color(0xFF0C0D13),
+        surfaceContainerLow = Color(0xC511131B),
+        surfaceContainer = Color(0xB51B1E2A),
+        surfaceContainerHigh = Color(0xC51B1E2A),
+        surfaceContainerHighest = Color(0xD5222431)
+    )
+    val phoenixLight = lightColorScheme(
+        primary = Color(0xFF6844B8), onPrimary = Color(0xFFFFFFFF),
+        secondary = Color(0xFF087E91), tertiary = Color(0xFF9146A8),
+        background = Color(0xFFF6F4FA), surface = Color(0xFFFFFDFF),
+        surfaceVariant = Color(0xFFECE8F3), outline = Color(0xFFD0CADB),
+        surfaceContainerLowest = Color(0xFFFFFFFF),
+        surfaceContainerLow = Color(0xF8FFFDFF),
+        surfaceContainer = Color(0xF2F4F0F8),
+        surfaceContainerHigh = Color(0xEAECE8F3),
+        surfaceContainerHighest = Color(0xE0E5E0EC)
+    )
+    val phoenixShapes = Shapes(
+        extraSmall = RoundedCornerShape(10.dp),
+        small = RoundedCornerShape(14.dp),
+        medium = RoundedCornerShape(20.dp),
+        large = RoundedCornerShape(26.dp),
+        extraLarge = RoundedCornerShape(32.dp)
+    )
+    MaterialTheme(colorScheme = if (darkMode) phoenixDark else phoenixLight, shapes = phoenixShapes) {
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
-            ModalDrawerSheet {
+            ModalDrawerSheet(
+                drawerContainerColor = MaterialTheme.colorScheme.surface,
+                drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)
+            ) {
                 Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 26.dp),
                     horizontalAlignment = Alignment.Start,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Image(
                         painter = painterResource(R.drawable.phoenixos_brand_art),
                         contentDescription = "PhoenixOS phoenix emblem",
-                        modifier = Modifier.size(76.dp),
-                        contentScale = ContentScale.Crop
+                        modifier = Modifier.size(58.dp),
+                        contentScale = ContentScale.Fit
                     )
-                    Text("PhoenixOS", style = MaterialTheme.typography.headlineSmall)
-                    Text("People · Conversations · Insights", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("PhoenixOS", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                    Text("Your space", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                HorizontalDivider()
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+                Text("WORKSPACE", modifier = Modifier.padding(start = 24.dp, top = 18.dp, bottom = 8.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 navigationItems.forEach { destination ->
+                    val glyph = when (destination) {
+                        "Local AI" -> "✦"
+                        "Chat" -> "▤"
+                        "People" -> "◎"
+                        "Relationship Map" -> "⌘"
+                        "Communication Profile" -> "◈"
+                        else -> "⚙"
+                    }
                     NavigationDrawerItem(
-                        label = { Text(destination) },
+                        icon = { Text(glyph, style = MaterialTheme.typography.titleMedium) },
+                        label = { Text(destination, fontWeight = if (selectedSection == destination) FontWeight.SemiBold else FontWeight.Normal) },
                         selected = selectedSection == destination,
-                        onClick = {
-                            selectedSection = destination
-                            scope.launch { drawerState.close() }
-                        },
-                        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+                        onClick = { selectedSection = destination; scope.launch { drawerState.close() } },
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
                     )
                 }
             }
@@ -539,78 +601,39 @@ private fun PhoenixOSHome() {
     ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                listOf("Local AI", "People", "Relationship Map", "Conversations", "Settings").forEach { destination ->
-                    val selected = selectedSection == destination
-                    val iconScale by animateFloatAsState(
-                        targetValue = if (selected) 1.12f else 1f,
-                        label = "navigation icon scale"
-                    )
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = { selectedSection = destination },
-                        icon = {
-                            Text(
-                                when (destination) {
-                                    "Local AI" -> "✦"
-                                    "People" -> "◎"
-                                    "Relationship Map" -> "⌖"
-                                    "Conversations" -> "▤"
-                                    else -> "⚙"
-                                },
-                                modifier = Modifier
-                                    .graphicsLayer(scaleX = iconScale, scaleY = iconScale)
-                                    .semantics {
-                                        contentDescription = "$destination navigation icon"
-                                    },
-                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                        },
-                        label = {
-                            Text(
-                                when (destination) {
-                                    "Local AI" -> "Home"
-                                    "People" -> "People"
-                                    "Relationship Map" -> "Map"
-                                    "Conversations" -> "Chats"
-                                    else -> "Settings"
-                                },
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    )
-                }
-            }
-        },
         topBar = {
         TopAppBar(
-            navigationIcon = { IconButton(onClick = { scope.launch { drawerState.open() } }) { Text("☰") } },
+            navigationIcon = { IconButton(onClick = { scope.launch { drawerState.open() } }, modifier = Modifier.semantics { contentDescription = "Open navigation menu" }) { Text("☰") } },
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Image(
                         painter = painterResource(R.drawable.phoenixos_brand_art),
                         contentDescription = "PhoenixOS phoenix emblem",
                         modifier = Modifier.size(34.dp),
-                        contentScale = ContentScale.Crop
+                        contentScale = ContentScale.Fit
                     )
                     Column {
                         AnimatedContent(targetState = selectedSection, label = "Phoenix app section title") { section ->
                             Text(section, style = MaterialTheme.typography.titleLarge)
                         }
-                        Text("Your conversations, connected.", style = MaterialTheme.typography.labelSmall)
                     }
                 }
             },
             actions = { TextButton(onClick = { selectedSection = "Settings" }) { Text("Settings") } },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = if (darkMode) 0.78f else 1f))
         )
     }) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+        AnimatedContent(targetState = selectedSection, label = "Phoenix destination transition") { section ->
+            LazyColumn(
+            modifier = Modifier.fillMaxSize()
+                .background(
+                    if (darkMode) Brush.linearGradient(
+                        listOf(Color(0xFF171225), Color(0xFF090A0F), Color(0xFF0C1820))
+                    ) else SolidColor(MaterialTheme.colorScheme.background)
+                )
+                .padding(padding)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             if (databaseRecoveryError.isNotBlank()) item {
                 ElevatedCard {
@@ -621,14 +644,14 @@ private fun PhoenixOSHome() {
                     }
                 }
             }
-            if (selectedSection != "Local AI" && databaseRecoveryError.isBlank()) item {
+            if (section != "Local AI" && databaseRecoveryError.isBlank()) item {
                 PhoenixSectionHeader(
-                    section = selectedSection,
-                    actionLabel = if (selectedSection == "Conversations") "Import chat" else null,
+                    section = section,
+                    actionLabel = if (section == "Chat") "Import chat" else null,
                     onAction = { importLauncher.launch(arrayOf("text/plain", "application/octet-stream")) }
                 )
             }
-            if (selectedSection == "Conversations" && databaseRecoveryError.isBlank()) item {
+            if (section == "Chat" && databaseRecoveryError.isBlank()) item {
                 ElevatedCard {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Import conversation history", style = MaterialTheme.typography.titleMedium)
@@ -643,13 +666,13 @@ private fun PhoenixOSHome() {
                     }
                 }
             }
-            if (selectedSection == "Conversations" && databaseRecoveryError.isBlank()) item {
+            if (section == "Chat" && databaseRecoveryError.isBlank()) item {
                 AndroidSmsBackupImportCard()
             }
-            if (selectedSection == "Conversations" && databaseRecoveryError.isBlank()) item {
+            if (section == "Chat" && databaseRecoveryError.isBlank()) item {
                 MetaMessageImportCard()
             }
-            if (selectedSection == "Conversations") item {
+            if (section == "Chat") item {
                 ElevatedCard {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Import a chat screenshot", style = MaterialTheme.typography.titleMedium)
@@ -927,7 +950,7 @@ private fun PhoenixOSHome() {
                     }
                 }
             }
-            if (selectedSection == "Conversations" && pendingMedia.isNotEmpty()) item {
+            if (section == "Chat" && pendingMedia.isNotEmpty()) item {
                 ElevatedCard {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Matched media ready for local analysis", style = MaterialTheme.typography.titleMedium)
@@ -1011,7 +1034,7 @@ private fun PhoenixOSHome() {
                     }
                 }
             }
-            if (selectedSection == "Conversations" && preview != null) {
+            if (section == "Chat" && preview != null) {
                 val currentPreview = preview!!
                 item {
                     ElevatedCard {
@@ -1020,7 +1043,7 @@ private fun PhoenixOSHome() {
                             Text("Participants below were extracted from the selected export. Choose the sender label that represents you.")
                             if (currentPreview.matches.isNotEmpty()) {
                                 Text("Possible existing conversation", style = MaterialTheme.typography.titleSmall)
-                                Text("PhoenixOS compares participant labels and suggests possible matches. A match is never merged automatically; check the details before choosing an existing archive entry.")
+                                Text("PhoenixOS compares participant labels and suggests possible matches. No candidate is preselected: tap an existing archive entry to confirm the merge. If you leave the separate-conversation option selected, this export remains separate.")
                                 Row(
                                     Modifier.fillMaxWidth().selectable(
                                         selected = selectedExistingConversationKey.isBlank(),
@@ -1128,6 +1151,7 @@ private fun PhoenixOSHome() {
                                                 else -> "Added ${saved.insertedMessages} new messages from “${currentPreview.label}”. Previous chats remain stored."
                                             }
                                             preview = null
+                                            selectedSection = "Local AI"
                                             mediaZipUri = null
                                             mediaRefreshToken++
                                             mediaZipMatches = emptyMap()
@@ -1147,20 +1171,20 @@ private fun PhoenixOSHome() {
                     }
                 }
             }
-            if (selectedSection == "Conversations" && importedCount > 0) {
+            if (section == "Chat" && importedCount > 0) {
                 item { Text("$importedCount new messages added to the archive.", style = MaterialTheme.typography.labelMedium) }
             }
-            if (selectedSection == "Local AI") item {
+            if (section == "Local AI") item {
                 LocalAiHomeScreen(
                     localModelRuntime = localModelRuntime,
                     styleProfile = styleProfile,
-                    onImportHistory = { selectedSection = "Conversations" },
+                    onImportHistory = { selectedSection = "Chat" },
                     onNavigate = { destination -> selectedSection = destination },
                     initialContactId = requestedAiContactId,
                     onInitialContactConsumed = { requestedAiContactId = null }
                 )
             }
-            if (selectedSection == "Communication Profile") item {
+            if (section == "Communication Profile") item {
                 ElevatedCard {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Communication style profile", style = MaterialTheme.typography.titleMedium)
@@ -1483,10 +1507,12 @@ private fun PhoenixOSHome() {
                     }
                 }
             }
-            if (selectedSection == "Conversations") item { ConversationArchiveCard() }
-            if (selectedSection == "People") item { VCardImportCard() }
-            if (selectedSection == "People") item {
+            if (section == "Chat") item { ConversationArchiveCard() }
+            if (section == "People") item { VCardImportCard() }
+            if (section == "People") item { TelegramContactsImportCard() }
+            if (section == "People") item {
                 ContactsManagerCard(
+                    localModelRuntime = localModelRuntime,
                     initialContactId = requestedProfileId,
                     onProfileOpened = { requestedProfileId = null },
                     onOpenLocalAiForPerson = { contactId ->
@@ -1499,23 +1525,23 @@ private fun PhoenixOSHome() {
                     }
                 )
             }
-            if (selectedSection == "Relationship Map") item {
+            if (section == "Relationship Map") item {
                 RelationshipMapCard(
                     onOpenPerson = { contactId -> requestedProfileId = contactId; selectedSection = "People" },
                     initialContactId = requestedMapContactId,
                     onInitialContactConsumed = { requestedMapContactId = null }
                 )
             }
-            if (selectedSection == "Settings") item {
+            if (section == "Settings") item {
                 LocalModelSettingsCard(localModelRuntime)
             }
-            if (selectedSection == "Settings") item {
-                StorageMaintenanceCard()
+            if (section == "Settings") item {
+                StorageMaintenanceCard(localModelRuntime)
             }
-            if (selectedSection == "Settings") item {
+            if (section == "Settings") item {
                 PersonContextSettingsCard()
             }
-            if (selectedSection == "Settings") item {
+            if (section == "Settings") item {
                 ElevatedCard(modifier = Modifier.fillMaxWidth().animateContentSize()) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Appearance", style = MaterialTheme.typography.titleMedium)
@@ -1556,7 +1582,7 @@ private fun PhoenixOSHome() {
                     }
                 }
             }
-            if (selectedSection == "Settings") item {
+            if (section == "Settings") item {
                 ElevatedCard {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Offline speech transcription", style = MaterialTheme.typography.titleMedium)
@@ -1632,8 +1658,8 @@ private fun PhoenixOSHome() {
                     }
                 }
             }
-            if (selectedSection == "Settings") item { Text("Platform connectors", style = MaterialTheme.typography.titleLarge) }
-            if (selectedSection == "Settings") items(ConnectorRegistry.connectors) { connector ->
+            if (section == "Settings") item { Text("Platform connectors", style = MaterialTheme.typography.titleLarge) }
+            if (section == "Settings") items(ConnectorRegistry.connectors) { connector ->
                 ElevatedCard {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -1659,9 +1685,10 @@ private fun PhoenixOSHome() {
                     }
                 }
             }
-            if (selectedSection == "Settings") item {
+            if (section == "Settings") item {
                 Text("Connector status describes the integration contract, not a claim that every platform connection is already implemented.", style = MaterialTheme.typography.bodySmall)
             }
+        }
         }
     }
     }
@@ -1868,6 +1895,39 @@ private suspend fun saveWhatsAppImport(
                 )
             }
         )
+
+        // Automatically create/reuse People identities for every non-self sender.
+        // Existing identities are reused only on an exact normalized name match;
+        // ambiguous duplicate names are deliberately left unlinked rather than guessed.
+        val knownContacts = archive.contacts()
+        preview.participants.map { it.first }.filterNot { it == selectedSelf }.forEach { senderLabel ->
+            val exactMatches = knownContacts.filter {
+                normalizeParticipantLabel(it.displayName) == normalizeParticipantLabel(senderLabel)
+            }
+            val person = when (exactMatches.size) {
+                1 -> exactMatches.single()
+                0 -> ContactIdentity(
+                    contactId = UUID.randomUUID().toString(),
+                    displayName = senderLabel.trim().take(80),
+                    createdAt = now,
+                    updatedAt = now
+                ).also {
+                    archive.createContact(it)
+                }
+                else -> null
+            }
+            if (person != null) {
+                archive.confirmParticipantContactLink(
+                    ParticipantContactLink(
+                        conversationKey = conversationKey,
+                        senderLabel = senderLabel,
+                        contactId = person.contactId,
+                        linkedAt = now,
+                        confirmation = "automatic_exact_sender_name_match"
+                    )
+                )
+            }
+        }
 
         var newlyInserted = 0
         val messageDao = db.messageDao()

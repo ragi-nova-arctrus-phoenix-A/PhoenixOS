@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -36,8 +37,10 @@ import app.socialos.data.RelationshipLink
 import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
 import kotlinx.coroutines.launch
+import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.min
+import kotlin.math.sqrt
 import kotlin.math.sin
 
 internal fun normalizedRelationshipPair(firstId: String, secondId: String): Pair<String, String>? {
@@ -113,7 +116,7 @@ internal fun relationshipMapNeighbours(
             else -> return@mapNotNull null
         }
         peopleById[neighbourId]?.let { RelationshipMapNeighbour(it, link) }
-    }.sortedBy { it.person.displayName.lowercase() }
+    }.sortedBy { it.person.displayName.lowercase(Locale.ROOT) }
 }
 
 internal fun relationshipMapOffPageConnectionCount(
@@ -234,28 +237,56 @@ internal fun relationshipMapAccessibilityDescription(
     val selectedName = people.firstOrNull { it.contactId == selectedPersonId }?.displayName
     val selection = selectedName?.let { name -> name + " is selected." } ?: "No person is selected."
     return "Relationship network. " + people.size + " people and " + confirmedCount + " confirmed person-to-person connections. " + selection + " " +
-        "Only connecting lines represent confirmed relationships between people; circular rings are layout guides. " +
+        "Only connecting lines represent confirmed relationships between people; hexagonal rings are layout guides. " +
         "Use the Select a person list below to choose someone and inspect their confirmed neighbours."
+}
+
+internal fun relationshipHoneycombCoordinates(maxNodes: Int = 18): List<Pair<Int, Int>> {
+    if (maxNodes <= 0) return emptyList()
+    val coordinates = mutableListOf<Pair<Int, Int>>()
+    val directions = listOf(
+        -1 to 1, -1 to 0, 0 to -1,
+        1 to -1, 1 to 0, 0 to 1
+    )
+    for (ring in 1..2) {
+        var q = ring
+        var r = 0
+        directions.forEach { (dq, dr) ->
+            repeat(ring) {
+                coordinates += q to r
+                q += dq
+                r += dr
+            }
+        }
+    }
+    return coordinates.take(maxNodes.coerceAtMost(18))
 }
 
 private data class MapNode(val person: ContactIdentity, val point: Offset)
 
-private fun mapNodes(people: List<ContactIdentity>, width: Float, height: Float): List<MapNode> {
+private fun mapNodes(people: List<ContactIdentity>, width: Float, height: Float, nodeRadius: Float): List<MapNode> {
     val center = Offset(width / 2f, height / 2f)
-    val unit = min(width, height)
-    return people.take(18).mapIndexed { index, person ->
-        val angle: Double
-        val radius: Float
-        if (index < 6) {
-            angle = (-90.0 + index * 60.0) * Math.PI / 180.0
-            radius = unit * 0.27f
-        } else {
-            val outerIndex = index - 6
-            angle = (-90.0 + outerIndex * 30.0) * Math.PI / 180.0
-            radius = unit * 0.41f
-        }
-        MapNode(person, Offset(center.x + cos(angle).toFloat() * radius, center.y + sin(angle).toFloat() * radius))
+    val horizontalRoom = (width / 2f - nodeRadius - width * 0.12f).coerceAtLeast(1f)
+    val verticalRoom = (height / 2f - nodeRadius - height * 0.043f).coerceAtLeast(1f)
+    val spacing = min(horizontalRoom / 3.464102f, verticalRoom / 3f)
+    return people.take(18).zip(relationshipHoneycombCoordinates()).map { (person, coordinate) ->
+        val (q, r) = coordinate
+        val x = sqrt(3f) * (q + r / 2f) * spacing
+        val y = 1.5f * r * spacing
+        MapNode(person, Offset(center.x + x, center.y + y))
     }
+}
+
+private fun relationshipHexagonPath(center: Offset, radius: Float): Path = Path().apply {
+    for (vertex in 0..5) {
+        val angle = (-90.0 + vertex * 60.0) * Math.PI / 180.0
+        val point = Offset(
+            center.x + cos(angle).toFloat() * radius,
+            center.y + sin(angle).toFloat() * radius
+        )
+        if (vertex == 0) moveTo(point.x, point.y) else lineTo(point.x, point.y)
+    }
+    close()
 }
 
 @Composable
@@ -361,6 +392,28 @@ internal fun RelationshipMapCard(
                 }
                 TextButton(onClick = { editingLink = null; firstId = ""; secondId = ""; relation = "Friend"; note = ""; showAdd = true }, enabled = people.size >= 2) { Text("Add link") }
             }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Surface(Modifier.weight(1f), color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
+                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(people.size.toString(), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+                        Text("People", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Surface(Modifier.weight(1f), color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
+                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(relationshipMapConfirmedConnectionCount(people, links).toString(), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+                        Text("Confirmed links", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Surface(Modifier.weight(1f), color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
+                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        val unlinkedCount = people.count { person -> relationshipMapNeighbours(person.contactId, people, links).isEmpty() }
+                        Text(unlinkedCount.toString(), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+                        Text("Unlinked", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            Text("Only connections you explicitly confirm appear here. Group-chat overlap is never treated as proof.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (people.isNotEmpty()) {
                 Text("Filter by confirmed relationship", style = MaterialTheme.typography.labelLarge)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -802,7 +855,7 @@ private fun RelationshipNetwork(
     val textColor = MaterialTheme.colorScheme.onSurface
     val youTextColor = MaterialTheme.colorScheme.onPrimary
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val nodeRadius = with(density) { 25.dp.toPx() }
+    val nodeRadius = with(density) { 14.dp.toPx() }
     val selectedNodeScale by animateFloatAsState(
         targetValue = if (selectedId == null) 1f else 1.16f,
         label = "Relationship node selection"
@@ -833,7 +886,7 @@ private fun RelationshipNetwork(
                 .pointerInput(people, zoom, pan) {
                     detectTapGestures { tap ->
                         val center = Offset(size.width / 2f, size.height / 2f)
-                        val nodes = mapNodes(people, size.width.toFloat(), size.height.toFloat()).map { node ->
+                        val nodes = mapNodes(people, size.width.toFloat(), size.height.toFloat(), nodeRadius).map { node ->
                             node.copy(point = transformRelationshipMapPoint(node.point, center, zoom, pan))
                         }
                         val nearestNode = nodes.minByOrNull { (it.point - tap).getDistance() }
@@ -851,12 +904,20 @@ private fun RelationshipNetwork(
                 }
         ) {
             val center = Offset(size.width / 2f, size.height / 2f)
-            val nodes = mapNodes(people, size.width, size.height).map { node ->
+            val nodes = mapNodes(people, size.width, size.height, nodeRadius).map { node ->
                 node.copy(point = transformRelationshipMapPoint(node.point, center, zoom, pan))
             }
             val orbitUnit = min(size.width, size.height)
-            drawCircle(primary.copy(alpha = 0.12f), radius = orbitUnit * 0.27f, center = center, style = Stroke(width = 1.dp.toPx()))
-            drawCircle(primary.copy(alpha = 0.08f), radius = orbitUnit * 0.41f, center = center, style = Stroke(width = 1.dp.toPx()))
+            drawPath(
+                relationshipHexagonPath(center, orbitUnit * 0.27f),
+                primary.copy(alpha = 0.14f),
+                style = Stroke(width = 1.dp.toPx())
+            )
+            drawPath(
+                relationshipHexagonPath(center, orbitUnit * 0.40f),
+                secondary.copy(alpha = 0.12f),
+                style = Stroke(width = 1.dp.toPx())
+            )
             links.forEach { link ->
                 val a = nodes.firstOrNull { it.person.contactId == link.personAId }
                 val b = nodes.firstOrNull { it.person.contactId == link.personBId }
@@ -867,14 +928,15 @@ private fun RelationshipNetwork(
             }
             nodes.forEach { node ->
                 val chosen = node.person.contactId == selectedId
-                drawCircle(if (chosen) primary else secondary, nodeRadius * (if (chosen) selectedNodeScale else 1f) + if (chosen) 4.dp.toPx() else 0f, node.point)
-                drawCircle(surface, nodeRadius * (if (chosen) selectedNodeScale else 1f) - 3.dp.toPx(), node.point)
+                val outerRadius = nodeRadius * (if (chosen) selectedNodeScale else 1f) + if (chosen) 4.dp.toPx() else 0f
+                drawPath(relationshipHexagonPath(node.point, outerRadius), if (chosen) primary else secondary)
+                drawPath(relationshipHexagonPath(node.point, outerRadius - 3.dp.toPx()), surface)
                 val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = textColor.toArgb(); textAlign = Paint.Align.CENTER; textSize = 10.dp.toPx(); isFakeBoldText = chosen
                 }
                 drawContext.canvas.nativeCanvas.drawText(node.person.displayName.take(11), node.point.x, node.point.y + nodeRadius + 14.dp.toPx(), paint)
             }
-            drawCircle(primary, nodeRadius * 1.18f, center)
+            drawPath(relationshipHexagonPath(center, nodeRadius * 1.22f), primary)
             val youPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = youTextColor.toArgb(); textAlign = Paint.Align.CENTER; textSize = 11.dp.toPx(); isFakeBoldText = true
             }

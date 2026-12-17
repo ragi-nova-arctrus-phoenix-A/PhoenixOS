@@ -87,8 +87,9 @@ object WritingStyleDeviationAnalyzer {
         baselineMessages: List<SocialMessage>,
         sampleMessages: List<SocialMessage>
     ): WritingStyleDeviation? {
-        val normalizedSample = normalizeSampleMessages(sampleMessages)
-        val baseline = analyze(baselineMessages.filter { it.isOutgoing })
+        val normalizedBaseline = normalizePersistedMessages(baselineMessages)
+        val normalizedSample = normalizePersistedMessages(sampleMessages)
+        val baseline = analyze(normalizedBaseline.filter { it.isOutgoing })
         val sample = analyze(normalizedSample.filter { it.isOutgoing })
         if (baseline.messageCount < 30 || sample.messageCount < 8) return null
 
@@ -140,14 +141,17 @@ object WritingStyleDeviationAnalyzer {
     }
 
     /**
-     * Persisted sample rows can be repeated by paged/archive callers. Keep the newest
+     * Baseline and sample rows can be repeated by paged/archive callers. Keep the newest
      * row for each positive database ID (later input wins timestamp ties), while
      * retaining every unsaved row because ID 0 is not a stable identity.
      */
-    private fun normalizeSampleMessages(messages: List<SocialMessage>): List<SocialMessage> {
+    private fun normalizePersistedMessages(messages: List<SocialMessage>): List<SocialMessage> {
         val indexed = messages.withIndex()
-        val unsaved = indexed.filter { it.value.id <= 0L }
-        val persisted = indexed.asSequence()
+        // Ignore blank and incoming rows before resolving duplicate persisted IDs.
+        // Otherwise an invalid duplicate could shadow a valid outgoing sample.
+        val eligible = indexed.filter { it.value.isOutgoing && it.value.body.isNotBlank() }
+        val unsaved = eligible.filter { it.value.id <= 0L }
+        val persisted = eligible.asSequence()
             .filter { it.value.id > 0L }
             .groupBy { it.value.id }
             .values

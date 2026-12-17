@@ -6,6 +6,7 @@ import androidx.compose.ui.geometry.Offset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 
 class RelationshipMapSearchTest {
     private fun person(id: String, name: String) = ContactIdentity(
@@ -201,4 +202,49 @@ class RelationshipMapSearchTest {
         assertTrue(relationshipMapVisiblePeople(people, listOf(link("a", "b")), "unknown").isEmpty())
         assertEquals(1, relationshipMapVisiblePeople(people, listOf(link("a", "b")), "Aarav", maxNodes = 1).size)
     }
+
+    @Test
+    fun honeycombCoordinatesFormTwoCompleteStableHexagonalRings() {
+        val coordinates = relationshipHoneycombCoordinates()
+        assertEquals(18, coordinates.size)
+        assertEquals(18, coordinates.distinct().size)
+        assertEquals(listOf(1 to 0, 0 to 1, -1 to 1, -1 to 0, 0 to -1, 1 to -1), coordinates.take(6))
+        assertEquals(12, coordinates.drop(6).size)
+        assertTrue(coordinates.all { (q, r) ->
+            maxOf(kotlin.math.abs(q), kotlin.math.abs(r), kotlin.math.abs(q + r)) in 1..2
+        })
+        assertEquals(coordinates, relationshipHoneycombCoordinates(18))
+    }
+
+    @Test
+    fun honeycombCoordinatesRespectRequestedNodeBound() {
+        assertTrue(relationshipHoneycombCoordinates(0).isEmpty())
+        assertEquals(1, relationshipHoneycombCoordinates(1).size)
+        assertEquals(6, relationshipHoneycombCoordinates(6).size)
+        assertEquals(10, relationshipHoneycombCoordinates(10).size)
+        assertEquals(18, relationshipHoneycombCoordinates(100).size)
+    }
+
+
+    @Test
+    fun neighbourOrderingDoesNotDependOnDeviceLocale() {
+        val people = listOf(
+            person("a", "Iris"),
+            person("b", "Ada"),
+            person("c", "İpek")
+        )
+        val links = listOf(link("selected", "a"), link("selected", "b"), link("selected", "c"))
+        val previousLocale = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.ENGLISH)
+            val englishOrder = relationshipMapNeighbours("selected", people, links).map { it.person.contactId }
+            Locale.setDefault(Locale.forLanguageTag("tr-TR"))
+            val turkishOrder = relationshipMapNeighbours("selected", people, links).map { it.person.contactId }
+            assertEquals(listOf("b", "a", "c"), englishOrder)
+            assertEquals(englishOrder, turkishOrder)
+        } finally {
+            Locale.setDefault(previousLocale)
+        }
+    }
+
 }

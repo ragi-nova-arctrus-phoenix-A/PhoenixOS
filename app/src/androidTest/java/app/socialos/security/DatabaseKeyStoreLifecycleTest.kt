@@ -54,6 +54,38 @@ class DatabaseKeyStoreLifecycleTest {
     }
 
     @Test
+    fun fullWipeDestroysOnlyTheScopedWrappingKeyAndWrappedRecords() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val suffix = UUID.randomUUID().toString()
+        val preferencesName = "phoenix-key-wipe-test-$suffix"
+        val alias = "phoenix-key-wipe-test-$suffix"
+        val databaseName = "phoenix-key-wipe-test-$suffix.db"
+        val preferences = context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
+        val backend = DatabaseKeyStoreBackend(preferencesName, alias, databaseName)
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+
+        try {
+            backend.getOrCreatePassphrase(context).fill(0)
+            assertTrue(keyStore.containsAlias(alias))
+            assertTrue(preferences.contains("wrapped_db_key"))
+
+            backend.destroyForFullWipe(context)
+
+            keyStore.load(null)
+            assertFalse(keyStore.containsAlias(alias))
+            assertTrue(preferences.all.isEmpty())
+            // The cleanup operation is safe to repeat after a completed wipe.
+            backend.destroyForFullWipe(context)
+            assertTrue(preferences.all.isEmpty())
+        } finally {
+            preferences.edit().clear().commit()
+            keyStore.load(null)
+            if (keyStore.containsAlias(alias)) keyStore.deleteEntry(alias)
+            context.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
     fun corruptedWrappedKeyFailsClosedInsteadOfGeneratingAReplacement() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val suffix = UUID.randomUUID().toString()

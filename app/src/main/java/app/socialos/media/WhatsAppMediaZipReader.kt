@@ -125,7 +125,7 @@ object WhatsAppMediaZipReader {
     }
 
     private fun normaliseName(value: String): String =
-        Normalizer.normalize(value.replace('\\', '/').substringAfterLast('/'), Normalizer.Form.NFKC)
+        Normalizer.normalize(value.replace('\\', '/').substringAfterLast('/'), Normalizer.Form.NFC)
             .trim()
             .lowercase(Locale.ROOT)
 

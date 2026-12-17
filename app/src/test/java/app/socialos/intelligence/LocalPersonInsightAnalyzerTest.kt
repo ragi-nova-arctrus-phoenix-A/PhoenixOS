@@ -74,4 +74,75 @@ class LocalPersonInsightAnalyzerTest {
   assertEquals((26L..75L).toList(), result.evidence.map { it.messageId })
  }
 
+
+ @Test fun modelObservationsRequireThreeVerifiedIncomingMessageIds() {
+  val messages = listOf(msg(1,"we discussed cricket"),msg(2,"the match is tomorrow"),msg(3,"our team won"),msg(4,"I like football",true))
+  val result = LocalPersonInsightAnalyzer.parseModelObservations(
+   "contact-a", messages,
+   "Preference | This person enjoys cricket matches. | message_ids=1,2,3",
+   10000
+  )
+  assertEquals(1,result.size)
+  assertEquals("Preference",result.single().insight.category)
+  assertEquals(listOf(1L,2L,3L),result.single().evidence.map { it.messageId })
+ }
+
+ @Test fun modelCannotAttachOutgoingOrUnlinkedMessagesAsEvidence() {
+  val messages = listOf(msg(1,"cricket"),msg(2,"match"),msg(3,"team"),msg(4,"user wrote this",true))
+  val result = LocalPersonInsightAnalyzer.parseModelObservations(
+   "contact-a", messages,
+   "Preference | This person likes cricket. | message_ids=1,2,4\n" +
+    "Milestone | A made-up milestone happened. | message_ids=1,2,999",
+   10000
+  )
+  assertTrue(result.isEmpty())
+ }
+
+ @Test fun modelObservationIdsRemainStableAcrossStatementRevisions() {
+  val messages = listOf(msg(1,"cricket"),msg(2,"match"),msg(3,"team"))
+  val first = LocalPersonInsightAnalyzer.parseModelObservations("contact-a",messages,"Preference | Enjoys cricket matches. | message_ids=1,2,3",10000).single()
+  val same = LocalPersonInsightAnalyzer.parseModelObservations("contact-a",messages,"Preference | Enjoys cricket matches. | message_ids=1,2,3",20000).single()
+  val changed = LocalPersonInsightAnalyzer.parseModelObservations("contact-a",messages,"Preference | Enjoys watching cricket. | message_ids=1,2,3",20000).single()
+  assertEquals(first.insight.insightId,same.insight.insightId)
+  assertEquals(first.insight.insightId,changed.insight.insightId)
+ }
+
+
+ @Test fun explicitCommunicationPreferenceIsASeparatePeopleMemoryCategory() {
+  val messages = listOf(msg(1,"I prefer phone calls for important things"),msg(2,"Please call me rather than texting"),msg(3,"I find calls easier for serious plans"))
+  val result = LocalPersonInsightAnalyzer.parseModelObservations(
+   "contact-a", messages,
+   "Communication preference | Prefers phone calls for important conversations. | message_ids=1,2,3",
+   10000
+  )
+  assertEquals("Communication preference", result.single().insight.category)
+  assertEquals(3, result.single().evidence.size)
+ }
+
+ @Test fun pagedAnalysisIncludesMoreThanFiveHundredMessagesWithBoundedEvidence() {
+  val accumulator = LocalPersonInsightAnalyzer.newAccumulator("contact-a", 100000)
+  val newestFirst = (1L..750L).reversed().map { id -> msg(id, "trip planned") }
+  newestFirst.chunked(250).forEach(accumulator::addPage)
+  val result = accumulator.finish().single()
+  assertTrue(result.insight.statement.contains("750 separate messages"))
+  assertTrue(result.insight.statement.contains("50 recent examples retained"))
+  assertEquals(50, result.evidence.size)
+  assertEquals((701L..750L).toList(), result.evidence.map { it.messageId })
+ }
+
+ @Test fun pagedAnalysisDeduplicatesRepeatedRowsWithinEachPage() {
+  val accumulator = LocalPersonInsightAnalyzer.newAccumulator("contact-a", 100000)
+  accumulator.addPage(
+   listOf(
+    msg(3, "holiday").copy(receivedAt = 3000),
+    msg(2, "train").copy(receivedAt = 2000),
+    msg(2, "hello").copy(receivedAt = 1500),
+    msg(1, "trip").copy(receivedAt = 1000)
+   )
+  )
+  val result = accumulator.finish().single()
+  assertTrue(result.insight.statement.contains("3 separate messages"))
+  assertEquals(listOf(1L, 2L, 3L), result.evidence.map { it.messageId })
+ }
+
 }

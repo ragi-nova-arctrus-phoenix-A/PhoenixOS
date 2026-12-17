@@ -57,6 +57,13 @@ class ContextPreviewWindowTest {
         assertEquals(listOf(2L), ContextPreviewWindow.filter(messages, "plan", ContextMessageDirection.OUTGOING).map { it.id })
     }
 
+    @Test fun outgoingSenderSearchUsesANamePrefixInsteadOfMatchingAnyContainedLetter() {
+        val outgoing = listOf(message(1, "Thanks!", outgoing = true))
+        assertEquals(emptyList<Long>(), ContextPreviewWindow.filter(outgoing, "o").map { it.id })
+        assertEquals(listOf(1L), ContextPreviewWindow.filter(outgoing, "y").map { it.id })
+        assertEquals(listOf(1L), ContextPreviewWindow.filter(outgoing, "you").map { it.id })
+    }
+
     @Test fun emptySearchResultDoesNotReturnUnrelatedMessages() {
         assertEquals(emptyList<Long>(), ContextPreviewWindow.filter(listOf(message(1)), "absent").map { it.id })
     }

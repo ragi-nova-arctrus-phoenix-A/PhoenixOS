@@ -43,8 +43,8 @@ object ConnectorRegistry {
                 receiveLiveUpdates = false,
                 sendMessages = false,
                 supportsAttachments = false,
-                accessMode = "Not connected",
-                limitations = "TDLib is not integrated. Telegram's AI/ML terms restriction blocks routing Telegram content into PhoenixOS intelligence until written clarification or permission is obtained."
+                accessMode = "User-selected Telegram Desktop contacts-only JSON export",
+                limitations = "Contact names and phone numbers only; chat-bearing exports are rejected. Message import remains unavailable pending written clarification or permission. No account connection, live sync, AI analysis, indexing or sending."
             ),
             ImplementationStatus.PLANNED
         ),

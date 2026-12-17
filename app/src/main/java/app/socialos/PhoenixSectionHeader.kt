@@ -40,10 +40,10 @@ internal fun phoenixSectionPresentation(section: String): PhoenixSectionPresenta
         "Relationship map",
         "Explore the connections you have explicitly confirmed. Suggestions never become relationships automatically."
     )
-    "Conversations" -> PhoenixSectionPresentation(
+    "Chat" -> PhoenixSectionPresentation(
         "CHAT ARCHIVE",
-        "Conversation history",
-        "Import and review supported exports stored on this device. Existing conversations remain in your archive."
+        "Your chats",
+        "Import supported chat exports, review messages and keep your conversation history organised."
     )
     "Communication Profile" -> PhoenixSectionPresentation(
         "WRITING IDENTITY",

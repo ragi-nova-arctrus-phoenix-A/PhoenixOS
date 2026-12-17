@@ -38,8 +38,9 @@ object MetaMessageExportParser {
         root.optJSONArray("participants")?.let { array ->
             require(array.length() <= MAX_PARTICIPANTS) { "This thread contains too many participants to import safely." }
             for (index in 0 until array.length()) {
-                val name = array.optJSONObject(index)?.optString("name", "")?.trim().orEmpty()
-                if (name.isNotBlank()) participants += name.take(160)
+                val participant = array.optJSONObject(index)
+                val name = participant?.opt("name") as? String
+                if (!name.isNullOrBlank()) participants += name.trim().take(160)
             }
         }
 
@@ -51,10 +52,11 @@ object MetaMessageExportParser {
                 skipped++
                 continue
             }
-            val sender = record.optString("sender_name", "").trim()
-            val body = record.optString("content", "").trim()
-            val timestamp = record.optLong("timestamp_ms", -1L)
-            val unsent = record.optBoolean("is_unsent", false)
+            // Do not coerce arrays, objects or numbers into message text or sender identities.
+            val sender = (record.opt("sender_name") as? String)?.trim().orEmpty()
+            val body = (record.opt("content") as? String)?.trim().orEmpty()
+            val timestamp = parseTimestampMillis(record.opt("timestamp_ms")) ?: -1L
+            val unsent = record.opt("is_unsent") == true
             if (unsent || sender.isBlank() || body.isBlank() || timestamp <= 0L || body.length > MAX_BODY_LENGTH) {
                 skipped++
                 continue
@@ -68,12 +70,26 @@ object MetaMessageExportParser {
         require(messages.isNotEmpty()) {
             "No supported text messages were found. Attachment-only, unsent and incomplete records are skipped."
         }
-        val title = root.optString("title", "").trim().ifBlank { fallbackTitle.trim() }.ifBlank { "Meta conversation" }
+        val title = (root.opt("title") as? String).orEmpty()
+            .trim().ifBlank { fallbackTitle.trim() }.ifBlank { "Meta conversation" }
         return MetaExportParseResult(
             title = title.take(200),
             participants = participants.toList().sortedBy { it.lowercase() },
             messages = messages.distinctBy { Triple(it.timestampMillis, it.sender, it.body) }.sortedBy { it.timestampMillis },
             skippedRecordCount = skipped
         )
+    }
+
+    /**
+     * Accept only exact integral epoch-millisecond values. Number.toLong() silently
+     * truncates fractional JSON numbers, which can turn malformed export data into
+     * apparently valid message timestamps.
+     */
+    private fun parseTimestampMillis(value: Any?): Long? = when (value) {
+        is Number -> runCatching {
+            java.math.BigDecimal(value.toString()).longValueExact()
+        }.getOrNull()
+        is String -> value.toLongOrNull()
+        else -> null
     }
 }

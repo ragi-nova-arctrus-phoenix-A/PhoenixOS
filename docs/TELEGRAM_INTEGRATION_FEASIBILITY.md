@@ -1,6 +1,6 @@
 # Telegram integration feasibility and compliance gate
 
-**Status: TDLib is technically feasible, but Telegram-data use by PhoenixOS AI is blocked pending written clarification or permission. No Telegram connector code or dependency should be added before this gate is resolved.**
+**Status: Telegram messages remain excluded from all PhoenixOS AI/intelligence features. A narrowly scoped, user-selected Telegram Desktop contacts-only JSON import is implemented for names and phone numbers only. No TDLib account connection or message connector is included.**
 
 ## Executive decision
 
@@ -46,15 +46,26 @@ Until the AI-use question is resolved, Telegram data must not enter any PhoenixO
 8. **Channel compliance and product transparency:** Review sponsored-message obligations, app-store disclosure, naming and trademark restrictions before any release.
 9. **Testing:** Use Telegram test data centres before production authorization; test login, 2FA, flood limits, update ordering, history pagination, reconnection, duplicate prevention, revocation and local deletion.
 
-## Current scope decision
+## Current scope decision (updated)
 
-- No TDLib dependency, native binaries, login screen, authorization flow, message sync, or Telegram account data has been added.
-- Telegram work remains blocked at the compliance gate above.
+- Telegram messages remain excluded from PhoenixOS AI, ML, search/context indexes, summaries, writing-style analysis, relationship insights, and reply generation. Local/on-device execution is not treated as an exemption.
+- No TDLib dependency, native binaries, login screen, authorization flow, account sync, message import, attachment import, or sending has been added.
+- A deliberately narrow non-AI contact import is available in People: the user selects a Telegram Desktop machine-readable JSON export that contains the Contacts list only. PhoenixOS accepts only the contacts list records and stores first/last name plus phone number as contact-book data.
+- The parser rejects exports containing chats or left_chats, so users must export only the Contacts category rather than selecting a full export. Frequent-contact rankings, account metadata, sessions, chat titles, message content and media are not imported.
+- This contact-only feature does not create Telegram conversation history, participant links, relationship evidence, or AI eligibility. Any later link to a conversation from another platform remains a separate explicit user action.
+- The import is user-initiated, local-only, bounded to 5 MB and 1,000 contacts, and requests no Contacts permission. It does not connect to a Telegram account.
+- **Compliance caveat:** Telegram's published AI restrictions are clear for platform data and message content, but the public terms do not provide a definitive legal opinion on every use of exported phone-book records. This is a conservative technical scope, not a legal determination. Reassess if Telegram changes its terms or provides written clarification.
 - Continue unrelated PhoenixOS work and other integrations whose platform terms permit the intended local AI use.
-- Revisit this decision only after the policy question is resolved and documented.
+
+## Contacts-only export format
+
+Telegram's official [Data Export Schema](https://core.telegram.org/import-export) defines the contacts list as phone contacts with first_name, last_name and phone_number. The importer deliberately consumes only those fields and rejects any export containing chat collections. It does not parse frequent-contact rankings, account/session data, or chat/message objects.
+
+User workflow: Telegram Desktop → Settings → Advanced → Export Telegram data → select **Contacts only** → Machine-readable JSON → export → choose the resulting result.json in PhoenixOS → People → Telegram contacts (non-AI).
 
 ## Official references
 
+- [Telegram Data Export Schema](https://core.telegram.org/import-export) — contacts-only export fields and full-export structure.
 - [Telegram API Terms of Service](https://core.telegram.org/api/terms) — especially section 1.5 (AI/ML restrictions), plus transparency and channel obligations.
 - [TDLib overview](https://core.telegram.org/tdlib/) — Android support, Java/JNI bindings, local encryption and asynchronous design.
 - [TDLib getting started](https://core.telegram.org/tdlib/getting-started) — authorization, required parameters, update ordering, chat lists and history pagination.

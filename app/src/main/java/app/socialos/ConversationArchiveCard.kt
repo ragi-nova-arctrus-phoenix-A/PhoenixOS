@@ -59,6 +59,8 @@ fun ConversationArchiveCard() {
     var sourceImports by remember { mutableStateOf<List<SourceImport>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var deletingConversation by remember { mutableStateOf<ArchivedConversation?>(null) }
+    var resettingAssistantSession by remember { mutableStateOf<ArchivedConversation?>(null) }
+    var resettingAssistantSessionBusy by remember { mutableStateOf(false) }
     var deletionInProgress by remember { mutableStateOf(false) }
     var deletingSource by remember { mutableStateOf<SourceImport?>(null) }
     var sourceDeletionInProgress by remember { mutableStateOf(false) }
@@ -283,6 +285,10 @@ fun ConversationArchiveCard() {
                         }
                     }
                 }
+                OutlinedButton(
+                    onClick = { resettingAssistantSession = conversation },
+                    enabled = !deletionInProgress && !sourceDeletionInProgress && !resettingAssistantSessionBusy
+                ) { Text("Reset AI chat for this conversation") }
                 TextButton(
                     onClick = { deletingConversation = conversation },
                     enabled = !deletionInProgress && !sourceDeletionInProgress
@@ -393,6 +399,46 @@ fun ConversationArchiveCard() {
                 TextButton(
                     enabled = !sourceDeletionInProgress,
                     onClick = { deletingSource = null; sourceDeletionPreview = null }
+                ) { Text("Cancel") }
+            }
+        )
+    }
+
+    resettingAssistantSession?.let { target ->
+        AlertDialog(
+            onDismissRequest = { if (!resettingAssistantSessionBusy) resettingAssistantSession = null },
+            title = { Text("Reset this conversation's AI chat?") },
+            text = {
+                Text("This clears only PhoenixOS's saved assistant transcript for ${target.displayLabel}. Imported messages, source files, People profiles and confirmed relationships are kept. The assistant can prepare a fresh conversation from the same imported history.")
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !resettingAssistantSessionBusy,
+                    onClick = {
+                        if (resettingAssistantSessionBusy) return@TextButton
+                        scope.launch {
+                            resettingAssistantSessionBusy = true
+                            try {
+                                val sessionId = "conversation:${target.conversationKey}"
+                                DatabaseAccess.scope.withAccess {
+                                    LocalDatabase.get(context).archiveDao().clearLocalAiChatTurns(sessionId)
+                                }
+                                status = "AI chat reset. Imported conversation history was kept."
+                                resettingAssistantSession = null
+                            } catch (error: Exception) {
+                                if (error is CancellationException) throw error
+                                status = error.message ?: "Could not reset this conversation's AI chat."
+                            } finally {
+                                resettingAssistantSessionBusy = false
+                            }
+                        }
+                    }
+                ) { Text(if (resettingAssistantSessionBusy) "Resetting…" else "Reset AI chat") }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !resettingAssistantSessionBusy,
+                    onClick = { resettingAssistantSession = null }
                 ) { Text("Cancel") }
             }
         )

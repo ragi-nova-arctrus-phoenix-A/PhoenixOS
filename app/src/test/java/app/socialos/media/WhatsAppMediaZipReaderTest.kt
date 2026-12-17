@@ -154,6 +154,51 @@ class WhatsAppMediaZipReaderTest {
         }
     }
 
+    @Test
+    fun matchesCanonicallyEquivalentUnicodeFilenames() {
+        val dir = Files.createTempDirectory("phoenix-zip-test").toFile()
+        try {
+            val composed = "caf\u00E9.jpg"
+            val decomposed = "cafe\u0301.jpg"
+            val zip = createZip(dir, "WhatsApp/Media/$composed" to "image-bytes")
+
+            val result = WhatsAppMediaZipReader.inspect(zip, listOf(decomposed))
+
+            assertEquals(MediaZipMatch.Available("WhatsApp/Media/$composed", 11L), result[decomposed])
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun canonicalUnicodeMatchingIsSymmetricForRequestedAndStoredNames() {
+        val dir = Files.createTempDirectory("phoenix-zip-test").toFile()
+        try {
+            val composed = "caf\u00E9.jpg"
+            val decomposed = "cafe\u0301.jpg"
+            val zip = createZip(dir, "WhatsApp/Media/$decomposed" to "image-bytes")
+
+            val result = WhatsAppMediaZipReader.inspect(zip, listOf(composed))
+
+            assertEquals(MediaZipMatch.Available("WhatsApp/Media/$decomposed", 11L), result[composed])
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun matchesWindowsStyleZipEntryPathsByBasename() {
+        val dir = Files.createTempDirectory("phoenix-zip-test").toFile()
+        try {
+            val zip = createZip(dir, "WhatsApp\\Media\\IMG-01.JPG" to "image-bytes")
+            val result = WhatsAppMediaZipReader.inspect(zip, listOf("img-01.jpg"))
+
+            assertEquals(MediaZipMatch.Available("WhatsApp\\Media\\IMG-01.JPG", 11L), result["img-01.jpg"])
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     private fun createZip(dir: File, vararg files: Pair<String, String>): File {
         val zip = File(dir, "export.zip")
         ZipOutputStream(zip.outputStream()).use { output ->

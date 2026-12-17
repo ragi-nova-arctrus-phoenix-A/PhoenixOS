@@ -95,6 +95,14 @@ class ConversationDeletionTest {
                 archive.savePendingPersonInsightUpdateEvidence(listOf(PendingPersonInsightUpdateEvidence("insight-a", deletedMessageId, "chat-a", 4L)))
                 archive.recordConversationMemoryBatch("chat-a", listOf(ConversationMemoryMessageTerms(deletedMessageId, 3L, listOf("meeting"))))
                 messages.saveWritingStyleReview(WritingStyleReview(retainedMessageId, "approved", 4L))
+                archive.touchLocalAiChatSession("conversation:chat-a", "conversation", "Family group", 4L)
+                archive.touchLocalAiChatSession("person:person-a", "person", "Asha", 4L)
+                archive.touchLocalAiChatSession("all-conversations", "all", "All imported conversations", 4L)
+                archive.touchLocalAiChatSession("conversation:chat-b", "conversation", "Work group", 4L)
+                archive.insertLocalAiChatTurn(LocalAiChatTurn(sessionId = "conversation:chat-a", turnIndex = 0, isUser = true, content = "Private chat content", createdAt = 4L))
+                archive.insertLocalAiChatTurn(LocalAiChatTurn(sessionId = "person:person-a", turnIndex = 0, isUser = false, content = "Person context", createdAt = 4L))
+                archive.insertLocalAiChatTurn(LocalAiChatTurn(sessionId = "all-conversations", turnIndex = 0, isUser = false, content = "Combined context", createdAt = 4L))
+                archive.insertLocalAiChatTurn(LocalAiChatTurn(sessionId = "conversation:chat-b", turnIndex = 0, isUser = true, content = "Other chat", createdAt = 4L))
             }
 
             val deletedCount = DatabaseAccess.scope.withAccess {
@@ -123,6 +131,9 @@ class ConversationDeletionTest {
                 assertEquals(1, count(sql, "SELECT COUNT(*) FROM social_messages WHERE conversationKey='chat-b'"))
                 assertEquals(2, count(sql, "SELECT COUNT(*) FROM contact_identities"))
                 assertEquals(1, count(sql, "SELECT COUNT(*) FROM relationship_links"))
+                assertEquals(1, count(sql, "SELECT COUNT(*) FROM local_ai_chat_sessions"))
+                assertEquals(1, count(sql, "SELECT COUNT(*) FROM local_ai_chat_turns"))
+                assertEquals(1, count(sql, "SELECT COUNT(*) FROM local_ai_chat_turns WHERE sessionId='conversation:chat-b'"))
                 assertEquals(1, count(sql, "SELECT COUNT(*) FROM person_insights WHERE insightId='insight-a'"))
                 assertNull(archive.deleteConversationData("missing-chat"))
             }

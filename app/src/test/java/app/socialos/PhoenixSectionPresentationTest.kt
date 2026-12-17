@@ -9,7 +9,7 @@ class PhoenixSectionPresentationTest {
     fun eachPrimarySectionHasDistinctProductPurpose() {
         assertEquals("Your people", phoenixSectionPresentation("People").title)
         assertEquals("Relationship map", phoenixSectionPresentation("Relationship Map").title)
-        assertEquals("Conversation history", phoenixSectionPresentation("Conversations").title)
+        assertEquals("Your chats", phoenixSectionPresentation("Chat").title)
         assertEquals("Settings", phoenixSectionPresentation("Settings").title)
     }
 

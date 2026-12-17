@@ -4,6 +4,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import app.socialos.intelligence.PersonInsightUpdatePolicy
 @Dao
 interface ArchiveDao {
  @Insert(onConflict=OnConflictStrategy.IGNORE) suspend fun insertImport(record:SourceImport):Long
@@ -34,6 +35,8 @@ interface ArchiveDao {
  @Insert(onConflict=OnConflictStrategy.IGNORE) suspend fun createContact(contact:ContactIdentity):Long
  @Query("""INSERT INTO contact_identities (contactId,displayName,createdAt,updatedAt,avatarKey,phoneNumbers,emailAddresses,organization,notes) VALUES (:contactId,:displayName,:createdAt,:updatedAt,:avatarKey,:phoneNumbers,:emailAddresses,:organization,:notes) ON CONFLICT(contactId) DO UPDATE SET displayName=excluded.displayName,updatedAt=excluded.updatedAt,phoneNumbers=excluded.phoneNumbers,emailAddresses=excluded.emailAddresses,organization=excluded.organization,notes=excluded.notes""")
  suspend fun saveImportedContact(contactId:String,displayName:String,createdAt:Long,updatedAt:Long,avatarKey:String,phoneNumbers:String,emailAddresses:String,organization:String,notes:String)
+ @Query("""INSERT INTO contact_identities (contactId,displayName,createdAt,updatedAt,avatarKey,phoneNumbers,emailAddresses,organization,notes) VALUES (:contactId,:displayName,:createdAt,:updatedAt,:avatarKey,:phoneNumbers,'','','Source: Telegram Desktop contacts-only export') ON CONFLICT(contactId) DO UPDATE SET displayName=excluded.displayName,updatedAt=excluded.updatedAt,phoneNumbers=excluded.phoneNumbers""")
+ suspend fun saveTelegramImportedContact(contactId:String,displayName:String,createdAt:Long,updatedAt:Long,avatarKey:String,phoneNumbers:String)
  @Query("""SELECT * FROM contact_identities WHERE contactId NOT IN (SELECT l.contactId FROM participant_contact_links l INNER JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE a.isSelf=1) ORDER BY displayName COLLATE NOCASE""")
  suspend fun contacts():List<ContactIdentity>
  @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun confirmParticipantContactLink(link:ParticipantContactLink)
@@ -55,10 +58,65 @@ interface ArchiveDao {
  /** Only messages authored by the explicitly linked person; excludes self aliases and all other group participants. */
  @Query("""SELECT DISTINCT m.* FROM social_messages m INNER JOIN participant_contact_links l ON l.conversationKey=m.conversationKey AND l.senderLabel=m.sender LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE l.contactId=:contactId AND COALESCE(a.isSelf,0)=0 AND m.isOutgoing=0 ORDER BY m.receivedAt DESC LIMIT :limit""")
  suspend fun incomingMessagesForContactAnalysis(contactId:String,limit:Int):List<SocialMessage>
+ /** Stable newest-first keyset page for complete, bounded-memory People analysis. */
+ @Query("""SELECT DISTINCT m.* FROM social_messages m INNER JOIN participant_contact_links l ON l.conversationKey=m.conversationKey AND l.senderLabel=m.sender LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE l.contactId=:contactId AND COALESCE(a.isSelf,0)=0 AND m.isOutgoing=0 AND (:beforeReceivedAt IS NULL OR m.receivedAt<:beforeReceivedAt OR (m.receivedAt=:beforeReceivedAt AND m.id<:beforeMessageId)) ORDER BY m.receivedAt DESC,m.id DESC LIMIT :limit""")
+ suspend fun incomingMessagesForContactAnalysisPage(contactId:String,limit:Int,beforeReceivedAt:Long?,beforeMessageId:Long?):List<SocialMessage>
  @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun saveRelationshipLink(link:RelationshipLink)
  @Query("SELECT * FROM relationship_links ORDER BY createdAt DESC") suspend fun relationshipLinks():List<RelationshipLink>
  @Query("DELETE FROM relationship_links WHERE personAId=:personAId AND personBId=:personBId") suspend fun deleteRelationshipLink(personAId:String,personBId:String)
  @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun savePersonInsight(insight:PersonInsight)
+ @Transaction
+ suspend fun rememberObservedPersonInsight(insight:PersonInsight,evidence:List<PersonInsightEvidence>):Boolean {
+    if (insight.origin != "observed" || insight.status != "active" || insight.insightId.isBlank()) return false
+    if (evidence.isEmpty() || evidence.any { it.insightId != insight.insightId || it.messageId <= 0L || it.conversationKey.isBlank() }) return false
+    val existing = personInsight(insight.insightId)
+    if (existing != null) {
+        if (existing.status != "active") return false
+        if (existing.origin == "user_confirmed" || existing.statement != insight.statement) {
+            // New evidence or changed machine observations become review proposals.
+            // The active, user-confirmed wording is never replaced automatically.
+            val currentEvidenceIds = evidenceForInsight(insight.insightId).map { it.messageId }
+            val proposedEvidenceIds = evidence.map { it.messageId }
+            val previousProposal = pendingUpdateForInsight(insight.insightId)
+            if (!PersonInsightUpdatePolicy.shouldCreateProposal(
+                    currentEvidenceIds,
+                    proposedEvidenceIds,
+                    previousProposal?.fingerprint
+                )
+            ) return false
+            val fingerprint = PersonInsightUpdatePolicy.fingerprint(proposedEvidenceIds)
+            savePendingPersonInsightUpdate(
+                PendingPersonInsightUpdate(
+                    insightId = insight.insightId,
+                    proposedStatement = insight.statement,
+                    confidence = insight.confidence,
+                    fingerprint = fingerprint,
+                    observedAt = insight.lastObservedAt,
+                    status = "pending"
+                )
+            )
+            deletePendingUpdateEvidence(insight.insightId)
+            savePendingPersonInsightUpdateEvidence(
+                evidence.distinctBy { it.messageId }.map {
+                    PendingPersonInsightUpdateEvidence(it.insightId, it.messageId, it.conversationKey, it.observedAt)
+                }
+            )
+            return false
+        }
+        // Same claim: refresh only its bounded evidence window and recency.
+        val combinedEvidence = (evidenceForInsight(insight.insightId) + evidence)
+            .distinctBy { it.messageId }
+            .sortedBy { it.observedAt }
+            .takeLast(50)
+        savePersonInsight(insight.copy(createdAt = existing.createdAt))
+        deleteEvidenceForInsight(insight.insightId)
+        combinedEvidence.forEach { addPersonInsightEvidence(it) }
+        return true
+    }
+    savePersonInsight(insight)
+    evidence.distinctBy { it.messageId }.takeLast(50).forEach { addPersonInsightEvidence(it) }
+    return true
+ }
  @Insert(onConflict=OnConflictStrategy.IGNORE) suspend fun addPersonInsightEvidence(evidence:PersonInsightEvidence)
  @Query("SELECT * FROM person_insights WHERE contactId=:contactId AND status='active' ORDER BY updatedAt DESC") suspend fun activePersonInsights(contactId:String):List<PersonInsight>
  @Query("""SELECT i.category AS category,i.statement AS statement,i.confidence AS confidence,i.origin AS origin FROM person_insights i WHERE i.contactId=:contactId AND i.status='active' AND (i.origin='user_confirmed' OR EXISTS (SELECT 1 FROM person_insight_evidence e INNER JOIN social_messages m ON m.id=e.messageId AND m.conversationKey=e.conversationKey WHERE e.insightId=i.insightId AND e.messageId>0)) ORDER BY CASE WHEN i.origin='user_confirmed' THEN 0 ELSE 1 END,i.updatedAt DESC LIMIT 6""")
@@ -250,6 +308,8 @@ interface ArchiveDao {
  suspend fun deleteSourceImportData(importId:String):SourceImportDeletionResult? {
     if (importId.isBlank()) return null
     val source = sourceImport(importId) ?: return null
+    // Assistant transcripts can quote removed source material; purge affected local sessions.
+    deleteLocalAiChatSessionsForConversation(source.conversationKey)
     // Keep this set-based: large exports can contain more message IDs than SQLite's
     // bind-parameter limit, so do not materialize a giant IN (:ids) collection.
     val orphanedCount = orphanedMessageCountForImport(importId)
@@ -324,6 +384,8 @@ interface ArchiveDao {
  @Transaction
  suspend fun deleteConversationData(conversationKey:String):Int? {
     if (conversationKey.isBlank() || conversationExists(conversationKey) == 0) return null
+    // Assistant transcripts can quote this conversation or a linked person's history.
+    deleteLocalAiChatSessionsForConversation(conversationKey)
     // A proposal that loses any of its source evidence must no longer be accept-able.
     dismissPendingProposalsForConversation(conversationKey)
     deletePendingUpdateEvidenceForConversation(conversationKey)
@@ -422,4 +484,26 @@ interface ArchiveDao {
     }
  }
 
+
+ @Query("""INSERT INTO local_ai_chat_sessions (sessionId,scopeType,scopeLabel,createdAt,updatedAt)
+  VALUES (:sessionId,:scopeType,:scopeLabel,:now,:now)
+  ON CONFLICT(sessionId) DO UPDATE SET scopeType=excluded.scopeType,scopeLabel=excluded.scopeLabel,updatedAt=excluded.updatedAt""")
+ suspend fun touchLocalAiChatSession(sessionId:String,scopeType:String,scopeLabel:String,now:Long)
+ @Query("SELECT * FROM local_ai_chat_turns WHERE sessionId=:sessionId AND turnId IN (SELECT turnId FROM local_ai_chat_turns WHERE sessionId=:sessionId ORDER BY turnIndex DESC LIMIT 100) ORDER BY turnIndex ASC")
+ suspend fun localAiChatTurns(sessionId:String):List<LocalAiChatTurn>
+ @Query("SELECT MAX(turnIndex) FROM local_ai_chat_turns WHERE sessionId=:sessionId")
+ suspend fun lastLocalAiChatTurnIndex(sessionId:String):Int?
+ @Insert(onConflict=OnConflictStrategy.IGNORE)
+ suspend fun insertLocalAiChatTurn(turn:LocalAiChatTurn):Long
+ @Query("DELETE FROM local_ai_chat_turns WHERE sessionId=:sessionId AND turnId NOT IN (SELECT turnId FROM local_ai_chat_turns WHERE sessionId=:sessionId ORDER BY turnIndex DESC LIMIT :keep)")
+ suspend fun pruneLocalAiChatTurns(sessionId:String,keep:Int=100)
+ @Query("DELETE FROM local_ai_chat_turns WHERE sessionId=:sessionId")
+ suspend fun clearLocalAiChatTurns(sessionId:String)
+ @Query("DELETE FROM local_ai_chat_sessions WHERE sessionId=:sessionId")
+ suspend fun deleteLocalAiChatSession(sessionId:String)
+ @Query("""DELETE FROM local_ai_chat_sessions
+  WHERE sessionId='all-conversations'
+     OR sessionId='conversation:' || :conversationKey
+     OR sessionId IN (SELECT 'person:' || contactId FROM participant_contact_links WHERE conversationKey=:conversationKey)""")
+ suspend fun deleteLocalAiChatSessionsForConversation(conversationKey:String):Int
 }

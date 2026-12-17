@@ -99,4 +99,53 @@ class WhatsAppExportParserTest {
         assertTrue(messages.single().attachmentFileNames.isEmpty())
     }
 
+
+    @Test
+    fun rejectsExportsAboveTheCharacterSafetyLimit() {
+        val oversized = "x".repeat(WhatsAppExportParser.MAX_EXPORT_CHARACTERS + 1)
+        val error = runCatching { WhatsAppExportParser.parse(oversized) }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+        assertTrue(error?.message.orEmpty().contains("20-million-character"))
+    }
+
+    @Test
+    fun rejectsAnOversizedMessageInsteadOfSilentlyTruncatingIt() {
+        val body = "x".repeat(WhatsAppExportParser.MAX_MESSAGE_BODY_CHARACTERS + 1)
+        val export = "13/12/26, 9:41 pm - Contact A: $body"
+        val error = runCatching { WhatsAppExportParser.parse(export) }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+        assertTrue(error?.message.orEmpty().contains("32,768-character"))
+    }
+
+    @Test
+    fun capsAttachmentReferencesPerMessageWithoutDroppingTheMessage() {
+        val markers = (1..(WhatsAppExportParser.MAX_ATTACHMENTS_PER_MESSAGE + 1))
+            .joinToString(" ") { "photo-$it.jpg (file attached)" }
+        val message = WhatsAppExportParser.parse("13/12/26, 9:41 pm - Contact A: $markers").single()
+        assertEquals(WhatsAppExportParser.MAX_ATTACHMENTS_PER_MESSAGE, message.attachmentFileNames.size)
+        assertTrue(message.body.contains("photo-65.jpg"))
+    }
+
+    @Test
+    fun capsTotalAttachmentReferencesWithoutDroppingMessages() {
+        val export = (1..157).joinToString("\n") { messageIndex ->
+            val markers = (1..64).joinToString(" ") { attachmentIndex ->
+                "photo-$messageIndex-$attachmentIndex.jpg (file attached)"
+            }
+            "13/12/26, 9:41 pm - Contact A: $markers"
+        }
+        val messages = WhatsAppExportParser.parse(export)
+        assertEquals(157, messages.size)
+        assertEquals(WhatsAppExportParser.MAX_TOTAL_ATTACHMENTS, messages.sumOf { it.attachmentFileNames.size })
+        assertTrue(messages.last().body.contains("photo-157-64.jpg"))
+    }
+
+    @Test
+    fun extractsUnicodeAttachmentFilenames() {
+        val messages = WhatsAppExportParser.parse(
+            "13/12/26, 9:41 pm - Contact A: फोटो-01.jpg (file attached)"
+        )
+        assertEquals(listOf("फोटो-01.jpg"), messages.single().attachmentFileNames)
+    }
+
 }

@@ -12,15 +12,17 @@ android {
         applicationId = "app.socialos"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        // Both supported phones are 64-bit ARM; ship one complete, non-split APK
+        // with only the native ABI they can execute.
+        ndk { abiFilters += "arm64-v8a" }
+        versionCode = 2
+        versionName = "0.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    // Ship one standalone APK. ABI split APKs are incomplete on their own and
-    // require a base APK plus split installation; our download is a single file.
-    // The app's native dependencies include the ARM64 runtime required by both
-    // supported test phones.
+    // Ship one standalone ARM64 APK, not a set of ABI split files. The two
+    // supported test phones are 64-bit ARM; the APK checker validates its signature,
+    // package metadata, ZIP integrity and exact native ABI before release.
     splits {
         abi {
             isEnable = false

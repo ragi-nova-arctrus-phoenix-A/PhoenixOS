@@ -24,6 +24,50 @@ class CommunicationPatternAnalyzerTest {
         assertEquals(1, result.userActiveDayCount)
         assertEquals(4, result.longestPersonMessageWords)
     }
+    @Test fun pagedAccumulatorMatchesOneShotAnalysisAcrossCompleteHistory() {
+        val messages = (1..1_275).map { index ->
+            SocialMessage(
+                id = index.toLong(),
+                platform = "test",
+                conversationKey = "c",
+                sender = if (index % 3 == 0) "me" else "person",
+                body = when (index % 5) {
+                    0 -> "Are we still meeting? 🙂"
+                    1 -> "A short reply"
+                    2 -> "This is a slightly longer message with several words"
+                    3 -> "Thanks!"
+                    else -> "See you tomorrow"
+                },
+                receivedAt = (index / 4).toLong(),
+                isOutgoing = index % 3 == 0
+            )
+        }.sortedWith(compareByDescending<SocialMessage> { it.receivedAt }.thenByDescending { it.id })
+
+        val accumulator = CommunicationPatternAnalyzer.newAccumulator()
+        messages.chunked(137).forEach(accumulator::addNewestFirst)
+
+        assertEquals(CommunicationPatternAnalyzer.analyse(messages), accumulator.finish())
+    }
+
+    @Test fun pagedAccumulatorKeepsOnlyFiveNewestPersonExamples() {
+        val messages = (1..40).map { index ->
+            SocialMessage(
+                id = index.toLong(),
+                platform = "test",
+                conversationKey = "c",
+                sender = "person",
+                body = "Message $index",
+                receivedAt = index.toLong(),
+                isOutgoing = false
+            )
+        }.sortedWith(compareByDescending<SocialMessage> { it.receivedAt }.thenByDescending { it.id })
+        val accumulator = CommunicationPatternAnalyzer.newAccumulator()
+
+        messages.chunked(7).forEach(accumulator::addNewestFirst)
+
+        assertEquals(listOf(40L, 39L, 38L, 37L, 36L), accumulator.finish().sampleMessageIds)
+    }
+
     @Test fun emptyThreadProducesZeroedMetrics() {
         val result = CommunicationPatternAnalyzer.analyse(emptyList())
         assertEquals(0, result.personMessageCount)
