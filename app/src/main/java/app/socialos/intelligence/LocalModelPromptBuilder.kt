@@ -209,12 +209,20 @@ object LocalModelPromptBuilder {
         userMessage: String,
         relevantMessages: List<SocialMessage> = emptyList(),
         mediaContext: List<MediaContextExcerpt> = emptyList(),
-        personInsights: List<PersonInsightPromptContext> = emptyList()
+        personInsights: List<PersonInsightPromptContext> = emptyList(),
+        priorChatTurns: List<Pair<Boolean, String>> = emptyList()
     ): String {
         val safeQuestion = userMessage.filterNot { it.isISOControl() }.takeCodePoints(2_000).trim()
-        if (relevantMessages.isEmpty() && mediaContext.isEmpty() && personInsights.isEmpty()) return safeQuestion
+        if (relevantMessages.isEmpty() && mediaContext.isEmpty() && personInsights.isEmpty() && priorChatTurns.isEmpty()) return safeQuestion
         return buildString {
             appendLine("Continue the existing assistant conversation and answer the user's latest question naturally.")
+            if (priorChatTurns.isNotEmpty()) {
+                appendLine("BEGIN PRIOR ASSISTANT CONVERSATION (context only)")
+                priorChatTurns.takeLast(16).forEach { (isUser, text) ->
+                    appendLine(jsonQuote((if (isUser) "USER: " else "ASSISTANT: ") + text.filterNot { it.isISOControl() }.takeCodePoints(900), 1_000))
+                }
+                appendLine("END PRIOR ASSISTANT CONVERSATION")
+            }
             appendLine("The user interface and assistant-authored explanations must remain in English. Understand English, Hindi and Hinglish.")
             appendLine("USER QUESTION: " + jsonQuote(safeQuestion, 2_000))
             if (personInsights.isNotEmpty()) {
