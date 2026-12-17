@@ -238,6 +238,14 @@ object ConversationMemoryIndexer {
         "date" to listOf(
             Regex("""\b(?:tomorrow|today|tonight|next week|this weekend|monday|tuesday|wednesday|thursday|friday|saturday|sunday|deadline|due date|exam on|kal|parso|agle hafte|iss weekend)\b""", RegexOption.IGNORE_CASE),
             Regex("""(?:कल|परसों|अगले हफ्ते|इस वीकेंड|आज|कल रात)""")
+        ),
+        "preference" to listOf(
+            Regex("""\b(?:i (?:really )?(?:like|love|prefer|enjoy|hate|dislike)|i do not like|i don't like|my favourite|my favorite)\b""", RegexOption.IGNORE_CASE),
+            Regex("""(?:mujhe .* pasand|mujhe pasand|mera pasandida|meri pasand|मुझे .* पसंद|मुझे पसंद|मेरा पसंदीदा|मेरी पसंद)""", RegexOption.IGNORE_CASE)
+        ),
+        "milestone" to listOf(
+            Regex("""\b(?:got admission|graduated|passed (?:the )?(?:exam|test)|started (?:a )?job|joined (?:the )?(?:company|college)|got promoted|result is out|got selected|won the (?:match|competition)|moved to)\b""", RegexOption.IGNORE_CASE),
+            Regex("""(?:admission mil gaya|pass ho gaya|pass ho gayi|job lag gayi|naukri mil gayi|select ho gaya|select ho gayi|परिणाम आ गया|पास हो गया|पास हो गई|नौकरी मिल गई|चयन हो गया)""")
         )
     )
 
@@ -262,6 +270,8 @@ object ConversationMemoryIndexer {
             if (listOf("promise", "commit", "will", "send", "share", "call", "bhej", "karunga", "कर दू", "भेज दू").any(::containsTerm)) add("commitment")
             if (listOf("decide", "decision", "agree", "agreed", "final", "confirm", "तय", "सहमत", "फाइनल").any(::containsTerm)) add("decision")
             if (listOf("when", "date", "tomorrow", "today", "tonight", "next week", "weekend", "deadline", "kal", "parso", "कल", "परसों", "हफ्ते").any(::containsTerm)) add("date")
+            if (listOf("like", "love", "prefer", "favourite", "favorite", "preference", "pasand", "पसंद", "पसंदीदा").any(::containsTerm)) add("preference")
+            if (listOf("milestone", "graduated", "admission", "passed", "result", "selected", "promoted", "job", "नौकरी", "परिणाम", "पास", "चयन").any(::containsTerm)) add("milestone")
         }.distinct()
     }
 
