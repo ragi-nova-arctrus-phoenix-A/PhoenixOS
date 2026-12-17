@@ -128,7 +128,13 @@ internal fun MetaMessageImportCard(onImportComplete: suspend (String) -> Unit = 
                             importedThreads += saved.importedThreads
                             if (saved.importedThreads == 0) duplicateFiles++
                             if (saved.importedThreads > 0) {
-                                runCatching { onImportComplete(saved.conversationKey) }
+                                try {
+                                    onImportComplete(saved.conversationKey)
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (error: Exception) {
+                                    failures += "People analysis will retry when the profile is opened: ${error.message ?: "local analysis unavailable"}"
+                                }
                             }
                             skippedRecords += parsed.skippedRecordCount
                         }
