@@ -39,7 +39,7 @@ object LocalPersonInsightAnalyzer {
                 if (message.isOutgoing || message.id <= 0L || message.body.isBlank() || !seenIds.add(message.id)) return@forEach
                 authoredCount += 1
                 val terms = message.body.lowercase(Locale.ROOT).split(LocalPersonInsightAnalyzer.wordSeparator).filter(String::isNotBlank).toSet()
-                topics.forEach { topic ->
+                LocalPersonInsightAnalyzer.topics.forEach { topic ->
                     if (terms.any { it in topic.terms }) {
                         matchCounts[topic.key] = (matchCounts[topic.key] ?: 0) + 1
                         val retained = evidence.getValue(topic.key)
