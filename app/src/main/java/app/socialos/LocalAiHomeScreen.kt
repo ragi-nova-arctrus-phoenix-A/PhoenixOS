@@ -170,6 +170,10 @@ internal fun LocalAiHomeScreen(
             }
             conversations = loaded.first
             contacts = loaded.second
+            if (selectedConversation == null && selectedContact == null && loaded.first.isNotEmpty()) {
+                selectedConversation = loaded.first.first()
+                contextStatus = "Latest imported chat selected. Prepare its context to generate AI replies."
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
