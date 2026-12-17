@@ -56,11 +56,69 @@ class MetaMessageExportParserTest {
         assertTrue(runCatching { MetaMessageExportParser.parse("""{"messages":[]}""", "thread") }.isFailure)
     }
 
+    @Test fun skipsObjectsAndNumbersInsteadOfCoercingThemIntoSenderOrMessageText() {
+        val parsed = MetaMessageExportParser.parse(
+            """{"participants":[{"name":"Alex"},{"name":{"unexpected":"object"}},{"name":42}],"messages":[
+              {"sender_name":"Alex","timestamp_ms":1700000000000,"content":"Valid"},
+              {"sender_name":{"unexpected":"object"},"timestamp_ms":1700000001000,"content":"Object sender"},
+              {"sender_name":"Alex","timestamp_ms":1700000002000,"content":{"unexpected":"object"}},
+              {"sender_name":"Alex","timestamp_ms":1700000003000,"content":42}
+            ]}""",
+            "thread"
+        )
+
+        assertEquals(listOf("Alex"), parsed.participants)
+        assertEquals(1, parsed.messages.size)
+        assertEquals("Valid", parsed.messages.single().body)
+        assertEquals(3, parsed.skippedRecordCount)
+    }
+
+    @Test fun skipsInvalidTimestampTypesAndKeepsNumericStringCompatibility() {
+        val parsed = MetaMessageExportParser.parse(
+            """{"messages":[
+              {"sender_name":"Alex","timestamp_ms":1700000000000,"content":"Numeric"},
+              {"sender_name":"Alex","timestamp_ms":"1700000001000","content":"String"},
+              {"sender_name":"Alex","timestamp_ms":{"value":1700000002000},"content":"Object"}
+            ]}""",
+            "thread"
+        )
+
+        assertEquals(2, parsed.messages.size)
+        assertEquals(1, parsed.skippedRecordCount)
+    }
+
+    @Test fun usesFallbackTitleWhenExportTitleIsNotAString() {
+        val parsed = MetaMessageExportParser.parse(
+            """{"title":{"unexpected":"object"},"messages":[
+              {"sender_name":"Alex","timestamp_ms":1700000000000,"content":"Hello"}
+            ]}""",
+            "message_1"
+        )
+        assertEquals("message_1", parsed.title)
+    }
+
     @Test fun usesFilenameWhenThreadTitleIsMissing() {
         val parsed = MetaMessageExportParser.parse(
             """{"messages":[{"sender_name":"Alex","timestamp_ms":1700000000000,"content":"Hello"}]}""",
             "message_1"
         )
         assertEquals("message_1", parsed.title)
+    }
+
+    @Test fun rejectsFractionalAndOutOfRangeTimestampsWithoutTruncating() {
+        val parsed = MetaMessageExportParser.parse(
+            """{"messages":[
+              {"sender_name":"Alex","timestamp_ms":1700000000000,"content":"Valid integer"},
+              {"sender_name":"Alex","timestamp_ms":1.7E12,"content":"Valid exponent"},
+              {"sender_name":"Alex","timestamp_ms":1700000000000.5,"content":"Fractional number"},
+              {"sender_name":"Alex","timestamp_ms":"1700000000000.5","content":"Fractional string"},
+              {"sender_name":"Alex","timestamp_ms":9223372036854775808,"content":"Out of range"}
+            ]}""",
+            "thread"
+        )
+
+        assertEquals(2, parsed.messages.size)
+        assertEquals(listOf("Valid integer", "Valid exponent"), parsed.messages.map { it.body })
+        assertEquals(3, parsed.skippedRecordCount)
     }
 }
