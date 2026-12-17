@@ -358,7 +358,7 @@ internal fun LocalAiHomeScreen(
 
     // Model readiness must not restart the full archive pass or re-show startup loading.
     LaunchedEffect(workspaceLoadAttempt) {
-        workspaceLoading = true
+        workspaceLoading = conversations.isEmpty() && contacts.isEmpty()
         workspaceLoadError = null
         try {
             val loaded = DatabaseAccess.scope.withAccess {
@@ -371,7 +371,10 @@ internal fun LocalAiHomeScreen(
             }
             conversations = loaded.first
             contacts = loaded.second
-            if (initialContactId == null && selectedConversation == null && selectedContact == null && loaded.first.isNotEmpty()) {
+            // Reveal the chat workspace before any archive indexing or model inference.
+            workspaceLoading = false
+            withContext(Dispatchers.IO) {
+            if (loaded.first.isNotEmpty()) {
                 contextStatus = "Building local memory from all imported conversations…"
                 var indexedThisPass = 0
                 loaded.first.forEachIndexed { index, conversation ->
@@ -462,6 +465,7 @@ internal fun LocalAiHomeScreen(
                 } else {
                     "Archive ready · ${indexedThisPass} new messages indexed across ${allConversationKeys.size} chats, ${prepared.messages.size} relevant/recent messages prepared for local AI."
                 }
+            }
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
