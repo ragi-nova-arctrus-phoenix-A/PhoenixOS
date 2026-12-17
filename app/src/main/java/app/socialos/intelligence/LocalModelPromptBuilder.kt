@@ -125,7 +125,7 @@ object LocalModelPromptBuilder {
             .replace("Return exactly these three labelled options: NATURAL, FRIENDLY, THOUGHTFUL.", "Do not produce multiple options unless the user asks for them.")
             .replace("Keep each option concise, human-sounding, and grounded only in the supplied conversation and analysed media notes.", "Respond naturally and directly. Explain your reasoning when useful, and ground claims only in the supplied conversation and analysed media notes.")
             .replace("Produce only the three reply options in the selected output language. These are drafts; never send anything.", "Answer the user's message as an ongoing assistant conversation. You may analyse, explain, ask a clarifying question, or draft a reply when requested. Never claim to send anything.")
-        return prompt + "\\nUSER MESSAGE: " + userMessage.filterNot { it.isISOControl() }.take(2_000)
+        return prompt + "\nUSER MESSAGE: " + userMessage.filterNot { it.isISOControl() }.take(2_000)
     }
 
     internal fun selectMessagesForPrompt(messages: List<SocialMessage>): List<SocialMessage> {
