@@ -582,8 +582,8 @@ internal fun LocalAiHomeScreen(
             tonalElevation = 1.dp
         ) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("CHAT WORKSPACE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                Text("Your imported chats and existing People card memories are used automatically. The controls below are optional.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("YOUR CONTEXT", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                Text("Choose what PhoenixOS should focus on. Your imported history and reviewed People memories are brought in automatically.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(
                     selectedContact?.displayName ?: selectedConversation?.displayLabel ?: "All imported conversations",
                     style = MaterialTheme.typography.titleSmall,
@@ -594,7 +594,7 @@ internal fun LocalAiHomeScreen(
                 OutlinedButton(
                     onClick = { contextControlsExpanded = !contextControlsExpanded },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text(if (contextControlsExpanded) "Hide context controls" else "Change context or language settings") }
+                ) { Text(if (contextControlsExpanded) "Hide options" else "Personalise context") }
                 AnimatedVisibility(visible = contextControlsExpanded || preparing) {
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     AnimatedVisibility(
@@ -1088,9 +1088,8 @@ internal fun LocalAiHomeScreen(
     
                         }
                     }
-                    Text("Conversation", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text("Talk naturally. PhoenixOS uses your imported chats and reviewed People memories as context, and keeps the conversation going turn by turn.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Saved on this device · your last 100 turns are kept for each chat or person.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Ask PhoenixOS", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                    Text("Ask questions, explore patterns, understand a conversation, or get help writing a reply.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (workspaceLoading || preparing || loadedChatSessionId != chatSessionId) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
@@ -1107,7 +1106,7 @@ internal fun LocalAiHomeScreen(
                     }
                     Column(Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 440.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (chatMessages.isEmpty()) {
-                            Text(if (localModelState.ready) "Your conversation is ready. Ask a question, request an analysis, or ask for help writing a reply." else "Load your on-device model in Settings to start chatting.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(if (localModelState.ready) "What would you like to understand?" else "Load your on-device model in Settings to start chatting.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         chatMessages.forEach { message ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.isUser) Arrangement.End else Arrangement.Start) {
@@ -1127,7 +1126,7 @@ internal fun LocalAiHomeScreen(
                             }
                         }
                     }
-                    OutlinedTextField(value = chatInput, onValueChange = { chatInput = it.take(2_000) }, modifier = Modifier.fillMaxWidth(), label = { Text("Message PhoenixOS") }, placeholder = { Text("Ask about the conversation…") }, minLines = 1, maxLines = 5, enabled = localModelState.ready && !localModelState.generating && !chatSending && !workspaceLoading && !preparing && loadedChatSessionId == chatSessionId)
+                    OutlinedTextField(value = chatInput, onValueChange = { chatInput = it.take(2_000) }, modifier = Modifier.fillMaxWidth(), label = { Text("Message PhoenixOS") }, placeholder = { Text("Ask anything about your imported chats…") }, minLines = 1, maxLines = 5, enabled = localModelState.ready && !localModelState.generating && !chatSending && !workspaceLoading && !preparing && loadedChatSessionId == chatSessionId)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = {
                             chatGenerationJob?.cancel()
@@ -1255,12 +1254,12 @@ internal fun LocalAiHomeScreen(
             }
         }
 
-        Text("YOUR WORKSPACE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+        Text("EXPLORE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             WorkspaceTile(
                 icon = "▤",
-                title = "Conversation archive",
-                detail = "Search imported chats",
+                title = "Chat archive",
+                detail = "Import and search chats",
                 modifier = Modifier.weight(1f),
                 onClick = { onNavigate("Chat") }
             )
