@@ -185,7 +185,13 @@ object LocalPersonInsightAnalyzer {
                 .mapNotNull { allowed[it] }
                 .sortedWith(compareBy<SocialMessage> { it.receivedAt }.thenBy { it.id })
             if (supportingMessages.size < 3) return@forEach
-            val insightId = stableId(contactId, "model|$category")
+            // Keep separate claims in the same category instead of collapsing every
+            // preference (or milestone) for this person into one mutable slot.
+            val claimKey = statement.lowercase(Locale.ROOT)
+                .replace(Regex("[^\\\\p{L}\\\\p{M}\\\\p{N}]+"), " ")
+                .trim()
+                .replace(Regex("\\s+"), " ")
+            val insightId = stableId(contactId, "model|$category|$claimKey")
             val evidence = supportingMessages.takeLast(MAX_EVIDENCE_PER_INSIGHT).map { message ->
                 PersonInsightEvidence(insightId, message.id, message.conversationKey, message.receivedAt)
             }
