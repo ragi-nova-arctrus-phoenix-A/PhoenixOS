@@ -182,7 +182,7 @@ internal fun LocalAiHomeScreen(
             }
             conversations = loaded.first
             contacts = loaded.second
-            if (selectedConversation == null && selectedContact == null && loaded.first.isNotEmpty()) {
+            if (initialContactId == null && selectedConversation == null && selectedContact == null && loaded.first.isNotEmpty()) {
                 val newest = loaded.first.first()
                 selectedConversation = newest
                 contextStatus = "Building local memory from the imported history…"
