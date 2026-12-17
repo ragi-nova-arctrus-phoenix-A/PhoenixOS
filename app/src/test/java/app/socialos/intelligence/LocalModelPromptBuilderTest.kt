@@ -392,6 +392,18 @@ class LocalModelPromptBuilderTest {
         }
     }
 
+    @Test fun assistantContextUsesSixteenSelectedMessagesAndPreservesLongerEvidenceExcerpts() {
+        val messages = (1L..30L).map { id ->
+            message(id, "x".repeat(150) + "TAIL_MARKER_$id")
+        }
+        val prompt = LocalModelPromptBuilder.buildAssistantContextPrompt(
+            messages = messages,
+            userMessage = "What happened across these conversations?"
+        )
+        assertEquals(16, prompt.lineSequence().count { it.contains("test-conversation · Test · Contact:") })
+        assertTrue("The tail of a relevant message should survive prompt serialization", prompt.contains("TAIL_MARKER_30"))
+    }
+
     @Test fun assistantContextAcceptsAnOutgoingOnlyArchiveAndUsesConversationalInstructions() {
         val prompt = LocalModelPromptBuilder.buildAssistantContextPrompt(
             messages = listOf(message(1, "I told them I would call tomorrow", outgoing = true)),
