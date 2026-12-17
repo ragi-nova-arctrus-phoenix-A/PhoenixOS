@@ -915,6 +915,26 @@ internal fun ContactsManagerCard(
                             }
                         }
                     }
+                    if (profileInsights.isNotEmpty()) {
+                        Text("Quick highlights", style = MaterialTheme.typography.titleSmall)
+                        profileInsights.take(2).forEach { insight ->
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = MaterialTheme.shapes.medium
+                            ) {
+                                Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(insight.category, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                    Text(insight.statement, style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        if (insight.origin == "user_confirmed") "Confirmed by you" else "Observed in linked messages",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
                     if (person.phoneNumbers.isNotBlank() || person.emailAddresses.isNotBlank() || person.organization.isNotBlank() || person.notes.isNotBlank()) {
                         Text("Address book details", style = MaterialTheme.typography.titleSmall)
                         if (person.organization.isNotBlank()) Text("Organisation: ${person.organization}", style = MaterialTheme.typography.bodySmall)
