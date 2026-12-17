@@ -297,7 +297,6 @@ internal fun LocalAiHomeScreen(
     }
     LaunchedEffect(selectedContact?.contactId, personContextGeneration) {
         val person = selectedContact ?: return@LaunchedEffect
-        invalidateReplyContext()
         contextPreparationJob?.cancel()
         val operationToken = contextPreparationGuard.begin()
         contextPreparationJob = scope.launch {
