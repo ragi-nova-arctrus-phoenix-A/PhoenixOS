@@ -241,7 +241,8 @@ fun ConversationArchiveCard() {
                 }
             }
 
-            selected?.let { conversation ->
+            AnimatedVisibility(visible = selected != null, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                selected?.let { conversation ->
                 androidx.compose.material3.HorizontalDivider()
                 Text(conversation.displayLabel, style = MaterialTheme.typography.titleSmall)
                 Card(Modifier.fillMaxWidth()) {
@@ -311,6 +312,8 @@ fun ConversationArchiveCard() {
                             }
                         }
                     }
+                }
+            }
                 }
             }
         }
