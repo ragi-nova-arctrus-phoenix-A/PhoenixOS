@@ -15,6 +15,7 @@ on:
       - "app/src/main/java/app/socialos/security/DatabaseKeyStore.kt"
       - "app/src/main/java/app/socialos/security/LocalDatabase.kt"
       - "app/src/test/java/app/socialos/security/WipePasswordTest.kt"
+      - "app/src/test/java/app/socialos/RelationshipMapDuplicateAuditTest.kt"
       - "app/src/main/res/**"
       - "app/src/main/AndroidManifest.xml"
       - "app/build.gradle.kts"
