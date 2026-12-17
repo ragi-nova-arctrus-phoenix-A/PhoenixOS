@@ -180,6 +180,7 @@ This is separate from ordinary reply generation.
 - [x] Local context-engine foundation
 - [x] Bounded context preparation
 - [x] Topic retrieval
+- [~] Filter common Devanagari function words from local lexical indexing and query expansion (implementation and regression test added in PR; test/CI verification pending)
 - [x] Recent conversation continuity
 - [x] Cross-conversation context foundation
 - [ ] Richer cross-chat context
