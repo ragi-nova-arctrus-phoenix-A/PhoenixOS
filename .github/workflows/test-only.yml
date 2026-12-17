@@ -21,7 +21,12 @@ on:
       - "app/src/main/java/app/socialos/intelligence/LocalModelFileIdentity.kt"
       - "app/src/test/java/app/socialos/intelligence/LocalModelFileIdentityTest.kt"
       - "app/src/test/java/app/socialos/intelligence/LocalModelRuntimeStateTest.kt"
-      - "app/src/test/java/app/socialos/intelligence/LocalModelPromptBuilderTest.kt"
+      - "app/src/test/java/app/socialos/intelligence/LocalModelPromptBuilderTest.kt
+      - "app/src/main/java/app/socialos/intelligence/LocalMemoryEngine.kt"
+      - "app/src/main/java/app/socialos/intelligence/ConversationMemoryIndexer.kt"
+      - "app/src/main/java/app/socialos/intelligence/LocalPersonInsightAnalyzer.kt"
+      - "app/src/test/java/app/socialos/intelligence/LocalMemoryEngineTest.kt"
+      - "app/src/test/java/app/socialos/intelligence/ConversationMemoryIndexerTest.kt""
       - "app/src/main/java/app/socialos/intelligence/LocalModelStore.kt"
       - "app/src/test/java/app/socialos/intelligence/ModelFileReplacementTest.kt"
       - "app/src/main/java/app/socialos/intelligence/OfflineReplyDraftEngine.kt"
