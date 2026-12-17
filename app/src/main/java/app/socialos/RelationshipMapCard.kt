@@ -514,7 +514,7 @@ internal fun RelationshipMapCard(
                     selectedId?.let { id ->
                         people.firstOrNull { it.contactId == id }?.let { person ->
                             val neighbours = relationshipMapNeighbours(id, people, links)
-                            Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
+                            Surface(modifier = Modifier.fillMaxWidth().animateContentSize(), color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
                                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(person.displayName, style = MaterialTheme.typography.titleSmall)
                                     Text("Confirmed connections: ${neighbours.size}", style = MaterialTheme.typography.bodySmall)
