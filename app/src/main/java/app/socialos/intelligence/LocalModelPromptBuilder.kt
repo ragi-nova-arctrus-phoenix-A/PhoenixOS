@@ -240,7 +240,7 @@ object LocalModelPromptBuilder {
             appendLine("USER QUESTION: $safeQuestion")
             if (priorChatTurns.isNotEmpty()) {
                 appendLine("PRIOR ASSISTANT CONVERSATION (context only)")
-                priorChatTurns.takeLast(4).forEach { (isUser, text) ->
+                priorChatTurns.takeLast(2).forEach { (isUser, text) ->
                     appendLine(jsonQuote((if (isUser) "USER: " else "ASSISTANT: ") + text.filterNot { it.isISOControl() }.takeCodePoints(120), 150))
                 }
             }
