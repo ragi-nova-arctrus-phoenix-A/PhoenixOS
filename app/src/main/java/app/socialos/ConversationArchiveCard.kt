@@ -218,7 +218,7 @@ fun ConversationArchiveCard() {
                         modifier = Modifier.fillMaxWidth().animateContentSize()
                     ) { Text("Clear all filters") }
                 }
-            } else {
+            } else if (!loading) {
                 Text("${visible.size} conversations", style = MaterialTheme.typography.labelMedium)
                 visible.forEach { conversation ->
                     TextButton(
