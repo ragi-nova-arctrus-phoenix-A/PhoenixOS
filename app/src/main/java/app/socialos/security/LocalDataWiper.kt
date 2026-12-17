@@ -13,6 +13,10 @@ object LocalDataWiper {
     suspend fun wipe(context: Context, runtime: LocalModelRuntimeAdapter) = withContext(Dispatchers.IO) {
         val app = context.applicationContext
         runtime.unload()
+        check(LocalModelStore.removeImportedModel(app)) {
+            "PhoenixOS could not remove the imported language model. The encrypted archive has not been touched."
+        }
+        LocalSpeechModelManager.removeModel(app)
         DatabaseAccess.scope.withMaintenance {
             LocalDatabase.closeForMaintenance()
             val database = app.getDatabasePath(LocalDatabase.DATABASE_NAME)
@@ -24,14 +28,15 @@ object LocalDataWiper {
             )
             files.forEach { file ->
                 check(!file.exists() || file.delete()) {
-                    "PhoenixOS could not remove every encrypted database file. The wipe stopped before deleting the database key."
+                    "PhoenixOS could not remove every encrypted database file. The database key has been preserved."
                 }
             }
         }
-        check(LocalModelStore.removeImportedModel(app)) {
-            "The archive was deleted, but PhoenixOS could not remove the imported language model. Remove it from Settings and retry cleanup."
+        app.cacheDir.listFiles()?.forEach { file ->
+            check(!file.exists() || file.deleteRecursively()) {
+                "PhoenixOS could not remove all app-owned temporary processing files."
+            }
         }
-        LocalSpeechModelManager.removeModel(app)
         listOf("phoenixos_ui", "phoenixos_ai", "phoenix_local_speech", "phoenixos_secure")
             .forEach { name ->
                 check(app.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()) {
