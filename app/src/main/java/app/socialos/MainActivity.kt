@@ -938,14 +938,12 @@ private fun PhoenixOSHome() {
                                                     "Imported ${saved.insertedMessages} reviewed messages. Original screenshot bytes were not retained."
                                                 }
                                                 if (!saved.alreadyImported && saved.conversationKey != null) {
-                                                    screenshotChatImportStatus += " Building linked People Intelligence locally…"
-                                                    runCatchingCancellable {
-                                                        analyseLinkedPeopleAfterImport(context, saved.conversationKey, localModelRuntime)
-                                                    }.onSuccess { results ->
-                                                        val count = results.sumOf { it.savedMemories }
-                                                        screenshotChatImportStatus += " Updated ${results.size} linked profile(s); ${count} supported observation(s) saved."
-                                                    }.onFailure { error ->
-                                                        screenshotChatImportStatus += " People analysis will retry when the profile is opened: ${error.message ?: "local analysis unavailable"}."
+                                                    screenshotChatImportStatus += " Local People analysis scheduled for confirmed links."
+                                                    val importedConversationKey = saved.conversationKey
+                                                    scope.launch {
+                                                        runCatchingCancellable {
+                                                            analyseLinkedPeopleAfterImport(context, importedConversationKey, localModelRuntime)
+                                                        }
                                                     }
                                                 }
                                                 screenshotChatContacts = DatabaseAccess.scope.withAccess {
@@ -1175,14 +1173,12 @@ private fun PhoenixOSHome() {
                                                 else -> "Added ${saved.insertedMessages} new messages from “${currentPreview.label}”. Previous chats remain stored."
                                             }
                                             if (!saved.alreadyImported && saved.conversationKey != null) {
-                                                importStatus += " Building linked People Intelligence locally…"
-                                                runCatchingCancellable {
-                                                    analyseLinkedPeopleAfterImport(context, saved.conversationKey, localModelRuntime)
-                                                }.onSuccess { results ->
-                                                    val count = results.sumOf { it.savedMemories }
-                                                    importStatus += " Updated ${results.size} linked profile(s); ${count} supported observation(s) saved."
-                                                }.onFailure { error ->
-                                                    importStatus += " People analysis will retry when the profile is opened: ${error.message ?: "local analysis unavailable"}."
+                                                importStatus += " Local People analysis scheduled for confirmed links."
+                                                val importedConversationKey = saved.conversationKey
+                                                scope.launch {
+                                                    runCatchingCancellable {
+                                                        analyseLinkedPeopleAfterImport(context, importedConversationKey, localModelRuntime)
+                                                    }
                                                 }
                                             }
                                             preview = null
