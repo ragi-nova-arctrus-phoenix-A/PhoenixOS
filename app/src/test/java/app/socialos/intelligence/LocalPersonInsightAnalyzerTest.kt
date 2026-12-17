@@ -74,4 +74,20 @@ class LocalPersonInsightAnalyzerTest {
   assertEquals((26L..75L).toList(), result.evidence.map { it.messageId })
  }
 
+ @Test fun pagedAnalysisIncludesMoreThanFiveHundredMessagesWithBoundedEvidence() {
+  val accumulator = LocalPersonInsightAnalyzer.newAccumulator("contact-a", 100000)
+  val newestFirst = (1L..750L).reversed().map { id -> msg(id, "trip planned") }
+  newestFirst.chunked(250).forEach(accumulator::addPage)
+  val result = accumulator.finish().single()
+  assertTrue(result.insight.statement.contains("750 separate messages"))
+  assertEquals(50, result.evidence.size)
+  assertEquals((701L..750L).toList(), result.evidence.map { it.messageId })
+ }
+
+ @Test fun pagedAnalysisDeduplicatesIdsAcrossPageBoundariesAndKeepsNewestRow() {
+  val accumulator = LocalPersonInsightAnalyzer.newAccumulator("contact-a", 100000)
+  accumulator.addPage(listOf(msg(1, "hello").copy(receivedAt = 2000)))
+  accumulator.addPage(listOf(msg(1, "trip").copy(receivedAt = 1000), msg(2, "train"), msg(3, "holiday")))
+  assertTrue(accumulator.finish().isEmpty())
+ }
 }
