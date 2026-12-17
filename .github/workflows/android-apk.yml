@@ -2,7 +2,7 @@ name: One-time standalone ARM64 debug APK
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "work/chat-first-ai-workspace-2026-12-17" ]
     paths:
       - ".github/workflows/android-apk.yml"
       - "app/build.gradle.kts"
@@ -47,6 +47,8 @@ jobs:
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"
           test -n "$APKSIGNER"
           "$APKSIGNER" verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk
+      - name: Run full standalone package verification
+        run: bash scripts/verify-apk.sh app/build/outputs/apk/debug/app-debug.apk
       - name: Upload the single standalone APK
         uses: actions/upload-artifact@v4
         with:
