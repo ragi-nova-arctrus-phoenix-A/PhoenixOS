@@ -671,7 +671,10 @@ private fun PhoenixOSHome() {
                 AndroidSmsBackupImportCard()
             }
             if (section == "Chat" && databaseRecoveryError.isBlank()) item {
-                MetaMessageImportCard()
+                MetaMessageImportCard(onImportComplete = { conversationKey ->
+                    analyseLinkedPeopleAfterImport(context, conversationKey, localModelRuntime)
+                    Unit
+                })
             }
             if (section == "Chat") item {
                 ElevatedCard {
