@@ -1,6 +1,11 @@
 package app.socialos
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.lazy.LazyRow
@@ -170,14 +175,37 @@ fun ConversationArchiveCard() {
             TextButton(onClick = { newestFirst = !newestFirst }) {
                 Text(if (newestFirst) "Newest first · change order" else "Oldest first · change order")
             }
-            if (loading) {
-                Text("Loading your local archive…", style = MaterialTheme.typography.bodySmall)
-            } else if (visible.isEmpty()) {
-                Text(
-                    if (conversations.isEmpty()) "Your archive is empty. Import a conversation to get started."
-                    else "No conversations match the current search and filters.",
-                    style = MaterialTheme.typography.bodySmall
-                )
+            AnimatedVisibility(
+                visible = loading,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    androidx.compose.material3.CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp
+                    )
+                    Text("Loading your local archive…", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            AnimatedVisibility(
+                visible = !loading && visible.isEmpty(),
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        if (conversations.isEmpty()) "Your archive is empty. Import a conversation to get started."
+                        else "No conversations match the current search and filters.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            if (!loading && visible.isEmpty()) {
                 if (conversations.isNotEmpty()) {
                     OutlinedButton(
                         onClick = {
