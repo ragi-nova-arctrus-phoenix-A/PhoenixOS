@@ -118,27 +118,26 @@ class WhatsAppExportParserTest {
     }
 
     @Test
-    fun rejectsMessagesWithTooManyAttachmentReferences() {
+    fun capsAttachmentReferencesPerMessageWithoutDroppingTheMessage() {
         val markers = (1..(WhatsAppExportParser.MAX_ATTACHMENTS_PER_MESSAGE + 1))
             .joinToString(" ") { "photo-$it.jpg (file attached)" }
-        val error = runCatching {
-            WhatsAppExportParser.parse("13/12/26, 9:41 pm - Contact A: $markers")
-        }.exceptionOrNull()
-        assertTrue(error is IllegalArgumentException)
-        assertTrue(error?.message.orEmpty().contains("more than 64 attachments"))
+        val message = WhatsAppExportParser.parse("13/12/26, 9:41 pm - Contact A: $markers").single()
+        assertEquals(WhatsAppExportParser.MAX_ATTACHMENTS_PER_MESSAGE, message.attachmentFileNames.size)
+        assertTrue(message.body.contains("photo-65.jpg"))
     }
 
     @Test
-    fun rejectsExportsWithTooManyTotalAttachmentReferences() {
+    fun capsTotalAttachmentReferencesWithoutDroppingMessages() {
         val export = (1..157).joinToString("\n") { messageIndex ->
             val markers = (1..64).joinToString(" ") { attachmentIndex ->
                 "photo-$messageIndex-$attachmentIndex.jpg (file attached)"
             }
             "13/12/26, 9:41 pm - Contact A: $markers"
         }
-        val error = runCatching { WhatsAppExportParser.parse(export) }.exceptionOrNull()
-        assertTrue(error is IllegalArgumentException)
-        assertTrue(error?.message.orEmpty().contains("more than 10,000 attachments"))
+        val messages = WhatsAppExportParser.parse(export)
+        assertEquals(157, messages.size)
+        assertEquals(WhatsAppExportParser.MAX_TOTAL_ATTACHMENTS, messages.sumOf { it.attachmentFileNames.size })
+        assertTrue(messages.last().body.contains("photo-157-64.jpg"))
     }
 
     @Test
