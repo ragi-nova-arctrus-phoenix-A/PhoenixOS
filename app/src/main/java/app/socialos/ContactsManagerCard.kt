@@ -1109,11 +1109,43 @@ internal fun ContactsManagerCard(
                                         Text(PersonInsightReviewPolicy.evidenceFrequencyLabel(insight.origin, insight.confidence), style = MaterialTheme.typography.labelSmall)
                                     }
                                     Text(insight.statement, style = MaterialTheme.typography.bodyMedium)
-                                    Text((if (insight.origin == "user_confirmed") "You confirmed" else if (insight.origin == "observed") "Observed pattern" else "AI hypothesis") + " · ${evidence.size} evidence item(s)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    val provenanceLabel = when (insight.origin) {
+                                        "user_confirmed" -> "USER CONFIRMED"
+                                        "observed" -> "OBSERVED PATTERN"
+                                        else -> "UNVERIFIED HYPOTHESIS"
+                                    }
+                                    val provenanceColor = when (insight.origin) {
+                                        "user_confirmed" -> MaterialTheme.colorScheme.primaryContainer
+                                        "observed" -> MaterialTheme.colorScheme.secondaryContainer
+                                        else -> MaterialTheme.colorScheme.tertiaryContainer
+                                    }
+                                    Surface(
+                                        shape = MaterialTheme.shapes.small,
+                                        color = provenanceColor.copy(alpha = 0.78f)
+                                    ) {
+                                        Text(
+                                            provenanceLabel,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                    Text(
+                                        "${evidence.size} supporting message(s)",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                     if (insight.origin == "user_confirmed" && evidence.isEmpty()) {
                                         Text("The previous supporting messages remain in version history; they are not presented as evidence for your revised wording.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     if (sourceNames.isNotEmpty()) Text("Sources: ${sourceNames.joinToString()}", style = MaterialTheme.typography.bodySmall)
+                                    if (evidence.isNotEmpty()) {
+                                        Text(
+                                            if (evidenceExpanded) "SUPPORTING MESSAGES" else "EVIDENCE PREVIEW",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                     visibleEvidence.forEach { item ->
                                         val source = candidates.firstOrNull { it.conversationKey == item.conversationKey }?.conversationLabel ?: "Imported conversation"
                                         val excerpt = profileEvidenceMessages[item.messageId]?.displayBody
