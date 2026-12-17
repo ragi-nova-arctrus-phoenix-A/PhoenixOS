@@ -14,6 +14,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
@@ -35,6 +36,8 @@ import app.socialos.data.PersonInsightReviewPolicy
 import app.socialos.data.SocialMessage
 import app.socialos.data.InsightHistoryMessagePreview
 import app.socialos.intelligence.LocalPersonInsightAnalyzer
+import app.socialos.intelligence.LocalModelPromptBuilder
+import app.socialos.intelligence.LocalModelRuntimeAdapter
 import app.socialos.intelligence.CommunicationPatternAnalyzer
 import app.socialos.intelligence.CommunicationPatternSummary
 import app.socialos.security.DatabaseAccess
@@ -229,6 +232,7 @@ internal fun popProfileNavigationTarget(
 
 @Composable
 internal fun ContactsManagerCard(
+    localModelRuntime: LocalModelRuntimeAdapter,
     initialContactId: String? = null,
     onProfileOpened: () -> Unit = {},
     onOpenLocalAiForPerson: (String) -> Unit = {},
@@ -236,6 +240,7 @@ internal fun ContactsManagerCard(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val localModelState by localModelRuntime.state.collectAsState()
     var contacts by remember { mutableStateOf<List<ContactIdentity>>(emptyList()) }
     var contactsLoaded by remember { mutableStateOf(false) }
     var contactsLoadError by remember { mutableStateOf<String?>(null) }
@@ -1098,7 +1103,23 @@ internal fun ContactsManagerCard(
                                             .incomingMessagesForContactAnalysis(person.contactId, 500)
                                     }
                                     // CPU-bound analysis runs after releasing the database lease.
-                                    val drafts = LocalPersonInsightAnalyzer.analyse(person.contactId, messages, now)
+                                    val deterministicDrafts = LocalPersonInsightAnalyzer.analyse(person.contactId, messages, now)
+                                    val modelDrafts = if (localModelState.ready) {
+                                        var modelResponse = ""
+                                        try {
+                                            localModelRuntime.resetConversation()
+                                            localModelRuntime.generate(
+                                                LocalModelPromptBuilder.buildPersonMemoryPrompt(person.displayName, messages)
+                                            )
+                                            modelResponse = localModelRuntime.state.value.response
+                                        } finally {
+                                            runCatching { localModelRuntime.resetConversation() }
+                                        }
+                                        LocalPersonInsightAnalyzer.parseModelObservations(
+                                            person.contactId, messages, modelResponse, now
+                                        )
+                                    } else emptyList()
+                                    val drafts = (deterministicDrafts + modelDrafts).distinctBy { it.insight.insightId }
                                     DatabaseAccess.scope.withAccess {
                                         val db = LocalDatabase.get(context)
                                         val archive = db.archiveDao()
@@ -1127,7 +1148,7 @@ internal fun ContactsManagerCard(
                                     pendingUpdateEvidence = data.third.third.first
                                     pendingUpdateMessages = data.third.third.second
                                     val evidenceCount = data.second.values.sumOf { it.size }
-                                    analysisStatus = if (data.first.isEmpty()) "No recurring topics met the minimum evidence threshold yet. At least three separate matching messages are required." else "Updated " + data.first.size + " observation(s) from " + evidenceCount + " supporting message(s)." + (if (data.third.second.isNotEmpty()) " · ${data.third.second.size} update(s) await your review." else "")
+                                    analysisStatus = if (data.first.isEmpty()) "No recurring topics met the minimum evidence threshold yet. At least three separate matching messages are required." else "Updated " + data.first.size + " observation(s) from " + evidenceCount + " supporting message(s)." + (if (localModelState.ready) " Local AI candidates were checked against source messages." else " Load your local model to enable language-model observations.") + (if (data.third.second.isNotEmpty()) " · ${data.third.second.size} update(s) await your review." else "")
                                 }.onFailure { error ->
                                     analysisStatus = error.message ?: "Could not analyse linked messages."
                                 }
@@ -1136,7 +1157,7 @@ internal fun ContactsManagerCard(
                         },
                         enabled = !analysingProfile && !profileInsightsLoading && linked.isNotEmpty(),
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text(if (analysingProfile) "Analysing…" else "Analyse linked messages on this device") }
+                    ) { Text(if (analysingProfile) "Analysing…" else if (localModelState.ready) "Update People card with local AI" else "Update People card from linked messages") }
                     if (analysisStatus.isNotBlank()) Text(analysisStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (insightReviewStatus.isNotBlank()) Text(insightReviewStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     when {
