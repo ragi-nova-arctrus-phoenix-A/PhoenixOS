@@ -34,6 +34,18 @@ class ConversationMemoryIndexerTest {
         assertTrue(ConversationMemoryIndexer.extractSignals("कल मिलते हैं, मैं भेज दूँगा").containsAll(listOf("plan", "commitment")))
     }
 
+    @Test fun indexesExplicitPreferenceAndMilestoneCandidatesWithEvidenceTypes() {
+        assertTrue(ConversationMemoryIndexer.extractSignals("I really prefer tea and I love music").contains("preference"))
+        assertTrue(ConversationMemoryIndexer.extractSignals("I graduated and got a new job").contains("milestone"))
+        assertTrue(ConversationMemoryIndexer.extractSignals("Mujhe chai pasand hai").contains("preference"))
+        assertTrue(ConversationMemoryIndexer.extractSignals("मुझे संगीत पसंद है").contains("preference"))
+    }
+
+    @Test fun routesPreferenceAndMilestoneQuestionsToTheirEvidenceTypes() {
+        assertTrue(ConversationMemoryIndexer.signalTypesForQuery("What kind of music do they like?").contains("preference"))
+        assertTrue(ConversationMemoryIndexer.signalTypesForQuery("Did they graduate or get selected?").contains("milestone"))
+    }
+
     @Test fun routesQuestionsToRelevantCandidateSignalTypes() {
         val types = ConversationMemoryIndexer.signalTypesForQuery("What did we decide about the meeting tomorrow?")
         assertTrue(types.contains("decision"))
