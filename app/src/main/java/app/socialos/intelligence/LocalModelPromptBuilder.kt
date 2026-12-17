@@ -185,6 +185,7 @@ object LocalModelPromptBuilder {
         // cloud assistants. Keep the seed prompt deliberately compact and let retrieval
         // choose the most relevant evidence instead of serialising whole chat histories.
         val safeQuestion = userMessage.filterNot { it.isISOControl() }.takeCodePoints(700).trim()
+        val safeFocus = focus.filterNot { it.isISOControl() }.takeCodePoints(MAX_FOCUS_CHARS).trim()
         val selected = selectMessagesForPrompt(messages).takeLast(12)
         val transcript = priorChatTurns.takeLast(4)
         return buildString {
@@ -194,6 +195,7 @@ object LocalModelPromptBuilder {
             appendLine("LANGUAGE: Write assistant explanations in clear everyday English. Understand English, Hindi and Hinglish (including transliteration and Devanagari). Only write Hinglish when the user explicitly asks for it or the selected reply-language setting requires it.")
             appendLine("QUESTION RESPONSE SHAPE: ${responseShapeFor(safeQuestion)}")
             appendLine("USER MESSAGE: $safeQuestion")
+            if (safeFocus.isNotBlank()) appendLine("RETRIEVAL FOCUS (search hint only; the user's message remains the actual task): " + jsonQuote(safeFocus, MAX_FOCUS_CHARS))
             if (transcript.isNotEmpty()) {
                 appendLine("PRIOR ASSISTANT CONVERSATION (context only; do not repeat it unless useful)")
                 transcript.forEach { (isUser, text) ->
