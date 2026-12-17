@@ -560,7 +560,7 @@ internal fun RelationshipMapCard(
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    LegendDot(MaterialTheme.colorScheme.primary, "You / map centre")
+                    LegendDot(MaterialTheme.colorScheme.primary, "Map focus")
                     LegendDot(MaterialTheme.colorScheme.secondary, "People")
                     LegendDot(MaterialTheme.colorScheme.tertiary, "Confirmed person-to-person link")
                 }
