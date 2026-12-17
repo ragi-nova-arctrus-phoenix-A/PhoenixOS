@@ -5,7 +5,6 @@ import androidx.room.Insert
 import androidx.room.ForeignKey
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
-import androidx.room.Transaction
 
 @Dao
 interface MessageDao {
@@ -24,10 +23,6 @@ interface MessageDao {
 
     @Query("SELECT sender AS senderLabel, COUNT(*) AS messageCount FROM social_messages WHERE conversationKey = :key GROUP BY sender")
     suspend fun senderCounts(key: String): List<SenderMessageCount>
-
-    /** Candidate rows for reconciling a WhatsApp message whose attachment filename changed. */
-    @Query("SELECT * FROM social_messages WHERE conversationKey = :conversationKey AND receivedAt = :receivedAt AND sender = :sender ORDER BY id ASC LIMIT 100")
-    suspend fun messagesAtTimestampBySender(conversationKey: String, receivedAt: Long, sender: String): List<SocialMessage>
 
     @Query("SELECT * FROM social_messages ORDER BY receivedAt DESC LIMIT 100")
     suspend fun latest(): List<SocialMessage>
@@ -93,33 +88,11 @@ interface MessageDao {
     @Query("SELECT * FROM writing_style_reviews")
     suspend fun writingStyleReviews(): List<WritingStyleReview>
 
-    @Query("SELECT * FROM writing_style_profile_snapshot WHERE profileId = 1 LIMIT 1")
-    suspend fun writingStyleProfileSnapshot(): WritingStyleProfileSnapshot?
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun saveWritingStyleProfileSnapshot(snapshot: WritingStyleProfileSnapshot)
-
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun saveWritingStyleReview(review: WritingStyleReview)
 
     @Query("DELETE FROM writing_style_reviews WHERE messageId = :messageId")
     suspend fun clearWritingStyleReview(messageId: Long)
-
-    /** Applies a review decision and reads the resulting trusted baseline atomically. */
-    @Transaction
-    suspend fun updateWritingStyleReviewAndLoadTrustedBaseline(
-        messageId: Long,
-        decision: String?,
-        reviewedAt: Long
-    ): List<SocialMessage> {
-        if (decision == null) {
-            clearWritingStyleReview(messageId)
-        } else {
-            require(decision in setOf("approved", "rejected", "uncertain"))
-            saveWritingStyleReview(WritingStyleReview(messageId, decision, reviewedAt))
-        }
-        return trustedOutgoingForStyleAnalysis()
-    }
 
     /** Baseline excludes the conversation currently being checked to reduce self-contamination. */
     @Query("SELECT * FROM social_messages WHERE isOutgoing = 1 AND conversationKey != :conversationKey ORDER BY receivedAt DESC LIMIT 5000")
@@ -172,6 +145,49 @@ interface MessageDao {
         LIMIT :limit
     """)
     suspend fun contextMessagesForContact(contactId: String, limit: Int): List<SocialMessage>
+
+    /**
+     * Stable keyset pages for full linked-person communication statistics.
+     * The query returns each persisted message once and excludes unlinked group participants.
+     */
+    @Query("""
+        SELECT DISTINCT m.* FROM social_messages m
+        WHERE m.conversationKey IN (
+            SELECT l.conversationKey
+            FROM participant_contact_links l
+            LEFT JOIN participant_aliases a
+              ON a.conversationKey = l.conversationKey
+             AND a.senderLabel = l.senderLabel
+            WHERE l.contactId = :contactId
+              AND COALESCE(a.isSelf, 0) = 0
+        )
+        AND (
+            m.isOutgoing = 1
+            OR EXISTS (
+                SELECT 1 FROM participant_contact_links personLink
+                LEFT JOIN participant_aliases personAlias
+                  ON personAlias.conversationKey = personLink.conversationKey
+                 AND personAlias.senderLabel = personLink.senderLabel
+                WHERE personLink.conversationKey = m.conversationKey
+                  AND personLink.senderLabel = m.sender
+                  AND personLink.contactId = :contactId
+                  AND COALESCE(personAlias.isSelf, 0) = 0
+            )
+        )
+        AND (
+            :beforeReceivedAt IS NULL
+            OR m.receivedAt < :beforeReceivedAt
+            OR (m.receivedAt = :beforeReceivedAt AND m.id < :beforeMessageId)
+        )
+        ORDER BY m.receivedAt DESC, m.id DESC
+        LIMIT :limit
+    """)
+    suspend fun contextMessagesForContactPage(
+        contactId: String,
+        limit: Int,
+        beforeReceivedAt: Long?,
+        beforeMessageId: Long?
+    ): List<SocialMessage>
 
     /** Searches message bodies only inside the conversation the user opened; results are bounded. */
     @Query("""
