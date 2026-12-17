@@ -1829,12 +1829,27 @@ private suspend fun saveWhatsAppImport(
                 conversationKey = conversationKey,
                 isOutgoing = message.sender == selectedSelf
             )
-            val insertedId = messageDao.insert(row)
-            val messageId = if (insertedId == -1L) {
-                messageDao.findId(conversationKey, message.timestampMillis, message.sender, message.body)
+            val stableBody = WhatsAppExportParser.stableMessageBodyForReconciliation(message.body)
+            val existingReconciliationCandidate = messageDao.messagesAtTimestampBySender(
+                conversationKey, message.timestampMillis, message.sender
+            ).firstOrNull { existing ->
+                WhatsAppExportParser.stableMessageBodyForReconciliation(existing.body) == stableBody
+            }
+            val insertedId = if (existingReconciliationCandidate != null) {
+                if (existingReconciliationCandidate.body != message.body) {
+                    messageDao.updateMessageBody(existingReconciliationCandidate.id, message.body)
+                }
+                -1L
             } else {
-                newlyInserted++
-                insertedId
+                messageDao.insert(row)
+            }
+            val messageId = when {
+                existingReconciliationCandidate != null -> existingReconciliationCandidate.id
+                insertedId == -1L -> messageDao.findId(conversationKey, message.timestampMillis, message.sender, message.body)
+                else -> {
+                    newlyInserted++
+                    insertedId
+                }
             }
             if (messageId != null) {
                 archive.linkMessageSource(MessageSource(messageId, importId))
