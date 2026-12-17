@@ -1021,21 +1021,38 @@ internal fun LocalAiHomeScreen(
                     OutlinedTextField(value = chatInput, onValueChange = { chatInput = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Message PhoenixOS") }, placeholder = { Text("Ask about the conversation…") }, minLines = 1, maxLines = 5, enabled = localModelState.ready && !localModelState.generating && !chatSending)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = {
+                            chatGenerationJob?.cancel()
+                            chatGenerationJob = null
                             chatMessages = emptyList()
                             chatContextRevision = -1
                             chatInput = ""
-                            scope.launch { localModelRuntime.resetConversation() }
+                            scope.launch {
+                                DatabaseAccess.scope.withAccess {
+                                    LocalDatabase.get(context).archiveDao().clearLocalAiChatTurns(chatSessionId)
+                                }
+                                localModelRuntime.resetConversation()
+                            }
                         }, enabled = chatMessages.isNotEmpty() && !localModelState.generating && !chatSending) { Text("New chat") }
                         Spacer(Modifier.weight(1f))
                         Button(onClick = {
                             val question = chatInput.trim()
                             if (question.isNotBlank() && localModelState.ready && !chatSending && !localModelState.generating) {
+                                val sessionIdForTurn = chatSessionId
+                                val priorChatTurns = chatMessages.map { it.isUser to it.text }
                                 chatInput = ""
                                 chatMessages = chatMessages + LocalAiChatMessage(isUser = true, text = question)
                                 chatSending = true
                                 val firstTurnForContext = chatContextRevision != replyContextRevision
-                                scope.launch {
+                                chatGenerationJob = scope.launch {
                                     try {
+                                        DatabaseAccess.scope.withAccess {
+                                            val archive = LocalDatabase.get(context).archiveDao()
+                                            archive.touchLocalAiChatSession(sessionIdForTurn, chatScopeType, chatScopeLabel, System.currentTimeMillis())
+                                            val nextIndex = (archive.lastLocalAiChatTurnIndex(sessionIdForTurn) ?: -1) + 1
+                                            archive.insertLocalAiChatTurn(
+                                                LocalAiChatTurn(sessionId = sessionIdForTurn, turnIndex = nextIndex, isUser = true, content = question, createdAt = System.currentTimeMillis())
+                                            )
+                                        }
                                         val retrievedMessages = DatabaseAccess.scope.withAccess {
                                             val db = LocalDatabase.get(context)
                                             val conversationKeys = if (selectedContact != null) {
@@ -1080,7 +1097,8 @@ internal fun LocalAiHomeScreen(
                                                 mediaContext = queryMedia,
                                                 personInsights = bundle.personInsights,
                                                 styleProfile = styleProfile,
-                                                replyLanguage = replyLanguage
+                                                replyLanguage = replyLanguage,
+                                                priorChatTurns = priorChatTurns
                                             ))
                                         } else {
                                             if (firstTurnForContext) {
@@ -1095,7 +1113,16 @@ internal fun LocalAiHomeScreen(
                                             ))
                                         }
                                         val answer = localModelRuntime.state.value.response.trim()
-                                        if (answer.isNotBlank()) chatMessages = chatMessages + LocalAiChatMessage(isUser = false, text = answer)
+                                        if (answer.isNotBlank()) {
+                                            chatMessages = chatMessages + LocalAiChatMessage(isUser = false, text = answer)
+                                            DatabaseAccess.scope.withAccess {
+                                                val archive = LocalDatabase.get(context).archiveDao()
+                                                val nextIndex = (archive.lastLocalAiChatTurnIndex(sessionIdForTurn) ?: -1) + 1
+                                                archive.insertLocalAiChatTurn(
+                                                    LocalAiChatTurn(sessionId = sessionIdForTurn, turnIndex = nextIndex, isUser = false, content = answer, createdAt = System.currentTimeMillis())
+                                                )
+                                            }
+                                        }
                                     } catch (cancelled: CancellationException) {
                                         throw cancelled
                                     } catch (error: Exception) {
