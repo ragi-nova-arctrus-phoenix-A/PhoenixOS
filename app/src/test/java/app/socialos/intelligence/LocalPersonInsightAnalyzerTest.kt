@@ -107,4 +107,15 @@ class LocalPersonInsightAnalyzerTest {
   assertEquals(first.insight.insightId,changed.insight.insightId)
  }
 
+
+ @Test fun explicitCommunicationPreferenceIsASeparatePeopleMemoryCategory() {
+  val messages = listOf(msg(1,"I prefer phone calls for important things"),msg(2,"Please call me rather than texting"),msg(3,"I find calls easier for serious plans"))
+  val result = LocalPersonInsightAnalyzer.parseModelObservations(
+   "contact-a", messages,
+   "Communication preference | Prefers phone calls for important conversations. | message_ids=1,2,3",
+   10000
+  )
+  assertEquals("Communication preference", result.single().insight.category)
+  assertEquals(3, result.single().evidence.size)
+ }
 }
