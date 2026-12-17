@@ -669,7 +669,11 @@ private fun PhoenixOSHome() {
             }
             if (section == "Chat" && databaseRecoveryError.isBlank()) item {
                 AndroidSmsBackupImportCard(onImportComplete = { conversationKey ->
-                    analyseLinkedPeopleAfterImport(context, conversationKey, localModelRuntime).size
+                    scope.launch {
+                        runCatchingCancellable {
+                            analyseLinkedPeopleAfterImport(context, conversationKey, localModelRuntime)
+                        }
+                    }
                 })
             }
             if (section == "Chat" && databaseRecoveryError.isBlank()) item {
