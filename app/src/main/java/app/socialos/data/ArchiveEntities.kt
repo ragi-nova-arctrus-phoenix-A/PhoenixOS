@@ -134,6 +134,43 @@ data class RelationshipLink(
 )
 
 
+/** An AI-proposed relationship kept separate from confirmed map links until user approval. */
+@Entity(
+    tableName = "relationship_suggestions",
+    foreignKeys = [
+        androidx.room.ForeignKey(entity = ContactIdentity::class, parentColumns = ["contactId"], childColumns = ["personAId"], onDelete = androidx.room.ForeignKey.CASCADE),
+        androidx.room.ForeignKey(entity = ContactIdentity::class, parentColumns = ["contactId"], childColumns = ["personBId"], onDelete = androidx.room.ForeignKey.CASCADE)
+    ],
+    indices = [Index(value = ["status", "createdAt"]), Index(value = ["personAId", "personBId", "status"])]
+)
+data class RelationshipSuggestion(
+    @PrimaryKey val suggestionId: String,
+    val personAId: String,
+    val personBId: String,
+    val relationshipLabel: String,
+    val rationale: String,
+    val status: String,
+    val createdAt: Long,
+    val reviewedAt: Long?
+)
+
+/** Exact archived-message evidence for a possible relationship; message deletion cascades. */
+@Entity(
+    tableName = "relationship_suggestion_evidence",
+    primaryKeys = ["suggestionId", "messageId"],
+    foreignKeys = [
+        androidx.room.ForeignKey(entity = RelationshipSuggestion::class, parentColumns = ["suggestionId"], childColumns = ["suggestionId"], onDelete = androidx.room.ForeignKey.CASCADE),
+        androidx.room.ForeignKey(entity = SocialMessage::class, parentColumns = ["id"], childColumns = ["messageId"], onDelete = androidx.room.ForeignKey.CASCADE)
+    ],
+    indices = [Index(value = ["messageId"]), Index(value = ["suggestionId"])]
+)
+data class RelationshipSuggestionEvidence(
+    val suggestionId: String,
+    val messageId: Long,
+    val conversationKey: String,
+    val observedAt: Long
+)
+
 /** Locally generated or user-confirmed person statement with reviewable provenance. */
 @Entity(
     tableName = "person_insights",
