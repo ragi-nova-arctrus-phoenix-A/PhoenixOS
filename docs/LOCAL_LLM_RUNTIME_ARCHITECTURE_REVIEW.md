@@ -18,7 +18,7 @@ LiteRT-LM remains the safer baseline until the new native GGUF engine passes com
 - Pinned the official ggml-org/llama.cpp source as a Git submodule at commit `b8cf501a3b19f7c474770e1af8dc87d58af4f9de`.
 - Added an arm64-v8a CMake build integrated into the PhoenixOS app module. It uses NDK 29.0.13113456 and CMake 3.31.6, with the app's existing minSdk 26 preserved.
 - Built the native target from the upstream Android binding's JNI sample, adapted to the PhoenixOS Kotlin runtime adapter.
-- Disabled OpenMP, llamafile, backend dynamic loading, OpenSSL, server, examples and native test targets. KleidiAI CPU kernels are enabled for arm64.
+- Disabled OpenMP, llamafile, backend dynamic loading, CURL, OpenSSL, server, tools, examples and native test targets. KleidiAI CPU kernels are enabled for arm64.
 - Reduced the initial GGUF context window to 2,048 tokens and batch size to 128, with a maximum 384 generated tokens per turn. These are conservative starting values, not final performance claims.
 - Added an atomic native cancellation flag checked between prefill batches and token-generation steps. Kotlin cancellation signals the native flag; cancellation latency is bounded by the current native decode operation, not instantaneous.
 - Removed explicit system-prompt, user-prompt and formatted-chat logging from the JNI bridge. Native logging is compiled at error-only threshold. Never add conversation text to Android logs.
@@ -35,7 +35,7 @@ LiteRT-LM remains the safer baseline until the new native GGUF engine passes com
 - Prompt prefill and generation are bounded. Context shifting is inherited from the upstream Android binding and must be exercised on real models before increasing context size.
 - The GGUF import limit is 2 GB. Load preflight estimates runtime allocation at 1.5x the file size plus system reserve. Once the model is resident, inference uses a separate 512 MB minimum free-memory reserve (scaled to total RAM) rather than incorrectly counting the full model allocation a second time. These are guardrails, not guarantees against native OOM.
 - The current GGUF profile is CPU-only. GPU acceleration is not enabled.
-- The app still declares no INTERNET permission. Native build options disable OpenSSL, the server and dynamic backend loading. Keep all model inference local.
+- The app still declares no INTERNET permission. Native build options disable CURL, OpenSSL, the server and dynamic backend loading. Keep all model inference local.
 
 ## Important correctness fixes made while adapting upstream code
 
