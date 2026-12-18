@@ -11,6 +11,8 @@ on:
       - "app/src/main/java/app/socialos/intelligence/GgufFileHeaderValidator.kt"
       - "app/src/test/java/app/socialos/intelligence/GgufFileHeaderValidatorTest.kt"
       - "app/src/test/java/app/socialos/intelligence/ModelImportFormatPolicyTest.kt"
+      - "app/src/main/java/app/socialos/intelligence/LocalModelMemoryPolicy.kt"
+      - "app/src/test/java/app/socialos/intelligence/LocalModelMemoryPolicyTest.kt"
       - "app/src/main/cpp/**"
       - "third_party/llama.cpp"
       - ".gitmodules"
