@@ -426,10 +426,6 @@ Java_app_socialos_intelligence_GgufNativeRuntime_nativeProcessUserPrompt(
 
     // Decode formatted user prompts
     auto user_tokens = common_tokenize(g_context, formatted_user_prompt, has_chat_template, has_chat_template);
-    for (auto id: user_tokens) {
-        LOGv("token: `%s`\t -> `%d`", common_token_to_piece(g_context, id).c_str(), id);
-    }
-
     // Fit the user turn into the context remaining after the system prompt.
     // If it is too long, retain the chat-template prefix and the tail containing
     // the current question instead of silently dropping the user's latest request.
