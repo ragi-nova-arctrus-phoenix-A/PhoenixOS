@@ -1,10 +1,13 @@
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <iomanip>
+#include <sstream>
+#include <string>
+#include <vector>
+
 #include <android/log.h>
 #include <jni.h>
-#include <iomanip>
-#include <cmath>
-#include <string>
-#include <unistd.h>
-#include <atomic>
 #include <sampling.h>
 
 #include "logging.h"
