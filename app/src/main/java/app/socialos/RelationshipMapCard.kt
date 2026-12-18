@@ -444,12 +444,18 @@ internal fun RelationshipMapCard(
                             expandedSuggestionId = null
                         } else {
                             scope.launch {
-                                val previews = DatabaseAccess.scope.withAccess {
-                                    LocalDatabase.get(context).archiveDao()
-                                        .relationshipSuggestionEvidencePreviews(suggestionId)
+                                try {
+                                    val previews = DatabaseAccess.scope.withAccess {
+                                        LocalDatabase.get(context).archiveDao()
+                                            .relationshipSuggestionEvidencePreviews(suggestionId)
+                                    }
+                                    suggestionEvidence = suggestionEvidence + (suggestionId to previews)
+                                    expandedSuggestionId = suggestionId
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (error: Exception) {
+                                    suggestionStatus = error.message ?: "Could not load the supporting messages."
                                 }
-                                suggestionEvidence = suggestionEvidence + (suggestionId to previews)
-                                expandedSuggestionId = suggestionId
                             }
                         }
                     },
@@ -1009,7 +1015,7 @@ private fun RelationshipSuggestionReviewPanel(
             suggestions.forEach { item ->
                 val suggestion = item.suggestion
                 val id = suggestion.suggestionId
-                val busy = busySuggestionId == id
+                val busy = busySuggestionId != null
                 Surface(
                     modifier = Modifier.fillMaxWidth().animateContentSize(),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
@@ -1067,7 +1073,7 @@ private fun RelationshipSuggestionReviewPanel(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Button(onClick = { onConfirm(id) }, enabled = !busy, modifier = Modifier.weight(1f)) {
-                                Text(if (busy) "Saving…" else "Confirm")
+                                Text(if (busySuggestionId == id) "Saving…" else "Confirm")
                             }
                             OutlinedButton(onClick = { onDismiss(id) }, enabled = !busy, modifier = Modifier.weight(1f)) {
                                 Text("Not correct")
