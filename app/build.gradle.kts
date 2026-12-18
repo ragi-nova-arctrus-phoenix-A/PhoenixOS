@@ -33,6 +33,11 @@ android {
                     "-DGGML_OPENMP=OFF",
                     "-DGGML_LLAMAFILE=OFF",
                     "-DGGML_BACKEND_DL=OFF",
+                    "-DGGML_RPC=OFF",
+                    "-DGGML_CUDA=OFF",
+                    "-DGGML_VULKAN=OFF",
+                    "-DGGML_OPENCL=OFF",
+                    "-DGGML_SYCL=OFF",
                     "-DGGML_CPU_KLEIDIAI=ON"
                 )
                 cppFlags += "-std=c++17"
