@@ -84,7 +84,7 @@ class LocalMemoryEngineTest {
             message(3, "I prefer reading now instead")
         )
         val existing = PersonInsight(
-            insightId = "confirmed-coffee",
+            insightId = "confirmed-chess",
             contactId = "contact-a",
             category = "Preference",
             statement = "Prefers chess",
@@ -121,7 +121,7 @@ class LocalMemoryEngineTest {
 
         assertEquals(0, ordinaryWrites)
         assertEquals(1, reviewWrites.size)
-        assertEquals("confirmed-coffee", reviewWrites.single().insight.insightId)
+        assertEquals("confirmed-chess", reviewWrites.single().insight.insightId)
         assertEquals("No longer prefers chess; now prefers reading instead", reviewWrites.single().insight.statement)
         assertEquals("Prefers chess", existing.statement)
         assertEquals("user_confirmed", existing.origin)
