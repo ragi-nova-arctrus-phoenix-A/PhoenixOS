@@ -41,10 +41,10 @@ interface ArchiveDao {
  suspend fun contacts():List<ContactIdentity>
  @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun insertParticipantContactLink(link:ParticipantContactLink)
  @Query("DELETE FROM relationship_analysis_state WHERE conversationKey=:conversationKey") suspend fun resetRelationshipAnalysisCursor(conversationKey:String)
- @Query("DELETE FROM relationship_suggestions WHERE status IN ('pending','stale') AND suggestionId IN (SELECT suggestionId FROM relationship_suggestion_evidence WHERE conversationKey=:conversationKey)") suspend fun deletePendingRelationshipSuggestionsForConversation(conversationKey:String)
+ @Query("DELETE FROM relationship_suggestions WHERE status IN ('pending','stale') AND suggestionId IN (SELECT suggestionId FROM relationship_suggestion_evidence WHERE conversationKey=:conversationKey)") suspend fun deleteUnconfirmedRelationshipSuggestionsForConversation(conversationKey:String)
  @Transaction suspend fun confirmParticipantContactLink(link:ParticipantContactLink) {
     insertParticipantContactLink(link)
-    deletePendingRelationshipSuggestionsForConversation(link.conversationKey)
+    deleteUnconfirmedRelationshipSuggestionsForConversation(link.conversationKey)
     resetRelationshipAnalysisCursor("__phoenix_relationship_analysis_all__")
     resetRelationshipAnalysisCursor("__phoenix_relationship_pair_scan_all__")
  }
@@ -55,7 +55,7 @@ interface ArchiveDao {
  @Query("DELETE FROM participant_contact_links WHERE conversationKey=:conversationKey AND senderLabel=:senderLabel") suspend fun deleteParticipantContactLink(conversationKey:String,senderLabel:String)
  @Transaction suspend fun unlinkParticipant(conversationKey:String,senderLabel:String) {
     deleteParticipantContactLink(conversationKey,senderLabel)
-    deletePendingRelationshipSuggestionsForConversation(conversationKey)
+    deleteUnconfirmedRelationshipSuggestionsForConversation(conversationKey)
     resetRelationshipAnalysisCursor("__phoenix_relationship_analysis_all__")
     resetRelationshipAnalysisCursor("__phoenix_relationship_pair_scan_all__")
  }
@@ -65,7 +65,7 @@ interface ArchiveDao {
  @Query("DELETE FROM participant_contact_links WHERE contactId=:contactId") suspend fun deleteParticipantLinksForContact(contactId:String)
  @Transaction suspend fun deleteLinksForContact(contactId:String) {
     conversationKeysForContactLinks(contactId).forEach {
-        deletePendingRelationshipSuggestionsForConversation(it)
+        deleteUnconfirmedRelationshipSuggestionsForConversation(it)
         resetRelationshipAnalysisCursor("__phoenix_relationship_analysis_all__")
     resetRelationshipAnalysisCursor("__phoenix_relationship_pair_scan_all__")
     }
