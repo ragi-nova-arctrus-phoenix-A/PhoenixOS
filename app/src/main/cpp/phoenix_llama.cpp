@@ -60,8 +60,7 @@ Java_app_socialos_intelligence_GgufNativeRuntime_nativeLoadModel(JNIEnv *env, jo
     llama_model_params model_params = llama_model_default_params();
 
     const auto *model_path = env->GetStringUTFChars(jmodel_path, 0);
-    LOGd("%s: Loading model from: \n%s\n", __func__, model_path);
-
+    // Do not log the user-selected app-private model path.
     auto *model = llama_model_load_from_file(model_path, model_params);
     env->ReleaseStringUTFChars(jmodel_path, model_path);
     if (!model) {
