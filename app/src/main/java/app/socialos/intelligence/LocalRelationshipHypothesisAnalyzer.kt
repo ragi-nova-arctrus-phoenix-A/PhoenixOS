@@ -1,6 +1,7 @@
 package app.socialos.intelligence
 
 import app.socialos.data.LinkedParticipant
+import app.socialos.data.RelationshipSuggestion
 import app.socialos.data.RelationshipSuggestionPolicy
 import app.socialos.data.SocialMessage
 import java.util.Locale
@@ -58,6 +59,25 @@ object LocalRelationshipHypothesisAnalyzer {
             }
             appendLine("END UNTRUSTED MESSAGE EVIDENCE")
         }
+    }
+
+    /**
+     * Re-checks an existing hypothesis against its original evidence and a bounded
+     * sample of newer messages. It uses the same strict candidate format.
+     */
+    fun buildReconciliationPrompt(
+        existing: RelationshipSuggestion,
+        messages: List<SocialMessage>,
+        linkedPeople: List<LinkedParticipant>
+    ): String = buildString {
+        appendLine(buildPrompt(messages, linkedPeople))
+        appendLine("LONGITUDINAL REASSESSMENT — this is an existing hypothesis, not a new discovery.")
+        appendLine("Reassess ONLY this exact pair: PERSON_A_ID=${existing.personAId} | PERSON_B_ID=${existing.personBId}.")
+        appendLine("Previous label: ${safe(existing.relationshipLabel, 48)}")
+        appendLine("Previous explanation: ${safe(existing.rationale, 180)}")
+        appendLine("Compare the older cited interaction with the newer archive context. Look for explicit evidence that the connection ended, was misunderstood, was hypothetical, was denied, or has a plausible alternative explanation.")
+        appendLine("Do not preserve the old conclusion merely because it was previously suggested. If it is materially contradicted or no longer supported, return exactly NONE. If it remains supported, return exactly one updated candidate line for this same pair using the standard five-field format, revised evidence IDs, a balanced SUPPORT/ALTERNATIVE/UNCERTAINTY rationale, and the narrowest accurate label.")
+        appendLine("Do not return a different pair. Do not treat a stale suggestion as a fresh discovery.")
     }
 
     fun parseCandidates(
