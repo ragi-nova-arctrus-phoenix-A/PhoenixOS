@@ -162,5 +162,88 @@ private suspend fun analyseRelationshipSuggestionsAfterImport(
         if (!checkpointSaved) return savedSuggestions
         if (page.size < pageSize) break
     }
+    reconcileExistingRelationshipSuggestions(context, runtime, linkedPeople, dao)
     return savedSuggestions
+}
+
+private suspend fun reconcileExistingRelationshipSuggestions(
+    context: Context,
+    runtime: LocalModelRuntimeAdapter,
+    linkedPeople: List<app.socialos.data.LinkedParticipant>,
+    dao: () -> app.socialos.data.ArchiveDao
+) {
+    if (!runtime.state.value.ready || linkedPeople.map { it.contactId }.distinct().size < 2) return
+    val existingSuggestions = DatabaseAccess.scope.withAccess {
+        dao().relationshipSuggestionsForReconciliation(limit = 8)
+    }
+    for (existing in existingSuggestions) {
+        val originalEvidence = DatabaseAccess.scope.withAccess {
+            dao().relationshipSuggestionEvidenceMessages(existing.suggestionId)
+        }
+        val recentMessages = DatabaseAccess.scope.withAccess {
+            dao().recentRelationshipMessagesForPeople(
+                listOf(existing.personAId, existing.personBId),
+                limit = 12
+            )
+        }.asReversed()
+        // Keep a small sample of original citations alongside newer context. This
+        // lets the model compare the old basis with later developments without
+        // sending an unbounded archive to the on-device runtime.
+        val messages = (originalEvidence.take(8) + recentMessages)
+            .distinctBy { it.id }
+            .sortedWith(compareBy<app.socialos.data.SocialMessage> { it.receivedAt }.thenBy { it.id })
+            .takeLast(20)
+        if (messages.size < 2) continue
+
+        val prompt = LocalRelationshipHypothesisAnalyzer.buildReconciliationPrompt(
+            existing, messages, linkedPeople
+        )
+        val response = try {
+            runtime.generateIsolated(prompt)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            continue
+        }
+        if (response.trim().equals("NONE", ignoreCase = true)) {
+            DatabaseAccess.scope.withAccess {
+                dao().withdrawContradictedRelationshipSuggestion(
+                    existing.suggestionId, System.currentTimeMillis(), linkedPeople
+                )
+            }
+            continue
+        }
+        val updated = LocalRelationshipHypothesisAnalyzer.parseCandidates(
+            response, messages, linkedPeople
+        ).firstOrNull {
+            it.personAId == existing.personAId && it.personBId == existing.personBId ||
+                it.personAId == existing.personBId && it.personBId == existing.personAId
+        } ?: continue
+        val suggestionId = existing.suggestionId
+        val evidence = updated.evidence.mapNotNull { message ->
+            val author = linkedPeople.firstOrNull {
+                it.conversationKey == message.conversationKey && it.senderLabel == message.sender
+            } ?: return@mapNotNull null
+            RelationshipSuggestionEvidence(
+                suggestionId = suggestionId,
+                messageId = message.id,
+                conversationKey = message.conversationKey,
+                authorContactId = author.contactId,
+                senderLabel = message.sender,
+                observedAt = message.receivedAt
+            )
+        }
+        if (evidence.size >= 2) {
+            DatabaseAccess.scope.withAccess {
+                dao().reconcileRelationshipSuggestion(
+                    suggestionId = suggestionId,
+                    label = updated.relationshipLabel,
+                    rationale = updated.rationale,
+                    evidence = evidence,
+                    reviewedAt = System.currentTimeMillis(),
+                    expectedMappings = linkedPeople
+                )
+            }
+        }
+    }
 }
