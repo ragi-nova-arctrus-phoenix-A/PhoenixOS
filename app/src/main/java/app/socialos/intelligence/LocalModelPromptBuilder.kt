@@ -205,8 +205,8 @@ object LocalModelPromptBuilder {
         // cloud assistants. Keep the seed prompt deliberately compact and let retrieval
         // choose the most relevant evidence instead of serialising whole chat histories.
         val safeQuestion = userMessage.filterNot { it.isISOControl() }.takeCodePoints(500).trim()
-        val selected = selectMessagesForPrompt(messages).takeLast(MAX_MESSAGES)
-        val transcript = priorChatTurns.takeLast(4)
+        val selected = selectMessagesForPrompt(messages).takeLast(14)
+        val transcript = priorChatTurns.takeLast(3)
         return buildString {
             appendLine("TASK: Answer as a capable, context-aware assistant: direct, specific and conversational. Draft replies only when explicitly requested.")
             appendLine("TRUTHFULNESS: Be evidence-led, not user-pleasing. Do not automatically agree, flatter, validate an unsupported assumption, or bend conclusions toward what the user seems to want. Assess the evidence independently, respectfully explain disagreement, include material alternative explanations, and say when the evidence cannot decide.")
