@@ -97,6 +97,22 @@ class LocalRelationshipHypothesisAnalyzerTest {
         assertTrue(LocalRelationshipHypothesisAnalyzer.parseCandidates(inventedMessage, messages, people).isEmpty())
     }
 
+    @Test fun rejectsCandidatesThatIncludeThirdPartyOrOutgoingEvidence() {
+        val mixedAuthors = listOf(
+            message(40, "Alex", "Sam and I have worked together for years."),
+            message(41, "Sam", "Alex and I are still collaborating."),
+            message(42, "Taylor", "I think they are close friends.")
+        )
+        val includesThirdParty = "PERSON_A_ID=person-a | PERSON_B_ID=person-b | LABEL=Friends | WHY=The archive suggests they know each other. | MESSAGE_IDS=40,41,42"
+        assertTrue(LocalRelationshipHypothesisAnalyzer.parseCandidates(includesThirdParty, mixedAuthors, people).isEmpty())
+
+        val outgoing = mixedAuthors.take(2).mapIndexed { index, item ->
+            if (index == 1) item.copy(isOutgoing = true) else item
+        }
+        val citesOutgoing = "PERSON_A_ID=person-a | PERSON_B_ID=person-b | LABEL=Collaborators | WHY=They discuss working together. | MESSAGE_IDS=40,41"
+        assertTrue(LocalRelationshipHypothesisAnalyzer.parseCandidates(citesOutgoing, outgoing, people).isEmpty())
+    }
+
     @Test fun ignoresThirdPersonOnlyEvidenceAndOutgoingMessages() {
         val messages = listOf(
             message(10, "Alex", "Taylor says Sam and Alex are friends."),
