@@ -12,7 +12,7 @@ When resuming work, inspect the source path and tests listed here before creatin
 
 ## 1. App shell, navigation and visual system
 
-The proposed cohesive redesign is tracked in [UI Design Direction](UI_DESIGN_DIRECTION.md); the existing screen inventory below remains authoritative for current source status.
+The agreed Aurora Dark × Glassmorphism direction and approved secondary-screen plan are tracked in [UI Design Direction](UI_DESIGN_DIRECTION.md). A lightweight Compose-native Aurora surface primitive is implemented and used by secondary section headers; it deliberately avoids blur and continuous animation. External candidates and adoption decisions are tracked in [Third-party GitHub Audit](THIRD_PARTY_GITHUB_AUDIT.md).
 
 | Capability | Status | Main source |
 | --- | --- | --- |
