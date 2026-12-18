@@ -1,6 +1,9 @@
 package app.socialos.intelligence
 
 import java.io.File
+import java.io.FileOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -24,13 +27,28 @@ class LocalModelProviderRegistryTest {
     }
 
     @Test
-    fun recognisesGgufButDoesNotClaimItCanLoadIt() {
+    fun recognisesAndRoutesValidGgufFiles() {
         val model = File.createTempFile("phoenix-model-", ".gguf")
         try {
+            writeValidGguf(model)
             val info = LocalModelProviderRegistry.inspect(model)
             assertEquals(LocalModelFormat.GGUF, info.format)
+            assertTrue(info.compatible)
+            assertTrue(info.explanation.contains("llama.cpp"))
+            assertEquals("llama-cpp-gguf", LocalModelProviderRegistry.providerFor(model)?.id)
+        } finally {
+            model.delete()
+        }
+    }
+
+    @Test
+    fun rejectsMalformedGgufHeadersBeforeRuntimeLoading() {
+        val model = File.createTempFile("phoenix-model-", ".gguf")
+        try {
+            model.writeBytes(ByteArray(1024 * 1024))
+            val info = LocalModelProviderRegistry.inspect(model)
             assertFalse(info.compatible)
-            assertTrue(info.explanation.contains("no GGUF runtime adapter"))
+            assertTrue(info.explanation.contains("header"))
             assertEquals(null, LocalModelProviderRegistry.providerFor(model))
         } finally {
             model.delete()
@@ -63,22 +81,37 @@ class LocalModelProviderRegistryTest {
             tooSmall.delete()
         }
     }
+
     @Test
-    fun recognizesUppercaseModelExtensionUnderTurkishLocale() {
+    fun recognisesUppercaseModelExtensionsUnderTurkishLocale() {
         val previousLocale = Locale.getDefault()
-        val model = File.createTempFile("phoenix-model-", ".LITERTLM")
+        val lite = File.createTempFile("phoenix-model-", ".LITERTLM")
+        val gguf = File.createTempFile("phoenix-model-", ".GGUF")
         try {
-            model.writeBytes(ByteArray(1024 * 1024))
+            lite.writeBytes(ByteArray(1024 * 1024))
+            writeValidGguf(gguf)
             Locale.setDefault(Locale.forLanguageTag("tr-TR"))
-
-            val info = LocalModelProviderRegistry.inspect(model)
-
-            assertEquals(LocalModelFormat.LITERT_LM, info.format)
-            assertTrue(info.compatible)
+            assertEquals(LocalModelFormat.LITERT_LM, LocalModelProviderRegistry.inspect(lite).format)
+            assertTrue(LocalModelProviderRegistry.inspect(lite).compatible)
+            assertEquals(LocalModelFormat.GGUF, LocalModelProviderRegistry.inspect(gguf).format)
+            assertTrue(LocalModelProviderRegistry.inspect(gguf).compatible)
         } finally {
             Locale.setDefault(previousLocale)
-            model.delete()
+            lite.delete()
+            gguf.delete()
         }
     }
 
+    private fun writeValidGguf(file: File) {
+        val header = ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN)
+            .put(byteArrayOf(0x47, 0x47, 0x55, 0x46))
+            .putInt(3)
+            .putLong(1L)
+            .putLong(1L)
+            .array()
+        FileOutputStream(file).use { output ->
+            output.write(header)
+            output.write(ByteArray(1024 * 1024 - header.size))
+        }
+    }
 }
