@@ -4,6 +4,7 @@ import app.socialos.data.ContactIdentity
 import app.socialos.data.ParticipantCandidate
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.util.Locale
 
 class PeopleListSearchTest {
     private fun person(id: String, name: String) = ContactIdentity(
@@ -21,6 +22,31 @@ class PeopleListSearchTest {
         assertEquals(listOf("1"), filterPeopleByName(people, "  AARAV ").map { it.contactId })
         assertEquals(2, filterPeopleByName(people, " ").size)
         assertEquals(emptyList<String>(), filterPeopleByName(people, "unknown").map { it.contactId })
+    }
+
+    @Test
+    fun peopleSortingIsStableAcrossDeviceLocalesAndUsesLinkCountFirst() {
+        val people = listOf(
+            person("a", "Ipek"),
+            person("b", "Ada"),
+            person("c", "İpek")
+        )
+        val counts = mapOf("a" to 2, "b" to 1, "c" to 2)
+        val previousLocale = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.ENGLISH)
+            val englishName = sortPeopleForDisplay(people, "name", emptyMap()).map { it.contactId }
+            val englishLinked = sortPeopleForDisplay(people, "linked", counts).map { it.contactId }
+            Locale.setDefault(Locale.forLanguageTag("tr-TR"))
+            val turkishName = sortPeopleForDisplay(people, "name", emptyMap()).map { it.contactId }
+            val turkishLinked = sortPeopleForDisplay(people, "linked", counts).map { it.contactId }
+
+            assertEquals(englishName, turkishName)
+            assertEquals(englishLinked, turkishLinked)
+            assertEquals("b", englishLinked.last())
+        } finally {
+            Locale.setDefault(previousLocale)
+        }
     }
 
     @Test
