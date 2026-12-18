@@ -104,6 +104,18 @@ interface ArchiveDao {
     purgePendingRelationshipSuggestionsWithInsufficientEvidence()
     return loadPendingRelationshipSuggestionsWithPeople(limit)
  }
+ @Query("""SELECT s.*, a.displayName AS personAName, b.displayName AS personBName,
+    (SELECT COUNT(*) FROM relationship_suggestion_evidence e WHERE e.suggestionId=s.suggestionId) AS evidenceCount
+    FROM relationship_suggestions s
+    INNER JOIN contact_identities a ON a.contactId=s.personAId
+    INNER JOIN contact_identities b ON b.contactId=s.personBId
+    WHERE s.status='pending' AND (s.personAId=:contactId OR s.personBId=:contactId)
+    ORDER BY s.createdAt DESC LIMIT :limit""")
+ suspend fun loadPendingRelationshipSuggestionsForPersonWithPeople(contactId:String,limit:Int):List<RelationshipSuggestionWithPeople>
+ @Transaction suspend fun pendingRelationshipSuggestionsForPersonWithPeople(contactId:String,limit:Int=3):List<RelationshipSuggestionWithPeople> {
+    purgePendingRelationshipSuggestionsWithInsufficientEvidence()
+    return loadPendingRelationshipSuggestionsForPersonWithPeople(contactId,limit)
+ }
  @Query("""SELECT e.messageId, e.senderLabel, e.observedAt, m.body
     FROM relationship_suggestion_evidence e
     INNER JOIN social_messages m ON m.id=e.messageId
