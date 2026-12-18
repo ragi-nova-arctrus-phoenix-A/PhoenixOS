@@ -69,8 +69,8 @@ interface ArchiveDao {
     conversationKeysForContactLinks(contactId).forEach {
         deleteUnconfirmedRelationshipSuggestionsForConversation(it)
         resetRelationshipAnalysisCursor("__phoenix_relationship_analysis_all__")
-    resetRelationshipAnalysisCursor("__phoenix_relationship_pair_scan_all__")
-    resetRelationshipAnalysisCursor("__phoenix_relationship_pair_window_all__")
+        resetRelationshipAnalysisCursor("__phoenix_relationship_pair_scan_all__")
+        resetRelationshipAnalysisCursor("__phoenix_relationship_pair_window_all__")
     }
     deleteParticipantLinksForContact(contactId)
  }
