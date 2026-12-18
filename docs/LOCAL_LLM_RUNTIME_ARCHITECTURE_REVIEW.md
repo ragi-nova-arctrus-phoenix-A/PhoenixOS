@@ -35,6 +35,7 @@ LiteRT-LM remains the safer baseline until the new native GGUF engine passes com
 - Prompt prefill and generation are bounded. Context shifting is inherited from the upstream Android binding and must be exercised on real models before increasing context size.
 - The GGUF import limit is 2 GB. Load preflight estimates runtime allocation at 1.5x the file size plus system reserve. Once the model is resident, inference uses a separate 512 MB minimum free-memory reserve (scaled to total RAM) rather than incorrectly counting the full model allocation a second time. These are guardrails, not guarantees against native OOM.
 - The current GGUF profile is CPU-only. GPU acceleration is not enabled.
+- llama.cpp model loading is a synchronous native operation and cannot be interrupted mid-call by coroutine cancellation. The Settings UI labels this as a cancel request and unloads safely when the native load step returns. Generation cancellation is handled separately between native decode batches and token steps.
 - The app still declares no INTERNET permission. Native build options disable GGML RPC and non-CPU backends, OpenSSL, subprocess support, connect/download tools, embedded UI, the server and dynamic backend loading; the Android manifest still declares no INTERNET permission. Keep all model inference local.
 
 ## Important correctness fixes made while adapting upstream code
