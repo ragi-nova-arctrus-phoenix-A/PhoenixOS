@@ -36,7 +36,7 @@ Each connector declares its own history, live-update, attachment and sending cap
 - No notification listener.
 
 ## Repository feature inventory
-See [Repository Feature Inventory](docs/REPOSITORY_FEATURE_INVENTORY.md) before adding features. It maps existing source files, implementation status and known gaps so development can reuse what is already present.
+See [Repository Feature Inventory](docs/REPOSITORY_FEATURE_INVENTORY.md) before adding features. It maps existing source files, implementation status and known gaps so development can reuse what is already present. See [Autonomous Intelligence Operating Model](docs/AUTONOMOUS_INTELLIGENCE_OPERATING_MODEL.md) for the AI-led grouping, analysis, reconciliation and evidence rules.
 
 ## UI and stability
 See [PhoenixOS UI Design Direction](docs/UI_DESIGN_DIRECTION.md) for the previously agreed Aurora Dark × Glassmorphism direction, the approved secondary-screen plan and performance-safe styling rules. See [Third-party GitHub Audit](docs/THIRD_PARTY_GITHUB_AUDIT.md) for reviewed external component candidates and adoption decisions. See [Memory Lifecycle and Stability](docs/MEMORY_LIFECYCLE_AND_STABILITY.md) for resource ownership rules and release verification gates. The lightweight Aurora surface primitive is now used by secondary section headers; device profiling remains pending.
