@@ -162,7 +162,7 @@ private suspend fun analyseRelationshipSuggestionsAfterImport(
         if (!checkpointSaved) return savedSuggestions
         if (page.size < pageSize) break
     }
-    reconcileExistingRelationshipSuggestions(context, runtime, linkedPeople, dao)
+    reconcileExistingRelationshipSuggestions(runtime, linkedPeople, dao)
     savedSuggestions += analyseRelationshipPairsAcrossArchive(runtime, linkedPeople, dao)
     return savedSuggestions
 }
@@ -295,7 +295,6 @@ private suspend fun analyseRelationshipPairsAcrossArchive(
 }
 
 private suspend fun reconcileExistingRelationshipSuggestions(
-    context: Context,
     runtime: LocalModelRuntimeAdapter,
     linkedPeople: List<app.socialos.data.LinkedParticipant>,
     dao: () -> app.socialos.data.ArchiveDao
