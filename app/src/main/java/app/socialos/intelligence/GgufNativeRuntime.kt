@@ -1,0 +1,332 @@
+package app.socialos.intelligence
+
+import android.app.ActivityManager
+import android.content.Context
+import java.io.File
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.InternalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+/**
+ * llama.cpp GGUF backend. Native state is process-wide in the upstream Android
+ * binding, so PhoenixOS serializes every operation and permits only one active
+ * model/runtime at a time. The model remains in app-private storage.
+ */
+internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
+    private val appContext = context.applicationContext
+    private val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+    private val scope = CoroutineScope(SupervisorJob() + dispatcher)
+    private val mutex = Mutex()
+    private val closed = AtomicBoolean(false)
+    private val generationGuard = LocalModelGenerationGuard()
+    private val maxResponseChars = 24_000
+    private val maxPredictionTokens = 384
+
+    private var initialized = false
+    private var nativeModelLoaded = false
+    private var loadedFile: File? = null
+    private var loadedIdentity: LocalModelFileIdentity? = null
+
+    private val mutableState = MutableStateFlow(LocalModelState())
+    override val state: StateFlow<LocalModelState> = mutableState.asStateFlow()
+
+    private external fun init()
+    private external fun load(modelPath: String): Int
+    private external fun prepare(): Int
+    private external fun processSystemPrompt(systemPrompt: String): Int
+    private external fun processUserPrompt(userPrompt: String, predictLength: Int): Int
+    private external fun generateNextToken(): String?
+    private external fun cancelGeneration()
+    private external fun unload()
+    private external fun shutdown()
+
+    init {
+        System.loadLibrary("phoenix-llama")
+    }
+
+    private fun evaluateCurrentMemory(modelFile: File): ModelMemoryDecision {
+        val activityManager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val memoryInfo = ActivityManager.MemoryInfo()
+        activityManager.getMemoryInfo(memoryInfo)
+        return LocalModelMemoryPolicy.evaluate(
+            modelBytes = modelFile.length(),
+            availableBytes = memoryInfo.availMem,
+            lowMemory = memoryInfo.lowMemory,
+            systemReserveBytes = maxOf(
+                LocalModelMemoryPolicy.SYSTEM_RESERVE_BYTES,
+                memoryInfo.totalMem / 10L
+            )
+        )
+    }
+
+    override suspend fun load(modelFile: File) = withContext(dispatcher) {
+        mutex.withLock {
+            check(!closed.get()) { "The GGUF runtime is closed." }
+            require(modelFile.isFile && modelFile.extension.equals("gguf", ignoreCase = true)) {
+                "Choose a valid .gguf model file."
+            }
+            require(modelFile.length() in (1024L * 1024L)..(2L * 1024L * 1024L * 1024L)) {
+                "The GGUF model must be between 1 MB and 2 GB."
+            }
+
+            val requestedIdentity = LocalModelFileIdentity.from(modelFile)
+            if (nativeModelLoaded && loadedIdentity == requestedIdentity) {
+                mutableState.value = LocalModelState(ready = true, modelName = modelFile.name)
+                return@withLock
+            }
+
+            val memoryDecision = evaluateCurrentMemory(modelFile)
+            require(memoryDecision.accepted) { memoryDecision.explanation }
+
+            mutableState.value = LocalModelState(loading = true, modelName = modelFile.name)
+            releaseNativeModel()
+
+            try {
+                if (!initialized) {
+                    init()
+                    initialized = true
+                }
+
+                currentCoroutineContext().ensureActive()
+                val loadResult = load(modelFile.absolutePath)
+                if (loadResult != 0) {
+                    throw IllegalArgumentException(
+                        "llama.cpp could not load this GGUF model. Its architecture or quantisation may not be supported."
+                    )
+                }
+                nativeModelLoaded = true
+
+                currentCoroutineContext().ensureActive()
+                val prepareResult = prepare()
+                if (prepareResult != 0) {
+                    throw IllegalStateException("llama.cpp could not allocate the model context.")
+                }
+
+                currentCoroutineContext().ensureActive()
+                val promptResult = processSystemPrompt(LocalAssistantInstruction.SYSTEM)
+                if (promptResult != 0) {
+                    throw IllegalStateException(
+                        "The PhoenixOS system instructions do not fit this model's safe context window."
+                    )
+                }
+
+                currentCoroutineContext().ensureActive()
+                if (!modelFileMatchesIdentity(modelFile, requestedIdentity)) {
+                    throw IllegalStateException(
+                        "The imported GGUF file changed while loading. Re-import it before trying again."
+                    )
+                }
+
+                loadedFile = modelFile
+                loadedIdentity = requestedIdentity
+                mutableState.value = LocalModelState(ready = true, modelName = modelFile.name)
+            } catch (cancelled: CancellationException) {
+                releaseNativeModel()
+                mutableState.value = LocalModelState()
+                throw cancelled
+            } catch (memoryError: OutOfMemoryError) {
+                releaseNativeModel()
+                mutableState.value = LocalModelState().withModelLoadMemoryFailure(
+                    "The device ran out of memory while loading this GGUF model. Try a smaller quantised model or free memory.",
+                    modelFile.name
+                )
+            } catch (error: Exception) {
+                releaseNativeModel()
+                mutableState.value = LocalModelState(
+                    error = error.message ?: "The GGUF model could not be loaded.",
+                    modelName = modelFile.name
+                )
+            } catch (error: LinkageError) {
+                releaseNativeModel()
+                mutableState.value = LocalModelState(
+                    error = "The GGUF native runtime could not start: ${error.message ?: "native library error"}.",
+                    modelName = modelFile.name
+                )
+            }
+        }
+    }
+
+    @OptIn(InternalCoroutinesApi::class)
+    override suspend fun generate(prompt: String) {
+        check(generationGuard.tryStart()) { "A local response is already being generated." }
+        try {
+            withContext(dispatcher) {
+                mutex.withLock {
+                    check(!closed.get()) { "The GGUF runtime is closed." }
+                    val modelFile = loadedFile
+                    val expectedIdentity = loadedIdentity
+                    if (!nativeModelLoaded || modelFile == null || expectedIdentity == null) {
+                        mutableState.value = mutableState.value.copy(
+                            error = "Load a GGUF model before generating a response."
+                        )
+                        return@withLock
+                    }
+                    if (!modelFileMatchesIdentity(modelFile, expectedIdentity)) {
+                        releaseNativeModel()
+                        mutableState.value = mutableState.value.withModelFileInvalidated(
+                            "The imported GGUF file changed after loading. Reload it in Settings."
+                        )
+                        return@withLock
+                    }
+
+                    val memoryDecision = evaluateCurrentMemory(modelFile)
+                    if (!memoryDecision.accepted) {
+                        mutableState.value = mutableState.value.withInferenceBlocked(
+                            "GGUF inference paused to protect device memory. ${memoryDecision.explanation}"
+                        )
+                        return@withLock
+                    }
+
+                    val job = currentCoroutineContext()[Job]
+                    val cancellationHandle = job?.invokeOnCompletion(
+                        onCancelling = true,
+                        invokeImmediately = false
+                    ) { cause ->
+                        if (cause is CancellationException) {
+                            runCatching { cancelGeneration() }
+                        }
+                    }
+
+                    val response = StringBuilder()
+                    mutableState.value = mutableState.value.copy(
+                        generating = true,
+                        response = "",
+                        error = null
+                    )
+                    try {
+                        currentCoroutineContext().ensureActive()
+                        val promptResult = processUserPrompt(prompt, maxPredictionTokens)
+                        currentCoroutineContext().ensureActive()
+                        if (promptResult != 0) {
+                            throw IllegalStateException(
+                                "llama.cpp could not prepare this prompt within the model's context window."
+                            )
+                        }
+
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val token = generateNextToken() ?: break
+                            if (token.isNotEmpty()) {
+                                if (response.length + token.length > maxResponseChars) {
+                                    cancelGeneration()
+                                    throw IllegalStateException(
+                                        "The GGUF response exceeded the display safety limit."
+                                    )
+                                }
+                                response.append(token)
+                                mutableState.value = mutableState.value.copy(response = response.toString())
+                            }
+                        }
+                        currentCoroutineContext().ensureActive()
+
+                        if (!modelFileMatchesIdentity(modelFile, expectedIdentity)) {
+                            releaseNativeModel()
+                            mutableState.value = mutableState.value.withModelFileInvalidated(
+                                "The GGUF file changed during inference. The response was discarded; reload the model."
+                            )
+                        } else if (response.isBlank()) {
+                            mutableState.value = mutableState.value.copy(
+                                response = "",
+                                error = "The GGUF model returned an empty response. Try a different chat-tuned model."
+                            )
+                        } else {
+                            mutableState.value = mutableState.value.copy(
+                                response = LocalAssistantResponseFormatter.format(response.toString()),
+                                error = null
+                            )
+                        }
+                    } catch (cancelled: CancellationException) {
+                        runCatching { cancelGeneration() }
+                        mutableState.value = mutableState.value.withIncompleteGenerationFailure(null)
+                        throw cancelled
+                    } catch (memoryError: OutOfMemoryError) {
+                        runCatching { cancelGeneration() }
+                        val failedName = modelFile.name
+                        releaseNativeModel()
+                        mutableState.value = mutableState.value.withNativeMemoryFailure(
+                            "The device ran out of memory during GGUF inference. The model was unloaded; try a smaller quantised model."
+                        ).copy(modelName = failedName)
+                    } catch (error: Exception) {
+                        mutableState.value = mutableState.value.withIncompleteGenerationFailure(
+                            error.message ?: "GGUF generation failed."
+                        )
+                    } finally {
+                        cancellationHandle?.dispose()
+                        mutableState.value = mutableState.value.copy(generating = false)
+                    }
+                }
+            }
+        } finally {
+            generationGuard.finish()
+        }
+    }
+
+    override suspend fun unload() = withContext(dispatcher) {
+        mutex.withLock {
+            check(!closed.get()) { "The GGUF runtime is closed." }
+            releaseNativeModel()
+            mutableState.value = LocalModelState()
+        }
+    }
+
+    override suspend fun resetConversation() = withContext(dispatcher) {
+        mutex.withLock {
+            check(!closed.get()) { "The GGUF runtime is closed." }
+            check(nativeModelLoaded) { "Load a GGUF model before resetting its conversation." }
+            val resetResult = processSystemPrompt(LocalAssistantInstruction.SYSTEM)
+            if (resetResult != 0) {
+                mutableState.value = mutableState.value.withConversationResetFailure(
+                    "The GGUF conversation could not be reset within the model context.",
+                    previousConversationAvailable = nativeModelLoaded
+                )
+                throw IllegalStateException("The GGUF conversation could not be reset.")
+            }
+            mutableState.value = mutableState.value.copy(ready = true, generating = false, response = "", error = null)
+        }
+    }
+
+    private fun releaseNativeModel() {
+        if (nativeModelLoaded) {
+            runCatching { cancelGeneration() }
+            runCatching { unload() }
+        }
+        nativeModelLoaded = false
+        loadedFile = null
+        loadedIdentity = null
+    }
+
+    override fun close() {
+        if (!closed.compareAndSet(false, true)) return
+        if (initialized) runCatching { cancelGeneration() }
+        scope.launch {
+            try {
+                mutex.withLock {
+                    releaseNativeModel()
+                    if (initialized) {
+                        runCatching { shutdown() }
+                        initialized = false
+                    }
+                }
+            } finally {
+                mutableState.value = LocalModelState()
+                scope.cancel()
+                dispatcher.close()
+            }
+        }
+    }
+}
