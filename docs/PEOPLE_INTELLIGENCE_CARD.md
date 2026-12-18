@@ -117,3 +117,9 @@ This document is a product and implementation contract. The existing profile scr
 - Provide three plain-language actions: **Confirm** creates the confirmed map link, **Not correct** dismisses the candidate, and **Not now** hides it for the current screen visit without changing its pending status.
 - While one review action is running, disable the other review controls to prevent accidental duplicate actions.
 - On confirmation, refresh the map so the newly confirmed link appears immediately. A failed or stale confirmation must not change the map.
+
+
+## Always-on assistant honesty baseline
+
+- The non-sycophantic and uncertainty rules apply even when no imported messages, People memories, media context, or previous assistant turns are available.
+- A missing archive context must not cause the assistant to fall back to ungrounded agreement or validation. It should answer general questions independently and state when a personal-history question cannot be answered from available evidence.
