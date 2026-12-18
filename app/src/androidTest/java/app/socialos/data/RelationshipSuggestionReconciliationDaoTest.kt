@@ -31,6 +31,8 @@ class RelationshipSuggestionReconciliationDaoTest {
             val messages = db.messageDao()
             lateinit var mappingSnapshot: List<LinkedParticipant>
             lateinit var evidence: List<RelationshipSuggestionEvidence>
+            var firstId = 0L
+            var secondId = 0L
             val suggestionId = "suggestion-stable-id"
 
             DatabaseAccess.scope.withAccess {
@@ -45,10 +47,10 @@ class RelationshipSuggestionReconciliationDaoTest {
                 archive.confirmParticipantContactLink(ParticipantContactLink("chat-a", "Alex", "person-a", 1L))
                 archive.confirmParticipantContactLink(ParticipantContactLink("chat-b", "Sam", "person-b", 1L))
 
-                val firstId = messages.insert(
+                firstId = messages.insert(
                     SocialMessage(platform = "WhatsApp", sender = "Alex", body = "Sam and I planned the project together.", receivedAt = 10L, conversationKey = "chat-a")
                 )
-                val secondId = messages.insert(
+                secondId = messages.insert(
                     SocialMessage(platform = "WhatsApp", sender = "Sam", body = "Alex and I completed the project.", receivedAt = 20L, conversationKey = "chat-b")
                 )
                 assertTrue(firstId > 0L)
