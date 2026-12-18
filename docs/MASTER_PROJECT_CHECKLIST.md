@@ -806,3 +806,7 @@ The four requested implementation areas have been consolidated on the active PR 
 ## Optional speech model operation stability
 
 - [~] Guarantee the offline speech model import, enable/disable, and remove actions always clear their busy state in a `finally` block. Cancellation is rethrown rather than converted into an ordinary failure; unexpected exceptions produce a plain-language status. Runtime/device tests remain pending.
+
+## Local AI chat reset safety
+
+- [~] Make the New chat action reset the in-memory model before deleting saved turns, so a runtime-reset failure cannot erase the persisted conversation. Clear the visible chat only after database deletion succeeds, keep the action disabled while resetting, always release the busy state, and scope errors to the session that initiated the reset. Coroutine/database tests and UI verification remain pending.
