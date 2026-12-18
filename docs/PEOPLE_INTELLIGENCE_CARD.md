@@ -170,3 +170,10 @@ This document is a product and implementation contract. The existing profile scr
 - Identity-link additions, removals, or corrections reset both incremental message and pair-backfill cursors. Display-name-only changes do not.
 - Each pair prompt includes only that pair's explicitly linked sender mappings, so the pair backfill can cover people beyond the ordinary prompt's 64-person context cap. It samples oldest/newest evidence; it is not a guarantee that every intermediate message has been semantically reviewed. Pair work grows quadratically with the number of linked people and is deliberately spread across imports. Full archive coverage and quality need real-device evaluation.
 - All suggestions remain unconfirmed until the user explicitly approves them. Confirmed map links are never automatically edited or deleted by model analysis.
+
+
+## Fair scheduling of relationship rechecks
+
+- Reconciliation is bounded per import and must be fair: a pending or stale hypothesis that receives a transient model failure, malformed response, unusable evidence window, or rejected database update is moved behind other queued hypotheses.
+- Queue rotation must be conditional on the sender-to-person mapping snapshot still matching the one used for analysis. It changes only scheduling metadata, never the hypothesis status, rationale, evidence, or user review state.
+- A successful refresh or a pending-to-stale withdrawal also moves the item to the back of the queue. Stale hypotheses remain hidden from the user-facing pending review surface.
