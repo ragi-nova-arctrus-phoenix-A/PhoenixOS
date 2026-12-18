@@ -8,6 +8,7 @@ plugins {
 android {
     namespace = "app.socialos"
     compileSdk = 35
+    ndkVersion = "29.0.13113456"
     defaultConfig {
         applicationId = "app.socialos"
         minSdk = 26
@@ -15,6 +16,25 @@ android {
         // Both supported phones are 64-bit ARM; ship one complete, non-split APK
         // with only the native ABI they can execute.
         ndk { abiFilters += "arm64-v8a" }
+        externalNativeBuild {
+            cmake {
+                arguments += listOf(
+                    "-DCMAKE_BUILD_TYPE=Release",
+                    "-DLLAMA_BUILD_TESTS=OFF",
+                    "-DLLAMA_BUILD_EXAMPLES=OFF",
+                    "-DLLAMA_BUILD_SERVER=OFF",
+                    "-DLLAMA_BUILD_APP=OFF",
+                    "-DLLAMA_BUILD_COMMON=ON",
+                    "-DLLAMA_OPENSSL=OFF",
+                    "-DGGML_NATIVE=OFF",
+                    "-DGGML_OPENMP=OFF",
+                    "-DGGML_LLAMAFILE=OFF",
+                    "-DGGML_BACKEND_DL=OFF",
+                    "-DGGML_CPU_KLEIDIAI=ON"
+                )
+                cppFlags += "-std=c++17"
+            }
+        }
         versionCode = 2
         versionName = "0.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -33,6 +53,12 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true }
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.31.6"
+        }
+    }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
 }
 
