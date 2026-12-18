@@ -82,25 +82,27 @@ private suspend fun analyseRelationshipSuggestionsAfterImport(
 ): Int {
     if (conversationKey.isBlank() || !runtime.state.value.ready) return 0
     val dao = { LocalDatabase.get(context).archiveDao() }
+    // Use every explicitly linked sender mapping, not only participants from the just-imported chat.
     val linkedPeople = DatabaseAccess.scope.withAccess {
-        dao().linkedParticipants().filter { it.conversationKey == conversationKey }
-    }.distinctBy { it.senderLabel }
+        dao().linkedParticipants()
+    }.distinctBy { it.conversationKey to it.senderLabel }
     if (linkedPeople.map { it.contactId }.distinct().size < 2) return 0
 
+    val globalCursorKey = "__phoenix_relationship_analysis_all__"
     var afterMessageId = DatabaseAccess.scope.withAccess {
-        dao().relationshipAnalysisCursor(conversationKey) ?: 0L
+        dao().relationshipAnalysisCursor(globalCursorKey) ?: 0L
     }
     var savedSuggestions = 0
     val pageSize = 96
     while (true) {
         val page = DatabaseAccess.scope.withAccess {
-            dao().incomingLinkedMessagesForRelationshipAnalysis(conversationKey, afterMessageId, pageSize)
+            dao().incomingLinkedMessagesForRelationshipAnalysis(afterMessageId, pageSize)
         }
         if (page.isEmpty()) break
         for (batch in page.chunked(12)) {
             val contextMessages = if (batch.first().id > 1L) {
                 DatabaseAccess.scope.withAccess {
-                    dao().relationshipAnalysisContextMessages(conversationKey, batch.first().id - 1L, 8)
+                    dao().relationshipAnalysisContextMessages(batch.first().id - 1L, 8)
                 }.asReversed()
             } else emptyList()
             val promptMessages = (contextMessages + batch).distinctBy { it.id }
@@ -119,7 +121,9 @@ private suspend fun analyseRelationshipSuggestionsAfterImport(
             for (candidate in candidates) {
                 val suggestionId = UUID.randomUUID().toString()
                 val evidence = candidate.evidence.mapNotNull { message ->
-                    val author = linkedPeople.firstOrNull { it.senderLabel == message.sender } ?: return@mapNotNull null
+                    val author = linkedPeople.firstOrNull {
+                        it.conversationKey == message.conversationKey && it.senderLabel == message.sender
+                    } ?: return@mapNotNull null
                     RelationshipSuggestionEvidence(
                         suggestionId = suggestionId,
                         messageId = message.id,
@@ -149,7 +153,7 @@ private suspend fun analyseRelationshipSuggestionsAfterImport(
         afterMessageId = page.maxOf { it.id }
         DatabaseAccess.scope.withAccess {
             dao().saveRelationshipAnalysisState(
-                RelationshipAnalysisState(conversationKey, afterMessageId, System.currentTimeMillis())
+                RelationshipAnalysisState(globalCursorKey, afterMessageId, System.currentTimeMillis())
             )
         }
         if (page.size < pageSize) break
