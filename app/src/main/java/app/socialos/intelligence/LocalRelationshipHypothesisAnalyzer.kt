@@ -36,8 +36,10 @@ object LocalRelationshipHypothesisAnalyzer {
             appendLine("Reject coincidental topic overlap, generic statements, copied/forwarded text, hypothetical examples, jokes without clear context, and third-party claims. Do NOT infer a connection from being in the same group, appearing in the same export, message counts, reply timing, silence, names, graph position, or a third person's unsupported claim. Do not guess romance, family status, sensitive traits, feelings or motives.")
             appendLine("A candidate is only a hypothesis, never a confirmed fact. If the evidence is ambiguous or weak, return NONE.")
             appendLine("Return at most two candidates. Use exact existing person IDs and exact message IDs below. Never invent or alter an ID.")
+            appendLine("For WHY, use three compact parts in this order: SUPPORT: the exact shared interaction supported by the cited messages; ALTERNATIVE: the strongest plausible non-relationship explanation or NONE if the messages directly rule it out; UNCERTAINTY: what the archive still cannot establish. Never claim evidence against the relationship is absent unless you actually checked for it. If meaningful counter-evidence exists, describe it and lower the strength of the hypothesis; if it outweighs support, return NONE.")
+            appendLine("Do not use relationship labels stronger than the evidence. Prefer a narrow description such as project collaborators over friends unless friendship is directly established. Do not infer emotional closeness, duration, exclusivity, or current status from a single shared activity.")
             appendLine("For each candidate, output exactly one plain-text line:")
-            appendLine("PERSON_A_ID=<id> | PERSON_B_ID=<id> | LABEL=<short neutral label> | WHY=<brief evidence-based explanation with uncertainty> | MESSAGE_IDS=<id1>,<id2>")
+            appendLine("PERSON_A_ID=<id> | PERSON_B_ID=<id> | LABEL=<short neutral label> | WHY=SUPPORT: <direct evidence>; ALTERNATIVE: <plausible alternative>; UNCERTAINTY: <what remains unknown> | MESSAGE_IDS=<id1>,<id2>")
             appendLine("Do not output any other format, markdown, commentary, or user-facing confirmation.")
             appendLine("BEGIN LINKED PEOPLE (identities were explicitly linked by the user)")
             people.forEach { person ->
