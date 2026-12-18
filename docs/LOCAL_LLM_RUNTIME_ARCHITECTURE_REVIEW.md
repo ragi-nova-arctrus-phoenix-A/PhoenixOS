@@ -33,7 +33,7 @@ LiteRT-LM remains the safer baseline until the new native GGUF engine passes com
 - The upstream sample uses process-wide native llama.cpp state. PhoenixOS therefore reuses one GGUF runtime instance and serializes all native calls. Do not instantiate multiple active llama.cpp engines.
 - The runtime sets the PhoenixOS system prompt immediately after model load and replays it when a conversation is reset.
 - Prompt prefill and generation are bounded. Context shifting is inherited from the upstream Android binding and must be exercised on real models before increasing context size.
-- The GGUF import limit is 2 GB. Memory preflight estimates runtime allocation at 1.5x the file size plus system reserve; this is a guardrail, not a guarantee against native OOM.
+- The GGUF import limit is 2 GB. Load preflight estimates runtime allocation at 1.5x the file size plus system reserve. Once the model is resident, inference uses a separate 512 MB minimum free-memory reserve (scaled to total RAM) rather than incorrectly counting the full model allocation a second time. These are guardrails, not guarantees against native OOM.
 - The current GGUF profile is CPU-only. GPU acceleration is not enabled.
 - The app still declares no INTERNET permission. Native build options disable OpenSSL, the server and dynamic backend loading. Keep all model inference local.
 
