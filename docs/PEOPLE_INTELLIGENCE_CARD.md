@@ -158,3 +158,15 @@ This document is a product and implementation contract. The existing profile scr
 - The model must actively consider contradictory archive evidence. It must not claim that no counter-evidence exists unless it has checked; material counter-evidence lowers the strength of the hypothesis, and counter-evidence that outweighs support means no candidate should be returned.
 - Use the narrowest accurate relationship label. Evidence of working together supports a collaboration description, not automatically friendship, family, romance, closeness, duration, or current status.
 - These prompt requirements improve explanation quality but do not make a small local model's semantic judgement deterministic. Adversarial model-output evaluation remains required before release.
+
+ 
+## Longitudinal relationship reconciliation — cycle 18
+
+- Revisit a bounded sample of each existing suggestion's original cited messages alongside newer messages from both people across all linked conversations.
+- Reassess the exact existing pair, not a new pair. Preserve its suggestion identity when its evidence changes; refresh its rationale and citations only after strict source-attribution validation.
+- If the model explicitly returns NONE after reviewing the old support and newer context, withdraw the pending hypothesis to a non-visible stale state. It must not be rediscovered as a fresh suggestion merely because the incremental cursor later revisits messages.
+- A later genuinely changed evidence picture may update the same stale suggestion record back into review, retaining its identity rather than creating a duplicate.
+- Run a separate resumable pair-wide backfill over all linked people. For each pair, sample older and newer messages from across the archive so evidence separated by import batches or conversations can be evaluated together. Process a small bounded number of pairs per import and persist a cursor only while sender-to-person mappings remain unchanged.
+- Identity-link additions, removals, or corrections reset both incremental message and pair-backfill cursors. Display-name-only changes do not.
+- The backfill is bounded to the analyzer's supported linked-person set and samples oldest/newest evidence; it is not a guarantee that every intermediate message has been semantically reviewed. Full archive coverage and quality need real-device evaluation.
+- All suggestions remain unconfirmed until the user explicitly approves them. Confirmed map links are never automatically edited or deleted by model analysis.
