@@ -1577,7 +1577,7 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
         ) {
             Text("On-device language model", style = MaterialTheme.typography.titleMedium)
             Text(
-                "Choose a .litertlm file already on your device. PhoenixOS does not download models or send conversation data anywhere. To switch models, unload the current model, import its replacement, then load the replacement.",
+                "Choose a .litertlm file already on your device. GGUF (.gguf) and Safetensors files are not compatible with the current LiteRT-LM runtime. PhoenixOS does not download models or send conversation data anywhere. To switch models, unload the current model, import its replacement, then load the replacement.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
