@@ -33,19 +33,7 @@ internal suspend fun analyseLinkedPeopleAfterImport(
                 pageSize = 250,
                 now = System.currentTimeMillis(),
                 generateModelResponse = if (!modelReady) null else { prompt ->
-                    runtime.resetConversation()
-                    try {
-                        runtime.generate(prompt)
-                        runtime.state.value.response
-                    } finally {
-                        // Each batch is isolated; imported text from one batch must not
-                        // become conversational instructions or context for the next.
-                        try {
-                            runtime.resetConversation()
-                        } catch (_: Exception) {
-                            // Keep already validated observations if native cleanup fails.
-                        }
-                    }
+                    runtime.generateIsolated(prompt)
                 },
                 loadPage = { beforeTime, beforeId ->
                     DatabaseAccess.scope.withAccess {
