@@ -318,6 +318,7 @@ internal fun RelationshipMapCard(
     var note by remember { mutableStateOf("") }
     var searchQuery by remember { mutableStateOf("") }
     var selectedRelationshipFilter by remember { mutableStateOf("All") }
+    var showRelationshipFilters by remember { mutableStateOf(false) }
     var mapPage by remember { mutableIntStateOf(0) }
     var selectedId by remember { mutableStateOf<String?>(null) }
     var selectedLink by remember { mutableStateOf<RelationshipLink?>(null) }
@@ -422,21 +423,40 @@ internal fun RelationshipMapCard(
                 }
             }
             if (people.isNotEmpty()) {
-                Text("Filter by confirmed relationship", style = MaterialTheme.typography.labelLarge)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    item {
-                        FilterChip(
-                            selected = selectedRelationshipFilter == "All",
-                            onClick = { selectedRelationshipFilter = "All"; mapPage = 0; selectedId = null; selectedLink = null },
-                            label = { Text("All") }
-                        )
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { showRelationshipFilters = !showRelationshipFilters }) {
+                        Text(if (showRelationshipFilters) "Hide filters" else if (selectedRelationshipFilter == "All") "Filter connections" else "Filter: $selectedRelationshipFilter")
                     }
-                    items(relationshipFilterOptions, key = { it }) { relationshipType ->
-                        FilterChip(
-                            selected = selectedRelationshipFilter.equals(relationshipType, ignoreCase = true),
-                            onClick = { selectedRelationshipFilter = relationshipType; mapPage = 0; selectedId = null; selectedLink = null },
-                            label = { Text(relationshipType, maxLines = 1) }
-                        )
+                    Spacer(Modifier.weight(1f))
+                    if (selectedRelationshipFilter != "All") {
+                        TextButton(onClick = {
+                            selectedRelationshipFilter = "All"
+                            mapPage = 0
+                            selectedId = null
+                            selectedLink = null
+                        }) { Text("Clear") }
+                    }
+                }
+                AnimatedVisibility(
+                    visible = showRelationshipFilters,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        item {
+                            FilterChip(
+                                selected = selectedRelationshipFilter == "All",
+                                onClick = { selectedRelationshipFilter = "All"; mapPage = 0; selectedId = null; selectedLink = null },
+                                label = { Text("All") }
+                            )
+                        }
+                        items(relationshipFilterOptions, key = { it }) { relationshipType ->
+                            FilterChip(
+                                selected = selectedRelationshipFilter.equals(relationshipType, ignoreCase = true),
+                                onClick = { selectedRelationshipFilter = relationshipType; mapPage = 0; selectedId = null; selectedLink = null },
+                                label = { Text(relationshipType, maxLines = 1) }
+                            )
+                        }
                     }
                 }
                 OutlinedTextField(
