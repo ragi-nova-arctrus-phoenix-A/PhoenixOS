@@ -45,6 +45,8 @@ jobs:
           "$SDKMANAGER" "ndk;29.0.13113456" "cmake;3.31.6"
       - name: Verify pinned llama.cpp source
         run: test "$(git -C third_party/llama.cpp rev-parse HEAD)" = "b8cf501a3b19f7c474770e1af8dc87d58af4f9de"
+      - name: Verify GGUF JNI and local-only invariants
+        run: bash scripts/verify-gguf-runtime-source.sh
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
