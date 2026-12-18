@@ -404,14 +404,14 @@ class LocalModelPromptBuilderTest {
         assertTrue("The tail of a relevant message should survive prompt serialization", prompt.contains("TAIL_MARKER_30"))
     }
 
-    @Test fun assistantContextRehydratesTheMostRecentFourChatTurns() {
-        val turns = (1..6).map { index -> (index % 2 == 1) to "prior-turn-$index" }
+    @Test fun assistantContextRehydratesTheMostRecentSixChatTurns() {
+        val turns = (1..8).map { index -> (index % 2 == 1) to "prior-turn-$index" }
         val prompt = LocalModelPromptBuilder.buildAssistantContextPrompt(
             messages = listOf(message(1, "A relevant message")),
             userMessage = "Continue that explanation",
             priorChatTurns = turns
         )
-        (3..6).forEach { index -> assertTrue(prompt.contains("prior-turn-$index")) }
+        (3..8).forEach { index -> assertTrue(prompt.contains("prior-turn-$index")) }
         assertFalse(prompt.contains("prior-turn-1"))
         assertFalse(prompt.contains("prior-turn-2"))
     }
