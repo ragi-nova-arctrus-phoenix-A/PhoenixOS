@@ -40,6 +40,7 @@ LiteRT-LM remains the safer baseline until the new native GGUF engine passes com
 ## Important correctness fixes made while adapting upstream code
 
 - The upstream sample's user-prompt accounting could advance the context position using the original token count after truncation, and its stop position added the user prompt length twice. PhoenixOS now uses the accepted token count and sets the generation stop position to current position plus the prediction budget.
+- Oversized user turns are bounded by the context remaining after the system prompt. The GGUF path preserves the chat-template prefix and the tail containing the latest question instead of truncating away the end of the user's request.
 - Native unload now guards partially initialised model/context handles and clears pointers after freeing them.
 - Prompt content is never logged by the adapted JNI bridge.
 
