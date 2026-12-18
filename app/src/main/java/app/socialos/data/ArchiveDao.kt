@@ -39,15 +39,29 @@ interface ArchiveDao {
  suspend fun saveTelegramImportedContact(contactId:String,displayName:String,createdAt:Long,updatedAt:Long,avatarKey:String,phoneNumbers:String)
  @Query("""SELECT * FROM contact_identities WHERE contactId NOT IN (SELECT l.contactId FROM participant_contact_links l INNER JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE a.isSelf=1) ORDER BY displayName COLLATE NOCASE""")
  suspend fun contacts():List<ContactIdentity>
- @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun confirmParticipantContactLink(link:ParticipantContactLink)
+ @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun insertParticipantContactLink(link:ParticipantContactLink)
+ @Query("DELETE FROM relationship_analysis_state WHERE conversationKey=:conversationKey") suspend fun resetRelationshipAnalysisCursor(conversationKey:String)
+ @Transaction suspend fun confirmParticipantContactLink(link:ParticipantContactLink) {
+    insertParticipantContactLink(link)
+    resetRelationshipAnalysisCursor(link.conversationKey)
+ }
  @Query("""SELECT l.conversationKey AS conversationKey,c.displayLabel AS conversationLabel,l.senderLabel AS senderLabel,l.contactId AS contactId,p.displayName AS contactName,l.linkedAt AS linkedAt FROM participant_contact_links l INNER JOIN conversations c ON c.conversationKey=l.conversationKey INNER JOIN contact_identities p ON p.contactId=l.contactId LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE COALESCE(a.isSelf,0)=0 ORDER BY p.displayName COLLATE NOCASE,c.displayLabel COLLATE NOCASE""")
  suspend fun linkedParticipants():List<LinkedParticipant>
  @Query("""SELECT DISTINCT l.contactId FROM participant_contact_links l LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE l.conversationKey=:conversationKey AND COALESCE(a.isSelf,0)=0 ORDER BY l.contactId""") suspend fun linkedContactIdsForConversation(conversationKey:String):List<String>
  @Query("SELECT * FROM participant_contact_links WHERE conversationKey=:conversationKey AND senderLabel=:senderLabel LIMIT 1") suspend fun contactLinkForParticipant(conversationKey:String,senderLabel:String):ParticipantContactLink?
- @Query("DELETE FROM participant_contact_links WHERE conversationKey=:conversationKey AND senderLabel=:senderLabel") suspend fun unlinkParticipant(conversationKey:String,senderLabel:String)
+ @Query("DELETE FROM participant_contact_links WHERE conversationKey=:conversationKey AND senderLabel=:senderLabel") suspend fun deleteParticipantContactLink(conversationKey:String,senderLabel:String)
+ @Transaction suspend fun unlinkParticipant(conversationKey:String,senderLabel:String) {
+    deleteParticipantContactLink(conversationKey,senderLabel)
+    resetRelationshipAnalysisCursor(conversationKey)
+ }
  @Query("UPDATE contact_identities SET displayName=:displayName,updatedAt=:updatedAt WHERE contactId=:contactId") suspend fun renameContact(contactId:String,displayName:String,updatedAt:Long)
  @Query("UPDATE contact_identities SET avatarKey=:avatarKey,updatedAt=:updatedAt WHERE contactId=:contactId") suspend fun updateContactAvatar(contactId:String,avatarKey:String,updatedAt:Long)
- @Query("DELETE FROM participant_contact_links WHERE contactId=:contactId") suspend fun deleteLinksForContact(contactId:String)
+ @Query("SELECT DISTINCT conversationKey FROM participant_contact_links WHERE contactId=:contactId") suspend fun conversationKeysForContactLinks(contactId:String):List<String>
+ @Query("DELETE FROM participant_contact_links WHERE contactId=:contactId") suspend fun deleteParticipantLinksForContact(contactId:String)
+ @Transaction suspend fun deleteLinksForContact(contactId:String) {
+    conversationKeysForContactLinks(contactId).forEach { resetRelationshipAnalysisCursor(it) }
+    deleteParticipantLinksForContact(contactId)
+ }
  @Query("DELETE FROM contact_identities WHERE contactId=:contactId") suspend fun deleteContact(contactId:String)
  @Query("""SELECT p.conversationKey AS conversationKey,c.displayLabel AS conversationLabel,p.senderLabel AS senderLabel,p.messageCount AS messageCount,l.contactId AS linkedContactId,ci.displayName AS linkedContactName FROM conversation_participants p INNER JOIN conversations c ON c.conversationKey=p.conversationKey LEFT JOIN participant_contact_links l ON l.conversationKey=p.conversationKey AND l.senderLabel=p.senderLabel LEFT JOIN contact_identities ci ON ci.contactId=l.contactId LEFT JOIN participant_aliases a ON a.conversationKey=p.conversationKey AND a.senderLabel=p.senderLabel WHERE COALESCE(a.isSelf,0)=0 ORDER BY c.displayLabel COLLATE NOCASE,p.senderLabel COLLATE NOCASE""")
  suspend fun participantCandidates():List<ParticipantCandidate>
