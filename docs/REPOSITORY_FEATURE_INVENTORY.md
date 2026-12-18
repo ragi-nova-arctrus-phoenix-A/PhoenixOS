@@ -120,6 +120,7 @@ Useful validation documents/scripts:
 - `docs/DATABASE_ACCESS_AND_STARTUP_AUDIT.md`
 - `docs/UPDATE_AND_DATA_SAFETY.md`
 - `scripts/verify-apk.sh`
+- `scripts/verify-gguf-runtime-source.sh` (JNI export, prompt-log, CPU-only, INTERNET-permission and license-asset checks)
 - `.github/workflows/test-only.yml`
 
 Test source presence is not proof that tests passed on the current branch. Always inspect the latest test-only run and perform real-device checks before release.
