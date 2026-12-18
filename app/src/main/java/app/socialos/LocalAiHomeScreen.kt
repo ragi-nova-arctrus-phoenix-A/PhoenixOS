@@ -1237,6 +1237,7 @@ internal fun LocalAiHomeScreen(
                         }
                     }
                 }
+                }
                     Text("PhoenixOS", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Text("Ask about your conversations, people, plans or anything you want to understand.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (workspaceLoading || preparing || loadedChatSessionId != chatSessionId) {
@@ -1470,7 +1471,6 @@ internal fun LocalAiHomeScreen(
                     localModelState.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                 }
             }
-        }
 
         if (false) {
         Text("EXPLORE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
