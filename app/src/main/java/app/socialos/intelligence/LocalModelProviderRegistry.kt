@@ -180,18 +180,21 @@ private class RoutingLocalModelRuntime(context: Context) : LocalModelRuntimeAdap
         activeRuntime!!.load(modelFile)
     }
 
-    override suspend fun generate(prompt: String) {
+    override suspend fun generate(prompt: String) = mutex.withLock {
+        check(!closed) { "The local model router is closed." }
         val runtime = activeRuntime ?: throw IllegalStateException("Load a local model before generating a response.")
         runtime.generate(prompt)
     }
 
-    override suspend fun unload() {
-        val runtime = activeRuntime ?: return
+    override suspend fun unload() = mutex.withLock {
+        check(!closed) { "The local model router is closed." }
+        val runtime = activeRuntime ?: return@withLock
         runtime.unload()
         mutableState.value = runtime.state.value
     }
 
-    override suspend fun resetConversation() {
+    override suspend fun resetConversation() = mutex.withLock {
+        check(!closed) { "The local model router is closed." }
         val runtime = activeRuntime ?: throw IllegalStateException("Load a local model before resetting the conversation.")
         runtime.resetConversation()
     }
