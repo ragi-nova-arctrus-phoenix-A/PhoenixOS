@@ -14,6 +14,8 @@ interface LocalModelRuntimeAdapter : Closeable {
     val state: StateFlow<LocalModelState>
     suspend fun load(modelFile: File)
     suspend fun generate(prompt: String)
+    /** Generates with a temporary conversation without changing the interactive chat history. */
+    suspend fun generateIsolated(prompt: String): String
     suspend fun unload()
     suspend fun resetConversation()
 }

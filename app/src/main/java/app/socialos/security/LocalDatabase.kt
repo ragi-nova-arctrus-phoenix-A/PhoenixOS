@@ -16,6 +16,9 @@ import app.socialos.data.MessageSource
 import app.socialos.data.ParticipantAlias
 import app.socialos.data.ParticipantContactLink
 import app.socialos.data.RelationshipLink
+import app.socialos.data.RelationshipSuggestion
+import app.socialos.data.RelationshipSuggestionEvidence
+import app.socialos.data.RelationshipAnalysisState
 import app.socialos.data.PersonInsight
 import app.socialos.data.PersonInsightEvidence
 import app.socialos.data.PendingPersonInsightUpdate
@@ -48,6 +51,9 @@ import net.sqlcipher.database.SupportFactory
         ContactIdentity::class,
         ParticipantContactLink::class,
         RelationshipLink::class,
+        RelationshipSuggestion::class,
+        RelationshipSuggestionEvidence::class,
+        RelationshipAnalysisState::class,
         PersonInsight::class,
         PersonInsightEvidence::class,
         PendingPersonInsightUpdate::class,
@@ -64,7 +70,7 @@ import net.sqlcipher.database.SupportFactory
         LocalAiChatSession::class,
         LocalAiChatTurn::class
     ],
-    version = 17,
+    version = 19,
     exportSchema = false
 )
 abstract class SocialDatabase : RoomDatabase() {
@@ -450,6 +456,52 @@ object LocalDatabase {
         }
     }
 
+    /** Stores AI relationship candidates separately; only explicit review creates map links. */
+    internal val MIGRATION_17_18 = object : Migration(17, 18) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            database.execSQL("""CREATE TABLE IF NOT EXISTS relationship_suggestions (
+                suggestionId TEXT NOT NULL PRIMARY KEY,
+                personAId TEXT NOT NULL,
+                personBId TEXT NOT NULL,
+                relationshipLabel TEXT NOT NULL,
+                rationale TEXT NOT NULL,
+                status TEXT NOT NULL,
+                createdAt INTEGER NOT NULL,
+                reviewedAt INTEGER,
+                FOREIGN KEY(personAId) REFERENCES contact_identities(contactId) ON UPDATE NO ACTION ON DELETE CASCADE,
+                FOREIGN KEY(personBId) REFERENCES contact_identities(contactId) ON UPDATE NO ACTION ON DELETE CASCADE
+            )""".trimIndent())
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_relationship_suggestions_status_createdAt ON relationship_suggestions(status, createdAt)")
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_relationship_suggestions_personAId_personBId_status ON relationship_suggestions(personAId, personBId, status)")
+            database.execSQL("""CREATE TABLE IF NOT EXISTS relationship_suggestion_evidence (
+                suggestionId TEXT NOT NULL,
+                messageId INTEGER NOT NULL,
+                conversationKey TEXT NOT NULL,
+                authorContactId TEXT NOT NULL,
+                senderLabel TEXT NOT NULL,
+                observedAt INTEGER NOT NULL,
+                PRIMARY KEY(suggestionId, messageId),
+                FOREIGN KEY(suggestionId) REFERENCES relationship_suggestions(suggestionId) ON UPDATE NO ACTION ON DELETE CASCADE,
+                FOREIGN KEY(messageId) REFERENCES social_messages(id) ON UPDATE NO ACTION ON DELETE CASCADE,
+                FOREIGN KEY(authorContactId) REFERENCES contact_identities(contactId) ON UPDATE NO ACTION ON DELETE CASCADE
+            )""".trimIndent())
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_relationship_suggestion_evidence_messageId ON relationship_suggestion_evidence(messageId)")
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_relationship_suggestion_evidence_suggestionId ON relationship_suggestion_evidence(suggestionId)")
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_relationship_suggestion_evidence_authorContactId ON relationship_suggestion_evidence(authorContactId)")
+        }
+    }
+
+    /** Adds the incremental relationship-analysis cursor without rewriting existing records. */
+    internal val MIGRATION_18_19 = object : Migration(18, 19) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            database.execSQL("""CREATE TABLE IF NOT EXISTS relationship_analysis_state (
+                conversationKey TEXT NOT NULL PRIMARY KEY,
+                lastMessageId INTEGER NOT NULL,
+                updatedAt INTEGER NOT NULL
+            )""".trimIndent())
+        }
+    }
+
     @Volatile private var instance: SocialDatabase? = null
     @Volatile private var instanceDatabaseName: String? = null
 
@@ -495,7 +547,7 @@ object LocalDatabase {
                 val factory = SupportFactory(passphrase)
                 Room.databaseBuilder(context.applicationContext, SocialDatabase::class.java, databaseName)
                     .openHelperFactory(factory)
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19)
                     .build()
                     .also {
                         instanceDatabaseName = databaseName

@@ -98,13 +98,55 @@ class LocalPersonInsightAnalyzerTest {
   assertTrue(result.isEmpty())
  }
 
- @Test fun modelObservationIdsRemainStableAcrossStatementRevisions() {
+ @Test fun modelObservationIdsRemainStableForTheSameNormalizedClaim() {
   val messages = listOf(msg(1,"cricket"),msg(2,"match"),msg(3,"team"))
   val first = LocalPersonInsightAnalyzer.parseModelObservations("contact-a",messages,"Preference | Enjoys cricket matches. | message_ids=1,2,3",10000).single()
   val same = LocalPersonInsightAnalyzer.parseModelObservations("contact-a",messages,"Preference | Enjoys cricket matches. | message_ids=1,2,3",20000).single()
-  val changed = LocalPersonInsightAnalyzer.parseModelObservations("contact-a",messages,"Preference | Enjoys watching cricket. | message_ids=1,2,3",20000).single()
   assertEquals(first.insight.insightId,same.insight.insightId)
-  assertEquals(first.insight.insightId,changed.insight.insightId)
+ }
+
+ @Test fun distinctClaimsInTheSameCategoryKeepSeparateStableIds() {
+  val messages = listOf(msg(1,"cricket"),msg(2,"match"),msg(3,"team"))
+  val cricket = LocalPersonInsightAnalyzer.parseModelObservations(
+   "contact-a", messages, "Preference | Enjoys cricket matches. | message_ids=1,2,3", 10000
+  ).single()
+  val music = LocalPersonInsightAnalyzer.parseModelObservations(
+   "contact-a", messages, "Preference | Enjoys listening to music. | message_ids=1,2,3", 10000
+  ).single()
+  assertTrue(cricket.insight.insightId != music.insight.insightId)
+  assertEquals("Preference", cricket.insight.category)
+  assertEquals("Preference", music.insight.category)
+ }
+
+ @Test fun normalizedWhitespaceAndCaseDoNotChangeClaimIdentity() {
+  val messages = listOf(msg(1,"cricket"),msg(2,"match"),msg(3,"team"))
+  val first = LocalPersonInsightAnalyzer.parseModelObservations(
+   "contact-a", messages, "Preference | Enjoys cricket matches. | message_ids=1,2,3", 10000
+  ).single()
+  val normalized = LocalPersonInsightAnalyzer.parseModelObservations(
+   "contact-a", messages, "preference |  ENJOYS   cricket matches.  | message_ids=1,2,3", 20000
+  ).single()
+  assertEquals(first.insight.insightId, normalized.insight.insightId)
+ }
+
+ @Test fun repeatedModelClaimsAccumulateEvidenceAcrossSeparateArchiveBatches() {
+  val firstMessages = listOf(msg(1,"cricket"),msg(2,"match"),msg(3,"team"))
+  val secondMessages = listOf(msg(4,"cricket"),msg(5,"match"),msg(6,"team"))
+  val first = LocalPersonInsightAnalyzer.parseModelObservations(
+   "contact-a", firstMessages,
+   "Preference | Enjoys cricket matches. | message_ids=1,2,3", 10000
+  ).single()
+  val second = LocalPersonInsightAnalyzer.parseModelObservations(
+   "contact-a", secondMessages,
+   "preference | ENJOYS cricket matches. | message_ids=4,5,6", 20000
+  ).single()
+
+  val merged = LocalPersonInsightAnalyzer.mergeModelDrafts(first, second)
+  assertEquals(first.insight.insightId, second.insight.insightId)
+  assertEquals(listOf(1L,2L,3L,4L,5L,6L), merged.evidence.map { it.messageId })
+  assertEquals(10000L, merged.insight.createdAt)
+  assertEquals(6000L, merged.insight.lastObservedAt)
+   assertEquals(20000L, merged.insight.updatedAt)
  }
 
 

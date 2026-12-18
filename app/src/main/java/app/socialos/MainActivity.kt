@@ -72,6 +72,7 @@ import app.socialos.intelligence.WritingStyleSampleParser
 import app.socialos.intelligence.WritingStyleProfileSnapshotStore
 import app.socialos.intelligence.LocalModelProviderRegistry
 import app.socialos.intelligence.LocalModelRuntimeAdapter
+import app.socialos.intelligence.analyseLinkedPeopleAfterImport
 import app.socialos.intelligence.ScreenshotChatParser
 import app.socialos.intelligence.ScreenshotOcrLine
 import app.socialos.intelligence.ScreenshotChatParseResult
@@ -125,7 +126,7 @@ private data class ImportPreview(
             .map { it.key to it.value }
 }
 
-private data class ImportSaveResult(val insertedMessages: Int, val alreadyImported: Boolean)
+private data class ImportSaveResult(val insertedMessages: Int, val alreadyImported: Boolean, val conversationKey: String? = null)
 
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -208,6 +209,8 @@ private fun PhoenixOSHome() {
     var speechModelStatus by remember { mutableStateOf("Speech transcription is off until you install a local model and enable it.") }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     var selectedSection by remember { mutableStateOf("Local AI") }
+    var showOfflineSpeechSettings by remember { mutableStateOf(false) }
+    var showConnectorDetails by remember { mutableStateOf(false) }
     var requestedProfileId by remember { mutableStateOf<String?>(null) }
     var requestedAiContactId by remember { mutableStateOf<String?>(null) }
     var requestedMapContactId by remember { mutableStateOf<String?>(null) }
@@ -345,38 +348,45 @@ private fun PhoenixOSHome() {
         if (uri != null) {
             scope.launch {
                 speechModelBusy = true
-                speechModelStatus = "Importing and validating the model locally…"
-                val wasEnabled = speechTranscriptionEnabled
-                if (wasEnabled) {
-                    runCatchingCancellable { LocalSpeechModelManager.setTranscriptionEnabled(context, false) }
-                    speechTranscriptionEnabled = false
-                }
-                val imported = runCatchingCancellable { LocalSpeechModelManager.importModel(context, uri) }
-                if (imported.isSuccess) {
-                    speechModelInstalled = true
+                try {
+                    speechModelStatus = "Importing and validating the model locally…"
+                    val wasEnabled = speechTranscriptionEnabled
                     if (wasEnabled) {
-                        val activated = runCatchingCancellable {
-                            LocalSpeechModelManager.setTranscriptionEnabled(context, true)
-                        }
-                        speechTranscriptionEnabled = activated.getOrDefault(false)
-                        speechModelStatus = if (speechTranscriptionEnabled) {
-                            "Model replaced and offline transcription re-enabled."
+                        runCatchingCancellable { LocalSpeechModelManager.setTranscriptionEnabled(context, false) }
+                        speechTranscriptionEnabled = false
+                    }
+                    val imported = runCatchingCancellable { LocalSpeechModelManager.importModel(context, uri) }
+                    if (imported.isSuccess) {
+                        speechModelInstalled = true
+                        if (wasEnabled) {
+                            val activated = runCatchingCancellable {
+                                LocalSpeechModelManager.setTranscriptionEnabled(context, true)
+                            }
+                            speechTranscriptionEnabled = activated.getOrDefault(false)
+                            speechModelStatus = if (speechTranscriptionEnabled) {
+                                "Model replaced and offline transcription re-enabled."
+                            } else {
+                                "Model imported. Transcription is off; activation needs attention."
+                            }
                         } else {
-                            "Model imported. Transcription is off; activation needs attention."
+                            speechModelStatus = "Model imported successfully. Enable transcription when ready."
                         }
                     } else {
-                        speechModelStatus = "Model imported successfully. Enable transcription when ready."
+                        if (wasEnabled) {
+                            speechTranscriptionEnabled = runCatchingCancellable {
+                                LocalSpeechModelManager.setTranscriptionEnabled(context, true)
+                            }.getOrDefault(false)
+                        }
+                        speechModelStatus = imported.exceptionOrNull()?.message
+                            ?: "The selected model archive could not be imported."
                     }
-                } else {
-                    if (wasEnabled) {
-                        speechTranscriptionEnabled = runCatchingCancellable {
-                            LocalSpeechModelManager.setTranscriptionEnabled(context, true)
-                        }.getOrDefault(false)
-                    }
-                    speechModelStatus = imported.exceptionOrNull()?.message
-                        ?: "The selected model archive could not be imported."
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    speechModelStatus = error.message ?: "Could not import the local speech model."
+                } finally {
+                    speechModelBusy = false
                 }
-                speechModelBusy = false
             }
         }
     }
@@ -667,10 +677,22 @@ private fun PhoenixOSHome() {
                 }
             }
             if (section == "Chat" && databaseRecoveryError.isBlank()) item {
-                AndroidSmsBackupImportCard()
+                AndroidSmsBackupImportCard(onImportComplete = { conversationKey ->
+                    scope.launch {
+                        runCatchingCancellable {
+                            analyseLinkedPeopleAfterImport(context, conversationKey, localModelRuntime)
+                        }
+                    }
+                })
             }
             if (section == "Chat" && databaseRecoveryError.isBlank()) item {
-                MetaMessageImportCard()
+                MetaMessageImportCard(onImportComplete = { conversationKey ->
+                    scope.launch {
+                        runCatchingCancellable {
+                            analyseLinkedPeopleAfterImport(context, conversationKey, localModelRuntime)
+                        }
+                    }
+                })
             }
             if (section == "Chat") item {
                 ElevatedCard {
@@ -924,6 +946,15 @@ private fun PhoenixOSHome() {
                                                 } else {
                                                     "Imported ${saved.insertedMessages} reviewed messages. Original screenshot bytes were not retained."
                                                 }
+                                                if (!saved.alreadyImported && saved.conversationKey != null) {
+                                                    screenshotChatImportStatus += " Local People analysis scheduled for confirmed links."
+                                                    val importedConversationKey = saved.conversationKey
+                                                    scope.launch {
+                                                        runCatchingCancellable {
+                                                            analyseLinkedPeopleAfterImport(context, importedConversationKey, localModelRuntime)
+                                                        }
+                                                    }
+                                                }
                                                 screenshotChatContacts = DatabaseAccess.scope.withAccess {
                                                     LocalDatabase.get(context).archiveDao().contacts()
                                                 }
@@ -1149,6 +1180,15 @@ private fun PhoenixOSHome() {
                                                 saved.alreadyImported -> "This exact export is already in your archive. No duplicate import was created."
                                                 saved.insertedMessages == 0 -> "Export recorded. All its messages were already present in the archive."
                                                 else -> "Added ${saved.insertedMessages} new messages from “${currentPreview.label}”. Previous chats remain stored."
+                                            }
+                                            if (!saved.alreadyImported && saved.conversationKey != null) {
+                                                importStatus += " Local People analysis scheduled for confirmed links."
+                                                val importedConversationKey = saved.conversationKey
+                                                scope.launch {
+                                                    runCatchingCancellable {
+                                                        analyseLinkedPeopleAfterImport(context, importedConversationKey, localModelRuntime)
+                                                    }
+                                                }
                                             }
                                             preview = null
                                             selectedSection = "Local AI"
@@ -1583,6 +1623,14 @@ private fun PhoenixOSHome() {
                 }
             }
             if (section == "Settings") item {
+                TextButton(
+                    onClick = { showOfflineSpeechSettings = !showOfflineSpeechSettings },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (showOfflineSpeechSettings) "Hide optional speech settings" else "Optional: offline speech transcription")
+                }
+            }
+            if (section == "Settings" && showOfflineSpeechSettings) item {
                 ElevatedCard {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Offline speech transcription", style = MaterialTheme.typography.titleMedium)
@@ -1614,21 +1662,28 @@ private fun PhoenixOSHome() {
                                 onCheckedChange = { enabled ->
                                     scope.launch {
                                         speechModelBusy = true
-                                        val result = runCatchingCancellable {
-                                            LocalSpeechModelManager.setTranscriptionEnabled(context, enabled)
-                                        }
-                                        if (result.isSuccess) {
-                                            speechTranscriptionEnabled = result.getOrDefault(false)
-                                            speechModelStatus = if (speechTranscriptionEnabled) {
-                                                "Offline speech transcription is enabled."
-                                            } else {
-                                                "Offline speech transcription is off. Audio remains metadata-only."
+                                        try {
+                                            val result = runCatchingCancellable {
+                                                LocalSpeechModelManager.setTranscriptionEnabled(context, enabled)
                                             }
-                                        } else {
-                                            speechModelStatus = result.exceptionOrNull()?.message
-                                                ?: "Could not change the transcription setting."
+                                            if (result.isSuccess) {
+                                                speechTranscriptionEnabled = result.getOrDefault(false)
+                                                speechModelStatus = if (speechTranscriptionEnabled) {
+                                                    "Offline speech transcription is enabled."
+                                                } else {
+                                                    "Offline speech transcription is off. Audio remains metadata-only."
+                                                }
+                                            } else {
+                                                speechModelStatus = result.exceptionOrNull()?.message
+                                                    ?: "Could not change the transcription setting."
+                                            }
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (error: Exception) {
+                                            speechModelStatus = error.message ?: "Could not change the transcription setting."
+                                        } finally {
+                                            speechModelBusy = false
                                         }
-                                        speechModelBusy = false
                                     }
                                 }
                             )
@@ -1641,15 +1696,22 @@ private fun PhoenixOSHome() {
                                 onClick = {
                                     scope.launch {
                                         speechModelBusy = true
-                                        val result = runCatchingCancellable { LocalSpeechModelManager.removeModel(context) }
-                                        if (result.isSuccess) {
-                                            speechModelInstalled = false
-                                            speechTranscriptionEnabled = false
-                                            speechModelStatus = "Local speech model removed. Audio remains metadata-only."
-                                        } else {
-                                            speechModelStatus = result.exceptionOrNull()?.message ?: "Could not remove the model."
+                                        try {
+                                            val result = runCatchingCancellable { LocalSpeechModelManager.removeModel(context) }
+                                            if (result.isSuccess) {
+                                                speechModelInstalled = false
+                                                speechTranscriptionEnabled = false
+                                                speechModelStatus = "Local speech model removed. Audio remains metadata-only."
+                                            } else {
+                                                speechModelStatus = result.exceptionOrNull()?.message ?: "Could not remove the model."
+                                            }
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (error: Exception) {
+                                            speechModelStatus = error.message ?: "Could not remove the local speech model."
+                                        } finally {
+                                            speechModelBusy = false
                                         }
-                                        speechModelBusy = false
                                     }
                                 }
                             ) { Text("Remove local model") }
@@ -1658,8 +1720,18 @@ private fun PhoenixOSHome() {
                     }
                 }
             }
-            if (section == "Settings") item { Text("Platform connectors", style = MaterialTheme.typography.titleLarge) }
-            if (section == "Settings") items(ConnectorRegistry.connectors) { connector ->
+            if (section == "Settings") item {
+                TextButton(
+                    onClick = { showConnectorDetails = !showConnectorDetails },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (showConnectorDetails) "Hide platform details" else "Platform support and limitations")
+                }
+            }
+            if (section == "Settings" && showConnectorDetails) item {
+                Text("These details explain what each platform currently supports. They do not mean every feature is available on every device.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (section == "Settings" && showConnectorDetails) items(ConnectorRegistry.connectors) { connector ->
                 ElevatedCard {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -1685,7 +1757,7 @@ private fun PhoenixOSHome() {
                     }
                 }
             }
-            if (section == "Settings") item {
+            if (section == "Settings" && showConnectorDetails) item {
                 Text("Connector status describes the integration contract, not a claim that every platform connection is already implemented.", style = MaterialTheme.typography.bodySmall)
             }
         }
@@ -1764,7 +1836,7 @@ private suspend fun saveScreenshotChatImport(
     val importId = UUID.randomUUID().toString()
 
         db.withTransaction {
-        if (archive.hasImport(contentHash) > 0) return@withTransaction ImportSaveResult(0, true)
+        if (archive.hasImport(contentHash) > 0) return@withTransaction ImportSaveResult(0, true, conversationKey)
         val linkedContact = if (chatKind == "one_to_one" && contact == null) {
             val created = ContactIdentity(
                 contactId = UUID.randomUUID().toString(),
@@ -1787,7 +1859,7 @@ private suspend fun saveScreenshotChatImport(
                 messageCount = messages.size
             )
         )
-        if (importRow == -1L) return@withTransaction ImportSaveResult(0, true)
+        if (importRow == -1L) return@withTransaction ImportSaveResult(0, true, conversationKey)
 
         archive.upsertConversation(conversationKey, "Screenshot", conversationTitle, now, now)
         val participantCounts = messages.groupingBy {
@@ -1833,7 +1905,7 @@ private suspend fun saveScreenshotChatImport(
                 )
             )
         }
-        ImportSaveResult(insertedCount, false)
+        ImportSaveResult(insertedCount, false, conversationKey)
         }
     }
 }
@@ -1875,7 +1947,7 @@ private suspend fun saveWhatsAppImport(
                 messageCount = preview.messages.size
             )
         )
-        if (importRow == -1L) return@withTransaction ImportSaveResult(0, true)
+        if (importRow == -1L) return@withTransaction ImportSaveResult(0, true, conversationKey)
 
         archive.upsertConversation(
             conversationKey = conversationKey,
@@ -2042,7 +2114,7 @@ private suspend fun saveWhatsAppImport(
         )
         // Recompute from the complete deduplicated archive, not from this export's arrival time.
         archive.refreshConversationMessageBounds(conversationKey)
-        ImportSaveResult(newlyInserted, false)
+        ImportSaveResult(newlyInserted, false, conversationKey)
     }
         }
     }

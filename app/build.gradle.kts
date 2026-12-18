@@ -14,7 +14,10 @@ android {
         targetSdk = 35
         // Both supported phones are 64-bit ARM; ship one complete, non-split APK
         // with only the native ABI they can execute.
-        ndk { abiFilters += "arm64-v8a" }
+        // CI may override this only for emulator-based database tests. APK builds
+        // retain the standalone ARM64 default.
+        val testAbi = providers.gradleProperty("phoenixos.testAbi").orNull
+        ndk { abiFilters += (testAbi ?: "arm64-v8a") }
         versionCode = 2
         versionName = "0.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

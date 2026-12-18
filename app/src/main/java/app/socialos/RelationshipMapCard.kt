@@ -34,8 +34,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.socialos.data.ContactIdentity
 import app.socialos.data.RelationshipLink
+import app.socialos.data.RelationshipSuggestionWithPeople
+import app.socialos.data.RelationshipSuggestionEvidencePreview
 import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.cos
@@ -228,6 +231,16 @@ internal fun transformRelationshipMapPoint(point: Offset, center: Offset, zoom: 
     )
 }
 
+internal fun relationshipMapInitials(displayName: String): String {
+    return displayName.trim()
+        .split(Regex("\\s+"))
+        .filter { it.isNotBlank() }
+        .take(2)
+        .mapNotNull { it.firstOrNull()?.uppercaseChar() }
+        .joinToString("")
+        .ifBlank { "?" }
+}
+
 internal fun relationshipMapAccessibilityDescription(
     people: List<ContactIdentity>,
     links: List<RelationshipLink>,
@@ -299,6 +312,12 @@ internal fun RelationshipMapCard(
     val scope = rememberCoroutineScope()
     var people by remember { mutableStateOf<List<ContactIdentity>>(emptyList()) }
     var links by remember { mutableStateOf<List<RelationshipLink>>(emptyList()) }
+    var pendingSuggestions by remember { mutableStateOf<List<RelationshipSuggestionWithPeople>>(emptyList()) }
+    var suggestionEvidence by remember { mutableStateOf<Map<String, List<RelationshipSuggestionEvidencePreview>>>(emptyMap()) }
+    var expandedSuggestionId by remember { mutableStateOf<String?>(null) }
+    var deferredSuggestionIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var reviewingSuggestionId by remember { mutableStateOf<String?>(null) }
+    var suggestionStatus by remember { mutableStateOf<String?>(null) }
     var showAdd by remember { mutableStateOf(false) }
     var savingLink by remember { mutableStateOf(false) }
     var editingLink by remember { mutableStateOf<RelationshipLink?>(null) }
@@ -308,30 +327,36 @@ internal fun RelationshipMapCard(
     var note by remember { mutableStateOf("") }
     var searchQuery by remember { mutableStateOf("") }
     var selectedRelationshipFilter by remember { mutableStateOf("All") }
+    var showRelationshipFilters by remember { mutableStateOf(false) }
     var mapPage by remember { mutableIntStateOf(0) }
     var selectedId by remember { mutableStateOf<String?>(null) }
     var selectedLink by remember { mutableStateOf<RelationshipLink?>(null) }
     var pendingDeleteLink by remember { mutableStateOf<RelationshipLink?>(null) }
     var removingLink by remember { mutableStateOf(false) }
     var peopleLoaded by remember { mutableStateOf(false) }
+    var loadError by remember { mutableStateOf<String?>(null) }
     var status by remember { mutableStateOf("Connections are only added when you confirm them.") }
 
     suspend fun refresh() {
-        val data = DatabaseAccess.scope.withAccess {
-            val dao = LocalDatabase.get(context).archiveDao()
-            dao.contacts() to dao.relationshipLinks()
-        }
-        people = data.first
-        links = data.second
-        peopleLoaded = true
-        if (people.none { it.contactId == selectedId }) selectedId = null
-    }
-    LaunchedEffect(Unit) {
-        runCatching { refresh() }.onFailure {
+        try {
+            val data = DatabaseAccess.scope.withAccess {
+                val dao = LocalDatabase.get(context).archiveDao()
+                Triple(dao.contacts(), dao.relationshipLinks(), dao.pendingRelationshipSuggestionsWithPeople())
+            }
+            people = data.first
+            links = data.second
+            pendingSuggestions = data.third
+            loadError = null
             peopleLoaded = true
-            status = it.message ?: "Could not load relationship map."
+            if (people.none { it.contactId == selectedId }) selectedId = null
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            loadError = error.message ?: "Could not load relationship map."
+            peopleLoaded = true
         }
     }
+    LaunchedEffect(Unit) { refresh() }
     LaunchedEffect(initialContactId, people, peopleLoaded) {
         val requestedId = initialContactId ?: return@LaunchedEffect
         if (!peopleLoaded) return@LaunchedEffect
@@ -392,44 +417,166 @@ internal fun RelationshipMapCard(
                 }
                 TextButton(onClick = { editingLink = null; firstId = ""; secondId = ""; relation = "Friend"; note = ""; showAdd = true }, enabled = people.size >= 2) { Text("Add link") }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Surface(Modifier.weight(1f), color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
-                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(people.size.toString(), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                        Text("People", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                Surface(Modifier.weight(1f), color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
-                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(relationshipMapConfirmedConnectionCount(people, links).toString(), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                        Text("Confirmed links", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                Surface(Modifier.weight(1f), color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
-                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        val unlinkedCount = people.count { person -> relationshipMapNeighbours(person.contactId, people, links).isEmpty() }
-                        Text(unlinkedCount.toString(), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                        Text("Unlinked", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (loadError != null && people.isNotEmpty()) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    shape = MaterialTheme.shapes.medium
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(loadError!!, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                        TextButton(onClick = { scope.launch { refresh() } }) { Text("Retry") }
                     }
                 }
             }
-            Text("Only connections you explicitly confirm appear here. Group-chat overlap is never treated as proof.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (people.isNotEmpty()) {
-                Text("Filter by confirmed relationship", style = MaterialTheme.typography.labelLarge)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    item {
-                        FilterChip(
-                            selected = selectedRelationshipFilter == "All",
-                            onClick = { selectedRelationshipFilter = "All"; mapPage = 0; selectedId = null; selectedLink = null },
-                            label = { Text("All") }
-                        )
+            if (pendingSuggestions.isNotEmpty()) {
+                RelationshipSuggestionReviewPanel(
+                    suggestions = pendingSuggestions.filterNot { it.suggestion.suggestionId in deferredSuggestionIds },
+                    evidence = suggestionEvidence,
+                    expandedSuggestionId = expandedSuggestionId,
+                    busySuggestionId = reviewingSuggestionId,
+                    onToggleEvidence = { suggestionId ->
+                        if (expandedSuggestionId == suggestionId) {
+                            expandedSuggestionId = null
+                        } else {
+                            scope.launch {
+                                try {
+                                    val previews = DatabaseAccess.scope.withAccess {
+                                        LocalDatabase.get(context).archiveDao()
+                                            .relationshipSuggestionEvidencePreviews(suggestionId)
+                                    }
+                                    suggestionEvidence = suggestionEvidence + (suggestionId to previews)
+                                    expandedSuggestionId = suggestionId
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (error: Exception) {
+                                    suggestionStatus = error.message ?: "Could not load the supporting messages."
+                                }
+                            }
+                        }
+                    },
+                    onConfirm = { suggestionId ->
+                        scope.launch {
+                            reviewingSuggestionId = suggestionId
+                            try {
+                                val confirmed = DatabaseAccess.scope.withAccess {
+                                    LocalDatabase.get(context).archiveDao()
+                                        .confirmRelationshipSuggestion(suggestionId, System.currentTimeMillis())
+                                }
+                                suggestionStatus = if (confirmed) {
+                                    "Connection confirmed and added to the map."
+                                } else {
+                                    "This suggestion is no longer available to confirm. The map was not changed."
+                                }
+                                deferredSuggestionIds = deferredSuggestionIds - suggestionId
+                                suggestionEvidence = suggestionEvidence - suggestionId
+                                expandedSuggestionId = null
+                                refresh()
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (error: Exception) {
+                                suggestionStatus = error.message ?: "Could not confirm this connection."
+                            } finally {
+                                reviewingSuggestionId = null
+                            }
+                        }
+                    },
+                    onDismiss = { suggestionId ->
+                        scope.launch {
+                            reviewingSuggestionId = suggestionId
+                            try {
+                                val dismissed = DatabaseAccess.scope.withAccess {
+                                    LocalDatabase.get(context).archiveDao()
+                                        .dismissRelationshipSuggestion(suggestionId, System.currentTimeMillis())
+                                }
+                                suggestionStatus = if (dismissed) {
+                                    "Suggestion dismissed. It will not be added to your map."
+                                } else {
+                                    "This suggestion is no longer available."
+                                }
+                                suggestionEvidence = suggestionEvidence - suggestionId
+                                expandedSuggestionId = null
+                                refresh()
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (error: Exception) {
+                                suggestionStatus = error.message ?: "Could not dismiss this suggestion."
+                            } finally {
+                                reviewingSuggestionId = null
+                            }
+                        }
+                    },
+                    onNotNow = { suggestionId ->
+                        deferredSuggestionIds = deferredSuggestionIds + suggestionId
+                        expandedSuggestionId = null
                     }
-                    items(relationshipFilterOptions, key = { it }) { relationshipType ->
-                        FilterChip(
-                            selected = selectedRelationshipFilter.equals(relationshipType, ignoreCase = true),
-                            onClick = { selectedRelationshipFilter = relationshipType; mapPage = 0; selectedId = null; selectedLink = null },
-                            label = { Text(relationshipType, maxLines = 1) }
-                        )
+                )
+            }
+            if (suggestionStatus != null) {
+                Text(
+                    suggestionStatus!!,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NetworkStat(people.size.toString(), "People", Modifier.weight(1f))
+                NetworkStat(relationshipMapConfirmedConnectionCount(people, links).toString(), "Confirmed links", Modifier.weight(1f))
+            }
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                shape = MaterialTheme.shapes.medium
+            ) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Explore your circle", style = MaterialTheme.typography.titleSmall)
+                    Text("Tap a person to see who they are connected to. Only relationships you confirm are drawn.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        NetworkLegendItem(MaterialTheme.colorScheme.primary, "You")
+                        NetworkLegendItem(MaterialTheme.colorScheme.secondary, "Person")
+                        NetworkLegendItem(MaterialTheme.colorScheme.tertiary, "Confirmed link")
+                    }
+                }
+            }
+            if (people.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { showRelationshipFilters = !showRelationshipFilters }) {
+                        Text(if (showRelationshipFilters) "Hide filters" else if (selectedRelationshipFilter == "All") "Filter connections" else "Filter: $selectedRelationshipFilter")
+                    }
+                    Spacer(Modifier.weight(1f))
+                    if (selectedRelationshipFilter != "All") {
+                        TextButton(onClick = {
+                            selectedRelationshipFilter = "All"
+                            mapPage = 0
+                            selectedId = null
+                            selectedLink = null
+                        }) { Text("Clear") }
+                    }
+                }
+                AnimatedVisibility(
+                    visible = showRelationshipFilters,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        item {
+                            FilterChip(
+                                selected = selectedRelationshipFilter == "All",
+                                onClick = { selectedRelationshipFilter = "All"; mapPage = 0; selectedId = null; selectedLink = null },
+                                label = { Text("All") }
+                            )
+                        }
+                        items(relationshipFilterOptions, key = { it }) { relationshipType ->
+                            FilterChip(
+                                selected = selectedRelationshipFilter.equals(relationshipType, ignoreCase = true),
+                                onClick = { selectedRelationshipFilter = relationshipType; mapPage = 0; selectedId = null; selectedLink = null },
+                                label = { Text(relationshipType, maxLines = 1) }
+                            )
+                        }
                     }
                 }
                 OutlinedTextField(
@@ -458,7 +605,12 @@ internal fun RelationshipMapCard(
                 }
             }
             if (people.isEmpty()) {
-                Text("Add people in People & cross-chat identity first. Your own identity is excluded from this map.")
+                if (loadError != null) {
+                    Text(loadError!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = { scope.launch { refresh() } }) { Text("Try again") }
+                } else {
+                    Text("Add people in People first. Your own identity is excluded from this map.", style = MaterialTheme.typography.bodySmall)
+                }
             } else {
                 AnimatedVisibility(
                     visible = searchQuery.isNotBlank() && matchingPeople.isEmpty(),
@@ -840,6 +992,106 @@ internal fun RelationshipMapCard(
 }
 
 @Composable
+private fun RelationshipSuggestionReviewPanel(
+    suggestions: List<RelationshipSuggestionWithPeople>,
+    evidence: Map<String, List<RelationshipSuggestionEvidencePreview>>,
+    expandedSuggestionId: String?,
+    busySuggestionId: String?,
+    onToggleEvidence: (String) -> Unit,
+    onConfirm: (String) -> Unit,
+    onDismiss: (String) -> Unit,
+    onNotNow: (String) -> Unit
+) {
+    if (suggestions.isEmpty()) return
+    ElevatedCard(modifier = Modifier.fillMaxWidth().animateContentSize()) {
+        Column(
+            Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text("Possible connections", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "PhoenixOS noticed these possibilities in linked messages. They are suggestions, not confirmed relationships, and will not appear on the map unless you approve them.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            suggestions.forEach { item ->
+                val suggestion = item.suggestion
+                val id = suggestion.suggestionId
+                val busy = busySuggestionId != null
+                Surface(
+                    modifier = Modifier.fillMaxWidth().animateContentSize(),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    shape = MaterialTheme.shapes.medium
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Text(
+                            item.personAName + " and " + item.personBName,
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            "Possible " + suggestion.relationshipLabel.lowercase() + " connection",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(suggestion.rationale, style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            "Based on " + item.evidenceCount + " messages written by both people. Needs your confirmation.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        TextButton(onClick = { onToggleEvidence(id) }, enabled = !busy) {
+                            Text(if (expandedSuggestionId == id) "Hide messages" else "View messages")
+                        }
+                        AnimatedVisibility(
+                            visible = expandedSuggestionId == id,
+                            enter = fadeIn() + expandVertically(),
+                            exit = fadeOut() + shrinkVertically()
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                (evidence[id] ?: emptyList()).forEach { preview ->
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        color = MaterialTheme.colorScheme.surface,
+                                        shape = MaterialTheme.shapes.small
+                                    ) {
+                                        Column(Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Text(preview.senderLabel, style = MaterialTheme.typography.labelMedium)
+                                            Text(
+                                                preview.body,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                maxLines = 4
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Button(onClick = { onConfirm(id) }, enabled = !busy, modifier = Modifier.weight(1f)) {
+                                Text(if (busySuggestionId == id) "Saving…" else "Confirm")
+                            }
+                            OutlinedButton(onClick = { onDismiss(id) }, enabled = !busy, modifier = Modifier.weight(1f)) {
+                                Text("Not correct")
+                            }
+                        }
+                        TextButton(onClick = { onNotNow(id) }, enabled = !busy) {
+                            Text("Not now")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun RelationshipNetwork(
     people: List<ContactIdentity>,
     links: List<RelationshipLink>,
@@ -910,12 +1162,12 @@ private fun RelationshipNetwork(
             val orbitUnit = min(size.width, size.height)
             drawPath(
                 relationshipHexagonPath(center, orbitUnit * 0.27f),
-                primary.copy(alpha = 0.14f),
+                primary.copy(alpha = 0.10f),
                 style = Stroke(width = 1.dp.toPx())
             )
             drawPath(
                 relationshipHexagonPath(center, orbitUnit * 0.40f),
-                secondary.copy(alpha = 0.12f),
+                secondary.copy(alpha = 0.09f),
                 style = Stroke(width = 1.dp.toPx())
             )
             links.forEach { link ->
@@ -923,18 +1175,43 @@ private fun RelationshipNetwork(
                 val b = nodes.firstOrNull { it.person.contactId == link.personBId }
                 if (a != null && b != null) {
                     val chosen = selectedLink?.let { it.personAId == link.personAId && it.personBId == link.personBId } == true
-                    drawLine(tertiary, a.point, b.point, strokeWidth = if (chosen) 6.dp.toPx() else 3.dp.toPx())
+                    drawLine(
+                        surface.copy(alpha = 0.82f),
+                        a.point,
+                        b.point,
+                        strokeWidth = if (chosen) 8.dp.toPx() else 5.dp.toPx()
+                    )
+                    drawLine(
+                        if (chosen) primary else tertiary,
+                        a.point,
+                        b.point,
+                        strokeWidth = if (chosen) 4.dp.toPx() else 2.2.dp.toPx()
+                    )
                 }
             }
             nodes.forEach { node ->
                 val chosen = node.person.contactId == selectedId
                 val outerRadius = nodeRadius * (if (chosen) selectedNodeScale else 1f) + if (chosen) 4.dp.toPx() else 0f
+                if (chosen) {
+                    drawCircle(primary.copy(alpha = 0.16f), radius = outerRadius + 7.dp.toPx(), center = node.point)
+                }
                 drawPath(relationshipHexagonPath(node.point, outerRadius), if (chosen) primary else secondary)
                 drawPath(relationshipHexagonPath(node.point, outerRadius - 3.dp.toPx()), surface)
-                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = textColor.toArgb(); textAlign = Paint.Align.CENTER; textSize = 10.dp.toPx(); isFakeBoldText = chosen
+                val initials = relationshipMapInitials(node.person.displayName)
+                val initialsPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = textColor.toArgb()
+                    textAlign = Paint.Align.CENTER
+                    textSize = 10.dp.toPx()
+                    isFakeBoldText = true
                 }
-                drawContext.canvas.nativeCanvas.drawText(node.person.displayName.take(11), node.point.x, node.point.y + nodeRadius + 14.dp.toPx(), paint)
+                drawContext.canvas.nativeCanvas.drawText(initials, node.point.x, node.point.y + 3.5.dp.toPx(), initialsPaint)
+                val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = textColor.toArgb()
+                    textAlign = Paint.Align.CENTER
+                    textSize = 10.dp.toPx()
+                    isFakeBoldText = chosen
+                }
+                drawContext.canvas.nativeCanvas.drawText(node.person.displayName.take(13), node.point.x, node.point.y + nodeRadius + 14.dp.toPx(), labelPaint)
             }
             drawPath(relationshipHexagonPath(center, nodeRadius * 1.22f), primary)
             val youPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -954,6 +1231,28 @@ private fun distanceToSegment(point: Offset, start: Offset, end: Offset): Float 
     val closest = Offset(start.x + projection * dx, start.y + projection * dy)
     return (point - closest).getDistance()
 }
+@Composable
+private fun NetworkStat(value: String, label: String, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = MaterialTheme.shapes.medium
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(value, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun NetworkLegendItem(color: androidx.compose.ui.graphics.Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Surface(Modifier.size(8.dp), color = color, shape = MaterialTheme.shapes.small) {}
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
 @Composable
 private fun LegendDot(color: androidx.compose.ui.graphics.Color, label: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {

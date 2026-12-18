@@ -1,0 +1,128 @@
+package app.socialos.intelligence
+
+import app.socialos.data.PersonInsight
+import app.socialos.data.PersonInsightEvidence
+import java.util.Locale
+
+/**
+ * Conservatively associates a new machine observation with an existing claim only
+ * when the category and subject overlap and the new wording explicitly signals a
+ * temporal/polarity change. Unrelated preferences and plans remain independent.
+ */
+internal object LongitudinalPersonInsightPolicy {
+    data class ReconciledDraft(
+        val draft: LocalPersonInsightAnalyzer.Draft,
+        val isLongitudinalUpdate: Boolean
+    )
+
+    private val trackedCategories = setOf(
+        "preference",
+        "communication preference",
+        "plan or commitment",
+        "milestone"
+    )
+
+    private val stopWords = setOf(
+        "a", "an", "and", "are", "as", "at", "be", "been", "being", "but",
+        "by", "for", "from", "has", "have", "had", "he", "her", "hers",
+        "him", "his", "i", "in", "into", "is", "it", "its", "me", "my",
+        "of", "on", "or", "our", "ours", "she", "that", "the", "their",
+        "theirs", "them", "they", "this", "to", "was", "we", "were",
+        "with", "you", "your", "yours", "person", "prefers", "prefer",
+        "preference", "likes", "like", "enjoys", "enjoy", "wants", "want",
+        "plans", "plan", "planning", "will", "would", "going", "go", "goes",
+        "used", "now", "currently", "previously", "before", "after",
+        "anymore", "longer", "morning", "afternoon", "evening", "night", "daily", "weekly", "no", "not", "never", "does", "doesnt",
+        "dont", "didnt", "isnt", "wasnt", "cant", "cannot", "wont"
+    )
+
+    private val changePhrases = listOf(
+        "no longer", "not anymore", "anymore", "used to", "instead",
+        "rather than", "changed", "change of", "stopped", "started",
+        "cancelled", "canceled", "postponed", "rescheduled", "switched",
+        "now", "currently", "previously", "no longer", "decided to",
+        "changed their mind", "different plan"
+    )
+
+    private val polarityTerms = setOf(
+        "no", "not", "never", "doesnt", "dont", "didnt", "isnt",
+        "wasnt", "cant", "cannot", "wont", "dislike", "avoid", "stopped"
+    )
+
+    fun reconcile(
+        drafts: List<LocalPersonInsightAnalyzer.Draft>,
+        existingInsights: List<PersonInsight>
+    ): List<ReconciledDraft> {
+        val claimedExistingIds = mutableSetOf<String>()
+        val active = existingInsights.filter {
+            it.status == "active" && it.category.lowercase(Locale.ROOT) in trackedCategories
+        }
+        return drafts.map { draft ->
+            val candidate = draft.insight
+            val match = active.asSequence()
+                .filter { it.contactId == candidate.contactId && it.category.equals(candidate.category, ignoreCase = true) }
+                .filter { it.insightId != candidate.insightId && it.insightId !in claimedExistingIds }
+                .mapNotNull { existing ->
+                    evolutionScore(existing.statement, candidate.statement)?.let { score -> existing to score }
+                }
+                .sortedWith(
+                    compareByDescending<Pair<PersonInsight, Float>> { it.second }
+                        .thenByDescending { it.first.updatedAt }
+                )
+                .firstOrNull()
+                ?.first
+
+            if (match == null) {
+                ReconciledDraft(draft, false)
+            } else {
+                claimedExistingIds += match.insightId
+                val mapped = draft.copy(
+                    insight = candidate.copy(insightId = match.insightId),
+                    evidence = draft.evidence.map { it.copy(insightId = match.insightId) }
+                )
+                ReconciledDraft(mapped, true)
+            }
+        }
+    }
+
+    private fun evolutionScore(previous: String, current: String): Float? {
+        val oldText = normalize(previous)
+        val newText = normalize(current)
+        if (oldText.isBlank() || newText.isBlank() || oldText == newText) return null
+
+        val oldTerms = subjectTerms(oldText)
+        val newTerms = subjectTerms(newText)
+        if (oldTerms.isEmpty() || newTerms.isEmpty()) return null
+        val shared = oldTerms intersect newTerms
+        if (shared.isEmpty()) return null
+        val overlap = shared.size.toFloat() / minOf(oldTerms.size, newTerms.size).toFloat()
+        if (overlap < 0.34f) return null
+
+        val polarityChanged = polarity(oldText) != polarity(newText) &&
+            (polarity(oldText).isNotEmpty() || polarity(newText).isNotEmpty())
+        val explicitTemporalChange = changePhrases.any { phrase ->
+            newText.contains(phrase) && !oldText.contains(phrase)
+        }
+        if (!polarityChanged && !explicitTemporalChange) return null
+        return overlap + if (polarityChanged) 0.25f else 0f
+    }
+
+    private fun normalize(value: String): String = value
+        .lowercase(Locale.ROOT)
+        .replace("doesn't", "does not")
+        .replace("don't", "do not")
+        .replace("didn't", "did not")
+        .replace("isn't", "is not")
+        .replace("wasn't", "was not")
+        .replace("can't", "cannot")
+        .replace("won't", "will not")
+        .replace(Regex("[^\\p{L}\\p{M}\\p{N}]+"), " ")
+        .trim()
+        .replace(Regex("\\s+"), " ")
+
+    private fun subjectTerms(value: String): Set<String> =
+        value.split(' ').filter { it.length > 1 && it !in stopWords }.toSet()
+
+    private fun polarity(value: String): Set<String> =
+        value.split(' ').filter { it in polarityTerms }.toSet()
+}

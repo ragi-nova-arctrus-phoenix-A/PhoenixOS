@@ -141,6 +141,8 @@ internal fun LocalAiHomeScreen(
     var chatInput by rememberSaveable { mutableStateOf("") }
     var chatContextRevision by remember { mutableIntStateOf(-1) }
     var chatSending by remember { mutableStateOf(false) }
+    var chatResetting by remember { mutableStateOf(false) }
+    var chatActionStatus by remember { mutableStateOf("") }
     var chatGenerationJob by remember { mutableStateOf<Job?>(null) }
     var loadedChatSessionId by remember { mutableStateOf<String?>(null) }
     var autoBriefedSessionId by remember { mutableStateOf<String?>(null) }
@@ -202,6 +204,7 @@ internal fun LocalAiHomeScreen(
         chatGenerationJob?.cancel()
         chatGenerationJob = null
         chatSending = false
+        chatActionStatus = ""
         loadedChatSessionId = null
         chatMessages = emptyList()
         chatContextRevision = -1
@@ -1270,20 +1273,44 @@ internal fun LocalAiHomeScreen(
                         }
                     }
                     OutlinedTextField(value = chatInput, onValueChange = { chatInput = it.take(2_000) }, modifier = Modifier.fillMaxWidth(), label = { Text("Message PhoenixOS") }, placeholder = { Text("Ask anything…") }, minLines = 1, maxLines = 3, enabled = localModelState.ready && !localModelState.generating && !chatSending && !workspaceLoading && !preparing && loadedChatSessionId == chatSessionId)
+                    if (chatActionStatus.isNotBlank()) {
+                        Text(chatActionStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = {
-                            chatGenerationJob?.cancel()
-                            chatGenerationJob = null
-                            chatMessages = emptyList()
-                            chatContextRevision = -1
-                            chatInput = ""
-                            scope.launch {
-                                DatabaseAccess.scope.withAccess {
-                                    LocalDatabase.get(context).archiveDao().clearLocalAiChatTurns(chatSessionId)
+                        TextButton(
+                            onClick = {
+                                if (chatResetting || localModelState.generating || chatSending) return@TextButton
+                                val sessionIdForReset = chatSessionId
+                                chatResetting = true
+                                chatActionStatus = ""
+                                scope.launch {
+                                    try {
+                                        // Reset the in-memory runtime first. If that fails, the saved
+                                        // conversation remains untouched and can still be restored.
+                                        localModelRuntime.resetConversation()
+                                        DatabaseAccess.scope.withAccess {
+                                            LocalDatabase.get(context).archiveDao().clearLocalAiChatTurns(sessionIdForReset)
+                                        }
+                                        if (loadedChatSessionId == sessionIdForReset) {
+                                            chatGenerationJob = null
+                                            chatMessages = emptyList()
+                                            chatContextRevision = -1
+                                            chatInput = ""
+                                        }
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (error: Exception) {
+                                        if (loadedChatSessionId == sessionIdForReset) {
+                                            chatActionStatus = error.message
+                                                ?: "Couldn't start a new chat. Your saved conversation has been kept."
+                                        }
+                                    } finally {
+                                        chatResetting = false
+                                    }
                                 }
-                                localModelRuntime.resetConversation()
-                            }
-                        }, enabled = chatMessages.isNotEmpty() && !localModelState.generating && !chatSending) { Text("New chat") }
+                            },
+                            enabled = chatMessages.isNotEmpty() && !localModelState.generating && !chatSending && !chatResetting
+                        ) { Text(if (chatResetting) "Resetting…" else "New chat") }
                         Spacer(Modifier.weight(1f))
                         Button(onClick = {
                             val bundle = contextBundle ?: LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)

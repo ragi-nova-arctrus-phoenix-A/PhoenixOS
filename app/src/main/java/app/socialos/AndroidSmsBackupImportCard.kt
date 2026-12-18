@@ -49,7 +49,7 @@ import java.security.MessageDigest
 import java.util.UUID
 
 @Composable
-internal fun AndroidSmsBackupImportCard() {
+internal fun AndroidSmsBackupImportCard(onImportComplete: (String) -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
@@ -79,7 +79,11 @@ internal fun AndroidSmsBackupImportCard() {
                     name to AndroidSmsBackupParser.parse(xml)
                 }
                 val saved = saveAndroidSmsBackup(context, parsedData.first, parsedData.second)
-                status = "Imported ${saved.first} new SMS message(s) across ${saved.second} contact thread(s). ${parsedData.second.ignoredRecordCount} unsupported or incomplete record(s) were skipped. Messages remain local."
+                status = "Imported ${saved.insertedMessages} new SMS message(s) across ${saved.importedThreads} contact thread(s). ${parsedData.second.ignoredRecordCount} unsupported or incomplete record(s) were skipped. Messages remain local."
+                saved.conversationKeys.forEach(onImportComplete)
+                if (saved.conversationKeys.isNotEmpty()) {
+                    status += " Local People analysis scheduled for conversations with existing confirmed links."
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -143,11 +147,13 @@ internal fun AndroidSmsBackupImportCard() {
     }
 }
 
+private data class SmsImportSaveResult(val insertedMessages: Int, val importedThreads: Int, val conversationKeys: List<String>)
+
 private suspend fun saveAndroidSmsBackup(
     context: Context,
     sourceName: String,
     parsed: AndroidSmsBackupParseResult
-): Pair<Int, Int> {
+): SmsImportSaveResult {
     val grouped = parsed.messages.groupBy { AndroidSmsBackupParser.normalizedAddress(it.address) }
     return DatabaseAccess.scope.withAccess {
         val db = LocalDatabase.get(context)
@@ -155,6 +161,7 @@ private suspend fun saveAndroidSmsBackup(
         val messageDao = db.messageDao()
         var insertedTotal = 0
         var importedThreads = 0
+        val importedConversationKeys = mutableListOf<String>()
         db.withTransaction {
             grouped.forEach { (normalisedAddress, messages) ->
                 val address = messages.first().address
@@ -214,9 +221,10 @@ private suspend fun saveAndroidSmsBackup(
                     }
                 )
                 importedThreads++
+                importedConversationKeys += conversationKey
             }
         }
-        insertedTotal to importedThreads
+        SmsImportSaveResult(insertedTotal, importedThreads, importedConversationKeys)
     }
 }
 

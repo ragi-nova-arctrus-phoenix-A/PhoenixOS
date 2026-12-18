@@ -85,6 +85,30 @@ object LocalPersonInsightAnalyzer {
         return Accumulator(contactId, now)
     }
 
+    /**
+     * Combines repeated model claims emitted from separate bounded archive batches.
+     * Claim identity is stable per normalized category + statement, so distinct
+     * preferences or milestones cannot overwrite one another. Evidence stays bounded.
+     */
+    internal fun mergeModelDrafts(previous: Draft?, incoming: Draft): Draft {
+        if (previous == null) return incoming
+        require(previous.insight.insightId == incoming.insight.insightId) {
+            "Only drafts for the same normalized claim can be merged."
+        }
+        val mergedEvidence = (previous.evidence + incoming.evidence)
+            .distinctBy { it.messageId }
+            .sortedWith(compareBy<PersonInsightEvidence> { it.observedAt }.thenBy { it.messageId })
+            .takeLast(MAX_EVIDENCE_PER_INSIGHT)
+        return incoming.copy(
+            insight = incoming.insight.copy(
+                createdAt = minOf(previous.insight.createdAt, incoming.insight.createdAt),
+                updatedAt = maxOf(previous.insight.updatedAt, incoming.insight.updatedAt),
+                lastObservedAt = maxOf(previous.insight.lastObservedAt, incoming.insight.lastObservedAt)
+            ),
+            evidence = mergedEvidence
+        )
+    }
+
 
     fun analyse(contactId: String, messages: List<SocialMessage>, now: Long): List<Draft> {
         require(contactId.isNotBlank())
@@ -185,7 +209,13 @@ object LocalPersonInsightAnalyzer {
                 .mapNotNull { allowed[it] }
                 .sortedWith(compareBy<SocialMessage> { it.receivedAt }.thenBy { it.id })
             if (supportingMessages.size < 3) return@forEach
-            val insightId = stableId(contactId, "model|$category")
+            // Keep separate claims in the same category instead of collapsing every
+            // preference (or milestone) for this person into one mutable slot.
+            val claimKey = statement.lowercase(Locale.ROOT)
+                .replace(Regex("[^\\p{L}\\p{M}\\p{N}]+"), " ")
+                .trim()
+                .replace(Regex("\\s+"), " ")
+            val insightId = stableId(contactId, "model|$category|$claimKey")
             val evidence = supportingMessages.takeLast(MAX_EVIDENCE_PER_INSIGHT).map { message ->
                 PersonInsightEvidence(insightId, message.id, message.conversationKey, message.receivedAt)
             }
