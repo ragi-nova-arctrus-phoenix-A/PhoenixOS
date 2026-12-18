@@ -36,6 +36,7 @@ import app.socialos.data.PersonInsightReviewPolicy
 import app.socialos.data.SocialMessage
 import app.socialos.data.InsightHistoryMessagePreview
 import app.socialos.intelligence.LocalPersonInsightAnalyzer
+import app.socialos.intelligence.LongitudinalPersonInsightPolicy
 import app.socialos.intelligence.LocalModelPromptBuilder
 import app.socialos.intelligence.LocalModelRuntimeAdapter
 import app.socialos.intelligence.CommunicationPatternAnalyzer
