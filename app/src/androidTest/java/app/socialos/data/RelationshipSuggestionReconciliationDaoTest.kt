@@ -54,6 +54,18 @@ class RelationshipSuggestionReconciliationDaoTest {
                 assertTrue(firstId > 0L)
                 assertTrue(secondId > 0L)
                 mappingSnapshot = archive.linkedParticipants()
+                archive.saveRelationshipAnalysisState(
+                    RelationshipAnalysisState("__phoenix_relationship_pair_scan_all__", 1L, 35L)
+                )
+                assertEquals(1L, archive.relationshipAnalysisCursor("__phoenix_relationship_pair_scan_all__"))
+                archive.createContact(ContactIdentity("person-c", "Taylor", 1L, 1L))
+                archive.upsertConversation("chat-c", "Telegram", "Taylor chat", 1L, 1L)
+                archive.saveAliases(listOf(ParticipantAlias("chat-c", "Taylor", false, 1L)))
+                archive.confirmParticipantContactLink(ParticipantContactLink("chat-c", "Taylor", "person-c", 1L))
+                mappingSnapshot = archive.linkedParticipants()
+                assertEquals(null, archive.relationshipAnalysisCursor("__phoenix_relationship_pair_scan_all__"))
+                assertEquals(setOf(firstId, secondId), archive.oldestRelationshipMessagesForPeople(listOf("person-a", "person-b"), 8).map { it.id }.toSet())
+                assertEquals(setOf(firstId, secondId), archive.recentRelationshipMessagesForPeople(listOf("person-a", "person-b"), 8).map { it.id }.toSet())
                 evidence = listOf(
                     RelationshipSuggestionEvidence(suggestionId, firstId, "chat-a", "person-a", "Alex", 10L),
                     RelationshipSuggestionEvidence(suggestionId, secondId, "chat-b", "person-b", "Sam", 20L)
