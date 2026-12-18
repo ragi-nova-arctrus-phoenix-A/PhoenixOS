@@ -374,6 +374,7 @@ class ContactImportSourcesDaoTest {
             }
             assertEquals("Prefers coffee", pending.statement)
             assertEquals("No longer prefers coffee", pending.pendingStatement)
+            assertEquals(3L, pending.pendingObservedAt)
             assertEquals(3, pending.pendingEvidenceCount)
 
             assertTrue(DatabaseAccess.scope.withAccess {
