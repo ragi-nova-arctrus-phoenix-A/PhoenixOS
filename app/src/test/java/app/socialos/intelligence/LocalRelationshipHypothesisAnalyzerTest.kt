@@ -66,6 +66,20 @@ class LocalRelationshipHypothesisAnalyzerTest {
         assertEquals(setOf(21L, 22L), candidates.single().evidence.map { it.id }.toSet())
     }
 
+    @Test fun sameSenderLabelInDifferentChatsKeepsItsOwnPersonMapping() {
+        val sameLabelPeople = listOf(
+            LinkedParticipant("private-a", "Alex chat", "Chris", "person-a", "Alex", 1L),
+            LinkedParticipant("private-b", "Sam chat", "Chris", "person-b", "Sam", 1L)
+        )
+        val messages = listOf(
+            SocialMessage(31L, "test", "Chris", "I have worked with Sam for years.", 3100L, "private-a", false),
+            SocialMessage(32L, "test", "Chris", "Alex and I are still working together.", 3200L, "private-b", false)
+        )
+        val response = "PERSON_A_ID=person-a | PERSON_B_ID=person-b | LABEL=Work colleagues | WHY=Both separately describe working together, though no other relationship is established. | MESSAGE_IDS=31,32"
+        val candidates = LocalRelationshipHypothesisAnalyzer.parseCandidates(response, messages, sameLabelPeople)
+        assertEquals(1, candidates.size)
+    }
+
     @Test fun rejectsGroupCoPresenceOrEvidenceWrittenOnlyByOnePerson() {
         val messages = listOf(
             message(10, "Alex", "Sam is in this group chat."),
