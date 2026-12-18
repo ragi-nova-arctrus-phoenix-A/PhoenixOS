@@ -653,7 +653,7 @@ internal fun LocalAiHomeScreen(
                         )
                         LocalAiSetupStepRow(
                             title = "2. Load your local AI model",
-                            detail = "Import a compatible .litertlm file from Settings.",
+                            detail = "Import a compatible .litertlm or .gguf model from Settings.",
                             complete = localModelState.ready,
                             actionLabel = "Set up",
                             onClick = { onNavigate("Settings") }
