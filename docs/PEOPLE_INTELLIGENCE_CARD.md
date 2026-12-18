@@ -84,3 +84,14 @@ This document is a product and implementation contract. The existing profile scr
 - Message volume, shared group membership, reply speed, silence, graph position, a single ambiguous mention, and model confidence alone are not sufficient evidence.
 - The assistant must offer alternative explanations when evidence is ambiguous and must be willing to say that no reliable connection can be established.
 - Keep review simple: **Confirm**, **Not correct**, and **Not now**. Detailed evidence remains available under **More details**.
+
+
+## Local relationship-suggestion storage contract
+
+- Store AI-proposed links in a dedicated pending-suggestion table, never in the confirmed relationship table.
+- Each suggestion references two existing user-linked people and at least two distinct archived message IDs, with the source conversation and observed timestamp retained for each evidence item.
+- Candidate storage rejects self-links, blank labels or explanations, non-positive message IDs, duplicate evidence IDs, missing people, and missing source messages.
+- Deleting a linked person or an archived evidence message cascades to its related suggestion records/evidence. A suggestion whose evidence is no longer available cannot be confirmed.
+- Confirming is a single database transaction: re-check pending state, people, evidence and existing confirmed links; then create the confirmed link and mark the suggestion confirmed. Repeated or concurrent confirmation must not create duplicate links.
+- Dismissing changes only the suggestion review state. It never creates or edits a confirmed relationship.
+- The candidate-generation pipeline and plain-language review controls remain separate implementation tasks; the presence of these tables does not imply that suggestions are currently being generated or displayed.
