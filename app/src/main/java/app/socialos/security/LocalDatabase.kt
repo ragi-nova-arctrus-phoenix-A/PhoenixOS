@@ -55,7 +55,6 @@ import net.sqlcipher.database.SupportFactory
         RelationshipSuggestion::class,
         RelationshipSuggestionEvidence::class,
         RelationshipAnalysisState::class,
-        RelationshipAnalysisState::class,
         PersonInsight::class,
         PersonInsightEvidence::class,
         PendingPersonInsightUpdate::class,
