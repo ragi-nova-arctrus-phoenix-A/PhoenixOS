@@ -473,6 +473,7 @@ internal fun RelationshipMapCard(
                                     "This suggestion is no longer available to confirm. The map was not changed."
                                 }
                                 deferredSuggestionIds = deferredSuggestionIds - suggestionId
+                                suggestionEvidence = suggestionEvidence - suggestionId
                                 expandedSuggestionId = null
                                 refresh()
                             } catch (cancelled: CancellationException) {
@@ -497,6 +498,7 @@ internal fun RelationshipMapCard(
                                 } else {
                                     "This suggestion is no longer available."
                                 }
+                                suggestionEvidence = suggestionEvidence - suggestionId
                                 expandedSuggestionId = null
                                 refresh()
                             } catch (cancelled: CancellationException) {
