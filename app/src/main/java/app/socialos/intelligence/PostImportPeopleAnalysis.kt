@@ -173,6 +173,28 @@ private suspend fun analyseRelationshipSuggestionsAfterImport(
  * window, reducing permanent blind spots in long conversations. Four pairs are
  * processed per import; identity-guarded cursors resume pair and window progress.
  */
+/**
+ * Resolve a lexicographically ordered pair by its linear cursor without
+ * materialising the O(n²) pair list on memory-constrained Android devices.
+ */
+internal fun relationshipPairAt(personIds: List<String>, pairIndex: Long): Pair<String, String>? {
+    val size = personIds.size.toLong()
+    if (size < 2L || pairIndex < 0L || pairIndex >= size * (size - 1L) / 2L) return null
+
+    fun pairsBefore(firstIndex: Long): Long =
+        firstIndex * (2L * size - firstIndex - 1L) / 2L
+
+    var low = 0L
+    var high = size - 2L
+    while (low < high) {
+        val middle = (low + high + 1L) / 2L
+        if (pairsBefore(middle) <= pairIndex) low = middle else high = middle - 1L
+    }
+    val secondIndex = low + 1L + (pairIndex - pairsBefore(low))
+    if (secondIndex >= size) return null
+    return personIds[low.toInt()] to personIds[secondIndex.toInt()]
+}
+
 private suspend fun analyseRelationshipPairsAcrossArchive(
     runtime: LocalModelRuntimeAdapter,
     linkedPeople: List<app.socialos.data.LinkedParticipant>,
@@ -180,28 +202,22 @@ private suspend fun analyseRelationshipPairsAcrossArchive(
 ): Int {
     val personIds = linkedPeople.map { it.contactId }.distinct().sorted()
     if (!runtime.state.value.ready || personIds.size < 2) return 0
-    val pairs = buildList {
-        for (first in 0 until personIds.lastIndex) {
-            for (second in first + 1 until personIds.size) {
-                add(personIds[first] to personIds[second])
-            }
-        }
-    }
+    val pairCount = personIds.size.toLong() * (personIds.size.toLong() - 1L) / 2L
     val cursorKey = "__phoenix_relationship_pair_scan_all__"
     val windowCursorKey = "__phoenix_relationship_pair_window_all__"
     var pairIndex = DatabaseAccess.scope.withAccess {
-        (dao().relationshipAnalysisCursor(cursorKey) ?: 0L).toInt().coerceAtLeast(0)
+        (dao().relationshipAnalysisCursor(cursorKey) ?: 0L).coerceAtLeast(0L)
     }
     val rollingWindowOffset = DatabaseAccess.scope.withAccess {
         dao().relationshipAnalysisCursor(windowCursorKey) ?: 0L
     }.coerceAtLeast(0L)
     // Cycle back to the first pair after a complete pass. This ensures pairs
     // checked before a later import are eventually revisited with newer messages.
-    if (pairIndex >= pairs.size) pairIndex = 0
+    if (pairIndex >= pairCount) pairIndex = 0L
     var saved = 0
-    val endIndex = minOf(pairIndex + 4, pairs.size)
+    val endIndex = minOf(pairIndex + 4L, pairCount)
     while (pairIndex < endIndex) {
-        val (personAId, personBId) = pairs[pairIndex]
+        val (personAId, personBId) = relationshipPairAt(personIds, pairIndex) ?: return saved
         val contactIds = listOf(personAId, personBId)
         val messageCount = DatabaseAccess.scope.withAccess {
             dao().countRelationshipMessagesForPeople(contactIds)
@@ -274,7 +290,7 @@ private suspend fun analyseRelationshipPairsAcrossArchive(
         pairIndex++
         val checkpointSaved = DatabaseAccess.scope.withAccess {
             dao().saveRelationshipAnalysisStateIfMappingsUnchanged(
-                RelationshipAnalysisState(cursorKey, pairIndex.toLong(), System.currentTimeMillis()),
+                RelationshipAnalysisState(cursorKey, pairIndex, System.currentTimeMillis()),
                 linkedPeople
             )
         }
