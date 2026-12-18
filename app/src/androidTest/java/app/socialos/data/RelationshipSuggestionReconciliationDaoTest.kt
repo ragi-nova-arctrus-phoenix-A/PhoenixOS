@@ -57,15 +57,22 @@ class RelationshipSuggestionReconciliationDaoTest {
                 archive.saveRelationshipAnalysisState(
                     RelationshipAnalysisState("__phoenix_relationship_pair_scan_all__", 1L, 35L)
                 )
+                archive.saveRelationshipAnalysisState(
+                    RelationshipAnalysisState("__phoenix_relationship_pair_window_all__", 24L, 35L)
+                )
                 assertTrue(archive.relationshipAnalysisCursor("__phoenix_relationship_pair_scan_all__") == 1L)
+                assertTrue(archive.relationshipAnalysisCursor("__phoenix_relationship_pair_window_all__") == 24L)
                 archive.createContact(ContactIdentity("person-c", "Taylor", 1L, 1L))
                 archive.upsertConversation("chat-c", "Telegram", "Taylor chat", 1L, 1L)
                 archive.saveAliases(listOf(ParticipantAlias("chat-c", "Taylor", false, 1L)))
                 archive.confirmParticipantContactLink(ParticipantContactLink("chat-c", "Taylor", "person-c", 1L))
                 mappingSnapshot = archive.linkedParticipants()
                 assertTrue(archive.relationshipAnalysisCursor("__phoenix_relationship_pair_scan_all__") == null)
+                assertTrue(archive.relationshipAnalysisCursor("__phoenix_relationship_pair_window_all__") == null)
                 assertEquals(setOf(firstId, secondId), archive.oldestRelationshipMessagesForPeople(listOf("person-a", "person-b"), 8).map { it.id }.toSet())
                 assertEquals(setOf(firstId, secondId), archive.recentRelationshipMessagesForPeople(listOf("person-a", "person-b"), 8).map { it.id }.toSet())
+                assertEquals(2, archive.countRelationshipMessagesForPeople(listOf("person-a", "person-b")))
+                assertEquals(setOf(firstId, secondId), archive.relationshipMessageWindowForPeople(listOf("person-a", "person-b"), 8, 0).map { it.id }.toSet())
                 evidence = listOf(
                     RelationshipSuggestionEvidence(suggestionId, firstId, "chat-a", "person-a", "Alex", 10L),
                     RelationshipSuggestionEvidence(suggestionId, secondId, "chat-b", "person-b", "Sam", 20L)
