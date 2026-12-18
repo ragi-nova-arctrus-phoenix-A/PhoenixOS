@@ -93,6 +93,52 @@ class LocalModelMemoryPolicyTest {
     }
 
     @Test
+    fun ggufInferenceReserveDoesNotRequireAllocatingTheResidentModelAgain() {
+        val boundary = GgufInferenceMemoryPolicy.evaluate(
+            availableBytes = GgufInferenceMemoryPolicy.MINIMUM_FREE_BYTES,
+            lowMemory = false,
+            totalMemoryBytes = 4L * 1024L * 1024L * 1024L
+        )
+        val below = GgufInferenceMemoryPolicy.evaluate(
+            availableBytes = GgufInferenceMemoryPolicy.MINIMUM_FREE_BYTES - 1L,
+            lowMemory = false,
+            totalMemoryBytes = 4L * 1024L * 1024L * 1024L
+        )
+
+        assertTrue(boundary.accepted)
+        assertFalse(below.accepted)
+        assertEquals(GgufInferenceMemoryPolicy.MINIMUM_FREE_BYTES, boundary.requiredBytes)
+    }
+
+    @Test
+    fun ggufInferenceReserveScalesForHigherRamAndRejectsLowMemoryState() {
+        val higherRam = GgufInferenceMemoryPolicy.evaluate(
+            availableBytes = Long.MAX_VALUE,
+            lowMemory = false,
+            totalMemoryBytes = 12L * 1024L * 1024L * 1024L
+        )
+        val lowMemory = GgufInferenceMemoryPolicy.evaluate(
+            availableBytes = Long.MAX_VALUE,
+            lowMemory = true,
+            totalMemoryBytes = 4L * 1024L * 1024L * 1024L
+        )
+
+        assertTrue(higherRam.accepted)
+        assertTrue(higherRam.requiredBytes > GgufInferenceMemoryPolicy.MINIMUM_FREE_BYTES)
+        assertFalse(lowMemory.accepted)
+    }
+
+    @Test
+    fun ggufInferenceReserveRejectsNegativeMemoryInputs() {
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            GgufInferenceMemoryPolicy.evaluate(-1L, false, 4L)
+        }
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            GgufInferenceMemoryPolicy.evaluate(1L, false, -1L)
+        }
+    }
+
+    @Test
     fun rejectsInvalidSizes() {
         try {
             LocalModelMemoryPolicy.evaluate(0L, 1024L, false)
