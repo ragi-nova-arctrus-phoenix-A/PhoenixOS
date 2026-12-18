@@ -802,3 +802,7 @@ The four requested implementation areas have been consolidated on the active PR 
 
 - [~] Keep core settings visible (local model, storage maintenance, People context and appearance) while placing optional offline speech setup and detailed platform capability/limitation listings behind clear expand controls. State is screen-local and does not alter installed models, permissions or connector settings when sections are collapsed. Compose compilation and navigation tests remain pending.
 - [ ] Continue reducing technical language in Local AI, import and communication-profile screens without hiding important privacy, storage, or model readiness warnings.
+
+## Optional speech model operation stability
+
+- [~] Guarantee the offline speech model import, enable/disable, and remove actions always clear their busy state in a `finally` block. Cancellation is rethrown rather than converted into an ordinary failure; unexpected exceptions produce a plain-language status. Runtime/device tests remain pending.
