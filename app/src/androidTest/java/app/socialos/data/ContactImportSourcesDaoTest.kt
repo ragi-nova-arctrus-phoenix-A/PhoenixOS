@@ -305,4 +305,91 @@ class ContactImportSourcesDaoTest {
     }
 
 
+
+    @Test
+    fun promptContextIncludesOnlyLivePendingUpdateEvidenceAndHidesKeptProposals() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val databaseName = "prompt-pending-insight-${UUID.randomUUID()}.db"
+        var openedDatabase: app.socialos.security.SocialDatabase? = null
+        try {
+            val db = DatabaseAccess.scope.withAccess {
+                LocalDatabase.get(context, databaseName).also {
+                    openedDatabase = it
+                    it.openHelper.writableDatabase
+                }
+            }
+            val archive = db.archiveDao()
+            DatabaseAccess.scope.withAccess {
+                archive.createContact(ContactIdentity("person-a", "Asha", 1L, 1L))
+                val messageIds = (1..3).map { index ->
+                    db.messageDao().insert(
+                        SocialMessage(
+                            platform = "WhatsApp",
+                            sender = "Asha",
+                            body = "Coffee preference context message $index",
+                            receivedAt = index.toLong(),
+                            conversationKey = "prompt-context-chat"
+                        )
+                    )
+                }
+                archive.savePersonInsight(
+                    PersonInsight(
+                        insightId = "coffee-preference",
+                        contactId = "person-a",
+                        category = "Preference",
+                        statement = "Prefers coffee",
+                        confidence = 0.9f,
+                        origin = "user_confirmed",
+                        status = "active",
+                        createdAt = 1L,
+                        updatedAt = 1L,
+                        lastObservedAt = 1L
+                    )
+                )
+                archive.savePendingPersonInsightUpdate(
+                    PendingPersonInsightUpdate(
+                        insightId = "coffee-preference",
+                        proposedStatement = "No longer prefers coffee",
+                        confidence = 0.8f,
+                        fingerprint = messageIds.joinToString(","),
+                        observedAt = 3L,
+                        status = "pending"
+                    )
+                )
+                archive.savePendingPersonInsightUpdateEvidence(
+                    messageIds.map { id ->
+                        PendingPersonInsightUpdateEvidence(
+                            insightId = "coffee-preference",
+                            messageId = id,
+                            conversationKey = "prompt-context-chat",
+                            observedAt = id
+                        )
+                    }
+                )
+            }
+
+            val pending = DatabaseAccess.scope.withAccess {
+                archive.promptInsightsForContact("person-a").single()
+            }
+            assertEquals("Prefers coffee", pending.statement)
+            assertEquals("No longer prefers coffee", pending.pendingStatement)
+            assertEquals(3, pending.pendingEvidenceCount)
+
+            assertTrue(DatabaseAccess.scope.withAccess {
+                archive.keepCurrentInsight("coffee-preference")
+            })
+            val kept = DatabaseAccess.scope.withAccess {
+                archive.promptInsightsForContact("person-a").single()
+            }
+            assertEquals(null, kept.pendingStatement)
+            assertEquals(0, kept.pendingEvidenceCount)
+        } finally {
+            if (openedDatabase != null) {
+                DatabaseAccess.scope.withMaintenance { LocalDatabase.closeForMaintenance() }
+            }
+            context.deleteDatabase(databaseName)
+        }
+    }
+
+
 }
