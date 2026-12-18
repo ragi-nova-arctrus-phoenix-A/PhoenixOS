@@ -151,11 +151,15 @@ private suspend fun analyseRelationshipSuggestionsAfterImport(
             }
         }
         afterMessageId = page.maxOf { it.id }
-        DatabaseAccess.scope.withAccess {
-            dao().saveRelationshipAnalysisState(
-                RelationshipAnalysisState(globalCursorKey, afterMessageId, System.currentTimeMillis())
+        val checkpointSaved = DatabaseAccess.scope.withAccess {
+            dao().saveRelationshipAnalysisStateIfMappingsUnchanged(
+                RelationshipAnalysisState(globalCursorKey, afterMessageId, System.currentTimeMillis()),
+                linkedPeople
             )
         }
+        // A sender link changed during inference. Leave the cursor untouched so the
+        // corrected mapping can reprocess this page on the next import.
+        if (!checkpointSaved) return savedSuggestions
         if (page.size < pageSize) break
     }
     return savedSuggestions
