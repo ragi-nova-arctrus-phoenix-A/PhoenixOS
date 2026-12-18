@@ -795,3 +795,5 @@ The four requested implementation areas have been consolidated on the active PR 
 - [ ] Apply the same plain-language and progressive-disclosure pattern to the remaining People list, import, settings, and Local AI screens. Preserve the agreed Local AI-first home screen and side-menu navigation.
 - [ ] Review Compose state ownership, lifecycle cancellation, database access leases, and error messages across the app; replace fragile UI-side state and broad exception handling where safe.
 - [ ] Run compilation, unit tests, Android DAO tests, Compose UI/accessibility checks and performance tests at the planned Actions checkpoint. Verify on Lava Blaze 5G (6 GB) and Poco C75 (4 GB) before considering UI/runtime work device-ready.
+
+- [~] Make People list ordering deterministic across device locales. Extract sorting from Compose into a pure helper and cover name/link-count ordering under English and Turkish locales. Unit test added; execution remains pending.
