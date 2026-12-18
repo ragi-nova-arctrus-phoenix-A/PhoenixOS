@@ -82,7 +82,7 @@ interface ArchiveDao {
  @Query("UPDATE relationship_suggestions SET status=:status,reviewedAt=:reviewedAt WHERE suggestionId=:suggestionId AND status='pending'") suspend fun updateRelationshipSuggestionStatus(suggestionId:String,status:String,reviewedAt:Long):Int
  @Transaction
  suspend fun savePendingRelationshipSuggestion(suggestion:RelationshipSuggestion,evidence:List<RelationshipSuggestionEvidence>):Boolean {
-    if (suggestion.status != "pending" || suggestion.reviewedAt != null ||
+    if (suggestion.suggestionId.isBlank() || suggestion.status != "pending" || suggestion.reviewedAt != null ||
         !RelationshipSuggestionPolicy.isValidCandidate(suggestion.personAId,suggestion.personBId,suggestion.relationshipLabel,suggestion.rationale,evidence.map { it.messageId },evidence.map { it.authorContactId }) ||
         evidence.any { it.suggestionId != suggestion.suggestionId || it.conversationKey.isBlank() || it.authorContactId !in setOf(suggestion.personAId,suggestion.personBId) } ||
         evidence.map { it.authorContactId }.distinct().size < 2 ||
