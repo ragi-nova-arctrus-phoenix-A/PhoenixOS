@@ -1637,7 +1637,7 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
             }
             Text(
                 if (selectedFormat == app.socialos.intelligence.LocalModelFormat.GGUF) {
-                    "GGUF is loaded through the bundled llama.cpp CPU engine. Start with a small quantised model; context and batch settings are deliberately conservative for 4 GB devices."
+                    "GGUF is loaded through the bundled llama.cpp CPU engine. Start with a small quantised chat/instruct model; not every architecture or chat template is supported. Context and batch settings are deliberately conservative for 4 GB devices."
                 } else {
                     "LiteRT-LM accepts compatible .litertlm bundles. CPU inference is used for the current baseline."
                 },
