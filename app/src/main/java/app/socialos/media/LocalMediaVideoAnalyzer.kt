@@ -91,8 +91,14 @@ object LocalMediaVideoAnalyzer {
                             MediaMetadataRetriever.OPTION_CLOSEST_SYNC
                         )
                     } ?: error("PhoenixOS could not decode a representative video frame.")
-                    val bounded = if (decoded.width <= targetWidth && decoded.height <= targetHeight) decoded
-                    else Bitmap.createScaledBitmap(decoded, targetWidth, targetHeight, true).also { decoded.recycle() }
+                    val bounded = try {
+                        if (decoded.width <= targetWidth && decoded.height <= targetHeight) decoded
+                        else Bitmap.createScaledBitmap(decoded, targetWidth, targetHeight, true)
+                    } catch (failure: Throwable) {
+                        // Scaling can fail (including native OOM); always release the decoded frame.
+                        decoded.recycle()
+                        throw failure
+                    }
                     try {
                         val labels = Tasks.await(labeler.process(InputImage.fromBitmap(bounded, 0)))
                         labels.forEach { label ->
@@ -101,6 +107,7 @@ object LocalMediaVideoAnalyzer {
                         }
                     } finally {
                         bounded.recycle()
+                        if (bounded !== decoded && !decoded.isRecycled) decoded.recycle()
                     }
                 }
             } finally {

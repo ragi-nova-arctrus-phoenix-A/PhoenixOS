@@ -37,6 +37,7 @@ sensitive_log_values = (
     "cached_token_chars",
     "new_token_chars",
     "formatted_prompt",
+    "model_path",
 )
 log_calls = re.findall(r"\bLOG[ivdwe]\s*\((.*?)\);", cpp, flags=re.DOTALL)
 for call in log_calls:

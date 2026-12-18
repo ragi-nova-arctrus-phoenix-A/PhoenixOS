@@ -12,6 +12,8 @@ When resuming work, inspect the source path and tests listed here before creatin
 
 ## 1. App shell, navigation and visual system
 
+The proposed cohesive redesign is tracked in [UI Design Direction](UI_DESIGN_DIRECTION.md); the existing screen inventory below remains authoritative for current source status.
+
 | Capability | Status | Main source |
 | --- | --- | --- |
 | Kotlin Android application with Jetpack Compose | Present | `app/src/main/java/app/socialos/MainActivity.kt` |
@@ -24,14 +26,16 @@ When resuming work, inspect the source path and tests listed here before creatin
 
 ## 2. Local AI, model runtime and chat
 
+Memory ownership and device acceptance requirements are documented in [Memory Lifecycle and Stability](MEMORY_LIFECYCLE_AND_STABILITY.md). Do not interpret the presence of cleanup code as proof of zero leaks; repeated device profiling remains a release gate.
+
 | Capability | Status | Main source |
 | --- | --- | --- |
 | Shared runtime adapter/provider abstraction | Present | `intelligence/LocalModelProviderRegistry.kt` |
-| LiteRT-LM runtime using CPU backend, memory preflight, guarded model identity, cancellation and cleanup | Present | `intelligence/LocalModelRuntime.kt` |
+| LiteRT-LM runtime using CPU backend, pre-load memory preflight, shared post-load inference reserve, guarded model identity, shutdown cancellation and cleanup | Present; repeated device lifecycle profiling pending | `intelligence/LocalModelRuntime.kt` |
 | LiteRT-LM and GGUF user-selected model import into separate app-private model slots | Present in the current branch; import and device regression tests pending | `intelligence/LocalModelStore.kt` |
 | LiteRT-LM format validation (`.litertlm`) | Present | `intelligence/LocalModelProviderRegistry.kt`, `LocalModelStore.kt` |
 | GGUF header validation and provider routing | Present; native architecture/quantisation validation occurs during load | `GgufFileHeaderValidator.kt`, `LocalModelProviderRegistry.kt` |
-| GGUF runtime / native llama.cpp integration | Partial prototype wired through JNI and provider router; native build and device acceptance pending | `intelligence/GgufNativeRuntime.kt`, `app/src/main/cpp/`, `third_party/llama.cpp`, `docs/LOCAL_LLM_RUNTIME_ARCHITECTURE_REVIEW.md` |
+| GGUF runtime / native llama.cpp integration | Partial prototype wired through JNI and provider router; shared post-load memory reserve and shutdown cancellation are implemented, but native build and device acceptance remain pending | `intelligence/GgufNativeRuntime.kt`, `app/src/main/cpp/`, `third_party/llama.cpp`, `docs/LOCAL_LLM_RUNTIME_ARCHITECTURE_REVIEW.md` |
 | Safetensors | Recognised and rejected with an explanation; no runtime | `LocalModelProviderRegistry.kt`, `LocalModelStore.kt` |
 | Multi-turn Local AI chat UI and persisted local chat sessions | Present in source; chat visibility correction is in the current development branch and awaits build/device verification | `LocalAiHomeScreen.kt`, `data/ArchiveEntities.kt`, `data/ArchiveDao.kt` |
 | Chat context retrieval across selected/all conversations and explicitly linked people | Present | `LocalAiHomeScreen.kt`, `intelligence/LocalMemoryEngine.kt`, `intelligence/LocalContextEngine.kt` |
@@ -88,8 +92,8 @@ When resuming work, inspect the source path and tests listed here before creatin
 
 | Capability | Status | Main source |
 | --- | --- | --- |
-| Local image/GIF analysis and image labels | Present as bounded local processing | `media/LocalMediaImageAnalyzer.kt` |
-| Local video frame analysis | Present as bounded local processing | `media/LocalMediaVideoAnalyzer.kt` |
+| Local image/GIF analysis and image labels | Present as bounded local processing; GIF frame bitmap cleanup now covers ML Kit setup failure | `media/LocalMediaImageAnalyzer.kt` |
+| Local video frame analysis | Present as bounded local processing; decoded-frame cleanup now covers scaling failure | `media/LocalMediaVideoAnalyzer.kt` |
 | Local document text extraction | Present for supported document formats | `media/LocalDocumentTextExtractor.kt` |
 | Optional offline audio transcription with user-imported Whisper Tiny model | Present as optional path; not enabled by default | `media/LocalAudioTranscriptionAnalyzer.kt`, `media/LocalSpeechModelManager.kt`, `media/SherpaOnnxWhisperTinyRecognizer.kt` |
 | Temporary media staging and cleanup | Present; source media is not permanently archived | `media/TemporaryMediaProcessor.kt`, `media/TemporaryMediaCacheCleanup.kt` |
