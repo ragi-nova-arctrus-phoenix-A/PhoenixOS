@@ -261,7 +261,7 @@ object LocalModelPromptBuilder {
         personInsights: List<PersonInsightPromptContext> = emptyList(),
         priorChatTurns: List<Pair<Boolean, String>> = emptyList()
     ): String {
-        val safeQuestion = userMessage.filterNot { it.isISOControl() }.takeCodePoints(700).trim()
+        val safeQuestion = userMessage.filterNot { it.isISOControl() }.takeCodePoints(500).trim()
         return buildString {
             appendLine("Continue the existing assistant conversation naturally. Be practical, concise and kind. Use simple English; understand Hindi and Hinglish.")
             appendLine("TRUTHFULNESS: Do not agree merely to please the user. Check assumptions against the evidence, respectfully correct mistakes, mention meaningful counter-evidence, and be clear about uncertainty.")
