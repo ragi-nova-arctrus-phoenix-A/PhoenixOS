@@ -79,6 +79,10 @@ object LocalMemoryEngine {
         },
         persistDraft = { draft, historyId ->
             archiveDao.rememberObservedPersonInsightAutomatically(draft.insight, draft.evidence, historyId)
+        },
+        loadExistingInsights = { archiveDao.activePersonInsights(contactId) },
+        persistLongitudinalDraft = { draft, _ ->
+            archiveDao.rememberObservedPersonInsight(draft.insight, draft.evidence)
         }
     )
 
@@ -93,7 +97,9 @@ object LocalMemoryEngine {
         now: Long,
         generateModelResponse: (suspend (String) -> String)?,
         loadPage: suspend (beforeTime: Long?, beforeId: Long?) -> List<SocialMessage>,
-        persistDraft: suspend (LocalPersonInsightAnalyzer.Draft, historyId: String) -> Boolean
+        persistDraft: suspend (LocalPersonInsightAnalyzer.Draft, historyId: String) -> Boolean,
+        loadExistingInsights: suspend () -> List<PersonInsight> = { emptyList() },
+        persistLongitudinalDraft: suspend (LocalPersonInsightAnalyzer.Draft, historyId: String) -> Boolean = persistDraft
     ): LocalMemoryBuildResult {
         require(contactId.isNotBlank() && pageSize in 50..500)
         val accumulator = LocalPersonInsightAnalyzer.newAccumulator(contactId, now)
@@ -142,10 +148,17 @@ object LocalMemoryEngine {
                     if (draft.insight.insightId !in modelIds) draft else modelDrafts.getValue(draft.insight.insightId)
                 }
             }
+        val existingInsights = loadExistingInsights()
+        val reconciledDrafts = LongitudinalPersonInsightPolicy.reconcile(drafts, existingInsights)
         var saved = 0
-        for (draft in drafts) {
+        for (item in reconciledDrafts) {
             val historyId = UUID.randomUUID().toString()
-            if (persistDraft(draft, historyId)) saved++
+            val persisted = if (item.isLongitudinalUpdate) {
+                persistLongitudinalDraft(item.draft, historyId)
+            } else {
+                persistDraft(item.draft, historyId)
+            }
+            if (persisted) saved++
         }
         return LocalMemoryBuildResult(
             analysedMessages = analysed,
