@@ -779,3 +779,6 @@ The four requested implementation areas have been consolidated on the active PR 
 - [ ] Verify preference polarity changes, plan rescheduling/cancellation, unrelated preferences, user-confirmed protections, proposal deduplication, and history restoration with unit and DAO tests.
 - [~] Add isolated one-shot inference to the local runtime contract. People analysis uses a temporary LiteRT conversation under the runtime mutex, leaving the interactive conversation and response state untouched. Shared-engine serialization and temporary-conversation memory headroom still need both-device verification.
 - [ ] Compile and run unit/Android DAO tests at the next controlled test-only checkpoint. No APK build/artifact and no PR merge are authorised by this cycle.
+
+
+- [~] Feed live pending-update context into normal Local AI prompts. The current confirmed/active statement remains primary; a newer observation is included only when at least three live supporting messages remain and is explicitly labelled pending review. Unit prompt coverage added; Room query compilation and prompt-size verification pending.
