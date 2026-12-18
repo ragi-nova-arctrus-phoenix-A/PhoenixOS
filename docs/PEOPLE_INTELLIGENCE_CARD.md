@@ -106,3 +106,14 @@ This document is a product and implementation contract. The existing profile scr
 - Group membership, message counts, response timing, silence, third-party assertions, and ambiguous mentions are never sufficient on their own.
 - Candidate generation remains separate from user approval. A saved candidate stays pending and invisible to the confirmed map until the user explicitly confirms it.
 - If the model is unavailable or generation fails, the current page cursor is not advanced, allowing a later import to retry. Analysis remains on-device.
+
+
+## Relationship suggestion review interface
+
+- Show a compact **Possible connections** section on the Relationship Map only when pending suggestions exist.
+- State plainly that these are suggestions and will not appear on the map unless the user confirms them.
+- Each suggestion shows the two people, a short neutral relationship label, the evidence-based explanation, and how many messages from both people support it.
+- Keep source messages collapsed by default behind **View messages**.
+- Provide three plain-language actions: **Confirm** creates the confirmed map link, **Not correct** dismisses the candidate, and **Not now** hides it for the current screen visit without changing its pending status.
+- While one review action is running, disable the other review controls to prevent accidental duplicate actions.
+- On confirmation, refresh the map so the newly confirmed link appears immediately. A failed or stale confirmation must not change the map.
