@@ -90,7 +90,7 @@ interface ArchiveDao {
  @Insert(onConflict=OnConflictStrategy.IGNORE) suspend fun insertRelationshipSuggestionEvidence(evidence:List<RelationshipSuggestionEvidence>)
  @Query("SELECT * FROM relationship_suggestions WHERE suggestionId=:suggestionId LIMIT 1") suspend fun relationshipSuggestion(suggestionId:String):RelationshipSuggestion?
  @Query("SELECT * FROM relationship_suggestions WHERE status='pending' ORDER BY createdAt DESC LIMIT :limit") suspend fun pendingRelationshipSuggestions(limit:Int=50):List<RelationshipSuggestion>
- @Query("SELECT * FROM relationship_suggestions WHERE status IN ('pending','stale') ORDER BY createdAt DESC LIMIT :limit") suspend fun relationshipSuggestionsForReconciliation(limit:Int):List<RelationshipSuggestion>
+ @Query("SELECT * FROM relationship_suggestions WHERE status IN ('pending','stale') ORDER BY createdAt ASC LIMIT :limit") suspend fun relationshipSuggestionsForReconciliation(limit:Int):List<RelationshipSuggestion>
 
  @Query("""DELETE FROM relationship_suggestions WHERE status='pending' AND suggestionId IN (
     SELECT s.suggestionId FROM relationship_suggestions s
@@ -147,7 +147,7 @@ interface ArchiveDao {
 
  @Query("DELETE FROM relationship_suggestion_evidence WHERE suggestionId=:suggestionId") suspend fun deleteRelationshipSuggestionEvidence(suggestionId:String)
  @Query("UPDATE relationship_suggestions SET relationshipLabel=:label,rationale=:rationale,createdAt=:updatedAt,status='pending',reviewedAt=NULL WHERE suggestionId=:suggestionId AND status IN ('pending','stale')") suspend fun updateReconciledRelationshipSuggestion(suggestionId:String,label:String,rationale:String,updatedAt:Long):Int
- @Query("UPDATE relationship_suggestions SET status='stale',reviewedAt=:reviewedAt WHERE suggestionId=:suggestionId AND status='pending'") suspend fun markRelationshipSuggestionStale(suggestionId:String,reviewedAt:Long):Int
+ @Query("UPDATE relationship_suggestions SET status='stale',reviewedAt=:reviewedAt,createdAt=:reviewedAt WHERE suggestionId=:suggestionId AND status='pending'") suspend fun markRelationshipSuggestionStale(suggestionId:String,reviewedAt:Long):Int
  @Query("SELECT * FROM relationship_suggestion_evidence WHERE suggestionId=:suggestionId ORDER BY observedAt DESC,messageId DESC") suspend fun relationshipSuggestionEvidence(suggestionId:String):List<RelationshipSuggestionEvidence>
  @Query("SELECT COUNT(*) FROM social_messages WHERE id IN (:messageIds)") suspend fun countExistingSuggestionEvidence(messageIds:List<Long>):Int
  @Query("SELECT COUNT(*) FROM social_messages m INNER JOIN participant_contact_links l ON l.conversationKey=m.conversationKey AND l.senderLabel=m.sender LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE m.id=:messageId AND m.conversationKey=:conversationKey AND m.sender=:senderLabel AND l.contactId=:authorContactId AND m.isOutgoing=0 AND COALESCE(a.isSelf,0)=0") suspend fun validRelationshipSuggestionEvidence(messageId:Long,conversationKey:String,senderLabel:String,authorContactId:String):Int
