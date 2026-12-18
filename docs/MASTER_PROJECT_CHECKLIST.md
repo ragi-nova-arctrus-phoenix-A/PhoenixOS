@@ -782,3 +782,5 @@ The four requested implementation areas have been consolidated on the active PR 
 
 
 - [~] Feed live pending-update context into normal Local AI prompts. The current confirmed/active statement remains primary; a newer observation is included only when at least three live supporting messages remain and is explicitly labelled pending review. Unit prompt coverage added; Room query compilation and prompt-size verification pending.
+
+- [~] Include the current bounded People profile claims in each local-model archive batch so the model can distinguish a same-subject preference/plan change from a genuinely separate observation. Explicitly preserve confirmed claims and phrase a supported change as a candidate; prompt size and batch-level detection still need tests.
