@@ -23,6 +23,7 @@ on:
       - "docs/REPOSITORY_FEATURE_INVENTORY.md"
       - "docs/MEMORY_LIFECYCLE_AND_STABILITY.md"
       - "docs/UI_DESIGN_DIRECTION.md"
+      - "docs/THIRD_PARTY_GITHUB_AUDIT.md"
       - "docs/LOCAL_LLM_RUNTIME_ARCHITECTURE_REVIEW.md"
       - "docs/THIRD_PARTY_NOTICES.md"
       - "app/src/main/assets/licenses/**"
