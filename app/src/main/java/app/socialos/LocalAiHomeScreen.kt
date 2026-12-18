@@ -1291,6 +1291,12 @@ internal fun LocalAiHomeScreen(
                                 localModelRuntime.resetConversation()
                             }
                         }, enabled = chatMessages.isNotEmpty() && !localModelState.generating && !chatSending) { Text("New chat") }
+                        if (localModelState.generating || chatSending) {
+                            TextButton(
+                                onClick = { chatGenerationJob?.cancel() },
+                                enabled = chatGenerationJob?.isActive == true
+                            ) { Text("Stop") }
+                        }
                         Spacer(Modifier.weight(1f))
                         Button(onClick = {
                             val bundle = contextBundle ?: LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
@@ -1408,7 +1414,7 @@ internal fun LocalAiHomeScreen(
                                             maxMessages = 20,
                                             maxCharacters = 5_200
                                         )
-                                        // Start each turn with a fresh LiteRT conversation. The last
+                                        // Start each turn with a fresh active local-runtime conversation. The last
                                         // four visible turns are rehydrated above, so native KV-cache
                                         // growth cannot exhaust the small model's context window.
                                         localModelRuntime.resetConversation()
@@ -1426,7 +1432,7 @@ internal fun LocalAiHomeScreen(
                                         var generationState = localModelRuntime.state.value
                                         if (isLocalModelContextLimitError(generationState.error)) {
                                             // One automatic compact retry handles token/context limits
-                                            // reported by LiteRT without asking the user to reset chat.
+                                            // reported by the active local runtime without asking the user to reset chat.
                                             localModelRuntime.resetConversation()
                                             localModelRuntime.generate(LocalModelPromptBuilder.buildAssistantFollowUpPrompt(
                                                 userMessage = question,
