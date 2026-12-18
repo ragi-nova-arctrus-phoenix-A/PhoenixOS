@@ -134,6 +134,14 @@ data class RelationshipLink(
 )
 
 
+/** Incremental local-only cursor prevents re-analysing the entire conversation after every import. */
+@Entity(tableName = "relationship_analysis_state")
+data class RelationshipAnalysisState(
+    @PrimaryKey val conversationKey: String,
+    val lastMessageId: Long,
+    val updatedAt: Long
+)
+
 /** An AI-proposed relationship kept separate from confirmed map links until user approval. */
 @Entity(
     tableName = "relationship_suggestions",
