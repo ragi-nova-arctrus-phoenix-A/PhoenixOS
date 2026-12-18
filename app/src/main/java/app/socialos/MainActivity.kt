@@ -348,38 +348,45 @@ private fun PhoenixOSHome() {
         if (uri != null) {
             scope.launch {
                 speechModelBusy = true
-                speechModelStatus = "Importing and validating the model locally…"
-                val wasEnabled = speechTranscriptionEnabled
-                if (wasEnabled) {
-                    runCatchingCancellable { LocalSpeechModelManager.setTranscriptionEnabled(context, false) }
-                    speechTranscriptionEnabled = false
-                }
-                val imported = runCatchingCancellable { LocalSpeechModelManager.importModel(context, uri) }
-                if (imported.isSuccess) {
-                    speechModelInstalled = true
+                try {
+                    speechModelStatus = "Importing and validating the model locally…"
+                    val wasEnabled = speechTranscriptionEnabled
                     if (wasEnabled) {
-                        val activated = runCatchingCancellable {
-                            LocalSpeechModelManager.setTranscriptionEnabled(context, true)
-                        }
-                        speechTranscriptionEnabled = activated.getOrDefault(false)
-                        speechModelStatus = if (speechTranscriptionEnabled) {
-                            "Model replaced and offline transcription re-enabled."
+                        runCatchingCancellable { LocalSpeechModelManager.setTranscriptionEnabled(context, false) }
+                        speechTranscriptionEnabled = false
+                    }
+                    val imported = runCatchingCancellable { LocalSpeechModelManager.importModel(context, uri) }
+                    if (imported.isSuccess) {
+                        speechModelInstalled = true
+                        if (wasEnabled) {
+                            val activated = runCatchingCancellable {
+                                LocalSpeechModelManager.setTranscriptionEnabled(context, true)
+                            }
+                            speechTranscriptionEnabled = activated.getOrDefault(false)
+                            speechModelStatus = if (speechTranscriptionEnabled) {
+                                "Model replaced and offline transcription re-enabled."
+                            } else {
+                                "Model imported. Transcription is off; activation needs attention."
+                            }
                         } else {
-                            "Model imported. Transcription is off; activation needs attention."
+                            speechModelStatus = "Model imported successfully. Enable transcription when ready."
                         }
                     } else {
-                        speechModelStatus = "Model imported successfully. Enable transcription when ready."
+                        if (wasEnabled) {
+                            speechTranscriptionEnabled = runCatchingCancellable {
+                                LocalSpeechModelManager.setTranscriptionEnabled(context, true)
+                            }.getOrDefault(false)
+                        }
+                        speechModelStatus = imported.exceptionOrNull()?.message
+                            ?: "The selected model archive could not be imported."
                     }
-                } else {
-                    if (wasEnabled) {
-                        speechTranscriptionEnabled = runCatchingCancellable {
-                            LocalSpeechModelManager.setTranscriptionEnabled(context, true)
-                        }.getOrDefault(false)
-                    }
-                    speechModelStatus = imported.exceptionOrNull()?.message
-                        ?: "The selected model archive could not be imported."
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    speechModelStatus = error.message ?: "Could not import the local speech model."
+                } finally {
+                    speechModelBusy = false
                 }
-                speechModelBusy = false
             }
         }
     }
@@ -1655,21 +1662,28 @@ private fun PhoenixOSHome() {
                                 onCheckedChange = { enabled ->
                                     scope.launch {
                                         speechModelBusy = true
-                                        val result = runCatchingCancellable {
-                                            LocalSpeechModelManager.setTranscriptionEnabled(context, enabled)
-                                        }
-                                        if (result.isSuccess) {
-                                            speechTranscriptionEnabled = result.getOrDefault(false)
-                                            speechModelStatus = if (speechTranscriptionEnabled) {
-                                                "Offline speech transcription is enabled."
-                                            } else {
-                                                "Offline speech transcription is off. Audio remains metadata-only."
+                                        try {
+                                            val result = runCatchingCancellable {
+                                                LocalSpeechModelManager.setTranscriptionEnabled(context, enabled)
                                             }
-                                        } else {
-                                            speechModelStatus = result.exceptionOrNull()?.message
-                                                ?: "Could not change the transcription setting."
+                                            if (result.isSuccess) {
+                                                speechTranscriptionEnabled = result.getOrDefault(false)
+                                                speechModelStatus = if (speechTranscriptionEnabled) {
+                                                    "Offline speech transcription is enabled."
+                                                } else {
+                                                    "Offline speech transcription is off. Audio remains metadata-only."
+                                                }
+                                            } else {
+                                                speechModelStatus = result.exceptionOrNull()?.message
+                                                    ?: "Could not change the transcription setting."
+                                            }
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (error: Exception) {
+                                            speechModelStatus = error.message ?: "Could not change the transcription setting."
+                                        } finally {
+                                            speechModelBusy = false
                                         }
-                                        speechModelBusy = false
                                     }
                                 }
                             )
@@ -1682,15 +1696,22 @@ private fun PhoenixOSHome() {
                                 onClick = {
                                     scope.launch {
                                         speechModelBusy = true
-                                        val result = runCatchingCancellable { LocalSpeechModelManager.removeModel(context) }
-                                        if (result.isSuccess) {
-                                            speechModelInstalled = false
-                                            speechTranscriptionEnabled = false
-                                            speechModelStatus = "Local speech model removed. Audio remains metadata-only."
-                                        } else {
-                                            speechModelStatus = result.exceptionOrNull()?.message ?: "Could not remove the model."
+                                        try {
+                                            val result = runCatchingCancellable { LocalSpeechModelManager.removeModel(context) }
+                                            if (result.isSuccess) {
+                                                speechModelInstalled = false
+                                                speechTranscriptionEnabled = false
+                                                speechModelStatus = "Local speech model removed. Audio remains metadata-only."
+                                            } else {
+                                                speechModelStatus = result.exceptionOrNull()?.message ?: "Could not remove the model."
+                                            }
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (error: Exception) {
+                                            speechModelStatus = error.message ?: "Could not remove the local speech model."
+                                        } finally {
+                                            speechModelBusy = false
                                         }
-                                        speechModelBusy = false
                                     }
                                 }
                             ) { Text("Remove local model") }
