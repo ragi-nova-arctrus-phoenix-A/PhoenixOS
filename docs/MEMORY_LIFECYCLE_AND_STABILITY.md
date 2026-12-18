@@ -16,6 +16,8 @@ Status: implementation hardening in progress. This document records ownership ru
 - Both inference engines now use a shared post-load memory reserve. Once model weights are resident, inference no longer incorrectly asks Android to have the model's full estimated allocation free for a second time.
 - The pre-load model memory estimate remains separate and conservative. Android low-memory state always blocks inference, even if a raw free-memory number appears sufficient.
 - Native GGUF logging no longer prints the user-selected model file path.
+- Video-frame bitmaps are now released if scaling fails, and GIF frame bitmaps are released even if ML Kit labeler creation fails.
+- Screenshot OCR recognizers, PDF renderers/pages, image labelers, video retrievers and temporary media streams already use explicit cleanup paths; repeated cancellation/failure profiling remains necessary.
 - GGUF and LiteRT continue to serialize native operations and release model resources on unload/provider switch.
 
 ## Memory and lifecycle rules for further work
