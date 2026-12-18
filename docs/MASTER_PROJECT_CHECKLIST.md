@@ -769,3 +769,13 @@ The four requested implementation areas have been consolidated on the active PR 
 - [~] Invoke the coordinator after successful WhatsApp, reviewed screenshot, Meta/Instagram/Messenger, and Android SMS backup imports. Unlinked conversations are not guessed or auto-associated; they remain eligible for analysis after the user explicitly links a sender label.
 - [~] Schedule analysis in a separate coroutine so imports complete without waiting for inference; serialize analysis to protect low-memory devices. The coordinator now acquires short database leases per page and per write rather than holding a lease during model generation. Cancellation, failure, duplicate-import and device behavior still need runtime verification.
 - [~] Add an Android DAO regression test proving post-import lookup returns only distinct, explicitly linked contact IDs and excludes unrelated/unlinked conversations, plus a unit test for callback-based traversal over 750 messages with bounded evidence. Import callback integration and compilation still need verification.
+
+
+## Longitudinal People Intelligence — cycle 3 (18 Dec 2026)
+
+- [~] Exclude sender labels explicitly marked as the user's own identity from post-import linked-person discovery; an Android DAO regression fixture now includes a linked self alias to guard this boundary.
+- [~] Compare new evidence-backed model observations with existing active observations by category, shared subject terms and explicit change/temporal language. Only conservative same-subject changes are routed to the existing review-proposal path; unrelated preferences/plans remain separate.
+- [~] Preserve the current observation as the active record while a longitudinal update is pending. New supporting evidence is attached to the proposal; the previous wording and evidence are not silently overwritten.
+- [ ] Verify preference polarity changes, plan rescheduling/cancellation, unrelated preferences, user-confirmed protections, proposal deduplication, and history restoration with unit and DAO tests.
+- [ ] Review shared LocalModelRuntime concurrency with interactive chat before enabling overlapping import analysis; analysis must not reset or interrupt an active user conversation.
+- [ ] Compile and run unit/Android DAO tests at the next controlled test-only checkpoint. No APK build/artifact and no PR merge are authorised by this cycle.
