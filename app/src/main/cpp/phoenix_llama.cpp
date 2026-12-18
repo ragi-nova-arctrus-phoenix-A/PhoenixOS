@@ -43,7 +43,7 @@ static std::atomic<bool> g_cancel_requested{false};
 
 extern "C"
 JNIEXPORT void JNICALL
-Java_app_socialos_intelligence_GgufNativeRuntime_init(JNIEnv * /*env*/, jobject /*unused*/) {
+Java_app_socialos_intelligence_GgufNativeRuntime_nativeInit(JNIEnv * /*env*/, jobject /*unused*/) {
     // Chat content and prompts are never written to Android logs.
     llama_log_set(aichat_android_log_callback, nullptr);
     llama_backend_init();
@@ -52,7 +52,7 @@ Java_app_socialos_intelligence_GgufNativeRuntime_init(JNIEnv * /*env*/, jobject 
 
 extern "C"
 JNIEXPORT jint JNICALL
-Java_app_socialos_intelligence_GgufNativeRuntime_load(JNIEnv *env, jobject, jstring jmodel_path) {
+Java_app_socialos_intelligence_GgufNativeRuntime_nativeLoadModel(JNIEnv *env, jobject, jstring jmodel_path) {
     llama_model_params model_params = llama_model_default_params();
 
     const auto *model_path = env->GetStringUTFChars(jmodel_path, 0);
@@ -106,7 +106,7 @@ static common_sampler *new_sampler(float temp) {
 
 extern "C"
 JNIEXPORT jint JNICALL
-Java_app_socialos_intelligence_GgufNativeRuntime_prepare(JNIEnv * /*env*/, jobject /*unused*/) {
+Java_app_socialos_intelligence_GgufNativeRuntime_nativePrepare(JNIEnv * /*env*/, jobject /*unused*/) {
     auto *context = init_context(g_model);
     if (!context) { return 1; }
     g_context = context;
@@ -347,7 +347,7 @@ static int decode_tokens_in_batches(
 
 extern "C"
 JNIEXPORT jint JNICALL
-Java_app_socialos_intelligence_GgufNativeRuntime_processSystemPrompt(
+Java_app_socialos_intelligence_GgufNativeRuntime_nativeProcessSystemPrompt(
         JNIEnv *env,
         jobject /*unused*/,
         jstring jsystem_prompt
@@ -397,7 +397,7 @@ Java_app_socialos_intelligence_GgufNativeRuntime_processSystemPrompt(
 
 extern "C"
 JNIEXPORT jint JNICALL
-Java_app_socialos_intelligence_GgufNativeRuntime_processUserPrompt(
+Java_app_socialos_intelligence_GgufNativeRuntime_nativeProcessUserPrompt(
         JNIEnv *env,
         jobject /*unused*/,
         jstring juser_prompt,
@@ -482,7 +482,7 @@ static bool is_valid_utf8(const char *string) {
 
 extern "C"
 JNIEXPORT jstring JNICALL
-Java_app_socialos_intelligence_GgufNativeRuntime_generateNextToken(
+Java_app_socialos_intelligence_GgufNativeRuntime_nativeGenerateNextToken(
         JNIEnv *env,
         jobject /*unused*/
 ) {
@@ -545,13 +545,13 @@ Java_app_socialos_intelligence_GgufNativeRuntime_generateNextToken(
 
 extern "C"
 JNIEXPORT void JNICALL
-Java_app_socialos_intelligence_GgufNativeRuntime_cancelGeneration(JNIEnv * /*env*/, jobject /*unused*/) {
+Java_app_socialos_intelligence_GgufNativeRuntime_nativeCancelGeneration(JNIEnv * /*env*/, jobject /*unused*/) {
     g_cancel_requested.store(true, std::memory_order_relaxed);
 }
 
 extern "C"
 JNIEXPORT void JNICALL
-Java_app_socialos_intelligence_GgufNativeRuntime_unload(JNIEnv * /*unused*/, jobject /*unused*/) {
+Java_app_socialos_intelligence_GgufNativeRuntime_nativeUnloadModel(JNIEnv * /*unused*/, jobject /*unused*/) {
     // Reset long-term & short-term states only when a context exists.
     if (g_context) {
         reset_long_term_states();
@@ -575,6 +575,6 @@ Java_app_socialos_intelligence_GgufNativeRuntime_unload(JNIEnv * /*unused*/, job
 
 extern "C"
 JNIEXPORT void JNICALL
-Java_app_socialos_intelligence_GgufNativeRuntime_shutdown(JNIEnv *, jobject /*unused*/) {
+Java_app_socialos_intelligence_GgufNativeRuntime_nativeShutdown(JNIEnv *, jobject /*unused*/) {
     llama_backend_free();
 }
