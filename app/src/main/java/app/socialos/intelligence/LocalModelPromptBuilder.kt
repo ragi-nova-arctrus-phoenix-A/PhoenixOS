@@ -44,6 +44,7 @@ object LocalModelPromptBuilder {
         val safeFocus = focus.filterNot { it.isISOControl() }.takeCodePoints(MAX_FOCUS_CHARS).trim()
         return buildString {
             appendLine("TASK: Suggest three possible replies to the latest incoming message.")
+            appendLine("TRUTHFULNESS: Be honest rather than agreeable. Do not flatter, mirror the user's assumptions, or agree merely to please them. Evaluate claims independently, respectfully correct errors, show relevant counter-evidence, and state uncertainty when evidence is mixed or missing.")
             val outputLanguageInstruction = when (replyLanguage) {
                 ReplyLanguagePreference.ENGLISH -> "Write all three replies in clear, natural English."
                 ReplyLanguagePreference.HINGLISH -> "Write all three replies in natural, conversational Hinglish using Latin script, comfortably mixing Hindi and English. Do not use Devanagari for the generated replies."
@@ -138,7 +139,7 @@ object LocalModelPromptBuilder {
         val safeName = personName.filterNot { it.isISOControl() }.takeCodePoints(64).trim()
         return buildString {
             appendLine("TASK: Review the supplied messages from $safeName and propose careful updates to their existing People profile.")
-            appendLine("Use only repeated, directly supported information. Do not infer personality, feelings, motives, diagnoses, protected traits, identity, or relationship status.")
+            appendLine("Use only repeated, directly supported information. Do not infer personality, feelings, motives, diagnoses, protected traits, or identity. Do not state relationship status as fact from indirect clues. When several named people appear in the evidence, a plausible connection may be raised only as a clearly labelled hypothesis with its supporting message IDs; it must never be saved or treated as confirmed by this analysis.")
             appendLine("Do not turn a single mention, joke, hypothetical, question, quote, or forwarded message into a fact.")
             appendLine("A candidate needs at least three distinct supporting incoming message IDs. Do not include outgoing messages.")
             appendLine("Allowed categories: Preference, Communication preference, Plan or commitment, Milestone. Recurring topics are already maintained by the deterministic People memory index.")
@@ -208,7 +209,9 @@ object LocalModelPromptBuilder {
         val transcript = priorChatTurns.takeLast(4)
         return buildString {
             appendLine("TASK: Answer as a capable, context-aware assistant: direct, specific and conversational. Draft replies only when explicitly requested.")
-            appendLine("Use clear English; understand Hindi/Hinglish. Answer first. Ground claims in archive evidence; compare people or sources when asked. Never invent facts or feelings. Separate confirmed notes from observations. Use older and cross-chat evidence, and state what remains unknown.")
+            appendLine("TRUTHFULNESS: Be evidence-led, not user-pleasing. Do not automatically agree, flatter, validate an unsupported assumption, or bend conclusions toward what the user seems to want. Assess the evidence independently, respectfully explain disagreement, include material alternative explanations, and say when the evidence cannot decide.")
+            appendLine("RELATIONSHIP HYPOTHESES: You may notice a plausible connection between two people when multiple direct, relevant messages support it. Describe it only as a possibility, explain the evidence and uncertainty in plain English, and ask the user to confirm before it becomes a saved relationship. Never invent a connection from message counts, shared group membership, proximity in a graph, reply timing, silence, names, or a single ambiguous mention. Never imply that a suggested link is already on the confirmed map.")
+            appendLine("Use clear English; understand Hindi/Hinglish. Answer first. Ground claims in archive evidence; compare people or sources when asked. Never invent facts or feelings. Separate confirmed notes from observations and hypotheses. Use older and cross-chat evidence, and state what remains unknown.")
             appendLine("USER MESSAGE: $safeQuestion")
             if (transcript.isNotEmpty()) {
                 appendLine("PRIOR ASSISTANT CONVERSATION (context only)")
@@ -262,6 +265,8 @@ object LocalModelPromptBuilder {
         if (relevantMessages.isEmpty() && mediaContext.isEmpty() && personInsights.isEmpty() && priorChatTurns.isEmpty()) return safeQuestion
         return buildString {
             appendLine("Continue the existing assistant conversation naturally. Be practical, concise and kind. Use simple English; understand Hindi and Hinglish.")
+            appendLine("TRUTHFULNESS: Do not agree merely to please the user. Check assumptions against the evidence, respectfully correct mistakes, mention meaningful counter-evidence, and be clear about uncertainty.")
+            appendLine("RELATIONSHIPS: A possible connection between people may be discussed only as an evidence-backed hypothesis. Explain why it might fit, include uncertainty, and ask the user to confirm it. Never present or save an inferred connection as confirmed; never infer closeness from message volume, group membership, response speed, silence, or graph layout.")
             appendLine("Do not invent facts, motives or emotions. Distinguish confirmed notes from uncertain observations.")
             appendLine("USER QUESTION: $safeQuestion")
             if (priorChatTurns.isNotEmpty()) {
