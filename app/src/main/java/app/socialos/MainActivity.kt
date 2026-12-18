@@ -209,6 +209,8 @@ private fun PhoenixOSHome() {
     var speechModelStatus by remember { mutableStateOf("Speech transcription is off until you install a local model and enable it.") }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     var selectedSection by remember { mutableStateOf("Local AI") }
+    var showOfflineSpeechSettings by remember { mutableStateOf(false) }
+    var showConnectorDetails by remember { mutableStateOf(false) }
     var requestedProfileId by remember { mutableStateOf<String?>(null) }
     var requestedAiContactId by remember { mutableStateOf<String?>(null) }
     var requestedMapContactId by remember { mutableStateOf<String?>(null) }
@@ -1614,6 +1616,14 @@ private fun PhoenixOSHome() {
                 }
             }
             if (section == "Settings") item {
+                TextButton(
+                    onClick = { showOfflineSpeechSettings = !showOfflineSpeechSettings },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (showOfflineSpeechSettings) "Hide optional speech settings" else "Optional: offline speech transcription")
+                }
+            }
+            if (section == "Settings" && showOfflineSpeechSettings) item {
                 ElevatedCard {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Offline speech transcription", style = MaterialTheme.typography.titleMedium)
@@ -1689,8 +1699,18 @@ private fun PhoenixOSHome() {
                     }
                 }
             }
-            if (section == "Settings") item { Text("Platform connectors", style = MaterialTheme.typography.titleLarge) }
-            if (section == "Settings") items(ConnectorRegistry.connectors) { connector ->
+            if (section == "Settings") item {
+                TextButton(
+                    onClick = { showConnectorDetails = !showConnectorDetails },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (showConnectorDetails) "Hide platform details" else "Platform support and limitations")
+                }
+            }
+            if (section == "Settings" && showConnectorDetails) item {
+                Text("These details explain what each platform currently supports. They do not mean every feature is available on every device.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (section == "Settings" && showConnectorDetails) items(ConnectorRegistry.connectors) { connector ->
                 ElevatedCard {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -1716,7 +1736,7 @@ private fun PhoenixOSHome() {
                     }
                 }
             }
-            if (section == "Settings") item {
+            if (section == "Settings" && showConnectorDetails) item {
                 Text("Connector status describes the integration contract, not a claim that every platform connection is already implemented.", style = MaterialTheme.typography.bodySmall)
             }
         }
