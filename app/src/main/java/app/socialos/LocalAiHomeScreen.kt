@@ -1417,7 +1417,7 @@ internal fun LocalAiHomeScreen(
                                             maxCharacters = 5_200
                                         )
                                         // Start each turn with a fresh active local-runtime conversation. The last
-                                        // four visible turns are rehydrated above, so native KV-cache
+                                        // six visible turns are rehydrated above, so native KV-cache
                                         // growth cannot exhaust the small model's context window.
                                         localModelRuntime.resetConversation()
                                         chatContextRevision = replyContextRevision
