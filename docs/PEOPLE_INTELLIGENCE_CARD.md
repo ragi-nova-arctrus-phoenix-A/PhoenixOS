@@ -42,3 +42,24 @@ Tapping a person from People, the relationship map, or a conversation should ope
 6. Add UI tests for provenance labels, corrections, and source deletion behavior.
 
 This document is a product and implementation contract. The existing profile screen is not yet the complete AI identity card, and current relationship inference is not implemented.
+
+
+## Plain-language and progressive-disclosure requirements
+
+- The first view is an **At a glance** summary: display name, linked-chat coverage, confirmed connection count, up to two useful highlights, and two clear actions (Ask AI and Network).
+- Keep the first view short. Detailed source files, sender labels, message search, communication statistics, version history, and evidence browsing belong behind a clearly named **More details** control.
+- If there are no reliable highlights, say so plainly. Do not fill the card with guesses or technical terms to make it look populated.
+- Pending changes must remain discoverable. The expanded-details control should call out how many changes are waiting for review.
+- Prefer ordinary language: “Confirmed by you”, “Seen in linked messages”, “Needs your review”, and “More details”. Avoid unexplained labels such as “provenance”, “confidence score”, or “longitudinal state” in the everyday interface.
+- Use short cards, clear spacing, predictable back navigation, and a single primary action per section. Keep the full evidence trail available without showing all of it at once.
+- A person card opened from the map, People list, or a conversation must preserve the same simple overview and actions.
+
+## Relationship map interaction requirements
+
+- Explain the map in one sentence: tap a person to see their confirmed connections; only user-confirmed links are drawn.
+- Use readable initials inside the person nodes, clear selected-state emphasis, and a small legend for You, Person, and Confirmed link.
+- Keep search visible and relationship-type filters collapsed until requested.
+- Provide obvious zoom/reset controls, a selectable people list for accessibility, and a retry state when local data cannot load.
+- Never draw an unconfirmed connection or imply closeness from message volume, shared chats, or graph position.
+- Keep the map bounded to 18 visible people per page on low-memory devices; paging and search must continue to cover every saved person.
+
