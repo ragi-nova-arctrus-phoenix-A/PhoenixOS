@@ -94,7 +94,7 @@ This document is a product and implementation contract. The existing profile scr
 - Deleting a linked person or an archived evidence message cascades to its related suggestion records/evidence. A suggestion whose evidence is no longer available cannot be confirmed.
 - Confirming is a single database transaction: re-check pending state, people, evidence and existing confirmed links; then create the confirmed link and mark the suggestion confirmed. Repeated or concurrent confirmation must not create duplicate links.
 - Dismissing changes only the suggestion review state. It never creates or edits a confirmed relationship.
-- The candidate-generation pipeline and plain-language review controls remain separate implementation tasks; the presence of these tables does not imply that suggestions are currently being generated or displayed.
+- Candidate generation, persistence, and the first plain-language Relationship Map review panel are implemented in code; compile, migration, DAO, model-quality and device verification remain pending.
 
 
 ## Autonomous relationship-hypothesis discovery
