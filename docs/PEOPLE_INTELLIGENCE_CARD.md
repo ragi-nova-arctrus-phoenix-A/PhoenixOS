@@ -95,3 +95,14 @@ This document is a product and implementation contract. The existing profile scr
 - Confirming is a single database transaction: re-check pending state, people, evidence and existing confirmed links; then create the confirmed link and mark the suggestion confirmed. Repeated or concurrent confirmation must not create duplicate links.
 - Dismissing changes only the suggestion review state. It never creates or edits a confirmed relationship.
 - The candidate-generation pipeline and plain-language review controls remain separate implementation tasks; the presence of these tables does not imply that suggestions are currently being generated or displayed.
+
+
+## Autonomous relationship-hypothesis discovery
+
+- After a conversation import, when at least two participants in that conversation are already explicitly linked to People, the local model may examine newly imported incoming messages in bounded batches.
+- The analysis uses a per-conversation message-ID cursor so subsequent imports do not repeatedly reprocess the full archive. Each batch receives a small recent-message context window.
+- The model must return strict structured lines with two existing person IDs, a short neutral label, a tentative explanation, and exact message IDs.
+- The parser rejects unknown people, invented message IDs, outgoing messages, duplicate evidence, and candidates whose cited messages are not authored by both proposed people through their current sender-to-person links.
+- Group membership, message counts, response timing, silence, third-party assertions, and ambiguous mentions are never sufficient on their own.
+- Candidate generation remains separate from user approval. A saved candidate stays pending and invisible to the confirmed map until the user explicitly confirms it.
+- If the model is unavailable or generation fails, the current page cursor is not advanced, allowing a later import to retry. Analysis remains on-device.
