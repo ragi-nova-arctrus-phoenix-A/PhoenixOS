@@ -48,6 +48,7 @@ interface ArchiveDao {
     resetRelationshipAnalysisCursor("__phoenix_relationship_analysis_all__")
     resetRelationshipAnalysisCursor("__phoenix_relationship_pair_scan_all__")
     resetRelationshipAnalysisCursor("__phoenix_relationship_pair_window_all__")
+    resetRelationshipAnalysisCursor("__phoenix_relationship_reconciliation_all__")
  }
  @Query("""SELECT l.conversationKey AS conversationKey,c.displayLabel AS conversationLabel,l.senderLabel AS senderLabel,l.contactId AS contactId,p.displayName AS contactName,l.linkedAt AS linkedAt FROM participant_contact_links l INNER JOIN conversations c ON c.conversationKey=l.conversationKey INNER JOIN contact_identities p ON p.contactId=l.contactId LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE COALESCE(a.isSelf,0)=0 ORDER BY p.displayName COLLATE NOCASE,c.displayLabel COLLATE NOCASE""")
  suspend fun linkedParticipants():List<LinkedParticipant>
@@ -60,6 +61,7 @@ interface ArchiveDao {
     resetRelationshipAnalysisCursor("__phoenix_relationship_analysis_all__")
     resetRelationshipAnalysisCursor("__phoenix_relationship_pair_scan_all__")
     resetRelationshipAnalysisCursor("__phoenix_relationship_pair_window_all__")
+    resetRelationshipAnalysisCursor("__phoenix_relationship_reconciliation_all__")
  }
  @Query("UPDATE contact_identities SET displayName=:displayName,updatedAt=:updatedAt WHERE contactId=:contactId") suspend fun renameContact(contactId:String,displayName:String,updatedAt:Long)
  @Query("UPDATE contact_identities SET avatarKey=:avatarKey,updatedAt=:updatedAt WHERE contactId=:contactId") suspend fun updateContactAvatar(contactId:String,avatarKey:String,updatedAt:Long)
@@ -71,6 +73,7 @@ interface ArchiveDao {
         resetRelationshipAnalysisCursor("__phoenix_relationship_analysis_all__")
         resetRelationshipAnalysisCursor("__phoenix_relationship_pair_scan_all__")
         resetRelationshipAnalysisCursor("__phoenix_relationship_pair_window_all__")
+    resetRelationshipAnalysisCursor("__phoenix_relationship_reconciliation_all__")
     }
     deleteParticipantLinksForContact(contactId)
  }
@@ -93,15 +96,8 @@ interface ArchiveDao {
  @Insert(onConflict=OnConflictStrategy.IGNORE) suspend fun insertRelationshipSuggestionEvidence(evidence:List<RelationshipSuggestionEvidence>)
  @Query("SELECT * FROM relationship_suggestions WHERE suggestionId=:suggestionId LIMIT 1") suspend fun relationshipSuggestion(suggestionId:String):RelationshipSuggestion?
  @Query("SELECT * FROM relationship_suggestions WHERE status='pending' ORDER BY createdAt DESC LIMIT :limit") suspend fun pendingRelationshipSuggestions(limit:Int=50):List<RelationshipSuggestion>
- @Query("SELECT * FROM relationship_suggestions WHERE status IN ('pending','stale') ORDER BY createdAt ASC LIMIT :limit") suspend fun relationshipSuggestionsForReconciliation(limit:Int):List<RelationshipSuggestion>
- /** Move a repeatedly unreviewable item to the back of the reconciliation queue. */
- @Query("UPDATE relationship_suggestions SET createdAt=:deferredAt WHERE suggestionId=:suggestionId AND status IN ('pending','stale')") suspend fun updateRelationshipSuggestionReconciliationTime(suggestionId:String,deferredAt:Long):Int
- @Transaction suspend fun deferRelationshipSuggestionReconciliation(suggestionId:String,deferredAt:Long,expectedMappings:List<LinkedParticipant>):Boolean {
-    val existing = relationshipSuggestion(suggestionId) ?: return false
-    if (existing.status !in setOf("pending","stale")) return false
-    if (!RelationshipSuggestionPolicy.sameSenderMappings(expectedMappings,linkedParticipants())) return false
-    return updateRelationshipSuggestionReconciliationTime(suggestionId,maxOf(deferredAt,existing.createdAt+1L)) == 1
- }
+ @Query("SELECT COUNT(*) FROM relationship_suggestions WHERE status IN ('pending','stale')") suspend fun countRelationshipSuggestionsForReconciliation():Int
+ @Query("SELECT * FROM relationship_suggestions WHERE status IN ('pending','stale') ORDER BY createdAt ASC,suggestionId ASC LIMIT :limit OFFSET :offset") suspend fun relationshipSuggestionsForReconciliation(limit:Int,offset:Int):List<RelationshipSuggestion>
 
  @Query("""DELETE FROM relationship_suggestions WHERE status='pending' AND suggestionId IN (
     SELECT s.suggestionId FROM relationship_suggestions s
