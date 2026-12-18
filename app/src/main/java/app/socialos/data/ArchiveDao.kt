@@ -81,6 +81,18 @@ interface ArchiveDao {
  @Insert(onConflict=OnConflictStrategy.IGNORE) suspend fun insertRelationshipSuggestionEvidence(evidence:List<RelationshipSuggestionEvidence>)
  @Query("SELECT * FROM relationship_suggestions WHERE suggestionId=:suggestionId LIMIT 1") suspend fun relationshipSuggestion(suggestionId:String):RelationshipSuggestion?
  @Query("SELECT * FROM relationship_suggestions WHERE status='pending' ORDER BY createdAt DESC LIMIT :limit") suspend fun pendingRelationshipSuggestions(limit:Int=50):List<RelationshipSuggestion>
+ @Query("""SELECT s.*, a.displayName AS personAName, b.displayName AS personBName,
+    (SELECT COUNT(*) FROM relationship_suggestion_evidence e WHERE e.suggestionId=s.suggestionId) AS evidenceCount
+    FROM relationship_suggestions s
+    INNER JOIN contact_identities a ON a.contactId=s.personAId
+    INNER JOIN contact_identities b ON b.contactId=s.personBId
+    WHERE s.status='pending' ORDER BY s.createdAt DESC LIMIT :limit""")
+ suspend fun pendingRelationshipSuggestionsWithPeople(limit:Int=30):List<RelationshipSuggestionWithPeople>
+ @Query("""SELECT e.messageId, e.senderLabel, e.observedAt, m.body
+    FROM relationship_suggestion_evidence e
+    INNER JOIN social_messages m ON m.id=e.messageId
+    WHERE e.suggestionId=:suggestionId ORDER BY e.observedAt ASC,e.messageId ASC""")
+ suspend fun relationshipSuggestionEvidencePreviews(suggestionId:String):List<RelationshipSuggestionEvidencePreview>
  @Query("SELECT COUNT(*) FROM relationship_suggestions WHERE (personAId=:personAId AND personBId=:personBId) OR (personAId=:personBId AND personBId=:personAId)") suspend fun relationshipSuggestionPairCount(personAId:String,personBId:String):Int
  @Query("SELECT lastMessageId FROM relationship_analysis_state WHERE conversationKey=:conversationKey LIMIT 1") suspend fun relationshipAnalysisCursor(conversationKey:String):Long?
  @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun saveRelationshipAnalysisState(state:RelationshipAnalysisState)
