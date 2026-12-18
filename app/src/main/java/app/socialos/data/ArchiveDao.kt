@@ -91,7 +91,7 @@ interface ArchiveDao {
  @Query("""SELECT e.messageId, e.senderLabel, e.observedAt, m.body
     FROM relationship_suggestion_evidence e
     INNER JOIN social_messages m ON m.id=e.messageId
-    WHERE e.suggestionId=:suggestionId ORDER BY e.observedAt ASC,e.messageId ASC""")
+    WHERE e.suggestionId=:suggestionId ORDER BY e.observedAt ASC,e.messageId ASC LIMIT 6""")
  suspend fun relationshipSuggestionEvidencePreviews(suggestionId:String):List<RelationshipSuggestionEvidencePreview>
  @Query("SELECT COUNT(*) FROM relationship_suggestions WHERE (personAId=:personAId AND personBId=:personBId) OR (personAId=:personBId AND personBId=:personAId)") suspend fun relationshipSuggestionPairCount(personAId:String,personBId:String):Int
  @Query("SELECT lastMessageId FROM relationship_analysis_state WHERE conversationKey=:conversationKey LIMIT 1") suspend fun relationshipAnalysisCursor(conversationKey:String):Long?
