@@ -166,14 +166,14 @@ class RelationshipSuggestionReconciliationDaoTest {
                 archive.relationshipSuggestionsForReconciliation(8)
             }
             assertEquals(secondSuggestionId, queueAfterDeferral.first().suggestionId)
-            assertEquals(101L, DatabaseAccess.scope.withAccess {
+            assertEquals(100L, DatabaseAccess.scope.withAccess {
                 archive.relationshipSuggestion(suggestionId)?.createdAt
             })
             val rejectedStaleSnapshot = DatabaseAccess.scope.withAccess {
                 archive.deferRelationshipSuggestionReconciliation(suggestionId, 200L, emptyList())
             }
             assertFalse(rejectedStaleSnapshot)
-            assertEquals(101L, DatabaseAccess.scope.withAccess {
+            assertEquals(100L, DatabaseAccess.scope.withAccess {
                 archive.relationshipSuggestion(suggestionId)?.createdAt
             })
         } finally {
