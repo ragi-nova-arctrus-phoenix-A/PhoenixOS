@@ -1478,6 +1478,7 @@ internal fun LocalAiHomeScreen(
                 }
             }
 
+        // Workspace tiles stay in the side menu so the home screen remains a focused AI chat.
         if (false) {
         Text("EXPLORE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
