@@ -78,7 +78,8 @@ interface ArchiveDao {
     if (suggestion.status != "pending" || suggestion.reviewedAt != null ||
         !RelationshipSuggestionPolicy.isValidCandidate(suggestion.personAId,suggestion.personBId,suggestion.relationshipLabel,suggestion.rationale,evidence.map { it.messageId },evidence.map { it.authorContactId }) ||
         evidence.any { it.suggestionId != suggestion.suggestionId || it.conversationKey.isBlank() || it.authorContactId !in setOf(suggestion.personAId,suggestion.personBId) } ||
-        evidence.map { it.authorContactId }.distinct().size < 2) return false
+        evidence.map { it.authorContactId }.distinct().size < 2 ||
+        evidence.map { it.messageId }.distinct().size != evidence.size) return false
     if (countExistingSuggestionPeople(listOf(suggestion.personAId,suggestion.personBId).distinct()) != 2) return false
     val ids = evidence.map { it.messageId }.distinct()
     if (countExistingSuggestionEvidence(ids) != ids.size) return false
@@ -98,7 +99,7 @@ interface ArchiveDao {
     if (countExistingSuggestionEvidence(ids) != ids.size) return false
     if (evidence.map { it.authorContactId }.distinct().size < 2 ||
         evidence.any { it.authorContactId !in setOf(suggestion.personAId,suggestion.personBId) ||
-            validRelationshipSuggestionEvidence(it.messageId,it.conversationKey,it.authorContactId) != 1 }) return false
+            validRelationshipSuggestionEvidence(it.messageId,it.conversationKey,it.senderLabel,it.authorContactId) != 1 }) return false
     if (countExistingSuggestionPeople(listOf(suggestion.personAId,suggestion.personBId).distinct()) != 2) return false
     if (confirmedRelationshipPairCount(suggestion.personAId,suggestion.personBId) > 0) return false
     val pair = RelationshipSuggestionPolicy.normalizedPair(suggestion.personAId,suggestion.personBId) ?: return false
