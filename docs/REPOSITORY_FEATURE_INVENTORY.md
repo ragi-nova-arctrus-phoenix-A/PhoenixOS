@@ -141,4 +141,4 @@ Before implementing a feature:
 2. Read its source and associated tests.
 3. Extend the existing implementation instead of creating a duplicate.
 4. Update this inventory when a feature is added, removed, or changes status.
-5. Keep this file as a source map only; the canonical private project roadmap and approval rules remain separate.
+5. Keep this file as a public-safe source map only; do not copy private roadmap details or approval notes into it. The legacy repository checklist is a separate file and its public visibility/history needs a separate decision before release.
