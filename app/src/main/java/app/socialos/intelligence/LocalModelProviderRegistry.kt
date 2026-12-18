@@ -177,7 +177,7 @@ private class RoutingLocalModelRuntime(context: Context) : LocalModelRuntimeAdap
                 runtime.state.collect { mutableState.value = it }
             }
         }
-        activeRuntime?.load(modelFile)
+        activeRuntime!!.load(modelFile)
     }
 
     override suspend fun generate(prompt: String) {
