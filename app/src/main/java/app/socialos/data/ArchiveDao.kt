@@ -118,6 +118,8 @@ interface ArchiveDao {
     val suggestion = relationshipSuggestion(suggestionId) ?: return false
     if (suggestion.status != "pending") return false
     val evidence = relationshipSuggestionEvidence(suggestionId)
+    if (evidence.map { it.messageId }.distinct().size != evidence.size ||
+        evidence.map { it.conversationKey }.distinct().size != 1) return false
     if (!RelationshipSuggestionPolicy.isValidCandidate(suggestion.personAId,suggestion.personBId,suggestion.relationshipLabel,suggestion.rationale,evidence.map { it.messageId },evidence.map { it.authorContactId })) return false
     val ids = evidence.map { it.messageId }.distinct()
     if (countExistingSuggestionEvidence(ids) != ids.size) return false
