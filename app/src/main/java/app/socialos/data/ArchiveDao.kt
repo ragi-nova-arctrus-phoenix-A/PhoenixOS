@@ -45,7 +45,7 @@ interface ArchiveDao {
  @Transaction suspend fun confirmParticipantContactLink(link:ParticipantContactLink) {
     insertParticipantContactLink(link)
     deletePendingRelationshipSuggestionsForConversation(link.conversationKey)
-    resetRelationshipAnalysisCursor(link.conversationKey)
+    resetRelationshipAnalysisCursor("__phoenix_relationship_analysis_all__")
  }
  @Query("""SELECT l.conversationKey AS conversationKey,c.displayLabel AS conversationLabel,l.senderLabel AS senderLabel,l.contactId AS contactId,p.displayName AS contactName,l.linkedAt AS linkedAt FROM participant_contact_links l INNER JOIN conversations c ON c.conversationKey=l.conversationKey INNER JOIN contact_identities p ON p.contactId=l.contactId LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE COALESCE(a.isSelf,0)=0 ORDER BY p.displayName COLLATE NOCASE,c.displayLabel COLLATE NOCASE""")
  suspend fun linkedParticipants():List<LinkedParticipant>
@@ -55,7 +55,7 @@ interface ArchiveDao {
  @Transaction suspend fun unlinkParticipant(conversationKey:String,senderLabel:String) {
     deleteParticipantContactLink(conversationKey,senderLabel)
     deletePendingRelationshipSuggestionsForConversation(conversationKey)
-    resetRelationshipAnalysisCursor(conversationKey)
+    resetRelationshipAnalysisCursor("__phoenix_relationship_analysis_all__")
  }
  @Query("UPDATE contact_identities SET displayName=:displayName,updatedAt=:updatedAt WHERE contactId=:contactId") suspend fun renameContact(contactId:String,displayName:String,updatedAt:Long)
  @Query("UPDATE contact_identities SET avatarKey=:avatarKey,updatedAt=:updatedAt WHERE contactId=:contactId") suspend fun updateContactAvatar(contactId:String,avatarKey:String,updatedAt:Long)
@@ -64,7 +64,7 @@ interface ArchiveDao {
  @Transaction suspend fun deleteLinksForContact(contactId:String) {
     conversationKeysForContactLinks(contactId).forEach {
         deletePendingRelationshipSuggestionsForConversation(it)
-        resetRelationshipAnalysisCursor(it)
+        resetRelationshipAnalysisCursor("__phoenix_relationship_analysis_all__")
     }
     deleteParticipantLinksForContact(contactId)
  }
@@ -112,10 +112,10 @@ interface ArchiveDao {
  @Query("SELECT COUNT(*) FROM relationship_suggestions WHERE (personAId=:personAId AND personBId=:personBId) OR (personAId=:personBId AND personBId=:personAId)") suspend fun relationshipSuggestionPairCount(personAId:String,personBId:String):Int
  @Query("SELECT lastMessageId FROM relationship_analysis_state WHERE conversationKey=:conversationKey LIMIT 1") suspend fun relationshipAnalysisCursor(conversationKey:String):Long?
  @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun saveRelationshipAnalysisState(state:RelationshipAnalysisState)
- @Query("""SELECT m.* FROM social_messages m INNER JOIN participant_contact_links l ON l.conversationKey=m.conversationKey AND l.senderLabel=m.sender LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE m.conversationKey=:conversationKey AND m.id>:afterMessageId AND m.isOutgoing=0 AND COALESCE(a.isSelf,0)=0 ORDER BY m.id ASC LIMIT :limit""")
- suspend fun incomingLinkedMessagesForRelationshipAnalysis(conversationKey:String,afterMessageId:Long,limit:Int):List<SocialMessage>
- @Query("""SELECT m.* FROM social_messages m INNER JOIN participant_contact_links l ON l.conversationKey=m.conversationKey AND l.senderLabel=m.sender LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE m.conversationKey=:conversationKey AND m.id<=:beforeMessageId AND m.isOutgoing=0 AND COALESCE(a.isSelf,0)=0 ORDER BY m.id DESC LIMIT :limit""")
- suspend fun relationshipAnalysisContextMessages(conversationKey:String,beforeMessageId:Long,limit:Int):List<SocialMessage>
+ @Query("""SELECT m.* FROM social_messages m INNER JOIN participant_contact_links l ON l.conversationKey=m.conversationKey AND l.senderLabel=m.sender LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE m.id>:afterMessageId AND m.isOutgoing=0 AND COALESCE(a.isSelf,0)=0 ORDER BY m.id ASC LIMIT :limit""")
+ suspend fun incomingLinkedMessagesForRelationshipAnalysis(afterMessageId:Long,limit:Int):List<SocialMessage>
+ @Query("""SELECT m.* FROM social_messages m INNER JOIN participant_contact_links l ON l.conversationKey=m.conversationKey AND l.senderLabel=m.sender LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE m.id<=:beforeMessageId AND m.isOutgoing=0 AND COALESCE(a.isSelf,0)=0 ORDER BY m.id DESC LIMIT :limit""")
+ suspend fun relationshipAnalysisContextMessages(beforeMessageId:Long,limit:Int):List<SocialMessage>
  @Query("SELECT * FROM relationship_suggestion_evidence WHERE suggestionId=:suggestionId ORDER BY observedAt DESC,messageId DESC") suspend fun relationshipSuggestionEvidence(suggestionId:String):List<RelationshipSuggestionEvidence>
  @Query("SELECT COUNT(*) FROM social_messages WHERE id IN (:messageIds)") suspend fun countExistingSuggestionEvidence(messageIds:List<Long>):Int
  @Query("SELECT COUNT(*) FROM social_messages m INNER JOIN participant_contact_links l ON l.conversationKey=m.conversationKey AND l.senderLabel=m.sender LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE m.id=:messageId AND m.conversationKey=:conversationKey AND m.sender=:senderLabel AND l.contactId=:authorContactId AND m.isOutgoing=0 AND COALESCE(a.isSelf,0)=0") suspend fun validRelationshipSuggestionEvidence(messageId:Long,conversationKey:String,senderLabel:String,authorContactId:String):Int
