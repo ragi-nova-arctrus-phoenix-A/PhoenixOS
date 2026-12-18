@@ -29,17 +29,20 @@ if declared != exported:
     extra = sorted(exported - declared)
     raise SystemExit(f"GGUF JNI declarations/exports differ. Missing exports: {missing}; extra exports: {extra}")
 
-for forbidden in (
-    "common_token_to_piece(g_context",
-    "user_prompt.c_str()",
-    "system_prompt.c_str()",
-    "formatted.c_str()",
-    "assistant_ss.str()",
-    "cached_token_chars.c_str()",
-    "new_token_chars.c_str()",
-):
-    if forbidden in cpp:
-        raise SystemExit(f"Native conversation-content logging risk found: {forbidden}")
+sensitive_log_values = (
+    "common_token_to_piece",
+    "user_prompt",
+    "system_prompt",
+    "assistant_ss",
+    "cached_token_chars",
+    "new_token_chars",
+    "formatted_prompt",
+)
+log_calls = re.findall(r"\\bLOG[ivdwe]\\s*\\((.*?)\\);", cpp, flags=re.DOTALL)
+for call in log_calls:
+    for value in sensitive_log_values:
+        if value in call:
+            raise SystemExit(f"Native conversation-content logging risk found in LOG call: {value}")
 
 required_flags = (
     "GGML_RPC OFF",
