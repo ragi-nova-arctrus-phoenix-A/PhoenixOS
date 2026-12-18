@@ -797,3 +797,8 @@ The four requested implementation areas have been consolidated on the active PR 
 - [ ] Run compilation, unit tests, Android DAO tests, Compose UI/accessibility checks and performance tests at the planned Actions checkpoint. Verify on Lava Blaze 5G (6 GB) and Poco C75 (4 GB) before considering UI/runtime work device-ready.
 
 - [~] Make People list ordering deterministic across device locales. Extract sorting from Compose into a pure helper and cover name/link-count ordering under English and Turkish locales. Unit test added; execution remains pending.
+
+## Settings simplification cycle
+
+- [~] Keep core settings visible (local model, storage maintenance, People context and appearance) while placing optional offline speech setup and detailed platform capability/limitation listings behind clear expand controls. State is screen-local and does not alter installed models, permissions or connector settings when sections are collapsed. Compose compilation and navigation tests remain pending.
+- [ ] Continue reducing technical language in Local AI, import and communication-profile screens without hiding important privacy, storage, or model readiness warnings.
