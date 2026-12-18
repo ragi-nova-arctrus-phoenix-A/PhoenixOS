@@ -19,7 +19,7 @@ data class LocalRelationshipHypothesis(
  */
 object LocalRelationshipHypothesisAnalyzer {
     fun buildPrompt(messages: List<SocialMessage>, linkedPeople: List<LinkedParticipant>): String {
-        val people = linkedPeople.distinctBy { it.senderLabel }
+        val people = linkedPeople.distinctBy { it.senderLabel }.take(24)
         val bySender = people.associateBy { it.senderLabel }
         val safeMessages = messages.filter { !it.isOutgoing && it.id > 0L && it.sender in bySender }
             .takeLast(20)
@@ -52,8 +52,9 @@ object LocalRelationshipHypothesisAnalyzer {
         messages: List<SocialMessage>,
         linkedPeople: List<LinkedParticipant>
     ): List<LocalRelationshipHypothesis> {
-        val peopleBySender = linkedPeople.distinctBy { it.senderLabel }.associateBy { it.senderLabel }
-        val allowedPeople = linkedPeople.map { it.contactId }.toSet()
+        val peopleForPrompt = linkedPeople.distinctBy { it.senderLabel }.take(24)
+        val peopleBySender = peopleForPrompt.associateBy { it.senderLabel }
+        val allowedPeople = peopleForPrompt.map { it.contactId }.toSet()
         val messagesById = messages.filter { it.id > 0L && !it.isOutgoing }.associateBy { it.id }
         return response.lineSequence().mapNotNull { raw ->
             val line = raw.trim().removePrefix("- ").removePrefix("* ").trim()
