@@ -71,6 +71,10 @@ grep -Fxq "assets/licenses/llama.cpp-MIT.txt" <<<"$APK_ENTRIES" || {
   echo "The bundled llama.cpp MIT license notice is missing from the APK." >&2
   exit 1
 }
+grep -Fxq "assets/licenses/llama.cpp-third-party-notices.txt" <<<"$APK_ENTRIES" || {
+  echo "The bundled llama.cpp third-party notices are missing from the APK." >&2
+  exit 1
+}
 
 echo "[5/6] Checking Android ZIP alignment"
 "$ZIPALIGN" -c -v 4 "$APK_PATH"
