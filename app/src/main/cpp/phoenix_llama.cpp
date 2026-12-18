@@ -405,7 +405,6 @@ Java_app_socialos_intelligence_GgufNativeRuntime_processUserPrompt(
 ) {
     // Reset short-term states
     reset_short_term_states();
-    g_cancel_requested.store(false, std::memory_order_relaxed);
 
     // Obtain and tokenize user prompt
     const auto *const user_prompt = env->GetStringUTFChars(juser_prompt, nullptr);
@@ -552,12 +551,18 @@ Java_app_socialos_intelligence_GgufNativeRuntime_cancelGeneration(JNIEnv * /*env
 extern "C"
 JNIEXPORT void JNICALL
 Java_app_socialos_intelligence_GgufNativeRuntime_unload(JNIEnv * /*unused*/, jobject /*unused*/) {
-    // Reset long-term & short-term states
-    reset_long_term_states();
-    reset_short_term_states();
+    // Reset long-term & short-term states only when a context exists.
+    if (g_context) {
+        reset_long_term_states();
+        reset_short_term_states();
+    } else {
+        chat_msgs.clear();
+        system_prompt_position = 0;
+        current_position = 0;
+    }
 
     // Free up resources
-    common_sampler_free(g_sampler);
+    if (g_sampler) common_sampler_free(g_sampler);
     g_chat_templates.reset();
     g_batch = common_batch();
     llama_free(g_context);
