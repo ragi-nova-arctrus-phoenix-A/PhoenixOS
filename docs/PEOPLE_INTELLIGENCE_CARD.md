@@ -150,3 +150,11 @@ This document is a product and implementation contract. The existing profile scr
 - Where evidence comes from separate one-to-one conversations, each cited message must explicitly refer to the other person and describe a shared interaction or connection; generic topic overlap is insufficient.
 - The assistant must consider alternative explanations and state when the archive cannot distinguish coincidence from a real connection.
 - These are model prompt safeguards; semantic quality still requires adversarial evaluation on real local-model outputs and must not be described as deterministic parser proof.
+
+
+## Balanced relationship explanations
+
+- Every generated relationship rationale must separate direct support, a plausible alternative explanation, and what remains unknown. The explanation must identify the actual interaction in the cited messages rather than merely repeat a shared topic.
+- The model must actively consider contradictory archive evidence. It must not claim that no counter-evidence exists unless it has checked; material counter-evidence lowers the strength of the hypothesis, and counter-evidence that outweighs support means no candidate should be returned.
+- Use the narrowest accurate relationship label. Evidence of working together supports a collaboration description, not automatically friendship, family, romance, closeness, duration, or current status.
+- These prompt requirements improve explanation quality but do not make a small local model's semantic judgement deterministic. Adversarial model-output evaluation remains required before release.
