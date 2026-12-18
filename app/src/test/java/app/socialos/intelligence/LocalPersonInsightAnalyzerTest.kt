@@ -145,7 +145,8 @@ class LocalPersonInsightAnalyzerTest {
   assertEquals(first.insight.insightId, second.insight.insightId)
   assertEquals(listOf(1L,2L,3L,4L,5L,6L), merged.evidence.map { it.messageId })
   assertEquals(10000L, merged.insight.createdAt)
-  assertEquals(20000L, merged.insight.lastObservedAt)
+  assertEquals(600L, merged.insight.lastObservedAt)
+   assertEquals(20000L, merged.insight.updatedAt)
  }
 
 
