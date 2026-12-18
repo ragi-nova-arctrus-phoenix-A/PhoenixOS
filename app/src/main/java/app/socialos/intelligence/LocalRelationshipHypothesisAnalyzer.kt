@@ -70,28 +70,60 @@ object LocalRelationshipHypothesisAnalyzer {
             .distinctBy { it.conversationKey to it.senderLabel }
             .associateBy { it.conversationKey to it.senderLabel }
         val messagesById = messages.filter { it.id > 0L && !it.isOutgoing }.associateBy { it.id }
+
         return response.lineSequence().mapNotNull { raw ->
             val line = raw.trim().removePrefix("- ").removePrefix("* ").trim()
             if (line.isBlank() || line.equals("NONE", ignoreCase = true)) return@mapNotNull null
             val fields = line.split("|").map { it.trim() }
             if (fields.size != 5) return@mapNotNull null
-            fun field(prefix: String): String? = fields.firstOrNull { it.startsWith(prefix, ignoreCase = true) }
-                ?.substringAfter("=")?.trim()?.takeIf { it.isNotBlank() }
-            val personA = field("PERSON_A_ID") ?: return@mapNotNull null
-            val personB = field("PERSON_B_ID") ?: return@mapNotNull null
-            val label = field("LABEL")?.let { safe(it, 48) }?.trim() ?: return@mapNotNull null
-            val why = field("WHY")?.let { safe(it, 220) }?.trim() ?: return@mapNotNull null
+
+            val values = linkedMapOf<String, String>()
+            for (part in fields) {
+                val separator = part.indexOf('=')
+                if (separator <= 0) return@mapNotNull null
+                val key = part.substring(0, separator).trim().uppercase()
+                val value = part.substring(separator + 1).trim()
+                if (key !in setOf("PERSON_A_ID", "PERSON_B_ID", "LABEL", "WHY", "MESSAGE_IDS") ||
+                    value.isBlank() || values.put(key, value) != null
+                ) return@mapNotNull null
+            }
+            if (values.keys != setOf("PERSON_A_ID", "PERSON_B_ID", "LABEL", "WHY", "MESSAGE_IDS")) {
+                return@mapNotNull null
+            }
+
+            val personA = values.getValue("PERSON_A_ID")
+            val personB = values.getValue("PERSON_B_ID")
+            val label = safe(values.getValue("LABEL"), 48).trim()
+            val why = safe(values.getValue("WHY"), 220).trim()
+            if (label.isBlank() || why.isBlank()) return@mapNotNull null
+
             val pair = RelationshipSuggestionPolicy.normalizedPair(personA, personB) ?: return@mapNotNull null
             if (personA !in allowedPeople || personB !in allowedPeople) return@mapNotNull null
-            val ids = (field("MESSAGE_IDS") ?: return@mapNotNull null)
-                .split(",").mapNotNull { it.trim().toLongOrNull() }.distinct()
-            if (ids.size < 2) return@mapNotNull null
-            val evidence = ids.mapNotNull { messagesById[it] }
-            if (evidence.size != ids.size) return@mapNotNull null
-            val authors = evidence.mapNotNull { peopleBySource[it.conversationKey to it.sender]?.contactId }.toSet()
-            if (authors != setOf(personA, personB)) return@mapNotNull null
-            if (evidence.any { (it.conversationKey to it.sender) !in peopleBySource ||
-                peopleBySource[it.conversationKey to it.sender]?.contactId !in setOf(personA, personB) }) return@mapNotNull null
+
+            // Reject the entire candidate if even one citation is malformed. Silently
+            // dropping a bad token could make an incomplete evidence claim look valid.
+            val rawIds = values.getValue("MESSAGE_IDS").split(",").map { it.trim() }
+            if (rawIds.size !in 2..20 || rawIds.any { it.isEmpty() || !it.all(Char::isDigit) }) {
+                return@mapNotNull null
+            }
+            val parsedIds = rawIds.map { it.toLongOrNull() ?: return@mapNotNull null }
+            if (parsedIds.any { it <= 0L } || parsedIds.distinct().size != parsedIds.size) {
+                return@mapNotNull null
+            }
+
+            val evidence = parsedIds.map { messagesById[it] ?: return@mapNotNull null }
+            if (evidence.any { it.body.isBlank() }) return@mapNotNull null
+            val proposedPeople = setOf(personA, personB)
+            val authors = evidence.map { message ->
+                peopleBySource[message.conversationKey to message.sender]?.contactId
+                    ?: return@mapNotNull null
+            }.toSet()
+            if (authors != proposedPeople) return@mapNotNull null
+            if (evidence.any { message ->
+                    peopleBySource[message.conversationKey to message.sender]?.contactId !in proposedPeople
+                }
+            ) return@mapNotNull null
+
             LocalRelationshipHypothesis(
                 personAId = pair.first,
                 personBId = pair.second,
