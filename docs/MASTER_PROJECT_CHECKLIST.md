@@ -812,3 +812,10 @@ The four requested implementation areas have been consolidated on the active PR 
 ## Local AI chat reset safety
 
 - [~] Make the New chat action reset the in-memory model before deleting saved turns, so a runtime-reset failure cannot erase the persisted conversation. Clear the visible chat only after database deletion succeeds, keep the action disabled while resetting, always release the busy state, and scope errors to the session that initiated the reset. Coroutine/database tests and UI verification remain pending.
+
+
+## Relationship analysis identity-correction safety — cycle 15
+
+- [~] Make the global relationship-analysis cursor checkpoint conditional on the exact sender-to-person mapping snapshot used for inference. The DAO checks and saves the cursor in one transaction; if a sender link is added, removed, reassigned, or newly excluded as self during model generation, the checkpoint is rejected so the page can be retried under corrected identities. Display-name-only changes do not invalidate the snapshot.
+- [~] Add unit coverage for mapping-order/name stability and identity additions/reassignments, plus adversarial parser coverage rejecting candidates that cite third-party or outgoing messages. Tests are written but have not been run; Room transaction compilation and concurrent identity-edit verification remain pending.
+- [ ] At the planned test-only checkpoint, run unit tests, Android DAO tests, Room migration verification and instrumentation-source compilation. No APK build/artifact and no merge is part of this cycle.
