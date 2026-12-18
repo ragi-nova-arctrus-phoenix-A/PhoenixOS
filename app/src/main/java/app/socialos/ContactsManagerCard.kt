@@ -27,6 +27,7 @@ import app.socialos.data.ContactSourceImport
 import app.socialos.data.ParticipantCandidate
 import app.socialos.data.ParticipantContactLink
 import app.socialos.data.RelationshipLink
+import app.socialos.data.RelationshipSuggestionWithPeople
 import app.socialos.data.PersonInsight
 import app.socialos.data.PersonInsightEvidence
 import app.socialos.data.PendingPersonInsightUpdate
@@ -206,6 +207,16 @@ internal fun filterParticipantCandidates(
     }
 }
 
+internal fun pendingRelationshipSuggestionsForPerson(
+    personId: String,
+    suggestions: List<RelationshipSuggestionWithPeople>
+): List<RelationshipSuggestionWithPeople> {
+    if (personId.isBlank()) return emptyList()
+    return suggestions.filter { suggestion ->
+        suggestion.suggestion.personAId == personId || suggestion.suggestion.personBId == personId
+    }
+}
+
 internal fun confirmedRelationshipProfiles(
     personId: String,
     people: List<ContactIdentity>,
@@ -263,6 +274,7 @@ internal fun ContactsManagerCard(
     var contactsRetryToken by remember { mutableIntStateOf(0) }
     var candidates by remember { mutableStateOf<List<ParticipantCandidate>>(emptyList()) }
     var relationshipLinks by remember { mutableStateOf<List<RelationshipLink>>(emptyList()) }
+    var profileRelationshipSuggestions by remember { mutableStateOf<List<RelationshipSuggestionWithPeople>>(emptyList()) }
     var newName by remember { mutableStateOf("") }
     var peopleSearchQuery by remember { mutableStateOf("") }
     var peopleSortMode by rememberSaveable { mutableStateOf("name") }
@@ -607,6 +619,7 @@ internal fun ContactsManagerCard(
         communicationPatterns = null
         communicationPatternExamples = emptyList()
         profileInsights = emptyList()
+        profileRelationshipSuggestions = emptyList()
         profileEvidence = emptyMap()
         expandedInsightEvidenceIds = emptySet()
         profileEvidenceMessages = emptyMap()
@@ -683,6 +696,15 @@ internal fun ContactsManagerCard(
                 Triple(insights, insights.associate { insight -> insight.insightId to dao.evidenceForInsight(insight.insightId) }, updates to (updateEvidence to updateMessages.associateBy { it.id }))
             }
         }.getOrDefault(Triple(emptyList<PersonInsight>(), emptyMap<String, List<PersonInsightEvidence>>(), emptyList<PendingPersonInsightUpdate>() to (emptyMap<String, List<PendingPersonInsightUpdateEvidence>>() to emptyMap<Long, InsightHistoryMessagePreview>())))
+        val relationshipSuggestionData = if (contactId == null) emptyList() else runCatchingCancellable {
+            DatabaseAccess.scope.withAccess {
+                pendingRelationshipSuggestionsForPerson(
+                    contactId,
+                    LocalDatabase.get(context).archiveDao().pendingRelationshipSuggestionsWithPeople(30)
+                )
+            }
+        }.getOrDefault(emptyList())
+        profileRelationshipSuggestions = relationshipSuggestionData
         profileInsights = insightData.first
         profileEvidence = insightData.second
         pendingProfileUpdates = insightData.third.first
@@ -1000,6 +1022,36 @@ internal fun ContactsManagerCard(
                                     onClick = { onOpenRelationshipMapForPerson(person.contactId) },
                                     modifier = Modifier.weight(1f)
                                 ) { Text("Network") }
+                            }
+                        }
+                    }
+                    if (profileRelationshipSuggestions.isNotEmpty()) {
+                        Text("Possible connections", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "Local AI found these possible links in separate messages. They are suggestions, not confirmed relationships, and do not appear as map connections until you approve them.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        profileRelationshipSuggestions.take(3).forEach { item ->
+                            val otherName = if (item.suggestion.personAId == person.contactId) item.personBName else item.personAName
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = MaterialTheme.shapes.medium
+                            ) {
+                                Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(otherName, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                                        Text("NOT CONFIRMED", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
+                                    }
+                                    Text(item.suggestion.relationshipLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                    Text(item.suggestion.rationale, style = MaterialTheme.typography.bodySmall)
+                                    Text("${item.evidenceCount} supporting messages", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    TextButton(
+                                        onClick = { onOpenRelationshipMapForPerson(person.contactId) },
+                                        modifier = Modifier.align(Alignment.End)
+                                    ) { Text("Review in network") }
+                                }
                             }
                         }
                     }
