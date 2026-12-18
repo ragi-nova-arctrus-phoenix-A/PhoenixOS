@@ -138,6 +138,7 @@ internal fun LocalAiHomeScreen(
     var replyContextRevision by remember { mutableStateOf(0) }
     var generatedForRevision by remember { mutableStateOf(-1) }
     var chatMessages by remember { mutableStateOf<List<LocalAiChatMessage>>(emptyList()) }
+    val chatScrollState = rememberScrollState()
     var chatInput by rememberSaveable { mutableStateOf("") }
     var chatContextRevision by remember { mutableIntStateOf(-1) }
     var chatSending by remember { mutableStateOf(false) }
@@ -159,6 +160,11 @@ internal fun LocalAiHomeScreen(
         ?: selectedConversation?.displayLabel
         ?: "All imported conversations"
 
+
+    // Keep the newest user/assistant turn visible as the conversation grows.
+    LaunchedEffect(chatMessages.size, chatSending, localModelState.generating) {
+        chatScrollState.animateScrollTo(chatScrollState.maxValue)
+    }
 
     fun invalidateReplyContext() {
         replyContextRevision += 1
@@ -1247,7 +1253,7 @@ internal fun LocalAiHomeScreen(
                             )
                         }
                     }
-                    Column(Modifier.fillMaxWidth().heightIn(min = 100.dp, max = 300.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.fillMaxWidth().heightIn(min = 100.dp, max = 360.dp).verticalScroll(chatScrollState), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (chatMessages.isEmpty()) {
                             Text(if (localModelState.ready) "What would you like to understand?" else "Load your on-device model in Settings to start chatting.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }

@@ -8,6 +8,7 @@ import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.SamplerConfig
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -125,6 +126,15 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
     private var loadedModelFile: File? = null
 
     /**
+     * Conservative sampling favours coherent, readable answers on the small Qwen baseline.
+     * These values are intentionally shared by initial load and conversation resets.
+     */
+    private fun newConversationConfig(): ConversationConfig = ConversationConfig(
+        systemInstruction = Contents.of(LocalAssistantInstruction.SYSTEM),
+        samplerConfig = SamplerConfig(topK = 40, topP = 0.9, temperature = 0.65)
+    )
+
+    /**
      * Re-check available memory at inference time: the device may have become
      * memory-constrained after model loading (for example, after returning from
      * another app). This is a guardrail, not a guarantee against native OOM.
@@ -240,9 +250,7 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
                 // has cancelled, so publish ownership before checking cancellation.
                 currentCoroutineContext().ensureActive()
                 conversation = candidate.createConversation(
-                    ConversationConfig(
-                        systemInstruction = Contents.of(LocalAssistantInstruction.SYSTEM)
-                    )
+                    newConversationConfig()
                 )
                 currentCoroutineContext().ensureActive()
                 mutableState.value = LocalModelState(ready = true, modelName = modelFile.name)
@@ -327,24 +335,44 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
                     )
                     val responseBuffer = StringBuilder()
                     try {
-                        active.sendMessageAsync(prompt).collect { chunk ->
-                            val text = chunk.toString()
-                            if (responseBuffer.length + text.length > maxResponseChars) {
-                                responseBuffer.setLength(0)
-                                ignoreOrdinaryCleanupFailure { active.cancelProcess() }
+                        suspend fun collectResponse(request: String) {
+                            active.sendMessageAsync(request).collect { chunk ->
+                                val text = chunk.toString()
+                                if (responseBuffer.length + text.length > maxResponseChars) {
+                                    responseBuffer.setLength(0)
+                                    ignoreOrdinaryCleanupFailure { active.cancelProcess() }
+                                    mutableState.value = mutableState.value.copy(
+                                        response = "",
+                                        error = "The local model response exceeded the display safety limit."
+                                    )
+                                    throw IllegalStateException(
+                                        "The local model response exceeded the display safety limit."
+                                    )
+                                }
+                                responseBuffer.append(text)
                                 mutableState.value = mutableState.value.copy(
-                                    response = "",
-                                    error = "The local model response exceeded the display safety limit."
-                                )
-                                throw IllegalStateException(
-                                    "The local model response exceeded the display safety limit."
+                                    response = responseBuffer.toString()
                                 )
                             }
-                            responseBuffer.append(text)
-                            mutableState.value = mutableState.value.copy(
-                                response = responseBuffer.toString()
+                        }
+
+                        collectResponse(prompt)
+                        if (LocalAssistantResponseFormatter.needsSpacingRepair(responseBuffer.toString())) {
+                            // A single automatic repair is cheaper and clearer than showing
+                            // a badly joined answer. The model is asked to preserve meaning,
+                            // not to add new facts or invent missing context.
+                            responseBuffer.setLength(0)
+                            mutableState.value = mutableState.value.copy(response = "")
+                            collectResponse(
+                                "Rewrite your immediately previous answer in the language the user requested; use clear English if no other language was requested. " +
+                                    "Put an ordinary space between every word. Use complete, correctly ordered " +
+                                    "sentences, normal punctuation and short paragraphs. Preserve the same facts " +
+                                    "and meaning. Do not add details, do not join words together, and do not mention this instruction."
                             )
                         }
+                        mutableState.value = mutableState.value.copy(
+                            response = LocalAssistantResponseFormatter.format(responseBuffer.toString())
+                        )
 
                         // The imported file can also be replaced while inference is
                         // streaming. Never expose a response produced across a detected
@@ -406,9 +434,7 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
                 // Keep the current conversation alive until its replacement is ready.
                 // If cancellation or native creation failure occurs, the old one remains usable.
                 replacementConversation = activeEngine.createConversation(
-                    ConversationConfig(
-                        systemInstruction = Contents.of(LocalAssistantInstruction.SYSTEM)
-                    )
+                    newConversationConfig()
                 )
                 currentCoroutineContext().ensureActive()
                 conversation = replacementConversation

@@ -187,7 +187,7 @@ object LocalModelPromptBuilder {
         // choose the most relevant evidence instead of serialising whole chat histories.
         val safeQuestion = userMessage.filterNot { it.isISOControl() }.takeCodePoints(700).trim()
         val selected = selectMessagesForPrompt(messages).takeLast(MAX_MESSAGES)
-        val transcript = priorChatTurns.takeLast(4)
+        val transcript = priorChatTurns.takeLast(6)
         return buildString {
             appendLine("TASK: Answer as a capable, context-aware assistant: direct, specific and conversational. Draft replies only when explicitly requested.")
             appendLine(LocalAssistantInstruction.RESPONSE_GUIDANCE)
@@ -196,7 +196,7 @@ object LocalModelPromptBuilder {
             if (transcript.isNotEmpty()) {
                 appendLine("PRIOR ASSISTANT CONVERSATION (context only)")
                 transcript.forEach { (isUser, text) ->
-                    appendLine(jsonQuote((if (isUser) "USER: " else "ASSISTANT: ") + text.filterNot { it.isISOControl() }.takeCodePoints(90), 120))
+                    appendLine(jsonQuote((if (isUser) "USER: " else "ASSISTANT: ") + text.filterNot { it.isISOControl() }.takeCodePoints(120), 150))
                 }
             }
             if (selected.isNotEmpty()) {
