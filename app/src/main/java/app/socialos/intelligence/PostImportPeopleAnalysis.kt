@@ -30,44 +30,6 @@ internal suspend fun analyseLinkedPeopleAfterImport(
             LocalDatabase.get(context).archiveDao()
                 .linkedContactIdsForConversation(conversationKey)
         }
-        linkedContactIds.map { contactId ->
-            val modelReady = runtime.state.value.ready
-            LocalMemoryEngine.buildPersonMemoryFromArchive(
-                contactId = contactId,
-                pageSize = 250,
-                now = System.currentTimeMillis(),
-                generateModelResponse = if (!modelReady) null else { prompt ->
-                    runtime.generateIsolated(prompt)
-                },
-                loadPage = { beforeTime, beforeId ->
-                    DatabaseAccess.scope.withAccess {
-                        LocalDatabase.get(context).archiveDao()
-                            .incomingMessagesForContactAnalysisPage(
-                                contactId, 250, beforeTime, beforeId
-                            )
-                    }
-                },
-                persistDraft = { draft, historyId ->
-                    DatabaseAccess.scope.withAccess {
-                        LocalDatabase.get(context).archiveDao()
-                            .rememberObservedPersonInsightAutomatically(
-                                draft.insight, draft.evidence, historyId
-                            )
-                    }
-                },
-                loadExistingInsights = {
-                    DatabaseAccess.scope.withAccess {
-                        LocalDatabase.get(context).archiveDao().activePersonInsights(contactId)
-                    }
-                },
-                persistLongitudinalDraft = { draft, _ ->
-                    DatabaseAccess.scope.withAccess {
-                        LocalDatabase.get(context).archiveDao()
-                            .rememberObservedPersonInsight(draft.insight, draft.evidence)
-                    }
-                }
-            )
-        }
         val results = linkedContactIds.map { contactId ->
             val modelReady = runtime.state.value.ready
             LocalMemoryEngine.buildPersonMemoryFromArchive(
