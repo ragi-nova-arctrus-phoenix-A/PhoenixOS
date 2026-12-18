@@ -204,6 +204,7 @@ internal fun LocalAiHomeScreen(
         chatGenerationJob?.cancel()
         chatGenerationJob = null
         chatSending = false
+        chatActionStatus = ""
         loadedChatSessionId = null
         chatMessages = emptyList()
         chatContextRevision = -1
@@ -1299,8 +1300,10 @@ internal fun LocalAiHomeScreen(
                                     } catch (cancelled: CancellationException) {
                                         throw cancelled
                                     } catch (error: Exception) {
-                                        chatActionStatus = error.message
-                                            ?: "Couldn't start a new chat. Your saved conversation has been kept."
+                                        if (loadedChatSessionId == sessionIdForReset) {
+                                            chatActionStatus = error.message
+                                                ?: "Couldn't start a new chat. Your saved conversation has been kept."
+                                        }
                                     } finally {
                                         chatResetting = false
                                     }
