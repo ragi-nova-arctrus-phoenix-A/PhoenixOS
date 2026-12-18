@@ -141,3 +141,12 @@ This document is a product and implementation contract. The existing profile scr
 - Every cited message must be non-empty, incoming, and attributed through its exact conversation-specific sender link to one of the two proposed people.
 - Both proposed people must appear among the cited authors. Evidence from a third person, outgoing messages, or an unlinked sender invalidates the candidate.
 - Parser regression tests cover malformed tokens, duplicate/zero/excessive IDs, blank evidence and duplicate fields. Tests remain unrun pending the planned test-only checkpoint.
+
+
+## Distinguishing real connections from coincidental overlap
+
+- A relationship hypothesis requires multiple direct messages specifically supporting a connection between the exact two people.
+- Two people independently discussing the same topic, event, place, school, workplace, hobby, or third person is not evidence that they know each other.
+- Where evidence comes from separate one-to-one conversations, each cited message must explicitly refer to the other person and describe a shared interaction or connection; generic topic overlap is insufficient.
+- The assistant must consider alternative explanations and state when the archive cannot distinguish coincidence from a real connection.
+- These are model prompt safeguards; semantic quality still requires adversarial evaluation on real local-model outputs and must not be described as deterministic parser proof.
