@@ -7,6 +7,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RelationshipSuggestionPolicyTest {
+    @Test fun mappingSnapshotRejectsIdentityCorrectionsDuringAnalysis() {
+        val original = listOf(
+            LinkedParticipant("chat-a", "A", "Chris", "person-a", "Alex", 1L),
+            LinkedParticipant("chat-b", "B", "Sam", "person-b", "Sam", 1L)
+        )
+        val reordered = original.reversed().map { it.copy(contactName = "Renamed") }
+        val corrected = original.map { if (it.conversationKey == "chat-a") it.copy(contactId = "person-c") else it }
+        val expanded = original + LinkedParticipant("chat-c", "C", "Taylor", "person-c", "Taylor", 1L)
+        assertTrue(RelationshipSuggestionPolicy.sameSenderMappings(original, reordered))
+        assertFalse(RelationshipSuggestionPolicy.sameSenderMappings(original, corrected))
+        assertFalse(RelationshipSuggestionPolicy.sameSenderMappings(original, expanded))
+    }
+
     @Test fun normalizesPairIndependentOfDiscoveryOrder() {
         assertEquals("alex" to "sam", RelationshipSuggestionPolicy.normalizedPair("sam", "alex"))
         assertEquals("alex" to "sam", RelationshipSuggestionPolicy.normalizedPair("alex", "sam"))
