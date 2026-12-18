@@ -63,3 +63,12 @@ This document is a product and implementation contract. The existing profile scr
 - Never draw an unconfirmed connection or imply closeness from message volume, shared chats, or graph position.
 - Keep the map bounded to 18 visible people per page on low-memory devices; paging and search must continue to cover every saved person.
 
+
+## Acceptance checks for the simplified interface
+
+- A first-time user can understand the person summary without reading technical terminology.
+- The initial card fits its overview and primary actions before the user expands details; the disclosure label makes pending review work visible.
+- The relationship map explains what a node and a line mean without requiring a tutorial.
+- Every person remains selectable from a normal list as an alternative to tapping the graph.
+- Empty, loading, and failed-refresh states tell the user what happened and provide a safe next step.
+- Expanding or collapsing detail sections never changes or deletes the underlying person data, evidence, or pending review state.
