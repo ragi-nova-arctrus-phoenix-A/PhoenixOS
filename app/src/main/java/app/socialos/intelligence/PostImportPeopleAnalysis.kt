@@ -121,7 +121,7 @@ private suspend fun analyseRelationshipSuggestionsAfterImport(
             for (candidate in candidates) {
                 val suggestionId = UUID.randomUUID().toString()
                 val evidence = candidate.evidence.mapNotNull { message ->
-                    val author = pairMappings.firstOrNull {
+                    val author = linkedPeople.firstOrNull {
                         it.conversationKey == message.conversationKey && it.senderLabel == message.sender
                     } ?: return@mapNotNull null
                     RelationshipSuggestionEvidence(
@@ -227,7 +227,7 @@ private suspend fun analyseRelationshipPairsAcrossArchive(
             if (candidate != null) {
                 val suggestionId = UUID.randomUUID().toString()
                 val evidence = candidate.evidence.mapNotNull { message ->
-                    val author = linkedPeople.firstOrNull {
+                    val author = pairMappings.firstOrNull {
                         it.conversationKey == message.conversationKey && it.senderLabel == message.sender
                     } ?: return@mapNotNull null
                     RelationshipSuggestionEvidence(
