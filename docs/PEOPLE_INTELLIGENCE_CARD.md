@@ -174,8 +174,8 @@ This document is a product and implementation contract. The existing profile scr
 
 ## Fair scheduling of relationship rechecks
 
-- Reconciliation is bounded per import and must be fair: a pending or stale hypothesis that receives a transient model failure, malformed response, unusable evidence window, or rejected database update is moved behind other queued hypotheses.
-- Queue rotation must be conditional on the sender-to-person mapping snapshot still matching the one used for analysis. It changes only scheduling metadata, never the hypothesis status, rationale, evidence, or user review state.
-- A successful refresh or a pending-to-stale withdrawal also moves the item to the back of the queue. Stale hypotheses remain hidden from the user-facing pending review surface.
+- Reconciliation is bounded per import and uses a round-robin cursor across pending and stale hypotheses. The cursor advances even when a model response is malformed or inference fails, so one difficult item cannot block other suggestions from being rechecked.
+- Cursor checkpoints are conditional on the sender-to-person mapping snapshot still matching the one used for analysis. Scheduling never rewrites creation time, rationale, evidence, status, or the user's review ordering.
+- Stale hypotheses remain hidden from the user-facing pending review surface while remaining eligible for later evidence-based reassessment.
 
 - Pair-wide archive review must rotate a bounded middle-history window across imports in addition to sampling the oldest and newest messages. This reduces permanent blind spots in long conversations without loading the full archive into one inference prompt. The scan remains sampled, not exhaustive.
