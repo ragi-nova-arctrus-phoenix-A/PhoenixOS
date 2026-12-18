@@ -426,15 +426,22 @@ Java_app_socialos_intelligence_GgufNativeRuntime_nativeProcessUserPrompt(
         LOGv("token: `%s`\t -> `%d`", common_token_to_piece(g_context, id).c_str(), id);
     }
 
-    // Ensure user prompt doesn't exceed the context size by truncating if necessary.
+    // Fit the user turn into the context remaining after the system prompt.
+    // If it is too long, retain the chat-template prefix and the tail containing
+    // the current question instead of silently dropping the user's latest request.
     const int user_prompt_size = static_cast<int>(user_tokens.size());
-    const int max_batch_size = DEFAULT_CONTEXT_SIZE - OVERFLOW_HEADROOM;
+    const int max_batch_size = std::max(
+            64,
+            DEFAULT_CONTEXT_SIZE - OVERFLOW_HEADROOM - static_cast<int>(system_prompt_position));
     if (user_prompt_size > max_batch_size) {
         const int skipped_tokens = user_prompt_size - max_batch_size;
-        user_tokens.resize(max_batch_size);
-        LOGw("%s: User prompt too long! Skipped %d tokens!", __func__, skipped_tokens);
+        const int keep_prefix_tokens = std::min(8, max_batch_size / 4);
+        const int keep_tail_tokens = max_batch_size - keep_prefix_tokens;
+        const auto middle_end = user_tokens.end() - keep_tail_tokens;
+        user_tokens.erase(user_tokens.begin() + keep_prefix_tokens, middle_end);
+        LOGw("%s: User prompt exceeded remaining context; omitted %d middle tokens.", __func__, skipped_tokens);
     }
-    const int accepted_prompt_size = (int) user_tokens.size();
+    const int accepted_prompt_size = static_cast<int>(user_tokens.size());
 
     // Decode user tokens in batches
     if (decode_tokens_in_batches(g_context, g_batch, user_tokens, current_position, true)) {
