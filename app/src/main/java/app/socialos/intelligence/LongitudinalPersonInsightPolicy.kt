@@ -32,7 +32,7 @@ internal object LongitudinalPersonInsightPolicy {
         "preference", "likes", "like", "enjoys", "enjoy", "wants", "want",
         "plans", "plan", "planning", "will", "would", "going", "go", "goes",
         "used", "now", "currently", "previously", "before", "after",
-        "anymore", "longer", "no", "not", "never", "does", "doesnt",
+        "anymore", "longer", "morning", "afternoon", "evening", "night", "daily", "weekly", "no", "not", "never", "does", "doesnt",
         "dont", "didnt", "isnt", "wasnt", "cant", "cannot", "wont"
     )
 
