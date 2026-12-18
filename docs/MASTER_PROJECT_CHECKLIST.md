@@ -785,3 +785,13 @@ The four requested implementation areas have been consolidated on the active PR 
 
 - [~] Include the current bounded People profile claims in each local-model archive batch so the model can distinguish a same-subject preference/plan change from a genuinely separate observation. Explicitly preserve confirmed claims and phrase a supported change as a candidate; prompt size and batch-level detection still need tests.
 - [~] Supply bounded current profile claims to each post-import model batch so the model can express same-subject preference/plan changes explicitly. Existing confirmed claims remain authoritative; candidate changes are still reviewed before persistence. Batch prompt-size and real archive behaviour remain pending.
+
+
+## Plain-language UI and relationship-map cycle
+
+- [~] Simplify the People card's first view into an at-a-glance summary with linked-chat, message and confirmed-connection counts; show no more than two highlights and keep the detailed evidence browser behind a plain-language disclosure control. Pending review count is surfaced in that control. UI test and accessibility verification remain pending.
+- [~] Polish the relationship map with initials inside person nodes, clearer selected-node emphasis, a simple legend, a short usage guide, and progressively disclosed relationship filters.
+- [~] Add a local-data retry state to relationship-map loading. Confirm that refresh failures remain visible and recoverable without crashing the map screen.
+- [ ] Apply the same plain-language and progressive-disclosure pattern to the remaining People list, import, settings, and Local AI screens. Preserve the agreed Local AI-first home screen and side-menu navigation.
+- [ ] Review Compose state ownership, lifecycle cancellation, database access leases, and error messages across the app; replace fragile UI-side state and broad exception handling where safe.
+- [ ] Run compilation, unit tests, Android DAO tests, Compose UI/accessibility checks and performance tests at the planned Actions checkpoint. Verify on Lava Blaze 5G (6 GB) and Poco C75 (4 GB) before considering UI/runtime work device-ready.
