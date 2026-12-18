@@ -134,7 +134,7 @@ private fun PhoenixOSHome() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val localModelRuntime = remember(context) {
-        LocalModelProviderRegistry.createRuntime(context.applicationContext, "google-litert-lm")
+        LocalModelProviderRegistry.createRuntime(context.applicationContext)
     }
     DisposableEffect(localModelRuntime) {
         onDispose { localModelRuntime.close() }
