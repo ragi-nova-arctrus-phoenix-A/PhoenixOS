@@ -79,6 +79,8 @@ Memory ownership and device acceptance requirements are documented in [Memory Li
 
 ## 5. Local memory and conversation intelligence
 
+The product requirement for autonomous grouping, analysis, reconciliation and publishing is documented in [Autonomous Intelligence Operating Model](AUTONOMOUS_INTELLIGENCE_OPERATING_MODEL.md). This is a target architecture, not a claim that the complete pipeline is implemented. Current gaps include import-triggered resumable orchestration, autonomous identity-match candidates and removing the 500-message model-prompt sample from the People profile path.
+
 | Capability | Status | Main source |
 | --- | --- | --- |
 | Resumable full-history keyword indexing in bounded batches | Present | `intelligence/ConversationMemoryIndexer.kt` |
