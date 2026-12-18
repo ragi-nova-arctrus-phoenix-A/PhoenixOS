@@ -385,8 +385,7 @@ internal fun ContactsManagerCard(
                 if (localModelState.ready) {
                     page.asReversed().chunked(12).forEach { batch ->
                         try {
-                            localModelRuntime.resetConversation()
-                            localModelRuntime.generate(
+                            val response = localModelRuntime.generateIsolated(
                                 LocalModelPromptBuilder.buildPersonMemoryPrompt(
                                     person.displayName,
                                     batch,
@@ -396,7 +395,7 @@ internal fun ContactsManagerCard(
                             val observations = LocalPersonInsightAnalyzer.parseModelObservations(
                                 person.contactId,
                                 batch,
-                                localModelRuntime.state.value.response,
+                                response,
                                 now
                             )
                             observations.forEach { draft ->
@@ -411,12 +410,6 @@ internal fun ContactsManagerCard(
                             throw cancelled
                         } catch (_: Exception) {
                             // One failed batch must not prevent other archived batches from being analysed.
-                        } finally {
-                            try {
-                                localModelRuntime.resetConversation()
-                            } catch (_: Exception) {
-                                // Keep already validated observations if native reset fails.
-                            }
                         }
                         kotlinx.coroutines.yield()
                     }
@@ -437,12 +430,24 @@ internal fun ContactsManagerCard(
             val data = DatabaseAccess.scope.withAccess {
                 val db = LocalDatabase.get(context)
                 val archive = db.archiveDao()
-                drafts.forEach { draft ->
-                    archive.rememberObservedPersonInsightAutomatically(
-                        draft.insight.copy(status = "active", origin = "observed"),
-                        draft.evidence,
-                        UUID.randomUUID().toString()
-                    )
+                val longitudinalDrafts = LongitudinalPersonInsightPolicy.reconcile(
+                    drafts,
+                    archive.activePersonInsights(person.contactId)
+                )
+                longitudinalDrafts.forEach { item ->
+                    val draft = item.draft
+                    if (item.isLongitudinalUpdate) {
+                        archive.rememberObservedPersonInsight(
+                            draft.insight.copy(status = "active", origin = "observed"),
+                            draft.evidence
+                        )
+                    } else {
+                        archive.rememberObservedPersonInsightAutomatically(
+                            draft.insight.copy(status = "active", origin = "observed"),
+                            draft.evidence,
+                            UUID.randomUUID().toString()
+                        )
+                    }
                 }
                 val saved = archive.activePersonInsights(person.contactId)
                 val evidence = saved.associate { it.insightId to archive.evidenceForInsight(it.insightId) }
@@ -1318,21 +1323,13 @@ internal fun ContactsManagerCard(
                                     val modelDrafts = if (localModelState.ready) {
                                         var modelResponse = ""
                                         try {
-                                            localModelRuntime.resetConversation()
-                                            localModelRuntime.generate(
+                                            modelResponse = localModelRuntime.generateIsolated(
                                                 LocalModelPromptBuilder.buildPersonMemoryPrompt(person.displayName, messages, existingCardInsights)
                                             )
-                                            modelResponse = localModelRuntime.state.value.response
                                         } catch (cancelled: CancellationException) {
                                             throw cancelled
                                         } catch (_: Exception) {
-                                            // Keep deterministic evidence-backed analysis available if inference fails.
-                                        } finally {
-                                            try {
-                                                localModelRuntime.resetConversation()
-                                            } catch (_: Exception) {
-                                                // A failed reset must not discard already validated archive evidence.
-                                            }
+                                            // Keep deterministic evidence-backed analysis available if isolated inference fails.
                                         }
                                         LocalPersonInsightAnalyzer.parseModelObservations(
                                             person.contactId, messages, modelResponse, now
@@ -1342,10 +1339,14 @@ internal fun ContactsManagerCard(
                                     DatabaseAccess.scope.withAccess {
                                         val db = LocalDatabase.get(context)
                                         val archive = db.archiveDao()
-                                        drafts.forEach { draft ->
+                                        val longitudinalDrafts = LongitudinalPersonInsightPolicy.reconcile(
+                                            drafts,
+                                            archive.activePersonInsights(person.contactId)
+                                        )
+                                        longitudinalDrafts.forEach { item ->
                                             archive.rememberObservedPersonInsight(
-                                                draft.insight.copy(status = "active", origin = "observed"),
-                                                draft.evidence
+                                                item.draft.insight.copy(status = "active", origin = "observed"),
+                                                item.draft.evidence
                                             )
                                         }
                                         val saved = archive.activePersonInsights(person.contactId)
