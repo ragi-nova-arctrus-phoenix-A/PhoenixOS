@@ -5,6 +5,7 @@ import android.content.Context
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.InternalCoroutinesApi
@@ -34,6 +35,7 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
     private val mutex = Mutex()
     private val closed = AtomicBoolean(false)
     private val generationGuard = LocalModelGenerationGuard()
+    private val activeGenerationJob = AtomicReference<Job?>(null)
     private val maxResponseChars = 24_000
     private val maxPredictionTokens = 384
 
@@ -209,6 +211,7 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
                     }
 
                     val job = currentCoroutineContext()[Job]
+                    activeGenerationJob.set(job)
                     val cancellationHandle = job?.invokeOnCompletion(
                         onCancelling = true,
                         invokeImmediately = false
@@ -304,6 +307,7 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
                         )
                     } finally {
                         cancellationHandle?.dispose()
+                        activeGenerationJob.compareAndSet(job, null)
                         mutableState.value = mutableState.value.copy(generating = false)
                     }
                 }
@@ -353,6 +357,7 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
 
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
+        activeGenerationJob.getAndSet(null)?.cancel(CancellationException("The GGUF runtime is closing."))
         if (initialized) ignoreOrdinaryCleanupFailure { nativeCancelGeneration() }
         scope.launch {
             try {
