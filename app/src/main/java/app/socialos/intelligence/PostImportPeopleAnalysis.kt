@@ -121,7 +121,7 @@ private suspend fun analyseRelationshipSuggestionsAfterImport(
             for (candidate in candidates) {
                 val suggestionId = UUID.randomUUID().toString()
                 val evidence = candidate.evidence.mapNotNull { message ->
-                    val author = linkedPeople.firstOrNull {
+                    val author = pairMappings.firstOrNull {
                         it.conversationKey == message.conversationKey && it.senderLabel == message.sender
                     } ?: return@mapNotNull null
                     RelationshipSuggestionEvidence(
@@ -179,7 +179,7 @@ private suspend fun analyseRelationshipPairsAcrossArchive(
     linkedPeople: List<app.socialos.data.LinkedParticipant>,
     dao: () -> app.socialos.data.ArchiveDao
 ): Int {
-    val personIds = linkedPeople.map { it.contactId }.distinct().sorted().take(64)
+    val personIds = linkedPeople.map { it.contactId }.distinct().sorted()
     if (!runtime.state.value.ready || personIds.size < 2) return 0
     val pairs = buildList {
         for (first in 0 until personIds.lastIndex) {
@@ -208,7 +208,8 @@ private suspend fun analyseRelationshipPairsAcrossArchive(
             .sortedWith(compareBy<app.socialos.data.SocialMessage> { it.receivedAt }.thenBy { it.id })
             .takeLast(20)
         if (messages.size >= 2) {
-            val prompt = LocalRelationshipHypothesisAnalyzer.buildPrompt(messages, linkedPeople)
+            val pairMappings = linkedPeople.filter { it.contactId == personAId || it.contactId == personBId }
+            val prompt = LocalRelationshipHypothesisAnalyzer.buildPrompt(messages, pairMappings)
             val response = try {
                 runtime.generateIsolated(prompt)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -218,7 +219,7 @@ private suspend fun analyseRelationshipPairsAcrossArchive(
                 return saved
             }
             val candidate = LocalRelationshipHypothesisAnalyzer.parseCandidates(
-                response, messages, linkedPeople
+                response, messages, pairMappings
             ).firstOrNull {
                 it.personAId == personAId && it.personBId == personBId ||
                     it.personAId == personBId && it.personBId == personAId
@@ -297,8 +298,11 @@ private suspend fun reconcileExistingRelationshipSuggestions(
             .takeLast(20)
         if (messages.size < 2) continue
 
+        val pairMappings = linkedPeople.filter {
+            it.contactId == existing.personAId || it.contactId == existing.personBId
+        }
         val prompt = LocalRelationshipHypothesisAnalyzer.buildReconciliationPrompt(
-            existing, messages, linkedPeople
+            existing, messages, pairMappings
         )
         val response = try {
             runtime.generateIsolated(prompt)
@@ -316,14 +320,14 @@ private suspend fun reconcileExistingRelationshipSuggestions(
             continue
         }
         val updated = LocalRelationshipHypothesisAnalyzer.parseCandidates(
-            response, messages, linkedPeople
+            response, messages, pairMappings
         ).firstOrNull {
             it.personAId == existing.personAId && it.personBId == existing.personBId ||
                 it.personAId == existing.personBId && it.personBId == existing.personAId
         } ?: continue
         val suggestionId = existing.suggestionId
         val evidence = updated.evidence.mapNotNull { message ->
-            val author = linkedPeople.firstOrNull {
+            val author = pairMappings.firstOrNull {
                 it.conversationKey == message.conversationKey && it.senderLabel == message.sender
             } ?: return@mapNotNull null
             RelationshipSuggestionEvidence(
