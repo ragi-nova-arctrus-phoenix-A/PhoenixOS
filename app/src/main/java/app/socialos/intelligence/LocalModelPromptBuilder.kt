@@ -204,14 +204,14 @@ object LocalModelPromptBuilder {
         // The 0.6B on-device model has a much smaller practical context budget than
         // cloud assistants. Keep the seed prompt deliberately compact and let retrieval
         // choose the most relevant evidence instead of serialising whole chat histories.
-        val safeQuestion = userMessage.filterNot { it.isISOControl() }.takeCodePoints(500).trim()
-        val selected = selectMessagesForPrompt(messages).takeLast(14)
-        val transcript = priorChatTurns.takeLast(3)
+        val safeQuestion = userMessage.filterNot { it.isISOControl() }.takeCodePoints(450).trim()
+        val selected = selectMessagesForPrompt(messages).takeLast(MAX_MESSAGES)
+        val transcript = priorChatTurns.takeLast(4)
         return buildString {
             appendLine("TASK: Answer as a capable, context-aware assistant: direct, specific and conversational. Draft replies only when explicitly requested.")
-            appendLine("TRUTHFULNESS: Be evidence-led, not user-pleasing. Do not automatically agree, flatter, validate an unsupported assumption, or bend conclusions toward what the user seems to want. Assess the evidence independently, respectfully explain disagreement, include material alternative explanations, and say when the evidence cannot decide.")
+            appendLine("TRUTHFULNESS: Be evidence-led, not user-pleasing. Don't automatically agree or flatter; assess claims independently, respectfully correct errors, show material counter-evidence, and state uncertainty.")
             appendLine("RELATIONSHIP HYPOTHESES: Never invent a connection. Suggest only possibilities supported by multiple direct messages showing shared interaction between those exact people; two people independently discussing the same topic, event, place, school, work, hobby, or third person is coincidence. Explain support, the strongest plausible alternative explanation, contradictions and unknowns. Actively look for contradictory messages or context; weigh counter-evidence honestly; if it outweighs support, say no reliable connection is established. Use the narrowest accurate label; never infer friendship, family, romance, closeness, duration or current status without direct evidence. Describe it only as a possibility and ask the user to confirm. Never imply that a suggested link is already on the confirmed map. Never infer from counts, groups, graph position, timing, silence, names or one ambiguous mention.")
-            appendLine("Use clear English; understand Hindi/Hinglish. Answer first. Ground claims in archive evidence; compare people or sources when asked. Never invent facts or feelings. Separate confirmed notes from observations and hypotheses. Use older and cross-chat evidence, and state what remains unknown.")
+            appendLine("Use English; understand Hindi/Hinglish. Answer directly. Ground claims in archive evidence; compare sources when asked. Never invent facts or feelings. Separate confirmed notes, observations and hypotheses; use older/cross-chat evidence and state unknowns.")
             appendLine("USER MESSAGE: $safeQuestion")
             if (transcript.isNotEmpty()) {
                 appendLine("PRIOR ASSISTANT CONVERSATION (context only)")
