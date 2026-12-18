@@ -89,7 +89,7 @@ This document is a product and implementation contract. The existing profile scr
 ## Local relationship-suggestion storage contract
 
 - Store AI-proposed links in a dedicated pending-suggestion table, never in the confirmed relationship table.
-- Each suggestion references two existing user-linked people and at least two distinct archived message IDs, with the source conversation and observed timestamp retained for each evidence item.
+- Each suggestion references two existing user-linked people and at least two distinct archived message IDs authored by both proposed people, verified against each message's exact sender-to-person link; retain the source conversation, sender label, author identity, and observed timestamp for each evidence item.
 - Candidate storage rejects self-links, blank labels or explanations, non-positive message IDs, duplicate evidence IDs, missing people, and missing source messages.
 - Deleting a linked person or an archived evidence message cascades to its related suggestion records/evidence. A suggestion whose evidence is no longer available cannot be confirmed.
 - Confirming is a single database transaction: re-check pending state, people, evidence and existing confirmed links; then create the confirmed link and mark the suggestion confirmed. Repeated or concurrent confirmation must not create duplicate links.
