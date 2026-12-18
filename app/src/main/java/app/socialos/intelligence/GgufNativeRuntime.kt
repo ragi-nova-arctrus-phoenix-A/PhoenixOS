@@ -198,7 +198,7 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
                         invokeImmediately = false
                     ) { cause ->
                         if (cause is CancellationException) {
-                            runCatching { nativeCancelGeneration() }
+                            ignoreOrdinaryCleanupFailure { nativeCancelGeneration() }
                         }
                     }
 
@@ -251,11 +251,11 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
                             )
                         }
                     } catch (cancelled: CancellationException) {
-                        runCatching { nativeCancelGeneration() }
+                        ignoreOrdinaryCleanupFailure { nativeCancelGeneration() }
                         mutableState.value = mutableState.value.withIncompleteGenerationFailure(null)
                         throw cancelled
                     } catch (memoryError: OutOfMemoryError) {
-                        runCatching { nativeCancelGeneration() }
+                        ignoreOrdinaryCleanupFailure { nativeCancelGeneration() }
                         val failedName = modelFile.name
                         releaseNativeModel()
                         mutableState.value = mutableState.value.withNativeMemoryFailure(
@@ -302,8 +302,8 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
 
     private fun releaseNativeModel() {
         if (nativeModelLoaded) {
-            runCatching { nativeCancelGeneration() }
-            runCatching { nativeUnloadModel() }
+            ignoreOrdinaryCleanupFailure { nativeCancelGeneration() }
+            ignoreOrdinaryCleanupFailure { nativeUnloadModel() }
         }
         nativeModelLoaded = false
         loadedFile = null
@@ -312,13 +312,13 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
 
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
-        if (initialized) runCatching { nativeCancelGeneration() }
+        if (initialized) ignoreOrdinaryCleanupFailure { nativeCancelGeneration() }
         scope.launch {
             try {
                 mutex.withLock {
                     releaseNativeModel()
                     if (initialized) {
-                        runCatching { nativeShutdown() }
+                        ignoreOrdinaryCleanupFailure { nativeShutdown() }
                         initialized = false
                     }
                 }
