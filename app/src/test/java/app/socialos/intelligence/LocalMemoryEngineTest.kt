@@ -79,15 +79,15 @@ class LocalMemoryEngineTest {
     @Test
     fun archiveTraversalRoutesAConfirmedPreferenceChangeThroughReviewPersistence() = runBlocking {
         val messages = listOf(
-            message(1, "I don't enjoy coffee anymore"),
-            message(2, "I stopped ordering coffee"),
-            message(3, "Tea is what I prefer now")
+            message(1, "I don't enjoy chess anymore"),
+            message(2, "I stopped playing chess"),
+            message(3, "I prefer reading now instead")
         )
         val existing = PersonInsight(
             insightId = "confirmed-coffee",
             contactId = "contact-a",
             category = "Preference",
-            statement = "Prefers coffee",
+            statement = "Prefers chess",
             confidence = 0.9f,
             origin = "user_confirmed",
             status = "active",
@@ -103,7 +103,7 @@ class LocalMemoryEngineTest {
             pageSize = 50,
             now = 5_000L,
             generateModelResponse = {
-                "Preference | No longer prefers coffee; now prefers tea instead | message_ids=1,2,3"
+                "Preference | No longer prefers chess; now prefers reading instead | message_ids=1,2,3"
             },
             loadPage = { beforeTime, _ ->
                 if (beforeTime == null) messages else emptyList()
@@ -122,8 +122,8 @@ class LocalMemoryEngineTest {
         assertEquals(0, ordinaryWrites)
         assertEquals(1, reviewWrites.size)
         assertEquals("confirmed-coffee", reviewWrites.single().insight.insightId)
-        assertEquals("No longer prefers coffee; now prefers tea instead", reviewWrites.single().insight.statement)
-        assertEquals("Prefers coffee", existing.statement)
+        assertEquals("No longer prefers chess; now prefers reading instead", reviewWrites.single().insight.statement)
+        assertEquals("Prefers chess", existing.statement)
         assertEquals("user_confirmed", existing.origin)
         assertEquals(1, result.candidateMemories)
         assertEquals(0, result.savedMemories)
