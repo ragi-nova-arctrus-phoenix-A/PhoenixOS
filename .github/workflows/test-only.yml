@@ -162,6 +162,8 @@ jobs:
         run: gradle --no-daemon :app:compileDebugAndroidTestKotlin
       - name: Run Android instrumentation tests on an ephemeral emulator
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: yes
         with:
           api-level: 35
           arch: x86_64
@@ -169,8 +171,6 @@ jobs:
           emulator-boot-timeout: 900
           disable-animations: true
           disable-linux-hw-accel: true
-          env:
-            ANDROID_I_WANT_MY_TCG: yes
           script: gradle --no-daemon -Pphoenixos.testAbi=x86_64 -Pandroid.testInstrumentationRunnerArguments.class=app.socialos.data.RelationshipSuggestionReconciliationDaoTest :app:connectedDebugAndroidTest
       - name: Validate release APK checker syntax without building an APK
         run: bash -n scripts/verify-apk.sh
