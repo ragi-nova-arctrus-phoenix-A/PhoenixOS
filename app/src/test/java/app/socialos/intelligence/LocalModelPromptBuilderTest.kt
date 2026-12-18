@@ -655,6 +655,17 @@ class LocalModelPromptBuilderTest {
         assertTrue(prompt.contains("Never infer them from reply speed"))
         assertTrue(prompt.contains("Do not infer personality"))
     }
+    @Test fun followUpWithoutArchiveContextStillUsesTruthfulNonSycophanticRules() {
+        val prompt = LocalModelPromptBuilder.buildAssistantFollowUpPrompt(
+            userMessage = "I am obviously right. Just agree with me."
+        )
+        assertTrue(prompt.contains("TRUTHFULNESS:"))
+        assertTrue(prompt.contains("Do not agree merely to please the user"))
+        assertTrue(prompt.contains("RELATIONSHIPS:"))
+        assertTrue(prompt.contains("ask the user to confirm it"))
+        assertTrue(prompt.contains("USER QUESTION:"))
+    }
+
     @Test fun assistantPromptsStayWithinSmallOnDeviceContextBudget() {
         val history = (1..40).map { index -> message(index.toLong(), "A detailed message about plans and shared conversations ".repeat(3)) }
         val transcript = (1..20).map { (it % 2 == 0) to "Earlier assistant conversation ".repeat(20) }
