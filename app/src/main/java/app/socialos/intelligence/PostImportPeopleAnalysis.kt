@@ -192,7 +192,9 @@ private suspend fun analyseRelationshipPairsAcrossArchive(
     var pairIndex = DatabaseAccess.scope.withAccess {
         (dao().relationshipAnalysisCursor(cursorKey) ?: 0L).toInt().coerceAtLeast(0)
     }
-    if (pairIndex >= pairs.size) return 0
+    // Cycle back to the first pair after a complete pass. This ensures pairs
+    // checked before a later import are eventually revisited with newer messages.
+    if (pairIndex >= pairs.size) pairIndex = 0
     var saved = 0
     val endIndex = minOf(pairIndex + 4, pairs.size)
     while (pairIndex < endIndex) {
