@@ -408,6 +408,22 @@ internal fun RelationshipMapCard(
                 }
                 TextButton(onClick = { editingLink = null; firstId = ""; secondId = ""; relation = "Friend"; note = ""; showAdd = true }, enabled = people.size >= 2) { Text("Add link") }
             }
+            if (loadError != null && people.isNotEmpty()) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    shape = MaterialTheme.shapes.medium
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(loadError!!, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                        TextButton(onClick = { scope.launch { refresh() } }) { Text("Retry") }
+                    }
+                }
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 NetworkStat(people.size.toString(), "People", Modifier.weight(1f))
                 NetworkStat(relationshipMapConfirmedConnectionCount(people, links).toString(), "Confirmed links", Modifier.weight(1f))
