@@ -566,11 +566,12 @@ class LocalModelPromptBuilderTest {
         assertTrue(sourceLines.last().contains("\"id\":100"))
     }
 
-    @Test fun followUpPromptWithoutRetrievedMemoryKeepsTheUserMessageNatural() {
-        assertEquals(
-            "Can you explain that?",
-            LocalModelPromptBuilder.buildAssistantFollowUpPrompt("Can you explain that?")
-        )
+    @Test fun followUpPromptWithoutRetrievedMemoryKeepsTheQuestionAndAlwaysOnRules() {
+        val prompt = LocalModelPromptBuilder.buildAssistantFollowUpPrompt("Can you explain that?")
+        assertTrue(prompt.startsWith("Continue the existing assistant conversation naturally."))
+        assertTrue(prompt.contains("USER QUESTION: Can you explain that?"))
+        assertTrue(prompt.contains("TRUTHFULNESS:"))
+        assertTrue(prompt.contains("RELATIONSHIPS:"))
     }
 
     @Test fun rejectsEmptyContext() {
