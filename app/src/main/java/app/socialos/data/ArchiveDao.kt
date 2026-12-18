@@ -90,7 +90,7 @@ interface ArchiveDao {
  suspend fun relationshipAnalysisContextMessages(conversationKey:String,beforeMessageId:Long,limit:Int):List<SocialMessage>
  @Query("SELECT * FROM relationship_suggestion_evidence WHERE suggestionId=:suggestionId ORDER BY observedAt DESC,messageId DESC") suspend fun relationshipSuggestionEvidence(suggestionId:String):List<RelationshipSuggestionEvidence>
  @Query("SELECT COUNT(*) FROM social_messages WHERE id IN (:messageIds)") suspend fun countExistingSuggestionEvidence(messageIds:List<Long>):Int
- @Query("SELECT COUNT(*) FROM social_messages m INNER JOIN participant_contact_links l ON l.conversationKey=m.conversationKey AND l.senderLabel=m.sender WHERE m.id=:messageId AND m.conversationKey=:conversationKey AND m.sender=:senderLabel AND l.contactId=:authorContactId AND m.isOutgoing=0") suspend fun validRelationshipSuggestionEvidence(messageId:Long,conversationKey:String,senderLabel:String,authorContactId:String):Int
+ @Query("SELECT COUNT(*) FROM social_messages m INNER JOIN participant_contact_links l ON l.conversationKey=m.conversationKey AND l.senderLabel=m.sender LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE m.id=:messageId AND m.conversationKey=:conversationKey AND m.sender=:senderLabel AND l.contactId=:authorContactId AND m.isOutgoing=0 AND COALESCE(a.isSelf,0)=0") suspend fun validRelationshipSuggestionEvidence(messageId:Long,conversationKey:String,senderLabel:String,authorContactId:String):Int
  @Query("SELECT COUNT(*) FROM contact_identities WHERE contactId IN (:contactIds)") suspend fun countExistingSuggestionPeople(contactIds:List<String>):Int
  @Query("SELECT COUNT(*) FROM relationship_links WHERE (personAId=:personAId AND personBId=:personBId) OR (personAId=:personBId AND personBId=:personAId)") suspend fun confirmedRelationshipPairCount(personAId:String,personBId:String):Int
  @Query("UPDATE relationship_suggestions SET status=:status,reviewedAt=:reviewedAt WHERE suggestionId=:suggestionId AND status='pending'") suspend fun updateRelationshipSuggestionStatus(suggestionId:String,status:String,reviewedAt:Long):Int
@@ -100,7 +100,8 @@ interface ArchiveDao {
         !RelationshipSuggestionPolicy.isValidCandidate(suggestion.personAId,suggestion.personBId,suggestion.relationshipLabel,suggestion.rationale,evidence.map { it.messageId },evidence.map { it.authorContactId }) ||
         evidence.any { it.suggestionId != suggestion.suggestionId || it.conversationKey.isBlank() || it.authorContactId !in setOf(suggestion.personAId,suggestion.personBId) } ||
         evidence.map { it.authorContactId }.distinct().size < 2 ||
-        evidence.map { it.messageId }.distinct().size != evidence.size) return false
+        evidence.map { it.messageId }.distinct().size != evidence.size ||
+        evidence.map { it.conversationKey }.distinct().size != 1) return false
     if (countExistingSuggestionPeople(listOf(suggestion.personAId,suggestion.personBId).distinct()) != 2) return false
     if (confirmedRelationshipPairCount(suggestion.personAId,suggestion.personBId) > 0 ||
         relationshipSuggestionPairCount(suggestion.personAId,suggestion.personBId) > 0) return false
