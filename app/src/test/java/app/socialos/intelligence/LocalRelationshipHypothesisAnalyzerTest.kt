@@ -122,4 +122,39 @@ class LocalRelationshipHypothesisAnalyzerTest {
         assertTrue(LocalRelationshipHypothesisAnalyzer.parseCandidates(response, messages, people).isEmpty())
         assertFalse(LocalRelationshipHypothesisAnalyzer.parseCandidates("NONE", messages, people).isNotEmpty())
     }
+
+    @Test fun rejectsMalformedMessageIdTokensInsteadOfSilentlyDroppingThem() {
+        val messages = listOf(
+            message(50, "Alex", "Sam and I coordinate the project."),
+            message(51, "Sam", "Alex and I are working on it.")
+        )
+        val malformed = "PERSON_A_ID=person-a | PERSON_B_ID=person-b | LABEL=Collaborators | WHY=Both describe direct work together. | MESSAGE_IDS=50,not-an-id,51"
+        assertTrue(LocalRelationshipHypothesisAnalyzer.parseCandidates(malformed, messages, people).isEmpty())
+    }
+
+    @Test fun rejectsDuplicateZeroAndExcessiveEvidenceIds() {
+        val messages = listOf(
+            message(60, "Alex", "Sam and I coordinate the project."),
+            message(61, "Sam", "Alex and I are working on it.")
+        )
+        val duplicate = "PERSON_A_ID=person-a | PERSON_B_ID=person-b | LABEL=Collaborators | WHY=Both describe direct work together. | MESSAGE_IDS=60,60"
+        val zero = "PERSON_A_ID=person-a | PERSON_B_ID=person-b | LABEL=Collaborators | WHY=Both describe direct work together. | MESSAGE_IDS=0,61"
+        val excessive = "PERSON_A_ID=person-a | PERSON_B_ID=person-b | LABEL=Collaborators | WHY=Both describe direct work together. | MESSAGE_IDS=60,61,60,61,60,61,60,61,60,61,60,61,60,61,60,61,60,61,60,61,60"
+        assertTrue(LocalRelationshipHypothesisAnalyzer.parseCandidates(duplicate, messages, people).isEmpty())
+        assertTrue(LocalRelationshipHypothesisAnalyzer.parseCandidates(zero, messages, people).isEmpty())
+        assertTrue(LocalRelationshipHypothesisAnalyzer.parseCandidates(excessive, messages, people).isEmpty())
+    }
+
+    @Test fun rejectsEmptyEvidenceMessagesAndDuplicateFields() {
+        val emptyBody = listOf(
+            message(70, "Alex", "Sam and I coordinate the project."),
+            message(71, "Sam", "   ")
+        )
+        val response = "PERSON_A_ID=person-a | PERSON_B_ID=person-b | LABEL=Collaborators | WHY=Both describe direct work together. | MESSAGE_IDS=70,71"
+        assertTrue(LocalRelationshipHypothesisAnalyzer.parseCandidates(response, emptyBody, people).isEmpty())
+
+        val duplicateField = "PERSON_A_ID=person-a | PERSON_A_ID=person-a | LABEL=Collaborators | WHY=Both describe direct work together. | MESSAGE_IDS=70,71"
+        assertTrue(LocalRelationshipHypothesisAnalyzer.parseCandidates(duplicateField, emptyBody, people).isEmpty())
+    }
+
 }
