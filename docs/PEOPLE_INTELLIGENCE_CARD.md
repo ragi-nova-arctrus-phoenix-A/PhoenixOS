@@ -132,3 +132,12 @@ This document is a product and implementation contract. The existing profile scr
 - A plain-language explanation states that suggestions do not become map connections until the user approves them. The review action opens the Relationship Map focused on that person; confirmation/dismissal remains in the single shared review surface to avoid duplicate action logic.
 - Suggestions for unrelated people and blank person IDs are filtered out. The section is hidden when no matching pending suggestion exists.
 - UI and helper tests are written but not run. Device layout, Room compilation and DAO integration still need verification.
+
+
+## Strict relationship evidence parsing
+
+- The model output parser requires exactly five unique, named fields and rejects unknown, missing or duplicated fields.
+- Every cited message ID must be a positive integer token. If any token is malformed, duplicated, missing from the archive, or outside the allowed evidence bound, the entire candidate is rejected; malformed citations are never silently discarded.
+- Every cited message must be non-empty, incoming, and attributed through its exact conversation-specific sender link to one of the two proposed people.
+- Both proposed people must appear among the cited authors. Evidence from a third person, outgoing messages, or an unlinked sender invalidates the candidate.
+- Parser regression tests cover malformed tokens, duplicate/zero/excessive IDs, blank evidence and duplicate fields. Tests remain unrun pending the planned test-only checkpoint.
