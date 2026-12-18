@@ -313,11 +313,12 @@ private suspend fun reconcileExistingRelationshipSuggestions(
     val startOffset = DatabaseAccess.scope.withAccess {
         dao().relationshipAnalysisCursor(cursorKey) ?: 0L
     }.coerceAtLeast(0L) % totalQueued.toLong()
-    val firstPageSize = minOf(8, totalQueued - startOffset.toInt())
+    val batchSize = minOf(8, totalQueued)
+    val firstPageSize = minOf(batchSize, totalQueued - startOffset.toInt())
     val firstPage = DatabaseAccess.scope.withAccess {
         dao().relationshipSuggestionsForReconciliation(firstPageSize, startOffset.toInt())
     }
-    val remaining = 8 - firstPage.size
+    val remaining = batchSize - firstPage.size
     val wrappedPage = if (remaining > 0) {
         DatabaseAccess.scope.withAccess {
             dao().relationshipSuggestionsForReconciliation(remaining, 0)
