@@ -899,6 +899,7 @@ internal fun ContactsManagerCard(
         val conversationCount = linked.map { it.conversationKey }.distinct().size
         val connectedPeople = confirmedRelationshipProfiles(person.contactId, contacts, relationshipLinks)
         val visibleProfileMessages = profileSearchResults ?: filterContactMessagePreviews(profileMessages, profileMessageQuery, profileMessageDirection)
+        var showProfileDetails by rememberSaveable(person.contactId) { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = {
                 viewingProfile = null
@@ -933,7 +934,7 @@ internal fun ContactsManagerCard(
                     ) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                             Text(
-                                "$conversationCount linked chats · $totalMessages messages",
+                                "$conversationCount chats · $totalMessages messages · ${connectedPeople.size} connections",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
@@ -950,7 +951,7 @@ internal fun ContactsManagerCard(
                         }
                     }
                     if (profileInsights.isNotEmpty()) {
-                        Text("Quick highlights", style = MaterialTheme.typography.titleSmall)
+                        Text("At a glance", style = MaterialTheme.typography.titleSmall)
                         profileInsights.take(2).forEach { insight ->
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
@@ -968,7 +969,28 @@ internal fun ContactsManagerCard(
                                 }
                             }
                         }
+                    } else {
+                        Text(
+                            "PhoenixOS has not found enough reliable information to show highlights yet. More linked conversations can improve this card.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
+                    TextButton(
+                        onClick = { showProfileDetails = !showProfileDetails },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            if (showProfileDetails) "Hide review and detailed information"
+                            else if (pendingProfileUpdates.isNotEmpty()) "Review ${pendingProfileUpdates.size} changes and more details"
+                            else "More details"
+                        )
+                    }
+                    AnimatedVisibility(
+                        visible = showProfileDetails,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically()
+                    ) {
                     if (person.phoneNumbers.isNotBlank() || person.emailAddresses.isNotBlank() || person.organization.isNotBlank() || person.notes.isNotBlank()) {
                         Text("Address book details", style = MaterialTheme.typography.titleSmall)
                         if (person.organization.isNotBlank()) Text("Organisation: ${person.organization}", style = MaterialTheme.typography.bodySmall)
@@ -1882,6 +1904,7 @@ internal fun ContactsManagerCard(
                     }
                     HorizontalDivider()
                     Text("Identity is based only on sender labels you explicitly linked. Message totals are from imported archives; they do not indicate relationship strength.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             },
             confirmButton = {
