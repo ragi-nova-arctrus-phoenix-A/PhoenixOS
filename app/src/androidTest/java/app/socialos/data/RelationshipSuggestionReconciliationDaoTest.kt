@@ -57,13 +57,13 @@ class RelationshipSuggestionReconciliationDaoTest {
                 archive.saveRelationshipAnalysisState(
                     RelationshipAnalysisState("__phoenix_relationship_pair_scan_all__", 1L, 35L)
                 )
-                assertEquals(1L, archive.relationshipAnalysisCursor("__phoenix_relationship_pair_scan_all__"))
+                assertTrue(archive.relationshipAnalysisCursor("__phoenix_relationship_pair_scan_all__") == 1L)
                 archive.createContact(ContactIdentity("person-c", "Taylor", 1L, 1L))
                 archive.upsertConversation("chat-c", "Telegram", "Taylor chat", 1L, 1L)
                 archive.saveAliases(listOf(ParticipantAlias("chat-c", "Taylor", false, 1L)))
                 archive.confirmParticipantContactLink(ParticipantContactLink("chat-c", "Taylor", "person-c", 1L))
                 mappingSnapshot = archive.linkedParticipants()
-                assertEquals(null, archive.relationshipAnalysisCursor("__phoenix_relationship_pair_scan_all__"))
+                assertTrue(archive.relationshipAnalysisCursor("__phoenix_relationship_pair_scan_all__") == null)
                 assertEquals(setOf(firstId, secondId), archive.oldestRelationshipMessagesForPeople(listOf("person-a", "person-b"), 8).map { it.id }.toSet())
                 assertEquals(setOf(firstId, secondId), archive.recentRelationshipMessagesForPeople(listOf("person-a", "person-b"), 8).map { it.id }.toSet())
                 evidence = listOf(
