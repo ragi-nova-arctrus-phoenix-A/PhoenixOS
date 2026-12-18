@@ -1730,13 +1730,24 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                 ) { Text(if (modelState.loading) "Loading…" else if (modelState.ready) "Model ready" else "Load model") }
             }
             if (modelState.loading || modelLoadJob?.isActive == true) {
+                if (selectedFormat == app.socialos.intelligence.LocalModelFormat.GGUF) {
+                    Text(
+                        "The native GGUF loader finishes its current load step before a cancel request can take effect.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 TextButton(
                     onClick = {
-                        status = "Cancelling model load…"
+                        status = if (selectedFormat == app.socialos.intelligence.LocalModelFormat.GGUF) {
+                            "Cancel requested; waiting for the current native load step to finish…"
+                        } else {
+                            "Cancelling model load…"
+                        }
                         modelLoadJob?.cancel()
                     },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Cancel model load") }
+                ) { Text(if (selectedFormat == app.socialos.intelligence.LocalModelFormat.GGUF) "Request cancel" else "Cancel model load") }
             }
             if (modelState.ready) {
                 val activeEngine = if (modelState.modelName?.endsWith(".gguf", ignoreCase = true) == true) "GGUF · llama.cpp" else "LiteRT-LM"
