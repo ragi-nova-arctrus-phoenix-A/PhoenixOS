@@ -686,17 +686,28 @@ internal fun ContactsManagerCard(
                     val label = newName.trim()
                     if (label.isNotEmpty()) scope.launch {
                         creating = true
-                        runCatching {
+                        var saved = false
+                        try {
                             DatabaseAccess.scope.withAccess {
                                 val now = System.currentTimeMillis()
                                 LocalDatabase.get(context).archiveDao().createContact(ContactIdentity(UUID.randomUUID().toString(), label, now, now))
                             }
-                        }.onSuccess {
+                            saved = true
                             newName = ""
-                            status = "Person added to your local identity list."
+                            status = "Person added."
                             refresh()
-                        }.onFailure { status = it.message ?: "Could not create person." }
-                        creating = false
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            status = if (saved) {
+                                contactsLoadError = "The person was saved, but the list could not refresh. Try loading people again."
+                                "Person saved. Refresh the list to see the update."
+                            } else {
+                                error.message ?: "Could not add this person. Your existing people are unchanged."
+                            }
+                        } finally {
+                            creating = false
+                        }
                     }
                 },
                 enabled = newName.isNotBlank() && !creating,
