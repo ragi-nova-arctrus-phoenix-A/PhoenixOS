@@ -60,8 +60,12 @@ class RelationshipSuggestionReconciliationDaoTest {
                 archive.saveRelationshipAnalysisState(
                     RelationshipAnalysisState("__phoenix_relationship_pair_window_all__", 24L, 35L)
                 )
+                archive.saveRelationshipAnalysisState(
+                    RelationshipAnalysisState("__phoenix_relationship_reconciliation_all__", 1L, 35L)
+                )
                 assertTrue(archive.relationshipAnalysisCursor("__phoenix_relationship_pair_scan_all__") == 1L)
                 assertTrue(archive.relationshipAnalysisCursor("__phoenix_relationship_pair_window_all__") == 24L)
+                assertTrue(archive.relationshipAnalysisCursor("__phoenix_relationship_reconciliation_all__") == 1L)
                 archive.createContact(ContactIdentity("person-c", "Taylor", 1L, 1L))
                 archive.upsertConversation("chat-c", "Telegram", "Taylor chat", 1L, 1L)
                 archive.saveAliases(listOf(ParticipantAlias("chat-c", "Taylor", false, 1L)))
@@ -69,6 +73,7 @@ class RelationshipSuggestionReconciliationDaoTest {
                 mappingSnapshot = archive.linkedParticipants()
                 assertTrue(archive.relationshipAnalysisCursor("__phoenix_relationship_pair_scan_all__") == null)
                 assertTrue(archive.relationshipAnalysisCursor("__phoenix_relationship_pair_window_all__") == null)
+                assertTrue(archive.relationshipAnalysisCursor("__phoenix_relationship_reconciliation_all__") == null)
                 assertEquals(setOf(firstId, secondId), archive.oldestRelationshipMessagesForPeople(listOf("person-a", "person-b"), 8).map { it.id }.toSet())
                 assertEquals(setOf(firstId, secondId), archive.recentRelationshipMessagesForPeople(listOf("person-a", "person-b"), 8).map { it.id }.toSet())
                 assertEquals(2, archive.countRelationshipMessagesForPeople(listOf("person-a", "person-b")))
@@ -165,22 +170,37 @@ class RelationshipSuggestionReconciliationDaoTest {
                     secondEvidence
                 )
             })
-            val deferred = DatabaseAccess.scope.withAccess {
-                archive.deferRelationshipSuggestionReconciliation(suggestionId, 100L, mappingSnapshot)
-            }
-            assertTrue(deferred)
-            val queueAfterDeferral = DatabaseAccess.scope.withAccess {
-                archive.relationshipSuggestionsForReconciliation(8)
-            }
-            assertEquals(secondSuggestionId, queueAfterDeferral.first().suggestionId)
-            assertEquals(100L, DatabaseAccess.scope.withAccess {
-                archive.relationshipSuggestion(suggestionId)?.createdAt
+            assertEquals(2, DatabaseAccess.scope.withAccess {
+                archive.countRelationshipSuggestionsForReconciliation()
             })
-            val rejectedStaleSnapshot = DatabaseAccess.scope.withAccess {
-                archive.deferRelationshipSuggestionReconciliation(suggestionId, 200L, emptyList())
+            val firstQueuePage = DatabaseAccess.scope.withAccess {
+                archive.relationshipSuggestionsForReconciliation(limit = 1, offset = 0)
             }
-            assertFalse(rejectedStaleSnapshot)
-            assertEquals(100L, DatabaseAccess.scope.withAccess {
+            val secondQueuePage = DatabaseAccess.scope.withAccess {
+                archive.relationshipSuggestionsForReconciliation(limit = 1, offset = 1)
+            }
+            assertEquals(suggestionId, firstQueuePage.single().suggestionId)
+            assertEquals(secondSuggestionId, secondQueuePage.single().suggestionId)
+
+            val savedQueueCursor = DatabaseAccess.scope.withAccess {
+                archive.saveRelationshipAnalysisStateIfMappingsUnchanged(
+                    RelationshipAnalysisState("__phoenix_relationship_reconciliation_all__", 1L, 110L),
+                    mappingSnapshot
+                )
+            }
+            assertTrue(savedQueueCursor)
+            val rejectedStaleQueueCursor = DatabaseAccess.scope.withAccess {
+                archive.saveRelationshipAnalysisStateIfMappingsUnchanged(
+                    RelationshipAnalysisState("__phoenix_relationship_reconciliation_all__", 0L, 120L),
+                    emptyList()
+                )
+            }
+            assertFalse(rejectedStaleQueueCursor)
+            assertEquals(1L, DatabaseAccess.scope.withAccess {
+                archive.relationshipAnalysisCursor("__phoenix_relationship_reconciliation_all__")
+            })
+            // Reconciliation scheduling must not rewrite the user's creation/review ordering.
+            assertEquals(60L, DatabaseAccess.scope.withAccess {
                 archive.relationshipSuggestion(suggestionId)?.createdAt
             })
         } finally {
