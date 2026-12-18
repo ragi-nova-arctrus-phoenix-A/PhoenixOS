@@ -1517,9 +1517,17 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val modelState by localModelRuntime.state.collectAsState()
-    var storedModel by remember(context) { mutableStateOf(LocalModelStore.importedModel(context)) }
+    var selectedFormatId by rememberSaveable { mutableStateOf("litertlm") }
+    val selectedFormat = if (selectedFormatId == "gguf") {
+        app.socialos.intelligence.LocalModelFormat.GGUF
+    } else {
+        app.socialos.intelligence.LocalModelFormat.LITERT_LM
+    }
+    var storedModel by remember(context, selectedFormatId) {
+        mutableStateOf(LocalModelStore.importedModel(context, selectedFormat))
+    }
     var status by remember {
-        mutableStateOf(if (storedModel != null) "A local model is stored on this device." else "No local language model is installed.")
+        mutableStateOf(if (storedModel != null) "A local model is stored on this device." else "Choose an engine and import a compatible model.")
     }
     var importing by remember { mutableStateOf(false) }
     var importProgress by remember { mutableStateOf("") }
@@ -1528,6 +1536,7 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
     }
     var importJob by remember { mutableStateOf<Job?>(null) }
     var modelLoadJob by remember { mutableStateOf<Job?>(null) }
+
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null && importJob?.isActive != true) {
             importJob = scope.launch {
@@ -1535,7 +1544,7 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                 status = "Importing the selected model into private app storage…"
                 importProgress = "Starting model import…"
                 try {
-                    storedModel = LocalModelStore.importModel(context, uri) { copiedBytes, totalBytes ->
+                    val imported = LocalModelStore.importModel(context, uri) { copiedBytes, totalBytes ->
                         withContext(Dispatchers.Main.immediate) {
                             val copiedMb = copiedBytes / (1024L * 1024L)
                             availableStorageBytes = LocalModelStore.availableStorageBytes(context)
@@ -1548,23 +1557,25 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                             }
                         }
                     }
+                    selectedFormatId = if (imported.extension.equals("gguf", ignoreCase = true)) "gguf" else "litertlm"
+                    storedModel = imported
                     importProgress = ""
-                    status = "Model imported. Load it when you are ready."
+                    status = "Model imported and validated. Load it when you are ready."
                 } catch (cancelled: CancellationException) {
-                    storedModel = runCatching { LocalModelStore.importedModel(context) }.getOrNull()
+                    storedModel = runCatching { LocalModelStore.importedModel(context, selectedFormat) }.getOrNull()
                     importProgress = ""
                     status = if (storedModel != null) {
-                        "Import cancelled. A complete stored model remains available."
+                        "Import cancelled. The previous complete model remains available."
                     } else {
-                        "Import cancelled. No complete model is currently stored."
+                        "Import cancelled. No complete model is currently stored for this engine."
                     }
                     throw cancelled
                 } catch (memoryError: OutOfMemoryError) {
-                    storedModel = runCatching { LocalModelStore.importedModel(context) }.getOrNull()
+                    storedModel = runCatching { LocalModelStore.importedModel(context, selectedFormat) }.getOrNull()
                     importProgress = ""
                     status = "The device ran out of memory during model import. The staged file was discarded; free memory and try again."
                 } catch (error: Exception) {
-                    storedModel = runCatching { LocalModelStore.importedModel(context) }.getOrNull()
+                    storedModel = runCatching { LocalModelStore.importedModel(context, selectedFormat) }.getOrNull()
                     importProgress = ""
                     status = error.message ?: "Model import failed."
                 } finally {
@@ -1583,10 +1594,42 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
         ) {
             Text("On-device language model", style = MaterialTheme.typography.titleMedium)
             Text(
-                "Choose a .litertlm file already on your device. GGUF (.gguf) and Safetensors files are not compatible with the current LiteRT-LM runtime. PhoenixOS does not download models or send conversation data anywhere. To switch models, unload the current model, import its replacement, then load the replacement.",
+                "PhoenixOS supports two local engines: Google LiteRT-LM for .litertlm models and llama.cpp for .gguf models. Both run on this device; no model downloads or conversation uploads are used. Only one model is active at a time.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = selectedFormat == app.socialos.intelligence.LocalModelFormat.LITERT_LM,
+                    onClick = {
+                        selectedFormatId = "litertlm"
+                        storedModel = LocalModelStore.importedModel(context, app.socialos.intelligence.LocalModelFormat.LITERT_LM)
+                        status = if (storedModel != null) "LiteRT-LM model selected." else "No LiteRT-LM model is stored yet."
+                    },
+                    enabled = !modelState.ready && !modelState.loading && !modelState.generating && !importing,
+                    label = { Text("LiteRT-LM") }
+                )
+                FilterChip(
+                    selected = selectedFormat == app.socialos.intelligence.LocalModelFormat.GGUF,
+                    onClick = {
+                        selectedFormatId = "gguf"
+                        storedModel = LocalModelStore.importedModel(context, app.socialos.intelligence.LocalModelFormat.GGUF)
+                        status = if (storedModel != null) "GGUF model selected." else "No GGUF model is stored yet."
+                    },
+                    enabled = !modelState.ready && !modelState.loading && !modelState.generating && !importing,
+                    label = { Text("GGUF · llama.cpp") }
+                )
+            }
+            Text(
+                if (selectedFormat == app.socialos.intelligence.LocalModelFormat.GGUF) {
+                    "GGUF is loaded through the bundled llama.cpp CPU engine. Start with a small quantised model; context and batch settings are deliberately conservative for 4 GB devices."
+                } else {
+                    "LiteRT-LM accepts compatible .litertlm bundles. CPU inference is used for the current baseline."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
             storedModel?.let { file ->
                 val info = LocalModelProviderRegistry.inspect(file)
                 Text("Stored model · ${file.length() / (1024L * 1024L)} MB", style = MaterialTheme.typography.labelMedium)
@@ -1595,7 +1638,7 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                     style = MaterialTheme.typography.bodySmall,
                     color = if (info.compatible) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
                 )
-            } ?: Text("No model file stored.", style = MaterialTheme.typography.bodyMedium)
+            } ?: Text("No model file stored for this engine.", style = MaterialTheme.typography.bodyMedium)
 
             availableStorageBytes?.let { bytes ->
                 val freeMb = bytes / (1024L * 1024L)
@@ -1618,13 +1661,13 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                     onClick = { picker.launch(arrayOf("*/*")) },
                     enabled = !importing && !modelState.loading && !modelState.ready,
                     modifier = Modifier.weight(1f)
-                ) { Text(if (storedModel == null) "Import model" else "Switch model") }
+                ) { Text(if (storedModel == null) "Import model" else "Replace this model") }
                 OutlinedButton(
                     onClick = {
-                        if (LocalModelStore.removeImportedModel(context)) {
+                        if (LocalModelStore.removeImportedModel(context, selectedFormat)) {
                             storedModel = null
                             availableStorageBytes = LocalModelStore.availableStorageBytes(context)
-                            status = "Stored model and temporary import files removed."
+                            status = "The selected engine's model and staged import files were removed."
                         } else {
                             status = "Could not remove every stored model file."
                         }
@@ -1651,7 +1694,7 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                     onClick = {
                         if (modelLoadJob?.isActive != true) {
                             modelLoadJob = scope.launch {
-                                status = "Loading model with CPU inference…"
+                                status = "Loading model locally…"
                                 try {
                                     localModelRuntime.load(storedModel!!)
                                     status = localModelRuntime.state.value.error
@@ -1681,17 +1724,18 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                 ) { Text("Cancel model load") }
             }
             if (modelState.ready) {
-                Text("Active model: ${modelState.modelName ?: "Local model"}", style = MaterialTheme.typography.bodyMedium)
+                val activeEngine = if (modelState.modelName?.endsWith(".gguf", ignoreCase = true) == true) "GGUF · llama.cpp" else "LiteRT-LM"
+                Text("Active engine: $activeEngine · ${modelState.modelName ?: "Local model"}", style = MaterialTheme.typography.bodyMedium)
                 OutlinedButton(
                     onClick = {
                         scope.launch {
                             localModelRuntime.unload()
-                            status = "Model unloaded and memory released. You can now switch or remove it."
+                            status = "Model unloaded and memory released. You can now switch engines or remove a model."
                         }
                     },
                     enabled = !modelState.generating && !modelState.loading,
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Unload model to switch or remove") }
+                ) { Text("Unload model to switch engines") }
             }
             Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             modelState.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
