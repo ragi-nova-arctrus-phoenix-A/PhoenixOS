@@ -846,8 +846,8 @@ The four requested implementation areas have been consolidated on the active PR 
 
 ### Cycle 18 follow-up — fair reconciliation retries
 
-- [~] Rotate pending and stale relationship suggestions to the back of the bounded reconciliation queue after transient model failures, malformed or wrong-pair output, missing usable context, or rejected evidence updates. A successful refresh and a newly stale withdrawal naturally update the queue timestamp.
-- [~] Guard queue rotation with the same sender-mapping snapshot used for analysis, so an identity correction cannot mutate retry order based on stale inference.
+- [~] Add a bounded round-robin cursor over pending and stale relationship suggestions. It advances after each import even when a model response is malformed or inference fails, preventing one item from starving other rechecks.
+- [~] Guard cursor checkpoints with the same sender-mapping snapshot used for analysis. Scheduling never rewrites creation time, evidence, rationale, status, or the user's review ordering.
 - [ ] Run the added DAO queue-order and stale-mapping regression checks together with Room compilation and the full targeted test set at the approved test-only checkpoint.
 
 - [~] Extend pair backfill beyond fixed oldest/newest samples with a rotating middle-of-archive window. A separate identity-guarded cursor advances the sampled window across imports, and sender-link changes reset it with the pair cursor.
