@@ -421,7 +421,10 @@ data class PersonInsightPromptContext(
     val category: String,
     val statement: String,
     val confidence: Float,
-    val origin: String
+    val origin: String,
+    val pendingStatement: String? = null,
+    val pendingObservedAt: Long? = null,
+    val pendingEvidenceCount: Int = 0
 )
 
 
