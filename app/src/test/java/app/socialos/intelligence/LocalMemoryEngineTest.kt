@@ -1,5 +1,6 @@
 package app.socialos.intelligence
 
+import app.socialos.data.PersonInsight
 import app.socialos.data.SocialMessage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -73,6 +74,59 @@ class LocalMemoryEngineTest {
         ).single()
         assertEquals("", LocalMemoryEngine.promptLine(" ", draft.insight))
         assertEquals("", LocalMemoryEngine.promptLine("Aarav", draft.insight.copy(statement = " ")))
+    }
+
+    @Test
+    fun archiveTraversalRoutesAConfirmedPreferenceChangeThroughReviewPersistence() = runBlocking {
+        val messages = listOf(
+            message(1, "I don't enjoy coffee anymore"),
+            message(2, "I stopped ordering coffee"),
+            message(3, "Tea is what I prefer now")
+        )
+        val existing = PersonInsight(
+            insightId = "confirmed-coffee",
+            contactId = "contact-a",
+            category = "Preference",
+            statement = "Prefers coffee",
+            confidence = 0.9f,
+            origin = "user_confirmed",
+            status = "active",
+            createdAt = 1L,
+            updatedAt = 1L,
+            lastObservedAt = 1L
+        )
+        var ordinaryWrites = 0
+        val reviewWrites = mutableListOf<LocalPersonInsightAnalyzer.Draft>()
+
+        val result = LocalMemoryEngine.buildPersonMemoryFromArchive(
+            contactId = "contact-a",
+            pageSize = 50,
+            now = 5_000L,
+            generateModelResponse = {
+                "Preference | No longer prefers coffee; now prefers tea instead | message_ids=1,2,3"
+            },
+            loadPage = { beforeTime, _ ->
+                if (beforeTime == null) messages else emptyList()
+            },
+            persistDraft = { _, _ ->
+                ordinaryWrites++
+                true
+            },
+            loadExistingInsights = { listOf(existing) },
+            persistLongitudinalDraft = { draft, _ ->
+                reviewWrites += draft
+                false
+            }
+        )
+
+        assertEquals(0, ordinaryWrites)
+        assertEquals(1, reviewWrites.size)
+        assertEquals("confirmed-coffee", reviewWrites.single().insight.insightId)
+        assertEquals("No longer prefers coffee; now prefers tea instead", reviewWrites.single().insight.statement)
+        assertEquals("Prefers coffee", existing.statement)
+        assertEquals("user_confirmed", existing.origin)
+        assertEquals(1, result.candidateMemories)
+        assertEquals(0, result.savedMemories)
     }
 
     @Test
