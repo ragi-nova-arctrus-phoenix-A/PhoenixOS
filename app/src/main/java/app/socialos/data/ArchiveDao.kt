@@ -87,6 +87,8 @@ interface ArchiveDao {
  @Insert(onConflict=OnConflictStrategy.IGNORE) suspend fun insertRelationshipSuggestionEvidence(evidence:List<RelationshipSuggestionEvidence>)
  @Query("SELECT * FROM relationship_suggestions WHERE suggestionId=:suggestionId LIMIT 1") suspend fun relationshipSuggestion(suggestionId:String):RelationshipSuggestion?
  @Query("SELECT * FROM relationship_suggestions WHERE status='pending' ORDER BY createdAt DESC LIMIT :limit") suspend fun pendingRelationshipSuggestions(limit:Int=50):List<RelationshipSuggestion>
+ @Query("SELECT * FROM relationship_suggestions WHERE status IN ('pending','stale') ORDER BY createdAt DESC LIMIT :limit") suspend fun relationshipSuggestionsForReconciliation(limit:Int):List<RelationshipSuggestion>
+
  @Query("""DELETE FROM relationship_suggestions WHERE status='pending' AND suggestionId IN (
     SELECT s.suggestionId FROM relationship_suggestions s
     LEFT JOIN relationship_suggestion_evidence e ON e.suggestionId=s.suggestionId
