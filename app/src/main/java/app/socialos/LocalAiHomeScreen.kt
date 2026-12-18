@@ -619,6 +619,7 @@ internal fun LocalAiHomeScreen(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        // Keep the landing screen chat-first; legacy setup hero content stays hidden.
         if (false) {
         AnimatedVisibility(
             visible = !onboardingComplete,
@@ -729,6 +730,7 @@ internal fun LocalAiHomeScreen(
             tonalElevation = 1.dp
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Legacy manual context selectors are hidden; the chat panel below remains visible.
                 if (false) {
                 Text("YOUR CONTEXT", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 Text("Choose what PhoenixOS should focus on. Your imported history and automatically analysed People memories are brought in automatically.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
