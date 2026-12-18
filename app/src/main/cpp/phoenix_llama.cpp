@@ -431,9 +431,12 @@ Java_app_socialos_intelligence_GgufNativeRuntime_nativeProcessUserPrompt(
     // If it is too long, retain the chat-template prefix and the tail containing
     // the current question instead of silently dropping the user's latest request.
     const int user_prompt_size = static_cast<int>(user_tokens.size());
-    const int max_batch_size = std::max(
-            64,
-            DEFAULT_CONTEXT_SIZE - OVERFLOW_HEADROOM - static_cast<int>(system_prompt_position));
+    const int max_batch_size =
+            DEFAULT_CONTEXT_SIZE - OVERFLOW_HEADROOM - static_cast<int>(system_prompt_position);
+    if (max_batch_size < 32) {
+        LOGe("%s: System prompt leaves too little room for a user turn.", __func__);
+        return 1;
+    }
     if (user_prompt_size > max_batch_size) {
         const int skipped_tokens = user_prompt_size - max_batch_size;
         const int keep_prefix_tokens = std::min(8, max_batch_size / 4);
