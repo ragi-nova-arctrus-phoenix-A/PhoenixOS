@@ -819,3 +819,10 @@ The four requested implementation areas have been consolidated on the active PR 
 - [~] Make the global relationship-analysis cursor checkpoint conditional on the exact sender-to-person mapping snapshot used for inference. The DAO checks and saves the cursor in one transaction; if a sender link is added, removed, reassigned, or newly excluded as self during model generation, the checkpoint is rejected so the page can be retried under corrected identities. Display-name-only changes do not invalidate the snapshot.
 - [~] Add unit coverage for mapping-order/name stability and identity additions/reassignments, plus adversarial parser coverage rejecting candidates that cite third-party or outgoing messages. Tests are written but have not been run; Room transaction compilation and concurrent identity-edit verification remain pending.
 - [ ] At the planned test-only checkpoint, run unit tests, Android DAO tests, Room migration verification and instrumentation-source compilation. No APK build/artifact and no merge is part of this cycle.
+
+
+## People-card relationship suggestion visibility — cycle 16
+
+- [~] Show a compact “Possible connections” section on the relevant People card using pending suggestions from the shared local review queue. Show the other person's name, proposed label, rationale and evidence count; label every row NOT CONFIRMED and explain that only user-approved links appear on the map.
+- [~] Keep confirmation and dismissal in the Relationship Map review surface; People-card action navigates to the map focused on the viewed person. This avoids divergent review state and duplicate write paths.
+- [~] Add helper tests ensuring only suggestions involving the viewed person appear and blank/unrelated IDs return no rows. Tests are written but not run; Room/Compose compile and device layout verification remain pending.
