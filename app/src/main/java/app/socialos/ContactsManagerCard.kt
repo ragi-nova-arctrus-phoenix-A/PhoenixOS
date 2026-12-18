@@ -700,7 +700,7 @@ internal fun ContactsManagerCard(
             DatabaseAccess.scope.withAccess {
                 pendingRelationshipSuggestionsForPerson(
                     contactId,
-                    LocalDatabase.get(context).archiveDao().pendingRelationshipSuggestionsWithPeople(30)
+                    LocalDatabase.get(context).archiveDao().pendingRelationshipSuggestionsForPersonWithPeople(contactId, 3)
                 )
             }
         }.getOrDefault(emptyList())
