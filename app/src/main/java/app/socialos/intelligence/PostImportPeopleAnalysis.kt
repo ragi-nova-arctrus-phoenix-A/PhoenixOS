@@ -169,10 +169,9 @@ private suspend fun analyseRelationshipSuggestionsAfterImport(
 
 /**
  * Incrementally backfills relationship discovery across the full linked archive.
- * Pair history is sampled from both ends of the archive, so old interactions can
- * be compared even when the two people never appeared in the same import batch.
- * Four pairs are processed per import; a separate identity-guarded cursor resumes
- * the next batch on a later import.
+ * Pair history samples the oldest and newest messages plus a rotating middle
+ * window, reducing permanent blind spots in long conversations. Four pairs are
+ * processed per import; identity-guarded cursors resume pair and window progress.
  */
 private suspend fun analyseRelationshipPairsAcrossArchive(
     runtime: LocalModelRuntimeAdapter,
