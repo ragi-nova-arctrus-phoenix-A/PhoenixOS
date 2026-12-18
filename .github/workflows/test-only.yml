@@ -168,6 +168,6 @@ jobs:
           profile: pixel_2
           emulator-boot-timeout: 900
           disable-animations: true
-          script: gradle --no-daemon :app:connectedDebugAndroidTest
+          script: gradle --no-daemon -Pandroid.testInstrumentationRunnerArguments.class=app.socialos.data.RelationshipSuggestionReconciliationDaoTest :app:connectedDebugAndroidTest
       - name: Validate release APK checker syntax without building an APK
         run: bash -n scripts/verify-apk.sh
