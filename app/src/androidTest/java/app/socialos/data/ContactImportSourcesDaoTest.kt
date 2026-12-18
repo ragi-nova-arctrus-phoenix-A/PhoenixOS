@@ -321,6 +321,7 @@ class ContactImportSourcesDaoTest {
             val archive = db.archiveDao()
             DatabaseAccess.scope.withAccess {
                 archive.createContact(ContactIdentity("person-a", "Asha", 1L, 1L))
+                archive.upsertConversation("prompt-context-chat", "WhatsApp", "Prompt context", 1L, 1L)
                 val messageIds = (1..3).map { index ->
                     db.messageDao().insert(
                         SocialMessage(
