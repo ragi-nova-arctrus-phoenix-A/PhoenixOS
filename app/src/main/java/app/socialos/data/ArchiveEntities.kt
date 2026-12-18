@@ -160,14 +160,17 @@ data class RelationshipSuggestion(
     primaryKeys = ["suggestionId", "messageId"],
     foreignKeys = [
         androidx.room.ForeignKey(entity = RelationshipSuggestion::class, parentColumns = ["suggestionId"], childColumns = ["suggestionId"], onDelete = androidx.room.ForeignKey.CASCADE),
-        androidx.room.ForeignKey(entity = SocialMessage::class, parentColumns = ["id"], childColumns = ["messageId"], onDelete = androidx.room.ForeignKey.CASCADE)
+        androidx.room.ForeignKey(entity = SocialMessage::class, parentColumns = ["id"], childColumns = ["messageId"], onDelete = androidx.room.ForeignKey.CASCADE),
+        androidx.room.ForeignKey(entity = ContactIdentity::class, parentColumns = ["contactId"], childColumns = ["authorContactId"], onDelete = androidx.room.ForeignKey.CASCADE)
     ],
-    indices = [Index(value = ["messageId"]), Index(value = ["suggestionId"])]
+    indices = [Index(value = ["messageId"]), Index(value = ["suggestionId"]), Index(value = ["authorContactId"])]
 )
 data class RelationshipSuggestionEvidence(
     val suggestionId: String,
     val messageId: Long,
     val conversationKey: String,
+    val authorContactId: String,
+    val senderLabel: String,
     val observedAt: Long
 )
 
