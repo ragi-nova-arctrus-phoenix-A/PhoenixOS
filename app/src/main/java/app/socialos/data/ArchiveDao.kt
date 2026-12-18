@@ -67,6 +67,13 @@ interface ArchiveDao {
  @Insert(onConflict=OnConflictStrategy.IGNORE) suspend fun insertRelationshipSuggestionEvidence(evidence:List<RelationshipSuggestionEvidence>)
  @Query("SELECT * FROM relationship_suggestions WHERE suggestionId=:suggestionId LIMIT 1") suspend fun relationshipSuggestion(suggestionId:String):RelationshipSuggestion?
  @Query("SELECT * FROM relationship_suggestions WHERE status='pending' ORDER BY createdAt DESC LIMIT :limit") suspend fun pendingRelationshipSuggestions(limit:Int=50):List<RelationshipSuggestion>
+ @Query("SELECT COUNT(*) FROM relationship_suggestions WHERE (personAId=:personAId AND personBId=:personBId) OR (personAId=:personBId AND personBId=:personAId)") suspend fun relationshipSuggestionPairCount(personAId:String,personBId:String):Int
+ @Query("SELECT lastMessageId FROM relationship_analysis_state WHERE conversationKey=:conversationKey LIMIT 1") suspend fun relationshipAnalysisCursor(conversationKey:String):Long?
+ @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun saveRelationshipAnalysisState(state:RelationshipAnalysisState)
+ @Query("""SELECT m.* FROM social_messages m INNER JOIN participant_contact_links l ON l.conversationKey=m.conversationKey AND l.senderLabel=m.sender LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE m.conversationKey=:conversationKey AND m.id>:afterMessageId AND m.isOutgoing=0 AND COALESCE(a.isSelf,0)=0 ORDER BY m.id ASC LIMIT :limit""")
+ suspend fun incomingLinkedMessagesForRelationshipAnalysis(conversationKey:String,afterMessageId:Long,limit:Int):List<SocialMessage>
+ @Query("""SELECT m.* FROM social_messages m INNER JOIN participant_contact_links l ON l.conversationKey=m.conversationKey AND l.senderLabel=m.sender LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE m.conversationKey=:conversationKey AND m.id<=:beforeMessageId AND m.isOutgoing=0 AND COALESCE(a.isSelf,0)=0 ORDER BY m.id DESC LIMIT :limit""")
+ suspend fun relationshipAnalysisContextMessages(conversationKey:String,beforeMessageId:Long,limit:Int):List<SocialMessage>
  @Query("SELECT * FROM relationship_suggestion_evidence WHERE suggestionId=:suggestionId ORDER BY observedAt DESC,messageId DESC") suspend fun relationshipSuggestionEvidence(suggestionId:String):List<RelationshipSuggestionEvidence>
  @Query("SELECT COUNT(*) FROM social_messages WHERE id IN (:messageIds)") suspend fun countExistingSuggestionEvidence(messageIds:List<Long>):Int
  @Query("SELECT COUNT(*) FROM social_messages m INNER JOIN participant_contact_links l ON l.conversationKey=m.conversationKey AND l.senderLabel=m.sender WHERE m.id=:messageId AND m.conversationKey=:conversationKey AND m.sender=:senderLabel AND l.contactId=:authorContactId AND m.isOutgoing=0") suspend fun validRelationshipSuggestionEvidence(messageId:Long,conversationKey:String,senderLabel:String,authorContactId:String):Int
@@ -81,6 +88,8 @@ interface ArchiveDao {
         evidence.map { it.authorContactId }.distinct().size < 2 ||
         evidence.map { it.messageId }.distinct().size != evidence.size) return false
     if (countExistingSuggestionPeople(listOf(suggestion.personAId,suggestion.personBId).distinct()) != 2) return false
+    if (confirmedRelationshipPairCount(suggestion.personAId,suggestion.personBId) > 0 ||
+        relationshipSuggestionPairCount(suggestion.personAId,suggestion.personBId) > 0) return false
     val ids = evidence.map { it.messageId }.distinct()
     if (countExistingSuggestionEvidence(ids) != ids.size) return false
     if (evidence.any { validRelationshipSuggestionEvidence(it.messageId,it.conversationKey,it.senderLabel,it.authorContactId) != 1 }) return false
