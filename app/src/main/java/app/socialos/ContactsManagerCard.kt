@@ -46,6 +46,7 @@ import app.socialos.security.LocalDatabase
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.Locale
 import java.util.UUID
 
 internal const val PROFILE_MESSAGE_PAGE_SIZE = 20
@@ -174,6 +175,20 @@ internal fun filterPeopleByName(people: List<ContactIdentity>, query: String): L
     val normalized = query.trim()
     return if (normalized.isEmpty()) people else people.filter {
         it.displayName.contains(normalized, ignoreCase = true)
+    }
+}
+
+internal fun sortPeopleForDisplay(
+    people: List<ContactIdentity>,
+    sortMode: String,
+    senderLinkCounts: Map<String, Int>
+): List<ContactIdentity> {
+    return when (sortMode) {
+        "linked" -> people.sortedWith(
+            compareByDescending<ContactIdentity> { senderLinkCounts[it.contactId] ?: 0 }
+                .thenBy { it.displayName.lowercase(Locale.ROOT) }
+        )
+        else -> people.sortedBy { it.displayName.lowercase(Locale.ROOT) }
     }
 }
 
@@ -751,15 +766,11 @@ internal fun ContactsManagerCard(
                         .eachCount()
                 }
                 val visibleContacts = remember(contacts, peopleSearchQuery, peopleSortMode, senderLinkCounts) {
-                    val filtered = filterPeopleByName(contacts, peopleSearchQuery)
-                    when (peopleSortMode) {
-                        "linked" -> filtered.sortedWith(
-                            compareByDescending<ContactIdentity> { person ->
-                                senderLinkCounts[person.contactId] ?: 0
-                            }.thenBy { it.displayName.lowercase() }
-                        )
-                        else -> filtered.sortedBy { it.displayName.lowercase() }
-                    }
+                    sortPeopleForDisplay(
+                        filterPeopleByName(contacts, peopleSearchQuery),
+                        peopleSortMode,
+                        senderLinkCounts
+                    )
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
