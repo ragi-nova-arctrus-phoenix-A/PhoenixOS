@@ -393,27 +393,24 @@ internal fun RelationshipMapCard(
                 TextButton(onClick = { editingLink = null; firstId = ""; secondId = ""; relation = "Friend"; note = ""; showAdd = true }, enabled = people.size >= 2) { Text("Add link") }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Surface(Modifier.weight(1f), color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
-                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(people.size.toString(), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                        Text("People", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                Surface(Modifier.weight(1f), color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
-                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(relationshipMapConfirmedConnectionCount(people, links).toString(), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                        Text("Confirmed links", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                Surface(Modifier.weight(1f), color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
-                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        val unlinkedCount = people.count { person -> relationshipMapNeighbours(person.contactId, people, links).isEmpty() }
-                        Text(unlinkedCount.toString(), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                        Text("Unlinked", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                NetworkStat(people.size.toString(), "People")
+                NetworkStat(relationshipMapConfirmedConnectionCount(people, links).toString(), "Confirmed links")
+            }
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                shape = MaterialTheme.shapes.medium
+            ) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Explore your circle", style = MaterialTheme.typography.titleSmall)
+                    Text("Tap a person to see who they are connected to. Only relationships you confirm are drawn.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        NetworkLegendItem(MaterialTheme.colorScheme.primary, "You")
+                        NetworkLegendItem(MaterialTheme.colorScheme.secondary, "Person")
+                        NetworkLegendItem(MaterialTheme.colorScheme.tertiary, "Confirmed link")
                     }
                 }
             }
-            Text("Only connections you explicitly confirm appear here. Group-chat overlap is never treated as proof.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (people.isNotEmpty()) {
                 Text("Filter by confirmed relationship", style = MaterialTheme.typography.labelLarge)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -910,12 +907,12 @@ private fun RelationshipNetwork(
             val orbitUnit = min(size.width, size.height)
             drawPath(
                 relationshipHexagonPath(center, orbitUnit * 0.27f),
-                primary.copy(alpha = 0.14f),
+                primary.copy(alpha = 0.10f),
                 style = Stroke(width = 1.dp.toPx())
             )
             drawPath(
                 relationshipHexagonPath(center, orbitUnit * 0.40f),
-                secondary.copy(alpha = 0.12f),
+                secondary.copy(alpha = 0.09f),
                 style = Stroke(width = 1.dp.toPx())
             )
             links.forEach { link ->
@@ -923,18 +920,48 @@ private fun RelationshipNetwork(
                 val b = nodes.firstOrNull { it.person.contactId == link.personBId }
                 if (a != null && b != null) {
                     val chosen = selectedLink?.let { it.personAId == link.personAId && it.personBId == link.personBId } == true
-                    drawLine(tertiary, a.point, b.point, strokeWidth = if (chosen) 6.dp.toPx() else 3.dp.toPx())
+                    drawLine(
+                        surface.copy(alpha = 0.82f),
+                        a.point,
+                        b.point,
+                        strokeWidth = if (chosen) 8.dp.toPx() else 5.dp.toPx()
+                    )
+                    drawLine(
+                        if (chosen) primary else tertiary,
+                        a.point,
+                        b.point,
+                        strokeWidth = if (chosen) 4.dp.toPx() else 2.2.dp.toPx()
+                    )
                 }
             }
             nodes.forEach { node ->
                 val chosen = node.person.contactId == selectedId
                 val outerRadius = nodeRadius * (if (chosen) selectedNodeScale else 1f) + if (chosen) 4.dp.toPx() else 0f
+                if (chosen) {
+                    drawCircle(primary.copy(alpha = 0.16f), radius = outerRadius + 7.dp.toPx(), center = node.point)
+                }
                 drawPath(relationshipHexagonPath(node.point, outerRadius), if (chosen) primary else secondary)
                 drawPath(relationshipHexagonPath(node.point, outerRadius - 3.dp.toPx()), surface)
-                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = textColor.toArgb(); textAlign = Paint.Align.CENTER; textSize = 10.dp.toPx(); isFakeBoldText = chosen
+                val initials = node.person.displayName.trim().split(Regex("\\s+"))
+                    .filter { it.isNotBlank() }
+                    .take(2)
+                    .mapNotNull { it.firstOrNull()?.uppercaseChar() }
+                    .joinToString("")
+                    .ifBlank { "?" }
+                val initialsPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = textColor.toArgb()
+                    textAlign = Paint.Align.CENTER
+                    textSize = 10.dp.toPx()
+                    isFakeBoldText = true
                 }
-                drawContext.canvas.nativeCanvas.drawText(node.person.displayName.take(11), node.point.x, node.point.y + nodeRadius + 14.dp.toPx(), paint)
+                drawContext.canvas.nativeCanvas.drawText(initials, node.point.x, node.point.y + 3.5.dp.toPx(), initialsPaint)
+                val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = textColor.toArgb()
+                    textAlign = Paint.Align.CENTER
+                    textSize = 10.dp.toPx()
+                    isFakeBoldText = chosen
+                }
+                drawContext.canvas.nativeCanvas.drawText(node.person.displayName.take(13), node.point.x, node.point.y + nodeRadius + 14.dp.toPx(), labelPaint)
             }
             drawPath(relationshipHexagonPath(center, nodeRadius * 1.22f), primary)
             val youPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -954,6 +981,28 @@ private fun distanceToSegment(point: Offset, start: Offset, end: Offset): Float 
     val closest = Offset(start.x + projection * dx, start.y + projection * dy)
     return (point - closest).getDistance()
 }
+@Composable
+private fun NetworkStat(value: String, label: String) {
+    Surface(
+        modifier = Modifier.weight(1f),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = MaterialTheme.shapes.medium
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(value, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun NetworkLegendItem(color: androidx.compose.ui.graphics.Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Surface(Modifier.size(8.dp), color = color, shape = MaterialTheme.shapes.small) {}
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
 @Composable
 private fun LegendDot(color: androidx.compose.ui.graphics.Color, label: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
