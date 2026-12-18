@@ -8,8 +8,8 @@ import java.nio.ByteOrder
 /** Bounded GGUF header check; native llama.cpp still validates architecture and tensors. */
 internal object GgufFileHeaderValidator {
     private const val HEADER_BYTES = 24
-    private const val MAX_TENSOR_COUNT = 1_000_000L
-    private const val MAX_METADATA_ENTRIES = 10_000L
+    private const val MAX_TENSOR_COUNT = 100_000L
+    private const val MAX_METADATA_ENTRIES = 4_096L
 
     data class Header(
         val version: Int,
