@@ -62,6 +62,17 @@ class LongitudinalPersonInsightPolicyTest {
     }
 
     @Test
+    fun contractionsStillDetectPreferencePolarityChanges() {
+        val existing = insight("coffee", "Preference", "Prefers coffee")
+        val candidate = draft("coffee-change", "Preference", "Doesn't prefer coffee anymore")
+
+        val result = LongitudinalPersonInsightPolicy.reconcile(listOf(candidate), listOf(existing)).single()
+
+        assertTrue(result.isLongitudinalUpdate)
+        assertEquals("coffee", result.draft.insight.insightId)
+    }
+
+    @Test
     fun unrelatedPreferencesRemainSeparateClaims() {
         val existing = insight("coffee", "Preference", "Prefers coffee in the morning")
         val candidate = draft("tea", "Preference", "Prefers tea in the evening")
