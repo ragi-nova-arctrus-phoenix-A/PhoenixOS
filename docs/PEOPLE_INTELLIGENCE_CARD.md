@@ -127,7 +127,7 @@ This document is a product and implementation contract. The existing profile scr
 
 ### Pending relationship suggestions on People cards
 
-- A person's card also loads pending relationship suggestions that include that person, using the same local DAO review queue as the Relationship Map.
+- A person's card also loads pending relationship suggestions that include that person, using a person-filtered DAO query against the same local review queue as the Relationship Map, so a person's suggestions are not hidden by unrelated newer suggestions.
 - The compact section shows at most three suggestions, the other person's name, the proposed relationship label, the model's rationale, and the number of supporting messages. Every row is explicitly labelled NOT CONFIRMED.
 - A plain-language explanation states that suggestions do not become map connections until the user approves them. The review action opens the Relationship Map focused on that person; confirmation/dismissal remains in the single shared review surface to avoid duplicate action logic.
 - Suggestions for unrelated people and blank person IDs are filtered out. The section is hidden when no matching pending suggestion exists.
