@@ -38,6 +38,9 @@ Each connector declares its own history, live-update, attachment and sending cap
 ## Repository feature inventory
 See [Repository Feature Inventory](docs/REPOSITORY_FEATURE_INVENTORY.md) before adding features. It maps existing source files, implementation status and known gaps so development can reuse what is already present.
 
+## UI and stability
+See [PhoenixOS UI Design Direction](docs/UI_DESIGN_DIRECTION.md) for the proposed shared design system and screen-by-screen redesign plan. See [Memory Lifecycle and Stability](docs/MEMORY_LIFECYCLE_AND_STABILITY.md) for resource ownership rules and the release verification gates. These documents describe active work, not completed device acceptance.
+
 ## Updates and data safety
 See [App Updates and User-Data Safety](docs/UPDATE_AND_DATA_SAFETY.md). Ordinary in-place updates must preserve the encrypted archive, profiles, corrections, memory evidence, preferences and retained model files. Sequential Room migrations are required. Backup/restore is suspended indefinitely by explicit product direction and is not an active release requirement.
 
