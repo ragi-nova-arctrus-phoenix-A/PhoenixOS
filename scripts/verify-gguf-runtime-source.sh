@@ -20,8 +20,8 @@ cpp = cpp_path.read_text(encoding="utf-8")
 cmake = cmake_path.read_text(encoding="utf-8")
 manifest = manifest_path.read_text(encoding="utf-8")
 
-declared = set(re.findall(r"private\\s+external\\s+fun\\s+(native[A-Za-z0-9_]+)\\s*\\(", kotlin))
-exported = set(re.findall(r"Java_app_socialos_intelligence_GgufNativeRuntime_(native[A-Za-z0-9_]+)\\s*\\(", cpp))
+declared = set(re.findall(r"private\s+external\s+fun\s+(native[A-Za-z0-9_]+)\s*\(", kotlin))
+exported = set(re.findall(r"Java_app_socialos_intelligence_GgufNativeRuntime_(native[A-Za-z0-9_]+)\s*\(", cpp))
 if not declared:
     raise SystemExit("No GGUF JNI native methods were found in Kotlin.")
 if declared != exported:
@@ -53,7 +53,7 @@ for flag in required_flags:
     if flag not in cmake:
         raise SystemExit(f"Required local-only/native build setting is missing: {flag}")
 
-if re.search(r"android\\.permission\\.INTERNET", manifest):
+if re.search(r"android\.permission\\.INTERNET", manifest):
     raise SystemExit("AndroidManifest.xml requests INTERNET permission.")
 if not license_path.is_file() or not vendor_path.is_file():
     raise SystemExit("Required llama.cpp license notices are missing from app assets.")
