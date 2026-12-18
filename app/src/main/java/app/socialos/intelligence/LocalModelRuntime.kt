@@ -12,7 +12,9 @@ import com.google.ai.edge.litertlm.SamplerConfig
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -118,6 +120,7 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
     private val mutex = Mutex()
     private val closed = AtomicBoolean(false)
     private val generationGuard = LocalModelGenerationGuard()
+    private val activeGenerationJob = AtomicReference<Job?>(null)
     private val maxResponseChars = 24_000
 
     private var engine: Engine? = null
@@ -339,6 +342,8 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
                     }
 
                     currentCoroutineContext().ensureActive()
+                    val generationJob = currentCoroutineContext()[Job]
+                    activeGenerationJob.set(generationJob)
                     mutableState.value = mutableState.value.copy(
                         generating = true,
                         response = "",
@@ -417,6 +422,7 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
                             error.message ?: "Local generation failed."
                         )
                     } finally {
+                        activeGenerationJob.compareAndSet(generationJob, null)
                         mutableState.value = mutableState.value.copy(generating = false)
                     }
                 }
@@ -496,6 +502,9 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
 
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
+        activeGenerationJob.getAndSet(null)?.cancel(
+            CancellationException("The LiteRT-LM runtime is closing.")
+        )
         scope.launch {
             try {
                 mutex.withLock {
