@@ -340,7 +340,7 @@ private suspend fun reconcileExistingRelationshipSuggestions(
                 dao().reconcileRelationshipSuggestion(
                     suggestionId = suggestionId,
                     label = updated.relationshipLabel,
-                    rationale = updated.rationale,
+                    rationale = ("Updated after checking newer archive messages: " + updated.rationale).take(220),
                     evidence = evidence,
                     reviewedAt = System.currentTimeMillis(),
                     expectedMappings = linkedPeople
