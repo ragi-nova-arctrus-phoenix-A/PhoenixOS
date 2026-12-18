@@ -393,8 +393,8 @@ internal fun RelationshipMapCard(
                 TextButton(onClick = { editingLink = null; firstId = ""; secondId = ""; relation = "Friend"; note = ""; showAdd = true }, enabled = people.size >= 2) { Text("Add link") }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NetworkStat(people.size.toString(), "People")
-                NetworkStat(relationshipMapConfirmedConnectionCount(people, links).toString(), "Confirmed links")
+                NetworkStat(people.size.toString(), "People", Modifier.weight(1f))
+                NetworkStat(relationshipMapConfirmedConnectionCount(people, links).toString(), "Confirmed links", Modifier.weight(1f))
             }
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -982,9 +982,9 @@ private fun distanceToSegment(point: Offset, start: Offset, end: Offset): Float 
     return (point - closest).getDistance()
 }
 @Composable
-private fun NetworkStat(value: String, label: String) {
+private fun NetworkStat(value: String, label: String, modifier: Modifier = Modifier) {
     Surface(
-        modifier = Modifier.weight(1f),
+        modifier = modifier,
         color = MaterialTheme.colorScheme.surfaceVariant,
         shape = MaterialTheme.shapes.medium
     ) {
