@@ -48,6 +48,24 @@ class LocalRelationshipHypothesisAnalyzerTest {
         assertEquals(listOf(10L, 11L), candidates.single().evidence.map { it.id })
     }
 
+    @Test fun supportsEvidenceAcrossSeparateOneToOneConversations() {
+        val crossChatPeople = listOf(
+            LinkedParticipant("private-a", "Alex chat", "Alex", "person-a", "Alex", 1L),
+            LinkedParticipant("private-b", "Sam chat", "Sam", "person-b", "Sam", 1L)
+        )
+        val messages = listOf(
+            SocialMessage(21L, "test", "Alex", "Sam and I have been working together for months.", 2100L, "private-a", false),
+            SocialMessage(22L, "test", "Sam", "Alex and I are coordinating the project again.", 2200L, "private-b", false)
+        )
+        val response = "PERSON_A_ID=person-a | PERSON_B_ID=person-b | LABEL=Project collaborators | WHY=Both independently describe working together, although their wider relationship is unknown. | MESSAGE_IDS=21,22"
+        val prompt = LocalRelationshipHypothesisAnalyzer.buildPrompt(messages, crossChatPeople)
+        assertTrue(prompt.contains("CONVERSATION_KEY=private-a"))
+        assertTrue(prompt.contains("CONVERSATION_KEY=private-b"))
+        val candidates = LocalRelationshipHypothesisAnalyzer.parseCandidates(response, messages, crossChatPeople)
+        assertEquals(1, candidates.size)
+        assertEquals(setOf(21L, 22L), candidates.single().evidence.map { it.id }.toSet())
+    }
+
     @Test fun rejectsGroupCoPresenceOrEvidenceWrittenOnlyByOnePerson() {
         val messages = listOf(
             message(10, "Alex", "Sam is in this group chat."),
