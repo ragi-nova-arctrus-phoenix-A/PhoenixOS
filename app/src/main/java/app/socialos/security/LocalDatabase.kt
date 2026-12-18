@@ -475,13 +475,17 @@ object LocalDatabase {
                 suggestionId TEXT NOT NULL,
                 messageId INTEGER NOT NULL,
                 conversationKey TEXT NOT NULL,
+                authorContactId TEXT NOT NULL,
+                senderLabel TEXT NOT NULL,
                 observedAt INTEGER NOT NULL,
                 PRIMARY KEY(suggestionId, messageId),
                 FOREIGN KEY(suggestionId) REFERENCES relationship_suggestions(suggestionId) ON UPDATE NO ACTION ON DELETE CASCADE,
-                FOREIGN KEY(messageId) REFERENCES social_messages(id) ON UPDATE NO ACTION ON DELETE CASCADE
+                FOREIGN KEY(messageId) REFERENCES social_messages(id) ON UPDATE NO ACTION ON DELETE CASCADE,
+                FOREIGN KEY(authorContactId) REFERENCES contact_identities(contactId) ON UPDATE NO ACTION ON DELETE CASCADE
             )""".trimIndent())
             database.execSQL("CREATE INDEX IF NOT EXISTS index_relationship_suggestion_evidence_messageId ON relationship_suggestion_evidence(messageId)")
             database.execSQL("CREATE INDEX IF NOT EXISTS index_relationship_suggestion_evidence_suggestionId ON relationship_suggestion_evidence(suggestionId)")
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_relationship_suggestion_evidence_authorContactId ON relationship_suggestion_evidence(authorContactId)")
         }
     }
 
