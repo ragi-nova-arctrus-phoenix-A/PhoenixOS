@@ -214,30 +214,51 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
                         error = null
                     )
                     try {
-                        currentCoroutineContext().ensureActive()
-                        val promptResult = nativeProcessUserPrompt(prompt, maxPredictionTokens)
-                        currentCoroutineContext().ensureActive()
-                        if (promptResult != 0) {
-                            throw IllegalStateException(
-                                "llama.cpp could not prepare this prompt within the model's context window."
-                            )
+                        suspend fun collectResponse(request: String) {
+                            currentCoroutineContext().ensureActive()
+                            val promptResult = nativeProcessUserPrompt(request, maxPredictionTokens)
+                            currentCoroutineContext().ensureActive()
+                            if (promptResult != 0) {
+                                throw IllegalStateException(
+                                    "llama.cpp could not prepare this prompt within the model's context window."
+                                )
+                            }
+
+                            while (true) {
+                                currentCoroutineContext().ensureActive()
+                                val token = nativeGenerateNextToken() ?: break
+                                if (token.isNotEmpty()) {
+                                    if (response.length + token.length > maxResponseChars) {
+                                        nativeCancelGeneration()
+                                        throw IllegalStateException(
+                                            "The GGUF response exceeded the display safety limit."
+                                        )
+                                    }
+                                    response.append(token)
+                                    mutableState.value = mutableState.value.copy(response = response.toString())
+                                }
+                            }
+                            currentCoroutineContext().ensureActive()
                         }
 
-                        while (true) {
-                            currentCoroutineContext().ensureActive()
-                            val token = nativeGenerateNextToken() ?: break
-                            if (token.isNotEmpty()) {
-                                if (response.length + token.length > maxResponseChars) {
-                                    nativeCancelGeneration()
-                                    throw IllegalStateException(
-                                        "The GGUF response exceeded the display safety limit."
-                                    )
-                                }
-                                response.append(token)
-                                mutableState.value = mutableState.value.copy(response = response.toString())
-                            }
+                        collectResponse(prompt)
+                        if (LocalAssistantResponseFormatter.needsSpacingRepair(response.toString())) {
+                            // One bounded repair preserves the model's meaning while fixing
+                            // joined words; it must not invent facts or alter the requested language.
+                            response.setLength(0)
+                            mutableState.value = mutableState.value.copy(response = "")
+                            collectResponse(
+                                "Rewrite your immediately previous answer in the language the user requested; " +
+                                    "use clear English if no other language was requested. Put an ordinary space " +
+                                    "between every word. Use complete, correctly ordered sentences, normal " +
+                                    "punctuation and short paragraphs. Preserve the same facts and meaning. " +
+                                    "Do not add details, do not join words together, and do not mention this instruction."
+                            )
                         }
                         currentCoroutineContext().ensureActive()
+                        mutableState.value = mutableState.value.copy(
+                            response = LocalAssistantResponseFormatter.format(response.toString())
+                        )
 
                         if (!modelFileMatchesIdentity(modelFile, expectedIdentity)) {
                             releaseNativeModel()
