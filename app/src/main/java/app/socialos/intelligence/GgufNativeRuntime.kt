@@ -45,15 +45,15 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
     private val mutableState = MutableStateFlow(LocalModelState())
     override val state: StateFlow<LocalModelState> = mutableState.asStateFlow()
 
-    private external fun init()
-    private external fun load(modelPath: String): Int
-    private external fun prepare(): Int
-    private external fun processSystemPrompt(systemPrompt: String): Int
-    private external fun processUserPrompt(userPrompt: String, predictLength: Int): Int
-    private external fun generateNextToken(): String?
-    private external fun cancelGeneration()
-    private external fun unload()
-    private external fun shutdown()
+    private external fun nativeInit()
+    private external fun nativeLoadModel(modelPath: String): Int
+    private external fun nativePrepare(): Int
+    private external fun nativeProcessSystemPrompt(systemPrompt: String): Int
+    private external fun nativeProcessUserPrompt(userPrompt: String, predictLength: Int): Int
+    private external fun nativeGenerateNextToken(): String?
+    private external fun nativeCancelGeneration()
+    private external fun unnativeLoadModel()
+    private external fun nativeShutdown()
 
     init {
         System.loadLibrary("phoenix-llama")
@@ -74,7 +74,7 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
         )
     }
 
-    override suspend fun load(modelFile: File) = withContext(dispatcher) {
+    override suspend fun nativeLoadModel(modelFile: File) = withContext(dispatcher) {
         mutex.withLock {
             check(!closed.get()) { "The GGUF runtime is closed." }
             require(modelFile.isFile && modelFile.extension.equals("gguf", ignoreCase = true)) {
@@ -98,12 +98,12 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
 
             try {
                 if (!initialized) {
-                    init()
+                    nativeInit()
                     initialized = true
                 }
 
                 currentCoroutineContext().ensureActive()
-                val loadResult = load(modelFile.absolutePath)
+                val loadResult = nativeLoadModel(modelFile.absolutePath)
                 if (loadResult != 0) {
                     throw IllegalArgumentException(
                         "llama.cpp could not load this GGUF model. Its architecture or quantisation may not be supported."
@@ -112,13 +112,13 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
                 nativeModelLoaded = true
 
                 currentCoroutineContext().ensureActive()
-                val prepareResult = prepare()
+                val prepareResult = nativePrepare()
                 if (prepareResult != 0) {
                     throw IllegalStateException("llama.cpp could not allocate the model context.")
                 }
 
                 currentCoroutineContext().ensureActive()
-                val promptResult = processSystemPrompt(LocalAssistantInstruction.SYSTEM)
+                val promptResult = nativeProcessSystemPrompt(LocalAssistantInstruction.SYSTEM)
                 if (promptResult != 0) {
                     throw IllegalStateException(
                         "The PhoenixOS system instructions do not fit this model's safe context window."
@@ -198,7 +198,7 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
                         invokeImmediately = false
                     ) { cause ->
                         if (cause is CancellationException) {
-                            runCatching { cancelGeneration() }
+                            runCatching { nativeCancelGeneration() }
                         }
                     }
 
@@ -210,7 +210,7 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
                     )
                     try {
                         currentCoroutineContext().ensureActive()
-                        val promptResult = processUserPrompt(prompt, maxPredictionTokens)
+                        val promptResult = nativeProcessUserPrompt(prompt, maxPredictionTokens)
                         currentCoroutineContext().ensureActive()
                         if (promptResult != 0) {
                             throw IllegalStateException(
@@ -220,10 +220,10 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
 
                         while (true) {
                             currentCoroutineContext().ensureActive()
-                            val token = generateNextToken() ?: break
+                            val token = nativeGenerateNextToken() ?: break
                             if (token.isNotEmpty()) {
                                 if (response.length + token.length > maxResponseChars) {
-                                    cancelGeneration()
+                                    nativeCancelGeneration()
                                     throw IllegalStateException(
                                         "The GGUF response exceeded the display safety limit."
                                     )
@@ -251,11 +251,11 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
                             )
                         }
                     } catch (cancelled: CancellationException) {
-                        runCatching { cancelGeneration() }
+                        runCatching { nativeCancelGeneration() }
                         mutableState.value = mutableState.value.withIncompleteGenerationFailure(null)
                         throw cancelled
                     } catch (memoryError: OutOfMemoryError) {
-                        runCatching { cancelGeneration() }
+                        runCatching { nativeCancelGeneration() }
                         val failedName = modelFile.name
                         releaseNativeModel()
                         mutableState.value = mutableState.value.withNativeMemoryFailure(
@@ -276,7 +276,7 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
         }
     }
 
-    override suspend fun unload() = withContext(dispatcher) {
+    override suspend fun unnativeLoadModel() = withContext(dispatcher) {
         mutex.withLock {
             check(!closed.get()) { "The GGUF runtime is closed." }
             releaseNativeModel()
@@ -288,7 +288,7 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
         mutex.withLock {
             check(!closed.get()) { "The GGUF runtime is closed." }
             check(nativeModelLoaded) { "Load a GGUF model before resetting its conversation." }
-            val resetResult = processSystemPrompt(LocalAssistantInstruction.SYSTEM)
+            val resetResult = nativeProcessSystemPrompt(LocalAssistantInstruction.SYSTEM)
             if (resetResult != 0) {
                 mutableState.value = mutableState.value.withConversationResetFailure(
                     "The GGUF conversation could not be reset within the model context.",
@@ -302,8 +302,8 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
 
     private fun releaseNativeModel() {
         if (nativeModelLoaded) {
-            runCatching { cancelGeneration() }
-            runCatching { unload() }
+            runCatching { nativeCancelGeneration() }
+            runCatching { unnativeLoadModel() }
         }
         nativeModelLoaded = false
         loadedFile = null
@@ -312,13 +312,13 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
 
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
-        if (initialized) runCatching { cancelGeneration() }
+        if (initialized) runCatching { nativeCancelGeneration() }
         scope.launch {
             try {
                 mutex.withLock {
                     releaseNativeModel()
                     if (initialized) {
-                        runCatching { shutdown() }
+                        runCatching { nativeShutdown() }
                         initialized = false
                     }
                 }
