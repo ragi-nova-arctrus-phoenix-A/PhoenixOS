@@ -62,6 +62,17 @@ internal suspend fun analyseLinkedPeopleAfterImport(
                                 draft.insight, draft.evidence, historyId
                             )
                     }
+                },
+                loadExistingInsights = {
+                    DatabaseAccess.scope.withAccess {
+                        LocalDatabase.get(context).archiveDao().activePersonInsights(contactId)
+                    }
+                },
+                persistLongitudinalDraft = { draft, _ ->
+                    DatabaseAccess.scope.withAccess {
+                        LocalDatabase.get(context).archiveDao()
+                            .rememberObservedPersonInsight(draft.insight, draft.evidence)
+                    }
                 }
             )
         }
