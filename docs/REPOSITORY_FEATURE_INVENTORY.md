@@ -92,8 +92,8 @@ Memory ownership and device acceptance requirements are documented in [Memory Li
 
 | Capability | Status | Main source |
 | --- | --- | --- |
-| Local image/GIF analysis and image labels | Present as bounded local processing | `media/LocalMediaImageAnalyzer.kt` |
-| Local video frame analysis | Present as bounded local processing | `media/LocalMediaVideoAnalyzer.kt` |
+| Local image/GIF analysis and image labels | Present as bounded local processing; GIF frame bitmap cleanup now covers ML Kit setup failure | `media/LocalMediaImageAnalyzer.kt` |
+| Local video frame analysis | Present as bounded local processing; decoded-frame cleanup now covers scaling failure | `media/LocalMediaVideoAnalyzer.kt` |
 | Local document text extraction | Present for supported document formats | `media/LocalDocumentTextExtractor.kt` |
 | Optional offline audio transcription with user-imported Whisper Tiny model | Present as optional path; not enabled by default | `media/LocalAudioTranscriptionAnalyzer.kt`, `media/LocalSpeechModelManager.kt`, `media/SherpaOnnxWhisperTinyRecognizer.kt` |
 | Temporary media staging and cleanup | Present; source media is not permanently archived | `media/TemporaryMediaProcessor.kt`, `media/TemporaryMediaCacheCleanup.kt` |
