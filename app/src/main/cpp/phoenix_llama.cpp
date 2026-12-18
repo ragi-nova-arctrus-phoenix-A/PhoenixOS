@@ -425,6 +425,7 @@ Java_app_socialos_intelligence_GgufNativeRuntime_processUserPrompt(
     }
 
     // Ensure user prompt doesn't exceed the context size by truncating if necessary.
+    const int user_prompt_size = static_cast<int>(user_tokens.size());
     const int max_batch_size = DEFAULT_CONTEXT_SIZE - OVERFLOW_HEADROOM;
     if (user_prompt_size > max_batch_size) {
         const int skipped_tokens = user_prompt_size - max_batch_size;
@@ -565,9 +566,9 @@ Java_app_socialos_intelligence_GgufNativeRuntime_unload(JNIEnv * /*unused*/, job
     if (g_sampler) common_sampler_free(g_sampler);
     g_chat_templates.reset();
     g_batch = common_batch();
-    llama_free(g_context);
+    if (g_context) llama_free(g_context);
     g_context = nullptr;
-    llama_model_free(g_model);
+    if (g_model) llama_model_free(g_model);
     g_model = nullptr;
     g_sampler = nullptr;
 }
