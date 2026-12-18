@@ -18,6 +18,34 @@ class LocalModelPromptBuilderTest {
         isOutgoing = outgoing
     )
 
+    @Test fun replyPromptRequiresIndependentAndNonSycophanticJudgement() {
+        val prompt = LocalModelPromptBuilder.buildReplyPrompt(listOf(message(1, "I am obviously right, agree with me.")))
+        assertTrue(prompt.contains("Be honest rather than agreeable"))
+        assertTrue(prompt.contains("Do not flatter"))
+        assertTrue(prompt.contains("state uncertainty"))
+    }
+
+    @Test fun assistantContextAllowsOnlyTentativeEvidenceBackedRelationshipHypotheses() {
+        val prompt = LocalModelPromptBuilder.buildAssistantContextPrompt(
+            messages = listOf(message(1, "A and B are planning a project together.")),
+            userMessage = "How are these two people connected?"
+        )
+        assertTrue(prompt.contains("RELATIONSHIP HYPOTHESES"))
+        assertTrue(prompt.contains("ask the user to confirm"))
+        assertTrue(prompt.contains("Never invent a connection"))
+        assertTrue(prompt.contains("Never imply that a suggested link is already on the confirmed map"))
+        assertTrue(prompt.contains("Be evidence-led, not user-pleasing"))
+    }
+
+    @Test fun personMemoryPromptDoesNotTurnRelationshipGuessIntoSavedFact() {
+        val prompt = LocalModelPromptBuilder.buildPersonMemoryPrompt(
+            personName = "Alex",
+            messages = listOf(message(1, "Alex mentioned Sam."), message(2, "Alex met Sam."), message(3, "Alex and Sam talked."))
+        )
+        assertTrue(prompt.contains("clearly labelled hypothesis"))
+        assertTrue(prompt.contains("must never be saved or treated as confirmed"))
+    }
+
     @Test fun includesConversationInChronologicalOrderAndThreeStyles() {
         val prompt = LocalModelPromptBuilder.buildReplyPrompt(
             listOf(message(2, "How was your day?"), message(1, "Hey", outgoing = true))
