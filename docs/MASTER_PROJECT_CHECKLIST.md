@@ -841,7 +841,7 @@ The four requested implementation areas have been consolidated on the active PR 
 - [~] Reassess existing pending/stale hypotheses using their original citations plus newer messages from both people. Refresh the same suggestion record and evidence when still supported; withdraw it to a non-visible stale state when the model explicitly returns NONE; permit later evidence to update that same record rather than create a duplicate.
 - [~] Reset the pair-backfill cursor when sender identity mappings change. Scope each backfill prompt to exactly two linked people, allowing pair discovery beyond the ordinary 64-person prompt cap; retain bounded oldest/newest plus a rotating middle-message window and a small per-import pair budget.
 - [ ] Add DAO/instrumentation coverage for stale withdrawal, evidence replacement, mapping races, and pair cursor resume/reset; run Room compilation, migrations, unit and DAO tests at the controlled test-only checkpoint.
-- [ ] Evaluate recall across the full archive, contradiction handling, and inference cost on Lava Blaze 5G and Poco C75. Oldest/newest sampling is bounded and does not prove every intermediate message has been reviewed. No APK build or Actions run is part of this implementation batch.
+- [ ] Evaluate recall across the full archive, contradiction handling, and inference cost on Lava Blaze 5G and Poco C75. Oldest/newest plus rotating-middle sampling is bounded and does not prove every intermediate message has been reviewed. No APK build or Actions run is part of this implementation batch.
 
 
 ### Cycle 18 follow-up — fair reconciliation retries
