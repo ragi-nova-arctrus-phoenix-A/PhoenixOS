@@ -189,9 +189,13 @@ private suspend fun analyseRelationshipPairsAcrossArchive(
         }
     }
     val cursorKey = "__phoenix_relationship_pair_scan_all__"
+    val windowCursorKey = "__phoenix_relationship_pair_window_all__"
     var pairIndex = DatabaseAccess.scope.withAccess {
         (dao().relationshipAnalysisCursor(cursorKey) ?: 0L).toInt().coerceAtLeast(0)
     }
+    val rollingWindowOffset = DatabaseAccess.scope.withAccess {
+        dao().relationshipAnalysisCursor(windowCursorKey) ?: 0L
+    }.coerceAtLeast(0L)
     // Cycle back to the first pair after a complete pass. This ensures pairs
     // checked before a later import are eventually revisited with newer messages.
     if (pairIndex >= pairs.size) pairIndex = 0
@@ -200,15 +204,24 @@ private suspend fun analyseRelationshipPairsAcrossArchive(
     while (pairIndex < endIndex) {
         val (personAId, personBId) = pairs[pairIndex]
         val contactIds = listOf(personAId, personBId)
+        val messageCount = DatabaseAccess.scope.withAccess {
+            dao().countRelationshipMessagesForPeople(contactIds)
+        }
+        val maximumWindowOffset = (messageCount - 8).coerceAtLeast(0)
+        val middleOffset = if (maximumWindowOffset == 0) 0 else
+            (rollingWindowOffset % (maximumWindowOffset.toLong() + 1L)).toInt()
         val oldest = DatabaseAccess.scope.withAccess {
-            dao().oldestRelationshipMessagesForPeople(contactIds, 8)
+            dao().oldestRelationshipMessagesForPeople(contactIds, 4)
+        }
+        val middle = DatabaseAccess.scope.withAccess {
+            dao().relationshipMessageWindowForPeople(contactIds, 8, middleOffset)
         }
         val newest = DatabaseAccess.scope.withAccess {
-            dao().recentRelationshipMessagesForPeople(contactIds, 12)
+            dao().recentRelationshipMessagesForPeople(contactIds, 8)
         }.asReversed()
-        val messages = (oldest + newest).distinctBy { it.id }
+        val messages = (oldest + middle + newest).distinctBy { it.id }
             .sortedWith(compareBy<app.socialos.data.SocialMessage> { it.receivedAt }.thenBy { it.id })
-            .takeLast(20)
+            .take(20)
         if (messages.size >= 2) {
             val pairMappings = linkedPeople.filter { it.contactId == personAId || it.contactId == personBId }
             val prompt = LocalRelationshipHypothesisAnalyzer.buildPrompt(messages, pairMappings)
@@ -268,6 +281,17 @@ private suspend fun analyseRelationshipPairsAcrossArchive(
         }
         if (!checkpointSaved) return saved
     }
+    val windowCheckpointSaved = DatabaseAccess.scope.withAccess {
+        dao().saveRelationshipAnalysisStateIfMappingsUnchanged(
+            RelationshipAnalysisState(
+                windowCursorKey,
+                rollingWindowOffset + 8L,
+                System.currentTimeMillis()
+            ),
+            linkedPeople
+        )
+    }
+    if (!windowCheckpointSaved) return saved
     return saved
 }
 
