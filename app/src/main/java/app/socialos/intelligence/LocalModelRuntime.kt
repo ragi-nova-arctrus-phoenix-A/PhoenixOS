@@ -364,7 +364,7 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
                             responseBuffer.setLength(0)
                             mutableState.value = mutableState.value.copy(response = "")
                             collectResponse(
-                                "Rewrite your immediately previous answer as clear, natural English. " +
+                                "Rewrite your immediately previous answer in the language the user requested; use clear English if no other language was requested. " +
                                     "Put an ordinary space between every word. Use complete, correctly ordered " +
                                     "sentences, normal punctuation and short paragraphs. Preserve the same facts " +
                                     "and meaning. Do not add details, do not join words together, and do not mention this instruction."
