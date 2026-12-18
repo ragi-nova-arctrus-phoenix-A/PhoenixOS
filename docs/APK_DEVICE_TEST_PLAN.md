@@ -13,7 +13,8 @@ This plan is for the first standalone ARM64 debug APK built from the Cycle 18 in
 
 - [ ] Confirm the APK is a single standalone `arm64-v8a` package, signed, ZIP-valid, aligned, and reports application ID `app.socialos`, min SDK 26, target SDK 35, version 0.2.0 (2).
 - [ ] Record the APK SHA-256 and file size.
-- [ ] On the Lava, do not uninstall an existing PhoenixOS installation merely to get around an update-signature error. Stop and report the exact Android installer error first; uninstalling would remove local app data.
+- [ ] This CI workflow uses Android's generated debug signing key and does not persist a private signing keystore between runs; an APK from this run may not be accepted as an in-place update over an APK signed elsewhere or by an earlier ephemeral runner.
+- [ ] On the Lava, do not uninstall an existing PhoenixOS installation merely to get around an update-signature error. Stop and report the exact Android installer error first; uninstalling would remove local app data. Test a clean install on the Poco first if it has no PhoenixOS data to preserve.
 - [ ] Install on the Poco as a clean install if no PhoenixOS data needs preserving there.
 - [ ] Keep the Qwen3 0.6B model file available locally for the model-load checks. Do not download conversation data or model content through PhoenixOS.
 
