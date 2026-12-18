@@ -20,6 +20,7 @@ on:
       - "docs/LOCAL_LLM_RUNTIME_ARCHITECTURE_REVIEW.md"
       - "docs/THIRD_PARTY_NOTICES.md"
       - "app/src/main/assets/licenses/**"
+      - "scripts/verify-gguf-runtime-source.sh"
       - ".github/workflows/android-apk.yml"
       - "app/src/main/java/app/socialos/intelligence/LocalModelPromptBuilder.kt"
       - "app/src/test/java/app/socialos/intelligence/LocalModelPromptBuilderTest.kt"
@@ -161,6 +162,8 @@ jobs:
           submodules: recursive
       - name: Verify pinned llama.cpp source
         run: test "$(git -C third_party/llama.cpp rev-parse HEAD)" = "b8cf501a3b19f7c474770e1af8dc87d58af4f9de"
+      - name: Verify GGUF JNI and local-only invariants
+        run: bash scripts/verify-gguf-runtime-source.sh
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
