@@ -84,7 +84,7 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
         val activityManager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val memoryInfo = ActivityManager.MemoryInfo()
         activityManager.getMemoryInfo(memoryInfo)
-        return GgufInferenceMemoryPolicy.evaluate(
+        return LocalInferenceMemoryPolicy.evaluate(
             availableBytes = memoryInfo.availMem,
             lowMemory = memoryInfo.lowMemory,
             totalMemoryBytes = memoryInfo.totalMem
