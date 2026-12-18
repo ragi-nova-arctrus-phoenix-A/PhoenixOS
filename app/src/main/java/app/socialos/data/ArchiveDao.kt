@@ -41,7 +41,7 @@ interface ArchiveDao {
  suspend fun contacts():List<ContactIdentity>
  @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun insertParticipantContactLink(link:ParticipantContactLink)
  @Query("DELETE FROM relationship_analysis_state WHERE conversationKey=:conversationKey") suspend fun resetRelationshipAnalysisCursor(conversationKey:String)
- @Query("DELETE FROM relationship_suggestions WHERE status='pending' AND suggestionId IN (SELECT suggestionId FROM relationship_suggestion_evidence WHERE conversationKey=:conversationKey)") suspend fun deletePendingRelationshipSuggestionsForConversation(conversationKey:String)
+ @Query("DELETE FROM relationship_suggestions WHERE status IN ('pending','stale') AND suggestionId IN (SELECT suggestionId FROM relationship_suggestion_evidence WHERE conversationKey=:conversationKey)") suspend fun deletePendingRelationshipSuggestionsForConversation(conversationKey:String)
  @Transaction suspend fun confirmParticipantContactLink(link:ParticipantContactLink) {
     insertParticipantContactLink(link)
     deletePendingRelationshipSuggestionsForConversation(link.conversationKey)
