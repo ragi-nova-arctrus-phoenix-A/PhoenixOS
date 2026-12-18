@@ -96,7 +96,7 @@
 - [~] Confirmed links store a relationship label and optional note; no unvalidated numeric relationship-strength score is presented
 - [x] Distinguish confirmed relationships from inferred possibilities (only manually confirmed person-to-person links are drawn; no inferred link is presented as fact)
 - [~] Confirmed relationships are distinguished from suggestions and source-linked People insights show evidence; broader relationship-confidence presentation remains pending
-- [D] PhoenixOS does not auto-suggest or infer relationship links in the first release; only user-confirmed links are displayed
+- [~] AI relationship suggestions are now permitted only as evidence-backed, explicitly unconfirmed hypotheses; the user must confirm before a link is saved or drawn. Persistent suggestion review UI and end-to-end safeguards remain pending
 - [~] Zoom and drag (PR #111 adds pinch/drag pan, zoom controls, reset and transformed hit-testing; CI/device test-only verification passed; device verification pending)
 - [~] Screen-reader access to relationship map (summary and zoom labels implemented; confirmed-connection counts now exclude duplicate, malformed and missing-person records, with regression coverage; full app-wide accessibility and device test-only verification passed; device verification pending)
 - [~] Search people on map (name search and direct-neighbour expansion already present; test-only verification passed; device verification pending)
@@ -107,7 +107,7 @@
 - [~] Navigate larger networks in bounded 18-person pages (PR #130 adds paged map projections and Previous/Next controls; test-only CI passed; physical-device test-only verification passed; device verification pending)
 - [~] Indicate confirmed links that continue across map pages (PR #135 adds a deduplicated off-page connection notice; CI/device test-only verification passed; device verification pending)
 - [~] Larger-network layout uses bounded 18-person pages, stable ordering and off-page link notices; target-device performance pending
-- [D] Automated relationship inference is excluded from the first release to avoid presenting uncertain social guesses as facts
+- [~] Conservative AI relationship-hypothesis discovery is in scope, but automatic relationship creation is prohibited. Candidate generation, evidence display, user review actions and persistence remain pending
 
 ### Conversation archive
 - [x] Persistent conversation archive
