@@ -19,7 +19,6 @@ android {
         externalNativeBuild {
             cmake {
                 arguments += listOf(
-                    "-DCMAKE_BUILD_TYPE=Release",
                     "-DLLAMA_BUILD_TESTS=OFF",
                     "-DLLAMA_BUILD_EXAMPLES=OFF",
                     "-DLLAMA_BUILD_SERVER=OFF",
