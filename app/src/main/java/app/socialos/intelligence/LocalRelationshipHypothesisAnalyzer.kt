@@ -19,7 +19,7 @@ data class LocalRelationshipHypothesis(
  */
 object LocalRelationshipHypothesisAnalyzer {
     fun buildPrompt(messages: List<SocialMessage>, linkedPeople: List<LinkedParticipant>): String {
-        val people = linkedPeople.distinctBy { it.senderLabel }.take(24)
+        val people = linkedPeople.distinctBy { it.senderLabel }.take(64)
         val bySender = people.associateBy { it.senderLabel }
         val safeMessages = messages.filter { !it.isOutgoing && it.id > 0L && it.sender in bySender }
             .takeLast(20)
@@ -34,7 +34,7 @@ object LocalRelationshipHypothesisAnalyzer {
             appendLine("PERSON_A_ID=<id> | PERSON_B_ID=<id> | LABEL=<short neutral label> | WHY=<brief evidence-based explanation with uncertainty> | MESSAGE_IDS=<id1>,<id2>")
             appendLine("Do not output any other format, markdown, commentary, or user-facing confirmation.")
             appendLine("BEGIN LINKED PEOPLE (identities were explicitly linked by the user)")
-            people.take(24).forEach { person ->
+            people.take(64).forEach { person ->
                 appendLine("PERSON_ID=${person.contactId} | NAME=${safe(person.contactName, 64)} | SENDER_LABEL=${safe(person.senderLabel, 64)}")
             }
             appendLine("END LINKED PEOPLE")
@@ -52,7 +52,7 @@ object LocalRelationshipHypothesisAnalyzer {
         messages: List<SocialMessage>,
         linkedPeople: List<LinkedParticipant>
     ): List<LocalRelationshipHypothesis> {
-        val peopleForPrompt = linkedPeople.distinctBy { it.senderLabel }.take(24)
+        val peopleForPrompt = linkedPeople.distinctBy { it.senderLabel }.take(64)
         val peopleBySender = peopleForPrompt.associateBy { it.senderLabel }
         val allowedPeople = peopleForPrompt.map { it.contactId }.toSet()
         val messagesById = messages.filter { it.id > 0L && !it.isOutgoing }.associateBy { it.id }
