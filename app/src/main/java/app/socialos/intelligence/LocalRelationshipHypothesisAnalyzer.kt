@@ -20,7 +20,11 @@ data class LocalRelationshipHypothesis(
 object LocalRelationshipHypothesisAnalyzer {
     fun buildPrompt(messages: List<SocialMessage>, linkedPeople: List<LinkedParticipant>): String {
         val people = linkedPeople.distinctBy { it.contactId }.take(64)
-        val bySource = linkedPeople.distinctBy { it.conversationKey to it.senderLabel }
+        val allowedIds = people.map { it.contactId }.toSet()
+        val sourceKeys = messages.filter { !it.isOutgoing && it.id > 0L }
+            .map { it.conversationKey to it.sender }.toSet()
+        val bySource = linkedPeople.filter { it.contactId in allowedIds && (it.conversationKey to it.senderLabel) in sourceKeys }
+            .distinctBy { it.conversationKey to it.senderLabel }
             .associateBy { it.conversationKey to it.senderLabel }
         val safeMessages = messages.filter { !it.isOutgoing && it.id > 0L && (it.conversationKey to it.sender) in bySource }
             .takeLast(20)
@@ -59,9 +63,12 @@ object LocalRelationshipHypothesisAnalyzer {
         linkedPeople: List<LinkedParticipant>
     ): List<LocalRelationshipHypothesis> {
         val peopleForPrompt = linkedPeople.distinctBy { it.contactId }.take(64)
-        val peopleBySource = linkedPeople.distinctBy { it.conversationKey to it.senderLabel }
-            .associateBy { it.conversationKey to it.senderLabel }
         val allowedPeople = peopleForPrompt.map { it.contactId }.toSet()
+        val sourceKeys = messages.filter { !it.isOutgoing && it.id > 0L }
+            .map { it.conversationKey to it.sender }.toSet()
+        val peopleBySource = linkedPeople.filter { it.contactId in allowedPeople && (it.conversationKey to it.senderLabel) in sourceKeys }
+            .distinctBy { it.conversationKey to it.senderLabel }
+            .associateBy { it.conversationKey to it.senderLabel }
         val messagesById = messages.filter { it.id > 0L && !it.isOutgoing }.associateBy { it.id }
         return response.lineSequence().mapNotNull { raw ->
             val line = raw.trim().removePrefix("- ").removePrefix("* ").trim()
