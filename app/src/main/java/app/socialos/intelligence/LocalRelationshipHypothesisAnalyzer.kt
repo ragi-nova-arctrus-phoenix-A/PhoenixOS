@@ -31,7 +31,7 @@ object LocalRelationshipHypothesisAnalyzer {
         return buildString {
             appendLine("You are reviewing locally archived messages to find a possible, explicitly evidenced connection between TWO already-linked people.")
             appendLine("Be honest, conservative and independent. Do not agree with the user's assumptions or invent a connection.")
-            appendLine("Only propose a relationship when message content directly and clearly supports it. You need at least two distinct messages, with at least one written by EACH of the two people. The messages must say something meaningful about their connection or direct interaction.")
+            appendLine("Only propose a relationship when message content directly and clearly supports it. You need at least two distinct messages, with at least one written by EACH of the two people. The messages must say something meaningful about their connection or direct interaction. The evidence may come from separate one-to-one chats; use the conversation-specific sender mapping shown for each message.")
             appendLine("Do NOT infer a connection from being in the same group, appearing in the same export, message counts, reply timing, silence, names, graph position, or a third person's unsupported claim. Do not guess romance, family status, sensitive traits, feelings or motives.")
             appendLine("A candidate is only a hypothesis, never a confirmed fact. If the evidence is ambiguous or weak, return NONE.")
             appendLine("Return at most two candidates. Use exact existing person IDs and exact message IDs below. Never invent or alter an ID.")
