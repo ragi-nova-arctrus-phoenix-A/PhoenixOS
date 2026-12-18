@@ -13,6 +13,8 @@ on:
       - "app/src/test/java/app/socialos/intelligence/ModelImportFormatPolicyTest.kt"
       - "app/src/main/java/app/socialos/intelligence/LocalModelMemoryPolicy.kt"
       - "app/src/main/java/app/socialos/intelligence/LocalInferenceMemoryPolicy.kt"
+      - "app/src/main/java/app/socialos/media/LocalMediaImageAnalyzer.kt"
+      - "app/src/main/java/app/socialos/media/LocalMediaVideoAnalyzer.kt"
       - "app/src/test/java/app/socialos/intelligence/LocalInferenceMemoryPolicyTest.kt"
       - "app/src/test/java/app/socialos/intelligence/LocalModelMemoryPolicyTest.kt"
       - "app/src/main/cpp/**"
