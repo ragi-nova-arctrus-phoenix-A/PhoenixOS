@@ -91,6 +91,14 @@ interface ArchiveDao {
  @Query("SELECT * FROM relationship_suggestions WHERE suggestionId=:suggestionId LIMIT 1") suspend fun relationshipSuggestion(suggestionId:String):RelationshipSuggestion?
  @Query("SELECT * FROM relationship_suggestions WHERE status='pending' ORDER BY createdAt DESC LIMIT :limit") suspend fun pendingRelationshipSuggestions(limit:Int=50):List<RelationshipSuggestion>
  @Query("SELECT * FROM relationship_suggestions WHERE status IN ('pending','stale') ORDER BY createdAt ASC LIMIT :limit") suspend fun relationshipSuggestionsForReconciliation(limit:Int):List<RelationshipSuggestion>
+ /** Move a repeatedly unreviewable item to the back of the reconciliation queue. */
+ @Query("UPDATE relationship_suggestions SET createdAt=:deferredAt WHERE suggestionId=:suggestionId AND status IN ('pending','stale')") suspend fun updateRelationshipSuggestionReconciliationTime(suggestionId:String,deferredAt:Long):Int
+ @Transaction suspend fun deferRelationshipSuggestionReconciliation(suggestionId:String,deferredAt:Long,expectedMappings:List<LinkedParticipant>):Boolean {
+    val existing = relationshipSuggestion(suggestionId) ?: return false
+    if (existing.status !in setOf("pending","stale")) return false
+    if (!RelationshipSuggestionPolicy.sameSenderMappings(expectedMappings,linkedParticipants())) return false
+    return updateRelationshipSuggestionReconciliationTime(suggestionId,maxOf(deferredAt,existing.createdAt+1L)) == 1
+ }
 
  @Query("""DELETE FROM relationship_suggestions WHERE status='pending' AND suggestionId IN (
     SELECT s.suggestionId FROM relationship_suggestions s
