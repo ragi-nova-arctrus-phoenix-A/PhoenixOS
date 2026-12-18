@@ -137,6 +137,46 @@ class LocalModelPromptBuilderTest {
         assertTrue(prompt.contains("fallible context hints"))
     }
 
+    @Test fun assistantContextMarksNewerPeopleObservationsAsTentativeWithoutReplacingConfirmedNotes() {
+        val insight = PersonInsightPromptContext(
+            category = "Preference",
+            statement = "User-confirmed: prefers coffee",
+            confidence = 1f,
+            origin = "user_confirmed",
+            pendingStatement = "No longer prefers coffee",
+            pendingObservedAt = 200L,
+            pendingEvidenceCount = 4
+        )
+        val prompt = LocalModelPromptBuilder.buildAssistantContextPrompt(
+            messages = listOf(message(1, "What do they prefer?")),
+            userMessage = "What do they prefer now?",
+            personInsights = listOf(insight)
+        )
+
+        assertTrue(prompt.contains("User-confirmed: prefers coffee"))
+        assertTrue(prompt.contains("possible newer observation (pending review, 4 messages): No longer prefers coffee"))
+        assertTrue(prompt.contains("user-confirmed statements remain authoritative"))
+    }
+
+    @Test fun followUpPromptIncludesPendingObservationAsUnconfirmedContext() {
+        val insight = PersonInsightPromptContext(
+            category = "Plan or commitment",
+            statement = "Plans to visit Delhi",
+            confidence = 0.9f,
+            origin = "observed",
+            pendingStatement = "Delhi visit postponed",
+            pendingEvidenceCount = 3
+        )
+        val prompt = LocalModelPromptBuilder.buildAssistantFollowUpPrompt(
+            userMessage = "Is the Delhi plan still happening?",
+            personInsights = listOf(insight)
+        )
+
+        assertTrue(prompt.contains("Plans to visit Delhi"))
+        assertTrue(prompt.contains("possible newer observation (pending review, 3 messages): Delhi visit postponed"))
+        assertTrue(prompt.contains("user-confirmed statements remain authoritative"))
+    }
+
     @Test fun includesSenderAttributedMediaContextAsUntrustedData() {
         val media = listOf(MediaContextExcerpt("Contact", "image/jpeg", "visual_labels", "A dog outdoors"))
         val prompt = LocalModelPromptBuilder.buildReplyPrompt(
