@@ -3,6 +3,7 @@ package app.socialos.intelligence
 import app.socialos.data.LinkedParticipant
 import app.socialos.data.RelationshipSuggestionPolicy
 import app.socialos.data.SocialMessage
+import java.util.Locale
 
 /** One possible link plus only the archived messages that explicitly support it. */
 data class LocalRelationshipHypothesis(
@@ -81,7 +82,7 @@ object LocalRelationshipHypothesisAnalyzer {
             for (part in fields) {
                 val separator = part.indexOf('=')
                 if (separator <= 0) return@mapNotNull null
-                val key = part.substring(0, separator).trim().uppercase()
+                val key = part.substring(0, separator).trim().uppercase(Locale.ROOT)
                 val value = part.substring(separator + 1).trim()
                 if (key !in setOf("PERSON_A_ID", "PERSON_B_ID", "LABEL", "WHY", "MESSAGE_IDS") ||
                     value.isBlank() || values.put(key, value) != null
