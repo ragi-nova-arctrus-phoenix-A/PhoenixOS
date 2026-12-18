@@ -28,9 +28,9 @@ When resuming work, inspect the source path and tests listed here before creatin
 | --- | --- | --- |
 | Shared runtime adapter/provider abstraction | Present | `intelligence/LocalModelProviderRegistry.kt` |
 | LiteRT-LM runtime using CPU backend, memory preflight, guarded model identity, cancellation and cleanup | Present | `intelligence/LocalModelRuntime.kt` |
-| LiteRT-LM user-selected model import into app-private model storage | Present; single fixed model slot today | `intelligence/LocalModelStore.kt` |
+| LiteRT-LM and GGUF user-selected model import into separate app-private model slots | Present in the current branch; import and device regression tests pending | `intelligence/LocalModelStore.kt` |
 | LiteRT-LM format validation (`.litertlm`) | Present | `intelligence/LocalModelProviderRegistry.kt`, `LocalModelStore.kt` |
-| GGUF format recognition | Present, but not loadable | `LocalModelProviderRegistry.kt` |
+| GGUF header validation and provider routing | Present; native architecture/quantisation validation occurs during load | `GgufFileHeaderValidator.kt`, `LocalModelProviderRegistry.kt` |
 | GGUF runtime / native llama.cpp integration | Partial prototype wired through JNI and provider router; native build and device acceptance pending | `intelligence/GgufNativeRuntime.kt`, `app/src/main/cpp/`, `third_party/llama.cpp`, `docs/LOCAL_LLM_RUNTIME_ARCHITECTURE_REVIEW.md` |
 | Safetensors | Recognised and rejected with an explanation; no runtime | `LocalModelProviderRegistry.kt`, `LocalModelStore.kt` |
 | Multi-turn Local AI chat UI and persisted local chat sessions | Present in source; chat visibility correction is in the current development branch and awaits build/device verification | `LocalAiHomeScreen.kt`, `data/ArchiveEntities.kt`, `data/ArchiveDao.kt` |
@@ -105,7 +105,7 @@ When resuming work, inspect the source path and tests listed here before creatin
 | Password-gated full local-data wipe | Present in source; physical-device flow needs release verification | `security/LocalDataWiper.kt`, `security/WipePassword.kt` |
 | Stale PhoenixOS temporary-cache cleanup | Present; does not target imported archive or models | `StorageMaintenanceCard.kt`, `media/TemporaryMediaCacheCleanup.kt` |
 | No INTERNET permission, cleartext traffic disabled, Android backup disabled | Present in manifest | `app/src/main/AndroidManifest.xml` |
-| No message content in logs | Product invariant; native runtime integration must be audited against it | `docs/STRICT_LOCAL_ONLY_ARCHITECTURE.md` |
+| No message content in logs | Present as a product invariant; the GGUF JNI bridge removes prompt/message/token logging and compiles native logs at error-only threshold | `app/src/main/cpp/phoenix_llama.cpp`, `app/src/main/cpp/CMakeLists.txt`, `docs/STRICT_LOCAL_ONLY_ARCHITECTURE.md` |
 | Backup/restore | Deferred indefinitely by explicit product direction; do not resume without approval | `README.md`, `docs/UPDATE_AND_DATA_SAFETY.md` |
 | App lock | Not part of the current active implementation scope | Master checklist / security roadmap |
 
@@ -128,8 +128,8 @@ Test source presence is not proof that tests passed on the current branch. Alway
 
 1. The Local AI chat UI was accidentally inside a constant `if (false)` guard. The current feature branch moves the chat outside that guard and adds a visible Stop control; it still needs compilation, APK installation and device verification.
 2. GGUF now has a native llama.cpp prototype, a provider entry and an independent import slot. This is not yet release-ready until the CMake/JNI build succeeds and real devices pass load, generate, cancel, unload and provider-switch tests.
-3. Model selection must become provider-aware and retain independent model files. Only one heavy model should be active at a time; switching must unload the prior engine first.
-4. llama.cpp Android integration must remove prompt/message-content logging, implement bounded context/batch/memory settings, and prove native cancellation and cleanup.
+3. Provider-aware model selection and independent model files are now wired in. Verify that only one heavy model is resident and that every provider switch unloads the prior engine before loading the next.
+4. The llama.cpp adapter now removes prompt/message/token logging, uses bounded context/batch and separate load/inference memory gates, and signals native cancellation between batches/tokens. Prove these behaviours in native and physical-device tests.
 5. The smaller 4 GB Poco C75 is the release gate for model loading, generation, memory pressure, switching and app stability; the Lava Blaze 5G is the second device gate.
 6. The lexical conversation index is not a semantic truth engine. Keep provenance and uncertainty visible; do not silently promote hypotheses to confirmed relationships.
 7. No final APK/device acceptance is implied by this inventory. The one-time APK build remains a separate release gate; routine APK artifacts and unnecessary CI runs remain disabled.
