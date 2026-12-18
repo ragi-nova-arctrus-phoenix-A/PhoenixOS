@@ -19,6 +19,7 @@ import app.socialos.data.RelationshipLink
 import app.socialos.data.RelationshipSuggestion
 import app.socialos.data.RelationshipSuggestionEvidence
 import app.socialos.data.RelationshipAnalysisState
+import app.socialos.data.RelationshipAnalysisState
 import app.socialos.data.PersonInsight
 import app.socialos.data.PersonInsightEvidence
 import app.socialos.data.PendingPersonInsightUpdate
@@ -53,6 +54,7 @@ import net.sqlcipher.database.SupportFactory
         RelationshipLink::class,
         RelationshipSuggestion::class,
         RelationshipSuggestionEvidence::class,
+        RelationshipAnalysisState::class,
         RelationshipAnalysisState::class,
         PersonInsight::class,
         PersonInsightEvidence::class,
