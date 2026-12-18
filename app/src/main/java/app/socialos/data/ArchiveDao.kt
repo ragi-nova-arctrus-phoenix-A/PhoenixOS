@@ -42,7 +42,7 @@ interface ArchiveDao {
  @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun confirmParticipantContactLink(link:ParticipantContactLink)
  @Query("""SELECT l.conversationKey AS conversationKey,c.displayLabel AS conversationLabel,l.senderLabel AS senderLabel,l.contactId AS contactId,p.displayName AS contactName,l.linkedAt AS linkedAt FROM participant_contact_links l INNER JOIN conversations c ON c.conversationKey=l.conversationKey INNER JOIN contact_identities p ON p.contactId=l.contactId LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE COALESCE(a.isSelf,0)=0 ORDER BY p.displayName COLLATE NOCASE,c.displayLabel COLLATE NOCASE""")
  suspend fun linkedParticipants():List<LinkedParticipant>
- @Query("SELECT DISTINCT contactId FROM participant_contact_links WHERE conversationKey=:conversationKey ORDER BY contactId") suspend fun linkedContactIdsForConversation(conversationKey:String):List<String>
+ @Query("""SELECT DISTINCT l.contactId FROM participant_contact_links l LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE l.conversationKey=:conversationKey AND COALESCE(a.isSelf,0)=0 ORDER BY l.contactId""") suspend fun linkedContactIdsForConversation(conversationKey:String):List<String>
  @Query("SELECT * FROM participant_contact_links WHERE conversationKey=:conversationKey AND senderLabel=:senderLabel LIMIT 1") suspend fun contactLinkForParticipant(conversationKey:String,senderLabel:String):ParticipantContactLink?
  @Query("DELETE FROM participant_contact_links WHERE conversationKey=:conversationKey AND senderLabel=:senderLabel") suspend fun unlinkParticipant(conversationKey:String,senderLabel:String)
  @Query("UPDATE contact_identities SET displayName=:displayName,updatedAt=:updatedAt WHERE contactId=:contactId") suspend fun renameContact(contactId:String,displayName:String,updatedAt:Long)
@@ -144,7 +144,6 @@ interface ArchiveDao {
     nextEvidence.forEach { addPersonInsightEvidence(it) }
     deletePendingUpdate(insight.insightId)
     deletePendingUpdateEvidence(insight.insightId)
-    deletePendingUpdate(insight.insightId)
     return true
  }
  @Insert(onConflict=OnConflictStrategy.IGNORE) suspend fun addPersonInsightEvidence(evidence:PersonInsightEvidence)
