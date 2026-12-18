@@ -109,6 +109,13 @@ internal object LongitudinalPersonInsightPolicy {
 
     private fun normalize(value: String): String = value
         .lowercase(Locale.ROOT)
+        .replace("doesn't", "does not")
+        .replace("don't", "do not")
+        .replace("didn't", "did not")
+        .replace("isn't", "is not")
+        .replace("wasn't", "was not")
+        .replace("can't", "cannot")
+        .replace("won't", "will not")
         .replace(Regex("[^\\p{L}\\p{M}\\p{N}]+"), " ")
         .trim()
         .replace(Regex("\\s+"), " ")
