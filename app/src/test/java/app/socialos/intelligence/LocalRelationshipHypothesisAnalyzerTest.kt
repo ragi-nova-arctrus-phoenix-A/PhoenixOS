@@ -5,10 +5,22 @@ import app.socialos.data.RelationshipSuggestion
 import app.socialos.data.SocialMessage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LocalRelationshipHypothesisAnalyzerTest {
+    @Test fun relationshipPairCursorUsesConstantMemoryAndStableLexicographicOrder() {
+        val ids = listOf("a", "b", "c", "d")
+        assertEquals("a" to "b", relationshipPairAt(ids, 0L))
+        assertEquals("a" to "d", relationshipPairAt(ids, 2L))
+        assertEquals("b" to "c", relationshipPairAt(ids, 3L))
+        assertEquals("c" to "d", relationshipPairAt(ids, 5L))
+        assertNull(relationshipPairAt(ids, 6L))
+        assertNull(relationshipPairAt(ids, -1L))
+        assertNull(relationshipPairAt(listOf("only-one"), 0L))
+    }
+
     private val people = listOf(
         LinkedParticipant("group", "Group chat", "Alex", "person-a", "Alex", 1L),
         LinkedParticipant("group", "Group chat", "Sam", "person-b", "Sam", 1L),
