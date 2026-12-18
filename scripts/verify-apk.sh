@@ -50,6 +50,11 @@ grep -Fq "versionCode='2' versionName='0.2.0'" <<<"$BADGING" || {
   echo "Unexpected release version; expected versionCode 2 / versionName 0.2.0." >&2
   exit 1
 }
+PERMISSIONS="$("$AAPT" dump permissions "$APK_PATH")"
+if grep -Fq "android.permission.INTERNET" <<<"$PERMISSIONS"; then
+  echo "The APK requests INTERNET permission; the local-only release must not include it." >&2
+  exit 1
+fi
 
 echo "[4/6] Checking standalone ARM64 native runtime"
 NATIVE_ABIS="$(unzip -Z1 "$APK_PATH" | awk -F/ '$1 == "lib" { print $2 }' | sort -u | paste -sd, -)"
