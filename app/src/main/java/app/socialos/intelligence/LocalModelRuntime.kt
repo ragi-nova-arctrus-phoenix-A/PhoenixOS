@@ -154,6 +154,17 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
         )
     }
 
+    private fun evaluateInferenceMemory(): ModelMemoryDecision {
+        val activityManager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val memoryInfo = ActivityManager.MemoryInfo()
+        activityManager.getMemoryInfo(memoryInfo)
+        return LocalInferenceMemoryPolicy.evaluate(
+            availableBytes = memoryInfo.availMem,
+            lowMemory = memoryInfo.lowMemory,
+            totalMemoryBytes = memoryInfo.totalMem
+        )
+    }
+
     private val mutableState = MutableStateFlow(LocalModelState())
     override val state: StateFlow<LocalModelState> = mutableState.asStateFlow()
 
@@ -319,7 +330,7 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
                         return@withLock
                     }
 
-                    val memoryDecision = evaluateCurrentMemory(activeModelFile)
+                    val memoryDecision = evaluateInferenceMemory()
                     if (!memoryDecision.accepted) {
                         mutableState.value = mutableState.value.withInferenceBlocked(
                             "Inference paused to protect device memory. " + memoryDecision.explanation
