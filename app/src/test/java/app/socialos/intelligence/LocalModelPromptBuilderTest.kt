@@ -34,6 +34,10 @@ class LocalModelPromptBuilderTest {
         assertTrue(prompt.contains("ask the user to confirm"))
         assertTrue(prompt.contains("Never invent a connection"))
         assertTrue(prompt.contains("Never imply that a suggested link is already on the confirmed map"))
+        assertTrue(prompt.contains("strongest plausible alternative explanation"))
+        assertTrue(prompt.contains("Actively look for contradictory messages or context"))
+        assertTrue(prompt.contains("if it outweighs support, say no reliable connection is established"))
+        assertTrue(prompt.contains("narrowest accurate label"))
         assertTrue(prompt.contains("Be evidence-led, not user-pleasing"))
         assertTrue(prompt.contains("two people independently discussing the same topic, event, place, school, work, hobby, or third person is coincidence"))
     }
@@ -664,6 +668,8 @@ class LocalModelPromptBuilderTest {
         assertTrue(prompt.contains("Do not agree merely to please the user"))
         assertTrue(prompt.contains("RELATIONSHIPS:"))
         assertTrue(prompt.contains("ask the user to confirm it"))
+        assertTrue(prompt.contains("meaningful contradictory evidence"))
+        assertTrue(prompt.contains("if it outweighs support, say no reliable connection is established"))
         assertTrue(prompt.contains("Two people independently discussing the same topic, event, place, school, work, hobby, or third person is not evidence they know each other"))
         assertTrue(prompt.contains("USER QUESTION:"))
     }
