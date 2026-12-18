@@ -828,3 +828,8 @@ The four requested implementation areas have been consolidated on the active PR 
 - [~] Show a compact “Possible connections” section on the relevant People card using a person-filtered DAO query against the shared local review queue, so unrelated recent suggestions cannot crowd out this person's suggestions. Show the other person's name, proposed label, rationale and evidence count; label every row NOT CONFIRMED and explain that only user-approved links appear on the map.
 - [~] Keep confirmation and dismissal in the Relationship Map review surface; People-card action navigates to the map focused on the viewed person. This avoids divergent review state and duplicate write paths.
 - [~] Add helper tests ensuring only suggestions involving the viewed person appear and blank/unrelated IDs return no rows. Tests are written but not run; Room/Compose compile and device layout verification remain pending.
+
+
+- [~] Require relationship candidates to explain direct support, the strongest plausible alternative, and what remains unknown in the structured rationale; model prompts now actively seek contradictory messages and reject claims when counter-evidence outweighs support.
+- [~] Require the narrowest relationship label supported by the archive. Shared work or a project is not automatically friendship, family, romance, closeness, duration, or current status. Prompt regression tests and product-contract documentation are added; semantic quality still requires adversarial local-model evaluation.
+- [ ] Run the new prompt/parser tests and verify real local-model outputs at the controlled test-only checkpoint; no Actions, APK build, or artifact has been triggered.
