@@ -1523,8 +1523,11 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
     } else {
         app.socialos.intelligence.LocalModelFormat.LITERT_LM
     }
-    var storedModel by remember(context, selectedFormatId) {
-        mutableStateOf(LocalModelStore.importedModel(context, selectedFormat))
+    var storedModel by remember(context) {
+        mutableStateOf(LocalModelStore.importedModel(context, app.socialos.intelligence.LocalModelFormat.LITERT_LM))
+    }
+    LaunchedEffect(selectedFormatId) {
+        storedModel = LocalModelStore.importedModel(context, selectedFormat)
     }
     var status by remember {
         mutableStateOf(if (storedModel != null) "A local model is stored on this device." else "Choose an engine and import a compatible model.")
@@ -1603,8 +1606,7 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                     selected = selectedFormat == app.socialos.intelligence.LocalModelFormat.LITERT_LM,
                     onClick = {
                         selectedFormatId = "litertlm"
-                        storedModel = LocalModelStore.importedModel(context, app.socialos.intelligence.LocalModelFormat.LITERT_LM)
-                        status = if (storedModel != null) "LiteRT-LM model selected." else "No LiteRT-LM model is stored yet."
+                        status = if (LocalModelStore.importedModel(context, app.socialos.intelligence.LocalModelFormat.LITERT_LM) != null) "LiteRT-LM model selected." else "No LiteRT-LM model is stored yet."
                     },
                     enabled = !modelState.ready && !modelState.loading && !modelState.generating && !importing,
                     label = { Text("LiteRT-LM") }
@@ -1613,8 +1615,7 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                     selected = selectedFormat == app.socialos.intelligence.LocalModelFormat.GGUF,
                     onClick = {
                         selectedFormatId = "gguf"
-                        storedModel = LocalModelStore.importedModel(context, app.socialos.intelligence.LocalModelFormat.GGUF)
-                        status = if (storedModel != null) "GGUF model selected." else "No GGUF model is stored yet."
+                        status = if (LocalModelStore.importedModel(context, app.socialos.intelligence.LocalModelFormat.GGUF) != null) "GGUF model selected." else "No GGUF model is stored yet."
                     },
                     enabled = !modelState.ready && !modelState.loading && !modelState.generating && !importing,
                     label = { Text("GGUF · llama.cpp") }
