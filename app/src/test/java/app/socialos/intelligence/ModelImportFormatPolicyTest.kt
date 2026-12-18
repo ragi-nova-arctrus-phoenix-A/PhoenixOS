@@ -2,7 +2,6 @@ package app.socialos.intelligence
 
 import java.io.IOException
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Test
 
 class ModelImportFormatPolicyTest {
@@ -33,7 +32,7 @@ class ModelImportFormatPolicyTest {
     private fun failureMessage(fileName: String?): String {
         try {
             ModelImportFormatPolicy.validateDisplayName(fileName)
-            fail("Expected unsupported model format to be rejected")
+            throw AssertionError("Expected unsupported model format to be rejected")
         } catch (error: IOException) {
             return error.message.orEmpty()
         }
