@@ -72,3 +72,15 @@ This document is a product and implementation contract. The existing profile scr
 - Every person remains selectable from a normal list as an alternative to tapping the graph.
 - Empty, loading, and failed-refresh states tell the user what happened and provide a safe next step.
 - Expanding or collapsing detail sections never changes or deletes the underlying person data, evidence, or pending review state.
+
+
+## Relationship hypotheses and honest AI behaviour
+
+- PhoenixOS must not agree with the user merely to be agreeable. The assistant evaluates claims independently, respectfully corrects errors, includes material counter-evidence, and states uncertainty when the archive cannot settle a question.
+- The assistant may surface a possible connection between two already-known people only when multiple direct, relevant messages support the hypothesis.
+- Every proposed connection is labelled **Possible connection — needs your confirmation** and includes a short plain-language reason plus the supporting message references.
+- The user must explicitly confirm before a relationship is saved or drawn on the map. Dismissed hypotheses must not reappear as confirmed facts.
+- A hypothesis is not a relationship record. It must never affect confirmed-connection counts, map edges, profile relationship summaries, or any relationship-strength presentation.
+- Message volume, shared group membership, reply speed, silence, graph position, a single ambiguous mention, and model confidence alone are not sufficient evidence.
+- The assistant must offer alternative explanations when evidence is ambiguous and must be willing to say that no reliable connection can be established.
+- Keep review simple: **Confirm**, **Not correct**, and **Not now**. Detailed evidence remains available under **More details**.
