@@ -85,6 +85,8 @@
 - [~] Local AI automatically prepares a cross-chat person briefing with recurring topics and evidence-backed plans; a separate persistent activity-summary panel remains future work
 
 ### Relationship intelligence
+- [~] Truthful, non-sycophantic Local AI responses: prompt rules require independent evidence assessment, respectful correction, counter-evidence and explicit uncertainty; regression tests added, execution pending
+- [~] Evidence-backed relationship hypotheses: Local AI may suggest a possible connection only with multiple direct supporting messages, must label it as unconfirmed and ask the user before any save; confirmed map remains user-approved only. Prompt coverage added; candidate review UI, persistence and end-to-end tests remain pending
 - [x] Manual relationship creation
 - [x] Confirmed relationship storage
 - [x] Relationship Map foundation
