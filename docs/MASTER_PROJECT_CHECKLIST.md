@@ -842,3 +842,10 @@ The four requested implementation areas have been consolidated on the active PR 
 - [~] Reset the pair-backfill cursor when sender identity mappings change. Scope each backfill prompt to exactly two linked people, allowing pair discovery beyond the ordinary 64-person prompt cap; retain bounded oldest/newest message samples and a small per-import pair budget.
 - [ ] Add DAO/instrumentation coverage for stale withdrawal, evidence replacement, mapping races, and pair cursor resume/reset; run Room compilation, migrations, unit and DAO tests at the controlled test-only checkpoint.
 - [ ] Evaluate recall across the full archive, contradiction handling, and inference cost on Lava Blaze 5G and Poco C75. Oldest/newest sampling is bounded and does not prove every intermediate message has been reviewed. No APK build or Actions run is part of this implementation batch.
+
+
+### Cycle 18 follow-up — fair reconciliation retries
+
+- [~] Rotate pending and stale relationship suggestions to the back of the bounded reconciliation queue after transient model failures, malformed or wrong-pair output, missing usable context, or rejected evidence updates. A successful refresh and a newly stale withdrawal naturally update the queue timestamp.
+- [~] Guard queue rotation with the same sender-mapping snapshot used for analysis, so an identity correction cannot mutate retry order based on stale inference.
+- [ ] Run the added DAO queue-order and stale-mapping regression checks together with Room compilation and the full targeted test set at the approved test-only checkpoint.
