@@ -31,14 +31,14 @@ When resuming work, inspect the source path and tests listed here before creatin
 | LiteRT-LM user-selected model import into app-private model storage | Present; single fixed model slot today | `intelligence/LocalModelStore.kt` |
 | LiteRT-LM format validation (`.litertlm`) | Present | `intelligence/LocalModelProviderRegistry.kt`, `LocalModelStore.kt` |
 | GGUF format recognition | Present, but not loadable | `LocalModelProviderRegistry.kt` |
-| GGUF runtime / native llama.cpp integration | Not yet implemented | Candidate integration documented in `docs/LOCAL_LLM_RUNTIME_ARCHITECTURE_REVIEW.md` |
+| GGUF runtime / native llama.cpp integration | Partial prototype wired through JNI and provider router; native build and device acceptance pending | `intelligence/GgufNativeRuntime.kt`, `app/src/main/cpp/`, `third_party/llama.cpp`, `docs/LOCAL_LLM_RUNTIME_ARCHITECTURE_REVIEW.md` |
 | Safetensors | Recognised and rejected with an explanation; no runtime | `LocalModelProviderRegistry.kt`, `LocalModelStore.kt` |
 | Multi-turn Local AI chat UI and persisted local chat sessions | Present in source; chat visibility correction is in the current development branch and awaits build/device verification | `LocalAiHomeScreen.kt`, `data/ArchiveEntities.kt`, `data/ArchiveDao.kt` |
 | Chat context retrieval across selected/all conversations and explicitly linked people | Present | `LocalAiHomeScreen.kt`, `intelligence/LocalMemoryEngine.kt`, `intelligence/LocalContextEngine.kt` |
 | Recent turns, context-window fallback, response formatting and bounded generation | Present; quality/device testing pending | `LocalAiHomeScreen.kt`, `LocalModelPromptBuilder.kt`, `LocalModelRuntime.kt` |
 | Editable reply alternatives and copy formatting | Present as a separate reply-drafting workflow | `intelligence/OfflineReplyDraftEngine.kt`, `intelligence/ReplyDraftCopyFormatter.kt` |
 | English default with Hindi/Hinglish understanding and explicit reply-language preference | Present | `intelligence/ReplyLanguagePreferenceCodec.kt`, `docs/LOCAL_AI_REPLY_LANGUAGE.md` |
-| Local model switching in Settings | Partial; current screen imports/replaces one LiteRT-LM model, not a provider-aware model library | `LocalAiHomeScreen.kt`, `LocalModelStore.kt` |
+| Local model switching in Settings | Partial dual-engine selector and independent per-format model slots are now in the branch; native compilation and model-switch tests pending | `LocalAiHomeScreen.kt`, `LocalModelStore.kt`, `LocalModelProviderRegistry.kt` |
 | Model downloads or cloud inference | Blocked / excluded by product privacy rules | `docs/STRICT_LOCAL_ONLY_ARCHITECTURE.md` |
 
 ## 3. Conversation archive and import sources
@@ -126,8 +126,8 @@ Test source presence is not proof that tests passed on the current branch. Alway
 
 ## 9. Known gaps to check before claiming release readiness
 
-1. The Local AI chat UI was accidentally inside a constant `if (false)` guard. The current feature branch moves the guard boundary so the chat is visible in the layout tree; it still needs compilation, APK installation and device verification.
-2. GGUF is recognised but not yet loadable. LiteRT-LM is the only registered provider and the model store still has a single fixed `.litertlm` model slot. Both runtimes must be implemented before the app claims dual-format support.
+1. The Local AI chat UI was accidentally inside a constant `if (false)` guard. The current feature branch moves the chat outside that guard and adds a visible Stop control; it still needs compilation, APK installation and device verification.
+2. GGUF now has a native llama.cpp prototype, a provider entry and an independent import slot. This is not yet release-ready until the CMake/JNI build succeeds and real devices pass load, generate, cancel, unload and provider-switch tests.
 3. Model selection must become provider-aware and retain independent model files. Only one heavy model should be active at a time; switching must unload the prior engine first.
 4. llama.cpp Android integration must remove prompt/message-content logging, implement bounded context/batch/memory settings, and prove native cancellation and cleanup.
 5. The smaller 4 GB Poco C75 is the release gate for model loading, generation, memory pressure, switching and app stability; the Lava Blaze 5G is the second device gate.
