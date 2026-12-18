@@ -177,6 +177,30 @@ class LocalModelPromptBuilderTest {
         assertTrue(prompt.contains("user-confirmed statements remain authoritative"))
     }
 
+    @Test fun replyPromptIncludesOnlyPendingUpdatesWithAtLeastThreeLiveEvidenceItems() {
+        val tentative = PersonInsightPromptContext(
+            category = "Preference",
+            statement = "Prefers coffee",
+            confidence = 0.9f,
+            origin = "user_confirmed",
+            pendingStatement = "No longer prefers coffee",
+            pendingEvidenceCount = 3
+        )
+        val insufficient = tentative.copy(pendingEvidenceCount = 2)
+        val included = LocalModelPromptBuilder.buildReplyPrompt(
+            listOf(message(1, "What changed?")),
+            personInsights = listOf(tentative)
+        )
+        val excluded = LocalModelPromptBuilder.buildReplyPrompt(
+            listOf(message(1, "What changed?")),
+            personInsights = listOf(insufficient)
+        )
+
+        assertTrue(included.contains("\"newer_observation_status\":\"pending_review\""))
+        assertTrue(included.contains("No longer prefers coffee"))
+        assertFalse(excluded.contains("No longer prefers coffee"))
+    }
+
     @Test fun includesSenderAttributedMediaContextAsUntrustedData() {
         val media = listOf(MediaContextExcerpt("Contact", "image/jpeg", "visual_labels", "A dog outdoors"))
         val prompt = LocalModelPromptBuilder.buildReplyPrompt(
