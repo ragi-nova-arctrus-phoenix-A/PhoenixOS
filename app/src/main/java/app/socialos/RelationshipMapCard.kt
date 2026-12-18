@@ -34,6 +34,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.socialos.data.ContactIdentity
 import app.socialos.data.RelationshipLink
+import app.socialos.data.RelationshipSuggestionWithPeople
+import app.socialos.data.RelationshipSuggestionEvidencePreview
 import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
 import kotlinx.coroutines.CancellationException
@@ -310,6 +312,12 @@ internal fun RelationshipMapCard(
     val scope = rememberCoroutineScope()
     var people by remember { mutableStateOf<List<ContactIdentity>>(emptyList()) }
     var links by remember { mutableStateOf<List<RelationshipLink>>(emptyList()) }
+    var pendingSuggestions by remember { mutableStateOf<List<RelationshipSuggestionWithPeople>>(emptyList()) }
+    var suggestionEvidence by remember { mutableStateOf<Map<String, List<RelationshipSuggestionEvidencePreview>>>(emptyMap()) }
+    var expandedSuggestionId by remember { mutableStateOf<String?>(null) }
+    var deferredSuggestionIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var reviewingSuggestionId by remember { mutableStateOf<String?>(null) }
+    var suggestionStatus by remember { mutableStateOf<String?>(null) }
     var showAdd by remember { mutableStateOf(false) }
     var savingLink by remember { mutableStateOf(false) }
     var editingLink by remember { mutableStateOf<RelationshipLink?>(null) }
@@ -333,10 +341,11 @@ internal fun RelationshipMapCard(
         try {
             val data = DatabaseAccess.scope.withAccess {
                 val dao = LocalDatabase.get(context).archiveDao()
-                dao.contacts() to dao.relationshipLinks()
+                Triple(dao.contacts(), dao.relationshipLinks(), dao.pendingRelationshipSuggestionsWithPeople())
             }
             people = data.first
             links = data.second
+            pendingSuggestions = data.third
             loadError = null
             peopleLoaded = true
             if (people.none { it.contactId == selectedId }) selectedId = null
@@ -423,6 +432,88 @@ internal fun RelationshipMapCard(
                         TextButton(onClick = { scope.launch { refresh() } }) { Text("Retry") }
                     }
                 }
+            }
+            if (pendingSuggestions.isNotEmpty()) {
+                RelationshipSuggestionReviewPanel(
+                    suggestions = pendingSuggestions.filterNot { it.suggestion.suggestionId in deferredSuggestionIds },
+                    evidence = suggestionEvidence,
+                    expandedSuggestionId = expandedSuggestionId,
+                    busySuggestionId = reviewingSuggestionId,
+                    onToggleEvidence = { suggestionId ->
+                        if (expandedSuggestionId == suggestionId) {
+                            expandedSuggestionId = null
+                        } else {
+                            scope.launch {
+                                val previews = DatabaseAccess.scope.withAccess {
+                                    LocalDatabase.get(context).archiveDao()
+                                        .relationshipSuggestionEvidencePreviews(suggestionId)
+                                }
+                                suggestionEvidence = suggestionEvidence + (suggestionId to previews)
+                                expandedSuggestionId = suggestionId
+                            }
+                        }
+                    },
+                    onConfirm = { suggestionId ->
+                        scope.launch {
+                            reviewingSuggestionId = suggestionId
+                            try {
+                                val confirmed = DatabaseAccess.scope.withAccess {
+                                    LocalDatabase.get(context).archiveDao()
+                                        .confirmRelationshipSuggestion(suggestionId, System.currentTimeMillis())
+                                }
+                                suggestionStatus = if (confirmed) {
+                                    "Connection confirmed and added to the map."
+                                } else {
+                                    "This suggestion is no longer available to confirm. The map was not changed."
+                                }
+                                deferredSuggestionIds = deferredSuggestionIds - suggestionId
+                                expandedSuggestionId = null
+                                refresh()
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (error: Exception) {
+                                suggestionStatus = error.message ?: "Could not confirm this connection."
+                            } finally {
+                                reviewingSuggestionId = null
+                            }
+                        }
+                    },
+                    onDismiss = { suggestionId ->
+                        scope.launch {
+                            reviewingSuggestionId = suggestionId
+                            try {
+                                val dismissed = DatabaseAccess.scope.withAccess {
+                                    LocalDatabase.get(context).archiveDao()
+                                        .dismissRelationshipSuggestion(suggestionId, System.currentTimeMillis())
+                                }
+                                suggestionStatus = if (dismissed) {
+                                    "Suggestion dismissed. It will not be added to your map."
+                                } else {
+                                    "This suggestion is no longer available."
+                                }
+                                expandedSuggestionId = null
+                                refresh()
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (error: Exception) {
+                                suggestionStatus = error.message ?: "Could not dismiss this suggestion."
+                            } finally {
+                                reviewingSuggestionId = null
+                            }
+                        }
+                    },
+                    onNotNow = { suggestionId ->
+                        deferredSuggestionIds = deferredSuggestionIds + suggestionId
+                        expandedSuggestionId = null
+                    }
+                )
+            }
+            if (suggestionStatus != null) {
+                Text(
+                    suggestionStatus!!,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 NetworkStat(people.size.toString(), "People", Modifier.weight(1f))
@@ -889,6 +980,106 @@ internal fun RelationshipMapCard(
             },
             dismissButton = { TextButton(enabled = !savingLink, onClick = { showAdd = false; editingLink = null }) { Text("Cancel") } }
         )
+    }
+}
+
+@Composable
+private fun RelationshipSuggestionReviewPanel(
+    suggestions: List<RelationshipSuggestionWithPeople>,
+    evidence: Map<String, List<RelationshipSuggestionEvidencePreview>>,
+    expandedSuggestionId: String?,
+    busySuggestionId: String?,
+    onToggleEvidence: (String) -> Unit,
+    onConfirm: (String) -> Unit,
+    onDismiss: (String) -> Unit,
+    onNotNow: (String) -> Unit
+) {
+    if (suggestions.isEmpty()) return
+    ElevatedCard(modifier = Modifier.fillMaxWidth().animateContentSize()) {
+        Column(
+            Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text("Possible connections", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "PhoenixOS noticed these possibilities in linked messages. They are suggestions, not confirmed relationships, and will not appear on the map unless you approve them.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            suggestions.forEach { item ->
+                val suggestion = item.suggestion
+                val id = suggestion.suggestionId
+                val busy = busySuggestionId == id
+                Surface(
+                    modifier = Modifier.fillMaxWidth().animateContentSize(),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    shape = MaterialTheme.shapes.medium
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Text(
+                            item.personAName + " and " + item.personBName,
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            "Possible " + suggestion.relationshipLabel.lowercase() + " connection",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(suggestion.rationale, style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            "Based on " + item.evidenceCount + " messages written by both people. Needs your confirmation.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        TextButton(onClick = { onToggleEvidence(id) }, enabled = !busy) {
+                            Text(if (expandedSuggestionId == id) "Hide messages" else "View messages")
+                        }
+                        AnimatedVisibility(
+                            visible = expandedSuggestionId == id,
+                            enter = fadeIn() + expandVertically(),
+                            exit = fadeOut() + shrinkVertically()
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                (evidence[id] ?: emptyList()).forEach { preview ->
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        color = MaterialTheme.colorScheme.surface,
+                                        shape = MaterialTheme.shapes.small
+                                    ) {
+                                        Column(Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Text(preview.senderLabel, style = MaterialTheme.typography.labelMedium)
+                                            Text(
+                                                preview.body,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                maxLines = 4
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Button(onClick = { onConfirm(id) }, enabled = !busy, modifier = Modifier.weight(1f)) {
+                                Text(if (busy) "Saving…" else "Confirm")
+                            }
+                            OutlinedButton(onClick = { onDismiss(id) }, enabled = !busy, modifier = Modifier.weight(1f)) {
+                                Text("Not correct")
+                            }
+                        }
+                        TextButton(onClick = { onNotNow(id) }, enabled = !busy) {
+                            Text("Not now")
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
