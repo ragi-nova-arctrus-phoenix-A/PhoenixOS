@@ -69,20 +69,20 @@ interface ArchiveDao {
  @Query("SELECT * FROM relationship_suggestions WHERE status='pending' ORDER BY createdAt DESC LIMIT :limit") suspend fun pendingRelationshipSuggestions(limit:Int=50):List<RelationshipSuggestion>
  @Query("SELECT * FROM relationship_suggestion_evidence WHERE suggestionId=:suggestionId ORDER BY observedAt DESC,messageId DESC") suspend fun relationshipSuggestionEvidence(suggestionId:String):List<RelationshipSuggestionEvidence>
  @Query("SELECT COUNT(*) FROM social_messages WHERE id IN (:messageIds)") suspend fun countExistingSuggestionEvidence(messageIds:List<Long>):Int
- @Query("SELECT COUNT(*) FROM social_messages m INNER JOIN participant_contact_links l ON l.conversationKey=m.conversationKey AND l.senderLabel=m.sender WHERE m.id=:messageId AND m.conversationKey=:conversationKey AND l.contactId=:authorContactId AND m.isOutgoing=0") suspend fun validRelationshipSuggestionEvidence(messageId:Long,conversationKey:String,authorContactId:String):Int
+ @Query("SELECT COUNT(*) FROM social_messages m INNER JOIN participant_contact_links l ON l.conversationKey=m.conversationKey AND l.senderLabel=m.sender WHERE m.id=:messageId AND m.conversationKey=:conversationKey AND m.sender=:senderLabel AND l.contactId=:authorContactId AND m.isOutgoing=0") suspend fun validRelationshipSuggestionEvidence(messageId:Long,conversationKey:String,senderLabel:String,authorContactId:String):Int
  @Query("SELECT COUNT(*) FROM contact_identities WHERE contactId IN (:contactIds)") suspend fun countExistingSuggestionPeople(contactIds:List<String>):Int
  @Query("SELECT COUNT(*) FROM relationship_links WHERE (personAId=:personAId AND personBId=:personBId) OR (personAId=:personBId AND personBId=:personAId)") suspend fun confirmedRelationshipPairCount(personAId:String,personBId:String):Int
  @Query("UPDATE relationship_suggestions SET status=:status,reviewedAt=:reviewedAt WHERE suggestionId=:suggestionId AND status='pending'") suspend fun updateRelationshipSuggestionStatus(suggestionId:String,status:String,reviewedAt:Long):Int
  @Transaction
  suspend fun savePendingRelationshipSuggestion(suggestion:RelationshipSuggestion,evidence:List<RelationshipSuggestionEvidence>):Boolean {
     if (suggestion.status != "pending" || suggestion.reviewedAt != null ||
-        !RelationshipSuggestionPolicy.isValidCandidate(suggestion.personAId,suggestion.personBId,suggestion.relationshipLabel,suggestion.rationale,evidence.map { it.messageId }) ||
+        !RelationshipSuggestionPolicy.isValidCandidate(suggestion.personAId,suggestion.personBId,suggestion.relationshipLabel,suggestion.rationale,evidence.map { it.messageId },evidence.map { it.authorContactId }) ||
         evidence.any { it.suggestionId != suggestion.suggestionId || it.conversationKey.isBlank() || it.authorContactId !in setOf(suggestion.personAId,suggestion.personBId) } ||
         evidence.map { it.authorContactId }.distinct().size < 2) return false
     if (countExistingSuggestionPeople(listOf(suggestion.personAId,suggestion.personBId).distinct()) != 2) return false
     val ids = evidence.map { it.messageId }.distinct()
     if (countExistingSuggestionEvidence(ids) != ids.size) return false
-    if (evidence.any { validRelationshipSuggestionEvidence(it.messageId,it.conversationKey,it.authorContactId) != 1 }) return false
+    if (evidence.any { validRelationshipSuggestionEvidence(it.messageId,it.conversationKey,it.senderLabel,it.authorContactId) != 1 }) return false
     val inserted = insertRelationshipSuggestion(suggestion)
     if (inserted == -1L) return false
     insertRelationshipSuggestionEvidence(evidence.distinctBy { it.messageId })
@@ -93,7 +93,7 @@ interface ArchiveDao {
     val suggestion = relationshipSuggestion(suggestionId) ?: return false
     if (suggestion.status != "pending") return false
     val evidence = relationshipSuggestionEvidence(suggestionId)
-    if (!RelationshipSuggestionPolicy.isValidCandidate(suggestion.personAId,suggestion.personBId,suggestion.relationshipLabel,suggestion.rationale,evidence.map { it.messageId })) return false
+    if (!RelationshipSuggestionPolicy.isValidCandidate(suggestion.personAId,suggestion.personBId,suggestion.relationshipLabel,suggestion.rationale,evidence.map { it.messageId },evidence.map { it.authorContactId })) return false
     val ids = evidence.map { it.messageId }.distinct()
     if (countExistingSuggestionEvidence(ids) != ids.size) return false
     if (evidence.map { it.authorContactId }.distinct().size < 2 ||
