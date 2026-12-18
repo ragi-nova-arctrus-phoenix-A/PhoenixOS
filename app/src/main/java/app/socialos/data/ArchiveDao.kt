@@ -134,12 +134,40 @@ interface ArchiveDao {
  suspend fun incomingLinkedMessagesForRelationshipAnalysis(afterMessageId:Long,limit:Int):List<SocialMessage>
  @Query("""SELECT m.* FROM social_messages m INNER JOIN participant_contact_links l ON l.conversationKey=m.conversationKey AND l.senderLabel=m.sender LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE m.id<=:beforeMessageId AND m.isOutgoing=0 AND COALESCE(a.isSelf,0)=0 ORDER BY m.id DESC LIMIT :limit""")
  suspend fun relationshipAnalysisContextMessages(beforeMessageId:Long,limit:Int):List<SocialMessage>
+ @Query("SELECT m.* FROM relationship_suggestion_evidence e INNER JOIN social_messages m ON m.id=e.messageId WHERE e.suggestionId=:suggestionId ORDER BY e.observedAt ASC,e.messageId ASC") suspend fun relationshipSuggestionEvidenceMessages(suggestionId:String):List<SocialMessage>
+ @Query("""SELECT m.* FROM social_messages m INNER JOIN participant_contact_links l ON l.conversationKey=m.conversationKey AND l.senderLabel=m.sender LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE l.contactId IN (:contactIds) AND m.isOutgoing=0 AND COALESCE(a.isSelf,0)=0 ORDER BY m.receivedAt DESC,m.id DESC LIMIT :limit""")
+ suspend fun recentRelationshipMessagesForPeople(contactIds:List<String>,limit:Int):List<SocialMessage>
+ @Query("DELETE FROM relationship_suggestion_evidence WHERE suggestionId=:suggestionId") suspend fun deleteRelationshipSuggestionEvidence(suggestionId:String)
+ @Query("UPDATE relationship_suggestions SET relationshipLabel=:label,rationale=:rationale,createdAt=:updatedAt,status='pending',reviewedAt=NULL WHERE suggestionId=:suggestionId AND status IN ('pending','stale')") suspend fun updateReconciledRelationshipSuggestion(suggestionId:String,label:String,rationale:String,updatedAt:Long):Int
+ @Query("UPDATE relationship_suggestions SET status='stale',reviewedAt=:reviewedAt WHERE suggestionId=:suggestionId AND status='pending'") suspend fun markRelationshipSuggestionStale(suggestionId:String,reviewedAt:Long):Int
  @Query("SELECT * FROM relationship_suggestion_evidence WHERE suggestionId=:suggestionId ORDER BY observedAt DESC,messageId DESC") suspend fun relationshipSuggestionEvidence(suggestionId:String):List<RelationshipSuggestionEvidence>
  @Query("SELECT COUNT(*) FROM social_messages WHERE id IN (:messageIds)") suspend fun countExistingSuggestionEvidence(messageIds:List<Long>):Int
  @Query("SELECT COUNT(*) FROM social_messages m INNER JOIN participant_contact_links l ON l.conversationKey=m.conversationKey AND l.senderLabel=m.sender LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE m.id=:messageId AND m.conversationKey=:conversationKey AND m.sender=:senderLabel AND l.contactId=:authorContactId AND m.isOutgoing=0 AND COALESCE(a.isSelf,0)=0") suspend fun validRelationshipSuggestionEvidence(messageId:Long,conversationKey:String,senderLabel:String,authorContactId:String):Int
  @Query("SELECT COUNT(*) FROM contact_identities WHERE contactId IN (:contactIds)") suspend fun countExistingSuggestionPeople(contactIds:List<String>):Int
  @Query("SELECT COUNT(*) FROM relationship_links WHERE (personAId=:personAId AND personBId=:personBId) OR (personAId=:personBId AND personBId=:personAId)") suspend fun confirmedRelationshipPairCount(personAId:String,personBId:String):Int
  @Query("UPDATE relationship_suggestions SET status=:status,reviewedAt=:reviewedAt WHERE suggestionId=:suggestionId AND status='pending'") suspend fun updateRelationshipSuggestionStatus(suggestionId:String,status:String,reviewedAt:Long):Int
+ @Transaction
+ suspend fun reconcileRelationshipSuggestion(suggestionId:String,label:String,rationale:String,evidence:List<RelationshipSuggestionEvidence>,reviewedAt:Long,expectedMappings:List<LinkedParticipant>):Boolean {
+    val existing = relationshipSuggestion(suggestionId) ?: return false
+    if (existing.status !in setOf("pending","stale") || label.isBlank() || rationale.isBlank()) return false
+    if (!RelationshipSuggestionPolicy.sameSenderMappings(expectedMappings,linkedParticipants())) return false
+    if (evidence.any { it.suggestionId != suggestionId || it.authorContactId !in setOf(existing.personAId,existing.personBId) }) return false
+    if (!RelationshipSuggestionPolicy.isValidCandidate(existing.personAId,existing.personBId,label,rationale,evidence.map { it.messageId },evidence.map { it.authorContactId })) return false
+    if (countExistingSuggestionPeople(listOf(existing.personAId,existing.personBId)) != 2) return false
+    if (confirmedRelationshipPairCount(existing.personAId,existing.personBId) > 0) return false
+    val ids = evidence.map { it.messageId }.distinct()
+    if (countExistingSuggestionEvidence(ids) != ids.size) return false
+    if (evidence.any { validRelationshipSuggestionEvidence(it.messageId,it.conversationKey,it.senderLabel,it.authorContactId) != 1 }) return false
+    if (updateReconciledRelationshipSuggestion(suggestionId,label,rationale,reviewedAt) != 1) return false
+    deleteRelationshipSuggestionEvidence(suggestionId)
+    insertRelationshipSuggestionEvidence(evidence.distinctBy { it.messageId })
+    return true
+ }
+ @Transaction
+ suspend fun withdrawContradictedRelationshipSuggestion(suggestionId:String,reviewedAt:Long,expectedMappings:List<LinkedParticipant>):Boolean {
+    if (!RelationshipSuggestionPolicy.sameSenderMappings(expectedMappings,linkedParticipants())) return false
+    return markRelationshipSuggestionStale(suggestionId,reviewedAt) == 1
+ }
  @Transaction
  suspend fun savePendingRelationshipSuggestion(suggestion:RelationshipSuggestion,evidence:List<RelationshipSuggestionEvidence>):Boolean {
     if (suggestion.suggestionId.isBlank() || suggestion.status != "pending" || suggestion.reviewedAt != null ||
