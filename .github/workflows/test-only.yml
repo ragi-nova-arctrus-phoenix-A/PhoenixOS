@@ -143,6 +143,10 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Verify pinned llama.cpp source
+        run: test "$(git -C third_party/llama.cpp rev-parse HEAD)" = "b8cf501a3b19f7c474770e1af8dc87d58af4f9de"
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
