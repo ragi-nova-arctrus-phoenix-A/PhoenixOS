@@ -16,11 +16,13 @@ object RelationshipSuggestionPolicy {
         evidenceAuthorContactIds: List<String>
     ): Boolean {
         return normalizedPair(personAId, personBId) != null &&
-            relationshipLabel.isNotBlank() &&
-            rationale.isNotBlank() &&
-            evidenceMessageIds.size >= 2 &&
+            personAId.length <= 128 && personBId.length <= 128 &&
+            relationshipLabel.isNotBlank() && relationshipLabel.length <= 48 &&
+            rationale.isNotBlank() && rationale.length <= 220 &&
+            evidenceMessageIds.size in 2..20 &&
             evidenceMessageIds.all { it > 0L } &&
-            evidenceMessageIds.distinct().size >= 2 &&
+            evidenceMessageIds.distinct().size == evidenceMessageIds.size &&
+            evidenceAuthorContactIds.size == evidenceMessageIds.size &&
             evidenceAuthorContactIds.distinct().size >= 2 &&
             evidenceAuthorContactIds.all { it == personAId || it == personBId }
     }
