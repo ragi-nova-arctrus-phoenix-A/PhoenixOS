@@ -123,3 +123,12 @@ This document is a product and implementation contract. The existing profile scr
 
 - The non-sycophantic and uncertainty rules apply even when no imported messages, People memories, media context, or previous assistant turns are available.
 - A missing archive context must not cause the assistant to fall back to ungrounded agreement or validation. It should answer general questions independently and state when a personal-history question cannot be answered from available evidence.
+
+
+### Pending relationship suggestions on People cards
+
+- A person's card also loads pending relationship suggestions that include that person, using the same local DAO review queue as the Relationship Map.
+- The compact section shows at most three suggestions, the other person's name, the proposed relationship label, the model's rationale, and the number of supporting messages. Every row is explicitly labelled NOT CONFIRMED.
+- A plain-language explanation states that suggestions do not become map connections until the user approves them. The review action opens the Relationship Map focused on that person; confirmation/dismissal remains in the single shared review surface to avoid duplicate action logic.
+- Suggestions for unrelated people and blank person IDs are filtered out. The section is hidden when no matching pending suggestion exists.
+- UI and helper tests are written but not run. Device layout, Room compilation and DAO integration still need verification.
