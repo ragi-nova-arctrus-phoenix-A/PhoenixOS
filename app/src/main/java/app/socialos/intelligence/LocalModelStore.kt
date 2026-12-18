@@ -14,6 +14,26 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+/** Explains model formats supported by the current on-device inference runtime. */
+internal object ModelImportFormatPolicy {
+    fun validateDisplayName(displayName: String?) {
+        val name = displayName.orEmpty().trim().lowercase()
+        when {
+            name.endsWith(".litertlm") -> return
+            name.endsWith(".gguf") -> throw IOException(
+                "This is a GGUF model. PhoenixOS currently uses LiteRT-LM and cannot load GGUF files. " +
+                    "Choose a compatible .litertlm model instead. Your GGUF file has not been copied."
+            )
+            name.endsWith(".safetensors") -> throw IOException(
+                "This is a Safetensors model, not a LiteRT-LM bundle. PhoenixOS currently accepts .litertlm files only."
+            )
+            else -> throw IOException(
+                "Unsupported model format. PhoenixOS currently accepts LiteRT-LM files ending in .litertlm only."
+            )
+        }
+    }
+}
+
 /** Throttles progress callbacks so large imports do not flood the UI thread. */
 internal object ModelImportProgressPolicy {
     const val REPORT_INTERVAL_BYTES = 4L * 1024L * 1024L
@@ -107,9 +127,7 @@ object LocalModelStore {
                     }
                 }
 
-            require(displayName.orEmpty().endsWith(".litertlm", ignoreCase = true)) {
-                "Choose a LiteRT-LM model file ending in .litertlm."
-            }
+            ModelImportFormatPolicy.validateDisplayName(displayName)
             require(advertisedSize == null || advertisedSize!! in MIN_MODEL_BYTES..MAX_MODEL_BYTES) {
                 "The selected model must be between 1 MB and 2 GB."
             }
