@@ -18,6 +18,7 @@ import app.socialos.data.ParticipantContactLink
 import app.socialos.data.RelationshipLink
 import app.socialos.data.RelationshipSuggestion
 import app.socialos.data.RelationshipSuggestionEvidence
+import app.socialos.data.RelationshipAnalysisState
 import app.socialos.data.PersonInsight
 import app.socialos.data.PersonInsightEvidence
 import app.socialos.data.PendingPersonInsightUpdate
@@ -52,6 +53,7 @@ import net.sqlcipher.database.SupportFactory
         RelationshipLink::class,
         RelationshipSuggestion::class,
         RelationshipSuggestionEvidence::class,
+        RelationshipAnalysisState::class,
         PersonInsight::class,
         PersonInsightEvidence::class,
         PendingPersonInsightUpdate::class,
@@ -486,6 +488,11 @@ object LocalDatabase {
             database.execSQL("CREATE INDEX IF NOT EXISTS index_relationship_suggestion_evidence_messageId ON relationship_suggestion_evidence(messageId)")
             database.execSQL("CREATE INDEX IF NOT EXISTS index_relationship_suggestion_evidence_suggestionId ON relationship_suggestion_evidence(suggestionId)")
             database.execSQL("CREATE INDEX IF NOT EXISTS index_relationship_suggestion_evidence_authorContactId ON relationship_suggestion_evidence(authorContactId)")
+            database.execSQL("""CREATE TABLE IF NOT EXISTS relationship_analysis_state (
+                conversationKey TEXT NOT NULL PRIMARY KEY,
+                lastMessageId INTEGER NOT NULL,
+                updatedAt INTEGER NOT NULL
+            )""".trimIndent())
         }
     }
 
