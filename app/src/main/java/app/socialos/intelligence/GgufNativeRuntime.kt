@@ -52,7 +52,7 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
     private external fun nativeProcessUserPrompt(userPrompt: String, predictLength: Int): Int
     private external fun nativeGenerateNextToken(): String?
     private external fun nativeCancelGeneration()
-    private external fun unnativeLoadModel()
+    private external fun nativeUnloadModel()
     private external fun nativeShutdown()
 
     init {
@@ -74,7 +74,7 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
         )
     }
 
-    override suspend fun nativeLoadModel(modelFile: File) = withContext(dispatcher) {
+    override suspend fun load(modelFile: File) = withContext(dispatcher) {
         mutex.withLock {
             check(!closed.get()) { "The GGUF runtime is closed." }
             require(modelFile.isFile && modelFile.extension.equals("gguf", ignoreCase = true)) {
@@ -276,7 +276,7 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
         }
     }
 
-    override suspend fun unnativeLoadModel() = withContext(dispatcher) {
+    override suspend fun unload() = withContext(dispatcher) {
         mutex.withLock {
             check(!closed.get()) { "The GGUF runtime is closed." }
             releaseNativeModel()
@@ -303,7 +303,7 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
     private fun releaseNativeModel() {
         if (nativeModelLoaded) {
             runCatching { nativeCancelGeneration() }
-            runCatching { unnativeLoadModel() }
+            runCatching { nativeUnloadModel() }
         }
         nativeModelLoaded = false
         loadedFile = null
