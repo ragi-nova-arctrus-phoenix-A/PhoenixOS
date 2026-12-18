@@ -163,7 +163,109 @@ private suspend fun analyseRelationshipSuggestionsAfterImport(
         if (page.size < pageSize) break
     }
     reconcileExistingRelationshipSuggestions(context, runtime, linkedPeople, dao)
+    savedSuggestions += analyseRelationshipPairsAcrossArchive(runtime, linkedPeople, dao)
     return savedSuggestions
+}
+
+/**
+ * Incrementally backfills relationship discovery across the full linked archive.
+ * Pair history is sampled from both ends of the archive, so old interactions can
+ * be compared even when the two people never appeared in the same import batch.
+ * Four pairs are processed per import; a separate identity-guarded cursor resumes
+ * the next batch on a later import.
+ */
+private suspend fun analyseRelationshipPairsAcrossArchive(
+    runtime: LocalModelRuntimeAdapter,
+    linkedPeople: List<app.socialos.data.LinkedParticipant>,
+    dao: () -> app.socialos.data.ArchiveDao
+): Int {
+    val personIds = linkedPeople.map { it.contactId }.distinct().sorted()
+    if (!runtime.state.value.ready || personIds.size < 2) return 0
+    val pairs = buildList {
+        for (first in 0 until personIds.lastIndex) {
+            for (second in first + 1 until personIds.size) {
+                add(personIds[first] to personIds[second])
+            }
+        }
+    }
+    val cursorKey = "__phoenix_relationship_pair_scan_all__"
+    var pairIndex = DatabaseAccess.scope.withAccess {
+        (dao().relationshipAnalysisCursor(cursorKey) ?: 0L).toInt().coerceAtLeast(0)
+    }
+    if (pairIndex >= pairs.size) return 0
+    var saved = 0
+    val endIndex = minOf(pairIndex + 4, pairs.size)
+    while (pairIndex < endIndex) {
+        val (personAId, personBId) = pairs[pairIndex]
+        val contactIds = listOf(personAId, personBId)
+        val oldest = DatabaseAccess.scope.withAccess {
+            dao().oldestRelationshipMessagesForPeople(contactIds, 8)
+        }
+        val newest = DatabaseAccess.scope.withAccess {
+            dao().recentRelationshipMessagesForPeople(contactIds, 12)
+        }.asReversed()
+        val messages = (oldest + newest).distinctBy { it.id }
+            .sortedWith(compareBy<app.socialos.data.SocialMessage> { it.receivedAt }.thenBy { it.id })
+            .takeLast(20)
+        if (messages.size >= 2) {
+            val prompt = LocalRelationshipHypothesisAnalyzer.buildPrompt(messages, linkedPeople)
+            val response = try {
+                runtime.generateIsolated(prompt)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Do not advance this pair; the next import can retry it.
+                return saved
+            }
+            val candidate = LocalRelationshipHypothesisAnalyzer.parseCandidates(
+                response, messages, linkedPeople
+            ).firstOrNull {
+                it.personAId == personAId && it.personBId == personBId ||
+                    it.personAId == personBId && it.personBId == personAId
+            }
+            if (candidate != null) {
+                val suggestionId = UUID.randomUUID().toString()
+                val evidence = candidate.evidence.mapNotNull { message ->
+                    val author = linkedPeople.firstOrNull {
+                        it.conversationKey == message.conversationKey && it.senderLabel == message.sender
+                    } ?: return@mapNotNull null
+                    RelationshipSuggestionEvidence(
+                        suggestionId = suggestionId,
+                        messageId = message.id,
+                        conversationKey = message.conversationKey,
+                        authorContactId = author.contactId,
+                        senderLabel = message.sender,
+                        observedAt = message.receivedAt
+                    )
+                }
+                if (evidence.size >= 2) {
+                    val suggestion = RelationshipSuggestion(
+                        suggestionId = suggestionId,
+                        personAId = candidate.personAId,
+                        personBId = candidate.personBId,
+                        relationshipLabel = candidate.relationshipLabel,
+                        rationale = candidate.rationale,
+                        status = "pending",
+                        createdAt = System.currentTimeMillis(),
+                        reviewedAt = null
+                    )
+                    if (DatabaseAccess.scope.withAccess {
+                            dao().savePendingRelationshipSuggestion(suggestion, evidence)
+                        }
+                    ) saved++
+                }
+            }
+        }
+        pairIndex++
+        val checkpointSaved = DatabaseAccess.scope.withAccess {
+            dao().saveRelationshipAnalysisStateIfMappingsUnchanged(
+                RelationshipAnalysisState(cursorKey, pairIndex.toLong(), System.currentTimeMillis()),
+                linkedPeople
+            )
+        }
+        if (!checkpointSaved) return saved
+    }
+    return saved
 }
 
 private suspend fun reconcileExistingRelationshipSuggestions(
