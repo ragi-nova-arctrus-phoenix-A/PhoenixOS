@@ -781,6 +781,7 @@ The four requested implementation areas have been consolidated on the active PR 
 - [ ] Compile and run unit/Android DAO tests at the next controlled test-only checkpoint. No APK build/artifact and no PR merge are authorised by this cycle.
 
 
-- [~] Feed live pending-update context into normal Local AI prompts. The current confirmed/active statement remains primary; a newer observation is included only when at least three live supporting messages remain and is explicitly labelled pending review. Unit prompt coverage added; Room query compilation and prompt-size verification pending.
+- [~] Feed live pending-update context into normal Local AI prompts. The current confirmed/active statement remains primary; a newer observation is included only when at least three live supporting messages remain and is explicitly labelled pending review. Unit prompt coverage and an Android DAO test for live-versus-kept proposals are added; Room query compilation and prompt-size verification remain pending.
 
 - [~] Include the current bounded People profile claims in each local-model archive batch so the model can distinguish a same-subject preference/plan change from a genuinely separate observation. Explicitly preserve confirmed claims and phrase a supported change as a candidate; prompt size and batch-level detection still need tests.
+- [~] Supply bounded current profile claims to each post-import model batch so the model can express same-subject preference/plan changes explicitly. Existing confirmed claims remain authoritative; candidate changes are still reviewed before persistence. Batch prompt-size and real archive behaviour remain pending.
