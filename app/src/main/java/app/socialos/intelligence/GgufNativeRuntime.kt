@@ -37,6 +37,7 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
     private val maxResponseChars = 24_000
     private val maxPredictionTokens = 384
 
+    private var libraryLoaded = false
     private var initialized = false
     private var nativeModelLoaded = false
     private var loadedFile: File? = null
@@ -55,8 +56,11 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
     private external fun nativeUnloadModel()
     private external fun nativeShutdown()
 
-    init {
-        System.loadLibrary("phoenix-llama")
+    private fun ensureNativeLibraryLoaded() {
+        if (!libraryLoaded) {
+            System.loadLibrary("phoenix-llama")
+            libraryLoaded = true
+        }
     }
 
     private fun evaluateCurrentMemory(modelFile: File): ModelMemoryDecision {
@@ -97,6 +101,7 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
             releaseNativeModel()
 
             try {
+                ensureNativeLibraryLoaded()
                 if (!initialized) {
                     nativeInit()
                     initialized = true
