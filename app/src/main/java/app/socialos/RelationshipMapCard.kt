@@ -36,6 +36,7 @@ import app.socialos.data.ContactIdentity
 import app.socialos.data.RelationshipLink
 import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.cos
@@ -325,24 +326,28 @@ internal fun RelationshipMapCard(
     var pendingDeleteLink by remember { mutableStateOf<RelationshipLink?>(null) }
     var removingLink by remember { mutableStateOf(false) }
     var peopleLoaded by remember { mutableStateOf(false) }
+    var loadError by remember { mutableStateOf<String?>(null) }
     var status by remember { mutableStateOf("Connections are only added when you confirm them.") }
 
     suspend fun refresh() {
-        val data = DatabaseAccess.scope.withAccess {
-            val dao = LocalDatabase.get(context).archiveDao()
-            dao.contacts() to dao.relationshipLinks()
-        }
-        people = data.first
-        links = data.second
-        peopleLoaded = true
-        if (people.none { it.contactId == selectedId }) selectedId = null
-    }
-    LaunchedEffect(Unit) {
-        runCatching { refresh() }.onFailure {
+        try {
+            val data = DatabaseAccess.scope.withAccess {
+                val dao = LocalDatabase.get(context).archiveDao()
+                dao.contacts() to dao.relationshipLinks()
+            }
+            people = data.first
+            links = data.second
+            loadError = null
             peopleLoaded = true
-            status = it.message ?: "Could not load relationship map."
+            if (people.none { it.contactId == selectedId }) selectedId = null
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            loadError = error.message ?: "Could not load relationship map."
+            peopleLoaded = true
         }
     }
+    LaunchedEffect(Unit) { refresh() }
     LaunchedEffect(initialContactId, people, peopleLoaded) {
         val requestedId = initialContactId ?: return@LaunchedEffect
         if (!peopleLoaded) return@LaunchedEffect
@@ -485,7 +490,12 @@ internal fun RelationshipMapCard(
                 }
             }
             if (people.isEmpty()) {
-                Text("Add people in People & cross-chat identity first. Your own identity is excluded from this map.")
+                if (loadError != null) {
+                    Text(loadError!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = { scope.launch { refresh() } }) { Text("Try again") }
+                } else {
+                    Text("Add people in People first. Your own identity is excluded from this map.", style = MaterialTheme.typography.bodySmall)
+                }
             } else {
                 AnimatedVisibility(
                     visible = searchQuery.isNotBlank() && matchingPeople.isEmpty(),
