@@ -7,6 +7,21 @@ on:
     paths:
       - "app/src/main/java/app/socialos/intelligence/LocalModelRuntime.kt"
       - ".github/workflows/test-only.yml"
+      - "app/src/main/java/app/socialos/intelligence/GgufNativeRuntime.kt"
+      - "app/src/main/java/app/socialos/intelligence/GgufFileHeaderValidator.kt"
+      - "app/src/test/java/app/socialos/intelligence/GgufFileHeaderValidatorTest.kt"
+      - "app/src/test/java/app/socialos/intelligence/ModelImportFormatPolicyTest.kt"
+      - "app/src/main/java/app/socialos/intelligence/LocalModelMemoryPolicy.kt"
+      - "app/src/test/java/app/socialos/intelligence/LocalModelMemoryPolicyTest.kt"
+      - "app/src/main/cpp/**"
+      - "third_party/llama.cpp"
+      - ".gitmodules"
+      - "docs/REPOSITORY_FEATURE_INVENTORY.md"
+      - "docs/LOCAL_LLM_RUNTIME_ARCHITECTURE_REVIEW.md"
+      - "docs/THIRD_PARTY_NOTICES.md"
+      - "app/src/main/assets/licenses/**"
+      - "scripts/verify-gguf-runtime-source.sh"
+      - ".github/workflows/android-apk.yml"
       - "app/src/main/java/app/socialos/intelligence/LocalModelPromptBuilder.kt"
       - "app/src/test/java/app/socialos/intelligence/LocalModelPromptBuilderTest.kt"
       - "app/src/main/java/app/socialos/LocalAiHomeScreen.kt"
@@ -143,6 +158,12 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Verify pinned llama.cpp source
+        run: test "$(git -C third_party/llama.cpp rev-parse HEAD)" = "b8cf501a3b19f7c474770e1af8dc87d58af4f9de"
+      - name: Verify GGUF JNI and local-only invariants
+        run: bash scripts/verify-gguf-runtime-source.sh
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -152,6 +173,13 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.13"
+      - name: Install pinned Android NDK and CMake
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "ndk;29.0.13113456" "cmake;3.31.6"
       - name: Fetch checksum-verified official sherpa-onnx runtime
         run: bash scripts/fetch-sherpa-onnx-runtime.sh
       - name: Compile and run unit tests (no APK task)

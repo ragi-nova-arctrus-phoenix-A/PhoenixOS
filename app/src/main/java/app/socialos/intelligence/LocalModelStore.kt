@@ -14,23 +14,24 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** Explains model formats supported by the current on-device inference runtime. */
+/** Resolves supported import formats without pretending that extensions prove model compatibility. */
 internal object ModelImportFormatPolicy {
-    fun validateDisplayName(displayName: String?) {
-        val name = displayName.orEmpty().trim().lowercase()
-        when {
-            name.endsWith(".litertlm") -> return
-            name.endsWith(".gguf") -> throw IOException(
-                "This is a GGUF model. PhoenixOS currently uses LiteRT-LM and cannot load GGUF files. " +
-                    "Choose a compatible .litertlm model instead. Your GGUF file has not been copied."
-            )
-            name.endsWith(".safetensors") -> throw IOException(
-                "This is a Safetensors model, not a LiteRT-LM bundle. PhoenixOS currently accepts .litertlm files only."
+    fun resolve(displayName: String?): LocalModelFormat {
+        val fileName = displayName.orEmpty().trim()
+        return when (LocalModelFormat.fromFile(File(fileName))) {
+            LocalModelFormat.LITERT_LM -> LocalModelFormat.LITERT_LM
+            LocalModelFormat.GGUF -> LocalModelFormat.GGUF
+            LocalModelFormat.SAFETENSORS -> throw IOException(
+                "Safetensors is not a directly loadable mobile runtime file. Convert it to .litertlm or use a compatible .gguf model."
             )
             else -> throw IOException(
-                "Unsupported model format. PhoenixOS currently accepts LiteRT-LM files ending in .litertlm only."
+                "Unsupported model format. PhoenixOS accepts .litertlm and .gguf model files only."
             )
         }
+    }
+
+    fun validateDisplayName(displayName: String?) {
+        resolve(displayName)
     }
 }
 
@@ -73,12 +74,17 @@ internal object ModelImportSizePolicy {
     }
 }
 
-/** Imports a user-selected model into app-private storage. No network access. */
+/**
+ * Keeps one user-selected model per supported runtime in app-private storage.
+ * LiteRT-LM retains its historical filename so existing installs can continue
+ * using their already-imported model after the storage upgrade.
+ */
 object LocalModelStore {
     private val importMutex = Mutex()
+    private const val LITERT_MODEL_FILE_NAME = "phoenix-local-model.litertlm"
+    private const val GGUF_MODEL_FILE_NAME = "phoenix-local-model.gguf"
     private const val MAX_MODEL_BYTES = ModelImportSizePolicy.MAX_MODEL_BYTES
     private const val MIN_MODEL_BYTES = ModelImportSizePolicy.MIN_MODEL_BYTES
-    private const val MODEL_FILE_NAME = "phoenix-local-model.litertlm"
 
     fun canImportAtAvailableStorage(availableBytes: Long): Boolean =
         ModelImportStoragePolicy.canStart(availableBytes, MIN_MODEL_BYTES)
@@ -94,19 +100,30 @@ object LocalModelStore {
         }
     }
 
-    fun importedModel(context: Context): File? {
+    /** Backwards-compatible default: the previous Settings screen selected LiteRT-LM. */
+    fun importedModel(context: Context): File? =
+        importedModel(context, LocalModelFormat.LITERT_LM)
+
+    fun importedModel(context: Context, format: LocalModelFormat): File? {
+        val fileName = modelFileName(format) ?: return null
         val directory = modelDirectory(context)
-        val target = directory.resolve(MODEL_FILE_NAME)
+        val target = directory.resolve(fileName)
         if (importMutex.tryLock()) {
             try {
                 ignoreOrdinaryCleanupFailure { ModelFileReplacement.recover(target) }
-                directory.resolve("$MODEL_FILE_NAME.importing").delete()
+                directory.resolve("$fileName.importing").delete()
             } finally {
                 importMutex.unlock()
             }
         }
         return target.takeIf { it.isFile && it.length() >= MIN_MODEL_BYTES }
     }
+
+    fun importedModels(context: Context): List<File> =
+        listOfNotNull(
+            importedModel(context, LocalModelFormat.LITERT_LM),
+            importedModel(context, LocalModelFormat.GGUF)
+        )
 
     suspend fun importModel(
         context: Context,
@@ -127,7 +144,9 @@ object LocalModelStore {
                     }
                 }
 
-            ModelImportFormatPolicy.validateDisplayName(displayName)
+            val format = ModelImportFormatPolicy.resolve(displayName)
+            val targetName = modelFileName(format)
+                ?: throw IOException("The selected model format is not supported.")
             require(advertisedSize == null || advertisedSize!! in MIN_MODEL_BYTES..MAX_MODEL_BYTES) {
                 "The selected model must be between 1 MB and 2 GB."
             }
@@ -139,8 +158,8 @@ object LocalModelStore {
                 throw IOException("There isn't enough free space to import this model while preserving the 64 MB safety reserve.")
             }
 
-            val temporary = File(directory, "$MODEL_FILE_NAME.importing")
-            val target = File(directory, MODEL_FILE_NAME)
+            val temporary = File(directory, "$targetName.importing")
+            val target = File(directory, targetName)
             try {
                 val input = resolver.openInputStream(uri) ?: throw IOException("Couldn't open the selected model file.")
                 var copied = 0L
@@ -177,6 +196,10 @@ object LocalModelStore {
                 if (!ModelImportStoragePolicy.hasReserve(StatFs(directory.absolutePath).availableBytes)) {
                     throw IOException("Import stopped because free storage fell below the 64 MB safety reserve.")
                 }
+
+                if (format == LocalModelFormat.GGUF && !GgufFileHeaderValidator.isSupportedHeader(temporary)) {
+                    throw IOException("The selected file does not contain a supported GGUF header. The previous model was kept.")
+                }
                 ModelFileReplacement.replace(temporary, target)
                 target
             } catch (failure: Throwable) {
@@ -187,15 +210,20 @@ object LocalModelStore {
         }
     }
 
-    fun removeImportedModel(context: Context): Boolean {
+    /** Backwards-compatible default: remove only the LiteRT-LM model. */
+    fun removeImportedModel(context: Context): Boolean =
+        removeImportedModel(context, LocalModelFormat.LITERT_LM)
+
+    fun removeImportedModel(context: Context, format: LocalModelFormat): Boolean {
+        val fileName = modelFileName(format) ?: return false
         if (!importMutex.tryLock()) return false
         try {
             val directory = modelDirectory(context)
             var removed = true
             listOf(
-                directory.resolve(MODEL_FILE_NAME),
-                directory.resolve("$MODEL_FILE_NAME.importing"),
-                directory.resolve("$MODEL_FILE_NAME.previous")
+                directory.resolve(fileName),
+                directory.resolve("$fileName.importing"),
+                directory.resolve("$fileName.previous")
             ).forEach { file ->
                 if (file.exists() && !file.delete()) removed = false
             }
@@ -203,6 +231,12 @@ object LocalModelStore {
         } finally {
             importMutex.unlock()
         }
+    }
+
+    private fun modelFileName(format: LocalModelFormat): String? = when (format) {
+        LocalModelFormat.LITERT_LM -> LITERT_MODEL_FILE_NAME
+        LocalModelFormat.GGUF -> GGUF_MODEL_FILE_NAME
+        else -> null
     }
 
     private fun modelDirectory(context: Context): File =

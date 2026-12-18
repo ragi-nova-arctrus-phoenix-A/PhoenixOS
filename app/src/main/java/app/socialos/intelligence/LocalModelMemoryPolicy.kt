@@ -53,3 +53,30 @@ object LocalModelMemoryPolicy {
         if (bytes >= 1024L * 1024L * 1024L) "${"%.1f".format(java.util.Locale.ROOT, bytes / (1024.0 * 1024.0 * 1024.0))} GB"
         else "${"%.0f".format(java.util.Locale.ROOT, bytes / (1024.0 * 1024.0))} MB"
 }
+
+
+/**
+ * Inference preflight after a GGUF model is already resident. Requiring the
+ * full model allocation a second time would incorrectly reject phones whose
+ * remaining free memory is lower than the model's disk size.
+ */
+internal object GgufInferenceMemoryPolicy {
+    const val MINIMUM_FREE_BYTES = 512L * 1024L * 1024L
+
+    fun evaluate(
+        availableBytes: Long,
+        lowMemory: Boolean,
+        totalMemoryBytes: Long
+    ): ModelMemoryDecision {
+        require(availableBytes >= 0L) { "Available memory cannot be negative." }
+        require(totalMemoryBytes >= 0L) { "Total memory cannot be negative." }
+        val reserve = maxOf(MINIMUM_FREE_BYTES, totalMemoryBytes / 12L)
+        val accepted = !lowMemory && availableBytes >= reserve
+        val explanation = when {
+            lowMemory -> "Android reports low-memory conditions. Close other apps before continuing GGUF inference."
+            !accepted -> "GGUF inference needs at least ${reserve / (1024L * 1024L)} MB of free memory after model loading, but Android reports ${availableBytes / (1024L * 1024L)} MB. Close other apps or unload the model."
+            else -> "Inference memory reserve is available."
+        }
+        return ModelMemoryDecision(accepted, reserve, availableBytes, explanation)
+    }
+}

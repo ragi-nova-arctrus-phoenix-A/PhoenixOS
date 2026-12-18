@@ -6,22 +6,20 @@ import org.junit.Test
 
 class ModelImportFormatPolicyTest {
     @Test fun acceptsLiteRtLmBundlesCaseInsensitively() {
-        ModelImportFormatPolicy.validateDisplayName("Phoenix-Qwen.litertlm")
-        ModelImportFormatPolicy.validateDisplayName("PHOENIX.LITERTLM")
+        assertTrue(ModelImportFormatPolicy.resolve("Phoenix-Qwen.litertlm") == LocalModelFormat.LITERT_LM)
+        assertTrue(ModelImportFormatPolicy.resolve("PHOENIX.LITERTLM") == LocalModelFormat.LITERT_LM)
     }
 
-    @Test fun explainsThatGgufIsNotSupportedByTheCurrentRuntime() {
-        val message = failureMessage("qwen2.5-0.5b-instruct-q4_k_m.gguf")
-        assertTrue(message.contains("GGUF"))
-        assertTrue(message.contains("LiteRT-LM"))
-        assertTrue(message.contains(".litertlm"))
-        assertTrue(message.contains("not been copied"))
+    @Test fun acceptsGgufModelsForTheLlamaCppProvider() {
+        assertTrue(ModelImportFormatPolicy.resolve("qwen2.5-0.5b-instruct-q4_k_m.gguf") == LocalModelFormat.GGUF)
+        assertTrue(ModelImportFormatPolicy.resolve("PHOENIX.GGUF") == LocalModelFormat.GGUF)
     }
 
-    @Test fun explainsThatSafetensorsIsNotSupported() {
+    @Test fun explainsThatSafetensorsMustBeConverted() {
         val message = failureMessage("model.safetensors")
         assertTrue(message.contains("Safetensors"))
         assertTrue(message.contains(".litertlm"))
+        assertTrue(message.contains(".gguf"))
     }
 
     @Test fun rejectsUnknownAndMissingExtensionsClearly() {

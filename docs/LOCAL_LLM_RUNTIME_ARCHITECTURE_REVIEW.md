@@ -1,68 +1,68 @@
-# Local LLM Runtime Architecture Review
+# Local LLM Runtime Architecture and Integration Status
 
-Status: evaluation only; no second runtime is enabled by this document.
+Last updated: 2026-12-19
 
-## Decision summary
+## Decision
 
-Keep LiteRT-LM as the supported baseline and prototype a second, optional GGUF backend using the llama.cpp Android integration as the leading candidate. Do not replace the current engine or add an unreviewed third-party AAR. A second engine must pass build, privacy, model-compatibility, memory, cancellation, and device tests before it can be exposed in Settings.
+PhoenixOS now has two provider paths behind the same Local AI chat contract:
 
-The application already has a useful seam: LocalModelRuntimeAdapter and LocalModelProvider in LocalModelProviderRegistry.kt. The current registry only registers LiteRT-LM. However, LocalModelStore still hardcodes a single filename ending in .litertlm, and its import policy rejects GGUF. A second provider therefore needs a provider-aware import/storage design, not just another runtime class.
+- **LiteRT-LM** for user-imported .litertlm bundles.
+- **llama.cpp** for user-imported .gguf files.
 
-## Candidate comparison
+The provider router keeps the chat UI, conversation retrieval, prompt policy, response formatting and persisted chat sessions shared. It unloads the currently active model before loading a model from another provider. Only one model should be resident at a time.
 
-| Runtime | Strengths | Costs / risks | PhoenixOS fit |
-| --- | --- | --- | --- |
-| LiteRT-LM | Official Kotlin Android API; streamed generation; conversation and KV-cache orchestration; CPU/GPU execution; supported .litertlm model ecosystem | Does not load GGUF directly; model conversion/availability constrains choice | Keep as baseline and fallback |
-| llama.cpp | Direct GGUF support; broad quantisation/model coverage; mature native inference core; Android NDK/CMake path | Native build and JNI lifecycle; memory and context tuning; ABI packaging; licensing notices for bundled code; model chat-template correctness | Best candidate for a GGUF prototype |
-| Arm AI Chat Android binding (llama.cpp-based) | Kotlin InferenceEngine; token Flow; GGUF metadata reader; system-prompt API; native CMake project; MIT license in reviewed repository snapshot | Its current Android library declares minSdk 33, uses NDK 29 / CMake 3.31.6, exposes a process-wide singleton, and its native sample fixes context/batch/thread choices. Must audit cancellation, cleanup, logging, prompt handling, and fork drift before adoption | Useful reference / possible starting point, but not drop-in |
-| MLC LLM | Android deployment path and compiled model libraries can target device GPU execution | Requires model conversion/compilation and packaged model libraries; not a drop-in arbitrary-GGUF importer; build toolchain is heavier | Defer unless device benchmarks justify it |
-| ExecuTorch | Android AAR and Kotlin/Java bindings; broader edge-model ecosystem | LLM task APIs are documented as experimental in current docs; model export and tokenizer packaging required; no direct GGUF loading | Defer |
-| ONNX Runtime GenAI | Useful for models already exported into supported ONNX formats | Requires compatible export and tokenizer assets; does not solve current GGUF import path directly; Android support must be validated against target models | Low priority |
+LiteRT-LM remains the safer baseline until the new native GGUF engine passes compilation and both target-device acceptance checks.
 
-## Findings from the Android GGUF reference implementation
+## Implemented in the current development branch
 
-The reviewed Arm AI Chat repository contains an Android library under examples/llama.android/lib:
+- Pinned the official ggml-org/llama.cpp source as a Git submodule at commit `b8cf501a3b19f7c474770e1af8dc87d58af4f9de`.
+- Added an arm64-v8a CMake build integrated into the PhoenixOS app module. It uses NDK 29.0.13113456 and CMake 3.31.6, with the app's existing minSdk 26 preserved.
+- Built the native target from the upstream Android binding's JNI sample, adapted to the PhoenixOS Kotlin runtime adapter.
+- Disabled OpenMP, llamafile, backend dynamic loading, GGML RPC, CUDA, Vulkan, OpenCL, SYCL, OpenSSL, subprocess support, connect/download tools, embedded UI, server, tools, examples and native test targets. KleidiAI CPU kernels are enabled for arm64.
+- Reduced the initial GGUF context window to 2,048 tokens and batch size to 128, with a maximum 384 generated tokens per turn. These are conservative starting values, not final performance claims.
+- Added an atomic native cancellation flag checked between prefill batches and token-generation steps. Kotlin cancellation signals the native flag; cancellation latency is bounded by the current native decode operation, not instantaneous.
+- Removed explicit system-prompt, user-prompt and formatted-chat logging from the JNI bridge. Native logging is compiled at error-only threshold. Never add conversation text to Android logs.
+- Added a bounded GGUF header validator (magic, version and tensor/metadata count limits) before accepting an import. The native loader remains responsible for architecture, tensor and quantisation compatibility.
+- Added independent app-private storage slots for one .litertlm and one .gguf model, preserving the historical LiteRT-LM filename for existing installs.
+- Added Settings engine selection and a Stop control in Local AI chat.
+- Added tests for GGUF header validation, provider selection and dual-format import policy.
+- Moved the Local AI chat UI outside a constant-false visibility guard. The previous APK's missing chat screen was caused by the chat content being nested inside `if (false)`; the code correction is present in this branch.
 
-- InferenceEngine exposes model loading, a system prompt, token streaming as Kotlin Flow<String>, cleanup, and state.
-- The native layer builds llama.cpp with CMake and has LLAMA_CURL=OFF in the Android build arguments. PhoenixOS must preserve that no-network posture and audit any other native network-capable code before inclusion.
-- The reviewed library build uses minSdk 33, NDK 29.0.13113456, CMake 3.31.6, and arm64-v8a plus x86_64. PhoenixOS currently supports arm64-v8a only and declares minSdk 26. The two target phones on Android 14 meet API 33, but lowering the app-wide minSdk to 33 is not acceptable; the backend would need a guarded optional module or its minimum API adjusted and tested.
-- The native sample uses a fixed context size of 8192, batch size 512, and a narrow thread range. Those defaults must not be copied blindly to a 4 GB RAM phone. Context, batch, thread count, and prediction length need explicit conservative settings and memory preflight.
-- The Kotlin implementation is a process-wide singleton. That is unsuitable as-is if PhoenixOS expects clean provider switching, reliable unload/reload, and test isolation. The adapter must own a single active engine and serialize all native calls; either refactor the library lifecycle or wrap it with strict singleton ownership.
-- System prompt setup is only accepted immediately after model load in the reviewed API. The adapter must apply PhoenixOS instructions at that exact lifecycle point and must reset/reload safely when system instructions change.
-- The reviewed C++ sample logs fully formatted chat messages through its native log macro. That is a privacy blocker for PhoenixOS: prompts and imported conversation excerpts must never be written to Logcat. Any adopted fork must remove message-content logging and add a regression check for it.
-- The Kotlin flow catches coroutine cancellation, but token generation calls a synchronous JNI function. Cancellation can therefore be delayed until the native call returns; it is not proof of immediate native interruption. A real stop-generation signal must be implemented and tested in C++ before the adapter can promise responsive cancellation.
-- Native cleanup and singleton destruction also need lifecycle tests. Kotlin coroutine cancellation alone must not be assumed to interrupt a blocking native decode.
+## Native implementation constraints
 
-The repository's top-level license file is MIT in the reviewed snapshot. Any vendoring or source inclusion must preserve the required copyright and license notice, and the exact upstream commit must be pinned. Re-check the license and all bundled third-party notices at the commit selected for integration.
+- The upstream sample uses process-wide native llama.cpp state. PhoenixOS therefore reuses one GGUF runtime instance and serializes all native calls. Do not instantiate multiple active llama.cpp engines.
+- The runtime sets the PhoenixOS system prompt immediately after model load and replays it when a conversation is reset.
+- Prompt prefill and generation are bounded. Context shifting is inherited from the upstream Android binding and must be exercised on real models before increasing context size.
+- The GGUF import limit is 2 GB. Load preflight estimates runtime allocation at 1.5x the file size plus system reserve. Once the model is resident, inference uses a separate 512 MB minimum free-memory reserve (scaled to total RAM) rather than incorrectly counting the full model allocation a second time. These are guardrails, not guarantees against native OOM.
+- The current GGUF profile is CPU-only. GPU acceleration is not enabled.
+- llama.cpp model loading is a synchronous native operation and cannot be interrupted mid-call by coroutine cancellation. The Settings UI labels this as a cancel request and unloads safely when the native load step returns. Generation cancellation is handled separately between native decode batches and token steps.
+- The app still declares no INTERNET permission. Native build options disable GGML RPC and non-CPU backends, OpenSSL, subprocess support, connect/download tools, embedded UI, the server and dynamic backend loading; the Android manifest still declares no INTERNET permission. Keep all model inference local.
 
-## Required architecture before enabling GGUF
+## Important correctness fixes made while adapting upstream code
 
-1. Keep the UI and conversation orchestration independent of backend-specific APIs through LocalModelRuntimeAdapter.
-2. Introduce a provider-aware model record: provider ID, format, model identity, private file path, display metadata, and validation result.
-3. Replace the single fixed model filename with isolated per-model files. Do not overwrite the active model while its engine is using it.
-4. Make import validation format-specific. GGUF inspection must read metadata from a bounded stream and validate file size, architecture, quantisation, and supported context before copying or loading.
-5. Keep all model files in app-private storage. Do not add model downloads, remote inference, telemetry, local HTTP servers, or network permissions.
-6. Make engine selection explicit in Settings, but do not expose a backend until it has passed the full acceptance matrix.
-7. Enforce one active native model at a time on the target phones. Switching providers must stop generation, unload and close the old engine, verify cleanup, then load the next model.
-8. Keep the existing LiteRT-LM path available as a fallback. A failed GGUF load must not corrupt the imported model or disable the working LiteRT-LM model.
+- The upstream sample's user-prompt accounting could advance the context position using the original token count after truncation, and its stop position added the user prompt length twice. PhoenixOS now uses the accepted token count and sets the generation stop position to current position plus the prediction budget.
+- Oversized user turns are bounded by the context remaining after the system prompt. The GGUF path preserves the chat-template prefix and the tail containing the latest question instead of truncating away the end of the user's request. Context shifting also adjusts the stop position so the configured generation-token budget is not accidentally extended.
+- Native unload now guards partially initialised model/context handles and clears pointers after freeing them.
+- Prompt content is never logged by the adapted JNI bridge.
 
-## Acceptance matrix
+## Current verification status
 
-A GGUF backend is not ready until all checks below pass:
+**Not yet verified.** No Gradle native build, APK build, emulator test or physical-device test has been run for this branch. The native code and Kotlin adapter are implementation work in progress until compiled and tested.
 
-- Build reproducibly from a pinned source revision and documented NDK/CMake versions.
-- Package only the intended arm64-v8a native libraries; inspect the APK size delta.
-- Verify no native crash, leaked engine, or stale singleton state after repeated load / generate / stop / unload / switch cycles.
-- Verify cancellation actually stops native generation within a bounded time.
-- Verify system prompt, chat template, role ordering, stop tokens, and multi-turn context on multiple GGUF model families.
-- Verify GGUF metadata parsing handles malformed, truncated, oversized, and unsupported files without copying or loading them.
-- Measure model-load peak memory, inference peak memory, first-token latency, decode speed, and thermal behaviour.
-- Pass real-device tests on Lava Blaze 5G (6 GB RAM) and Poco C75 (4 GB RAM), with the smaller phone treated as the release gate.
-- Verify airplane-mode operation and inspect the manifest and native build for outbound network paths.
-- Keep automated tests in the existing test-only CI policy; do not create routine APK artifacts or additional Actions runs solely for this evaluation.
+## Required release gates
+
+1. Clone with submodules enabled; verify the exact pinned llama.cpp commit is present.
+2. Compile the arm64 native library with the declared NDK and CMake versions.
+3. Run all unit tests and instrumentation tests, including the new GGUF parser/provider tests.
+4. Verify APK contains only intended arm64 native libraries and measure the APK-size delta.
+5. Verify no prompt, system instruction, imported message or generated answer appears in Logcat.
+6. Test load, prompt, multi-turn, Stop, unload, reload, switch-to-LiteRT, switch-back-to-GGUF and repeated close cycles.
+7. Test multiple GGUF architectures/chat templates and reject unsupported formats with a clear message.
+8. Measure model-load peak memory, inference peak memory, first-token latency, token rate, thermal behaviour and low-memory failure recovery.
+9. Pass on Lava Blaze 5G (6 GB RAM) and Poco C75 (4 GB RAM), with Poco C75 as the release gate.
+10. Verify airplane-mode operation and inspect the merged manifest and native build for outbound network functionality.
+11. Keep routine APK artifacts disabled. The approved one-time ARM64 APK build remains a separate release gate.
 
 ## Recommendation
 
-Proceed with a small, isolated llama.cpp/Arm AI Chat feasibility prototype behind the existing provider adapter. First prove the native library can be built and safely controlled with conservative memory settings. Do not yet enable GGUF import in the main UI, change the default runtime, or remove LiteRT-LM.
-
-LiteRT-LM remains the lowest-risk default today. The GGUF backend becomes the better user-facing choice only if it loads the user's model and passes the target-device and lifecycle tests without compromising privacy or reliability.
+Keep both provider paths in the architecture, but do not call GGUF release-ready until the native build and device gates pass. If the 4 GB phone cannot reliably run the chosen GGUF quantisation, retain the provider but show a clear memory/compatibility explanation and recommend a smaller model rather than risking app instability.
