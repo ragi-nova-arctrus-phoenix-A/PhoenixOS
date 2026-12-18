@@ -833,3 +833,12 @@ The four requested implementation areas have been consolidated on the active PR 
 - [~] Require relationship candidates to explain direct support, the strongest plausible alternative, and what remains unknown in the structured rationale; model prompts now actively seek contradictory messages and reject claims when counter-evidence outweighs support.
 - [~] Require the narrowest relationship label supported by the archive. Shared work or a project is not automatically friendship, family, romance, closeness, duration, or current status. Prompt regression tests and product-contract documentation are added; semantic quality still requires adversarial local-model evaluation.
 - [ ] Run the new prompt/parser tests and verify real local-model outputs at the controlled test-only checkpoint; no Actions, APK build, or artifact has been triggered.
+
+
+## Longitudinal relationship reconciliation — cycle 18
+
+- [~] Add resumable pair-wide archive backfill, sampling older and newer messages from each linked pair so evidence separated by import batches/conversations can be considered together. Process a bounded number of pairs per import and guard cursor checkpoints against identity changes.
+- [~] Reassess existing pending/stale hypotheses using their original citations plus newer messages from both people. Refresh the same suggestion record and evidence when still supported; withdraw it to a non-visible stale state when the model explicitly returns NONE; permit later evidence to update that same record rather than create a duplicate.
+- [~] Reset the pair-backfill cursor when sender identity mappings change. Bound the scan to the analyzer's supported linked-person set and message sample sizes.
+- [ ] Add DAO/instrumentation coverage for stale withdrawal, evidence replacement, mapping races, and pair cursor resume/reset; run Room compilation, migrations, unit and DAO tests at the controlled test-only checkpoint.
+- [ ] Evaluate recall across the full archive, contradiction handling, and inference cost on Lava Blaze 5G and Poco C75. Oldest/newest sampling is bounded and does not prove every intermediate message has been reviewed. No APK build or Actions run is part of this implementation batch.
