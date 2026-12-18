@@ -2,6 +2,7 @@ package app.socialos.data
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.Embedded
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
@@ -180,6 +181,20 @@ data class RelationshipSuggestionEvidence(
     val authorContactId: String,
     val senderLabel: String,
     val observedAt: Long
+)
+
+data class RelationshipSuggestionWithPeople(
+    @Embedded val suggestion: RelationshipSuggestion,
+    val personAName: String,
+    val personBName: String,
+    val evidenceCount: Int
+)
+
+data class RelationshipSuggestionEvidencePreview(
+    val messageId: Long,
+    val senderLabel: String,
+    val observedAt: Long,
+    val body: String
 )
 
 /** Locally generated or user-confirmed person statement with reviewable provenance. */
