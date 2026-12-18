@@ -851,3 +851,10 @@ The four requested implementation areas have been consolidated on the active PR 
 - [ ] Run the added DAO queue-order and stale-mapping regression checks together with Room compilation and the full targeted test set at the approved test-only checkpoint.
 
 - [~] Extend pair backfill beyond fixed oldest/newest samples with a rotating middle-of-archive window. A separate identity-guarded cursor advances the sampled window across imports, and sender-link changes reset it with the pair cursor.
+
+### APK testing gate
+
+- [ ] Complete the test-only CI checkpoint: all unit tests, Room/KSP compilation, Android instrumentation tests on an ephemeral emulator, and APK checker syntax validation.
+- [ ] Build one standalone ARM64 debug APK only after the test-only checkpoint is green; verify package ID, SDK levels, signature, ZIP integrity, alignment and native ABI, and retain only the requested APK artifact.
+- [ ] Follow `docs/APK_DEVICE_TEST_PLAN.md` on Lava Blaze 5G (Android 14, 6 GB RAM) and Poco C75 (4 GB RAM, 64 GB storage). Do not uninstall an existing installation to bypass a signature mismatch because that would erase local data.
+- [ ] Record model load, memory/thermal behaviour, import correctness, archive persistence, relationship evidence quality and UI defects on both physical devices before treating the APK as validated.
