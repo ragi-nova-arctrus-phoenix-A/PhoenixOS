@@ -88,5 +88,5 @@ object LocalRelationshipHypothesisAnalyzer {
     }
 
     private fun safe(value: String, maxLength: Int): String =
-        value.filterNot { it.isISOControl() }.trim().take(maxLength)
+        value.filterNot { it.isISOControl() }.replace("|", "/").trim().take(maxLength)
 }
