@@ -12,6 +12,14 @@ import org.junit.Test
 
 class LocalModelProviderRegistryTest {
     @Test
+    fun registersBothLocalInferenceProviders() {
+        assertEquals(
+            setOf("google-litert-lm", "llama-cpp-gguf"),
+            LocalModelProviderRegistry.availableProviders().map { it.id }.toSet()
+        )
+    }
+
+    @Test
     fun recognisesSupportedLiteRtLmFiles() {
         val model = File.createTempFile("phoenix-model-", ".litertlm")
         try {
