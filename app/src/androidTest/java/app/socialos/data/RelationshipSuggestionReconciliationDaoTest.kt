@@ -1,0 +1,129 @@
+package app.socialos.data
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.socialos.security.DatabaseAccess
+import app.socialos.security.LocalDatabase
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.util.UUID
+
+@RunWith(AndroidJUnit4::class)
+class RelationshipSuggestionReconciliationDaoTest {
+    @Test
+    fun reconciliationRefreshesSameSuggestionAndWithdrawsContradictedHypothesis() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val databaseName = "relationship-reconcile-${UUID.randomUUID()}.db"
+        var openedDatabase: app.socialos.security.SocialDatabase? = null
+        try {
+            val db = DatabaseAccess.scope.withAccess {
+                LocalDatabase.get(context, databaseName).also {
+                    openedDatabase = it
+                    it.openHelper.writableDatabase
+                }
+            }
+            val archive = db.archiveDao()
+            val messages = db.messageDao()
+            lateinit var mappingSnapshot: List<LinkedParticipant>
+            lateinit var evidence: List<RelationshipSuggestionEvidence>
+            val suggestionId = "suggestion-stable-id"
+
+            DatabaseAccess.scope.withAccess {
+                archive.createContact(ContactIdentity("person-a", "Alex", 1L, 1L))
+                archive.createContact(ContactIdentity("person-b", "Sam", 1L, 1L))
+                archive.upsertConversation("chat-a", "WhatsApp", "Alex chat", 1L, 1L)
+                archive.upsertConversation("chat-b", "WhatsApp", "Sam chat", 1L, 1L)
+                archive.saveAliases(listOf(
+                    ParticipantAlias("chat-a", "Alex", false, 1L),
+                    ParticipantAlias("chat-b", "Sam", false, 1L)
+                ))
+                archive.confirmParticipantContactLink(ParticipantContactLink("chat-a", "Alex", "person-a", 1L))
+                archive.confirmParticipantContactLink(ParticipantContactLink("chat-b", "Sam", "person-b", 1L))
+
+                val firstId = messages.insert(
+                    SocialMessage(platform = "WhatsApp", sender = "Alex", body = "Sam and I planned the project together.", receivedAt = 10L, conversationKey = "chat-a")
+                )
+                val secondId = messages.insert(
+                    SocialMessage(platform = "WhatsApp", sender = "Sam", body = "Alex and I completed the project.", receivedAt = 20L, conversationKey = "chat-b")
+                )
+                assertTrue(firstId > 0L)
+                assertTrue(secondId > 0L)
+                mappingSnapshot = archive.linkedParticipants()
+                evidence = listOf(
+                    RelationshipSuggestionEvidence(suggestionId, firstId, "chat-a", "person-a", "Alex", 10L),
+                    RelationshipSuggestionEvidence(suggestionId, secondId, "chat-b", "person-b", "Sam", 20L)
+                )
+                assertTrue(archive.savePendingRelationshipSuggestion(
+                    RelationshipSuggestion(
+                        suggestionId = suggestionId,
+                        personAId = "person-a",
+                        personBId = "person-b",
+                        relationshipLabel = "Project collaborators",
+                        rationale = "SUPPORT: shared project; ALTERNATIVE: temporary task; UNCERTAINTY: current status.",
+                        status = "pending",
+                        createdAt = 30L,
+                        reviewedAt = null
+                    ),
+                    evidence
+                ))
+            }
+
+            val updated = DatabaseAccess.scope.withAccess {
+                archive.reconcileRelationshipSuggestion(
+                    suggestionId = suggestionId,
+                    label = "Former project collaborators",
+                    rationale = "Updated after checking newer archive messages: SUPPORT: completed project; ALTERNATIVE: no ongoing contact; UNCERTAINTY: current relationship unknown.",
+                    evidence = evidence,
+                    reviewedAt = 40L,
+                    expectedMappings = mappingSnapshot
+                )
+            }
+            assertTrue(updated)
+            assertEquals("Former project collaborators", DatabaseAccess.scope.withAccess {
+                archive.relationshipSuggestion(suggestionId)?.relationshipLabel
+            })
+
+            val withdrawn = DatabaseAccess.scope.withAccess {
+                archive.withdrawContradictedRelationshipSuggestion(suggestionId, 50L, mappingSnapshot)
+            }
+            assertTrue(withdrawn)
+            assertEquals("stale", DatabaseAccess.scope.withAccess {
+                archive.relationshipSuggestion(suggestionId)?.status
+            })
+            assertFalse(DatabaseAccess.scope.withAccess {
+                archive.pendingRelationshipSuggestions(20).any { it.suggestionId == suggestionId }
+            })
+
+            val reactivated = DatabaseAccess.scope.withAccess {
+                archive.reconcileRelationshipSuggestion(
+                    suggestionId = suggestionId,
+                    label = "Project collaborators",
+                    rationale = "Updated after new evidence: SUPPORT: renewed joint project; ALTERNATIVE: temporary coordination; UNCERTAINTY: friendship not established.",
+                    evidence = evidence,
+                    reviewedAt = 60L,
+                    expectedMappings = mappingSnapshot
+                )
+            }
+            assertTrue(reactivated)
+            assertEquals("pending", DatabaseAccess.scope.withAccess {
+                archive.relationshipSuggestion(suggestionId)?.status
+            })
+            assertEquals(1, DatabaseAccess.scope.withAccess {
+                archive.relationshipSuggestionPairCount("person-a", "person-b")
+            })
+            assertEquals(2, DatabaseAccess.scope.withAccess {
+                archive.relationshipSuggestionEvidence(suggestionId).size
+            })
+        } finally {
+            if (openedDatabase != null) {
+                DatabaseAccess.scope.withMaintenance { LocalDatabase.closeForMaintenance() }
+            }
+            context.deleteDatabase(databaseName)
+        }
+    }
+}
