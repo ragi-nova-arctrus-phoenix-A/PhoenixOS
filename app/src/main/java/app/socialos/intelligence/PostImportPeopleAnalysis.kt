@@ -300,22 +300,30 @@ private suspend fun reconcileExistingRelationshipSuggestions(
     dao: () -> app.socialos.data.ArchiveDao
 ) {
     if (!runtime.state.value.ready || linkedPeople.map { it.contactId }.distinct().size < 2) return
-    val existingSuggestions = DatabaseAccess.scope.withAccess {
-        dao().relationshipSuggestionsForReconciliation(limit = 8)
+    val totalQueued = DatabaseAccess.scope.withAccess {
+        dao().countRelationshipSuggestionsForReconciliation()
     }
+    if (totalQueued <= 0) return
 
-    // Queue timestamps are also the retry-order key. Any item that cannot be
-    // conclusively reconciled is moved behind its peers, preventing a malformed
-    // response or a transient inference error from monopolising every import.
-    suspend fun defer(existing: RelationshipSuggestion) {
-        DatabaseAccess.scope.withAccess {
-            dao().deferRelationshipSuggestionReconciliation(
-                existing.suggestionId,
-                System.currentTimeMillis(),
-                linkedPeople
-            )
-        }
+    // Round-robin through the bounded queue. The cursor advances even when a
+    // particular model response is malformed or inference fails, so one bad
+    // suggestion cannot monopolise every import. Unlike changing createdAt,
+    // this leaves the user's review ordering and original creation time intact.
+    val cursorKey = "__phoenix_relationship_reconciliation_all__"
+    val startOffset = DatabaseAccess.scope.withAccess {
+        dao().relationshipAnalysisCursor(cursorKey) ?: 0L
+    }.coerceAtLeast(0L) % totalQueued.toLong()
+    val firstPageSize = minOf(8, totalQueued - startOffset.toInt())
+    val firstPage = DatabaseAccess.scope.withAccess {
+        dao().relationshipSuggestionsForReconciliation(firstPageSize, startOffset.toInt())
     }
+    val remaining = 8 - firstPage.size
+    val wrappedPage = if (remaining > 0) {
+        DatabaseAccess.scope.withAccess {
+            dao().relationshipSuggestionsForReconciliation(remaining, 0)
+        }
+    } else emptyList()
+    val existingSuggestions = firstPage + wrappedPage
 
     for (existing in existingSuggestions) {
         val originalEvidence = DatabaseAccess.scope.withAccess {
@@ -331,18 +339,12 @@ private suspend fun reconcileExistingRelationshipSuggestions(
             .distinctBy { it.id }
             .sortedWith(compareBy<app.socialos.data.SocialMessage> { it.receivedAt }.thenBy { it.id })
             .takeLast(20)
-        if (messages.size < 2) {
-            defer(existing)
-            continue
-        }
+        if (messages.size < 2) continue
 
         val pairMappings = linkedPeople.filter {
             it.contactId == existing.personAId || it.contactId == existing.personBId
         }
-        if (pairMappings.map { it.contactId }.distinct().size != 2) {
-            defer(existing)
-            continue
-        }
+        if (pairMappings.map { it.contactId }.distinct().size != 2) continue
         val prompt = LocalRelationshipHypothesisAnalyzer.buildReconciliationPrompt(
             existing, messages, pairMappings
         )
@@ -351,16 +353,14 @@ private suspend fun reconcileExistingRelationshipSuggestions(
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            defer(existing)
             continue
         }
         if (response.trim().equals("NONE", ignoreCase = true)) {
-            val withdrawn = DatabaseAccess.scope.withAccess {
+            DatabaseAccess.scope.withAccess {
                 dao().withdrawContradictedRelationshipSuggestion(
                     existing.suggestionId, System.currentTimeMillis(), linkedPeople
                 )
             }
-            if (!withdrawn) defer(existing)
             continue
         }
         val updated = LocalRelationshipHypothesisAnalyzer.parseCandidates(
@@ -368,11 +368,7 @@ private suspend fun reconcileExistingRelationshipSuggestions(
         ).firstOrNull {
             it.personAId == existing.personAId && it.personBId == existing.personBId ||
                 it.personAId == existing.personBId && it.personBId == existing.personAId
-        }
-        if (updated == null) {
-            defer(existing)
-            continue
-        }
+        } ?: continue
         val suggestionId = existing.suggestionId
         val evidence = updated.evidence.mapNotNull { message ->
             val author = pairMappings.firstOrNull {
@@ -387,11 +383,8 @@ private suspend fun reconcileExistingRelationshipSuggestions(
                 observedAt = message.receivedAt
             )
         }
-        if (evidence.size < 2) {
-            defer(existing)
-            continue
-        }
-        val reconciled = DatabaseAccess.scope.withAccess {
+        if (evidence.size < 2) continue
+        DatabaseAccess.scope.withAccess {
             dao().reconcileRelationshipSuggestion(
                 suggestionId = suggestionId,
                 label = updated.relationshipLabel,
@@ -401,7 +394,14 @@ private suspend fun reconcileExistingRelationshipSuggestions(
                 expectedMappings = linkedPeople
             )
         }
-        if (!reconciled) defer(existing)
+    }
+
+    val nextOffset = (startOffset + existingSuggestions.size.toLong()) % totalQueued.toLong()
+    DatabaseAccess.scope.withAccess {
+        dao().saveRelationshipAnalysisStateIfMappingsUnchanged(
+            RelationshipAnalysisState(cursorKey, nextOffset, System.currentTimeMillis()),
+            linkedPeople
+        )
     }
 }
 
