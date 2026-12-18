@@ -251,6 +251,8 @@ internal fun ContactsManagerCard(
     var newName by remember { mutableStateOf("") }
     var peopleSearchQuery by remember { mutableStateOf("") }
     var peopleSortMode by rememberSaveable { mutableStateOf("name") }
+    var showPeopleSortOptions by remember { mutableStateOf(false) }
+    var personActionsFor by remember { mutableStateOf<String?>(null) }
     var participantSearchQuery by remember { mutableStateOf("") }
     var onlyShowUnlinked by remember { mutableStateOf(false) }
     var creating by remember { mutableStateOf(false) }
@@ -676,8 +678,8 @@ internal fun ContactsManagerCard(
 
     ElevatedCard(modifier = Modifier.fillMaxWidth().animateContentSize()) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("People & cross-chat identity", style = MaterialTheme.typography.titleMedium)
-            Text("Create a person once, then explicitly link sender labels from different imported chats to that person. PhoenixOS never merges identities automatically.")
+            Text("People", style = MaterialTheme.typography.titleMedium)
+            Text("Save someone once, then link their names across your imported chats. PhoenixOS never joins people without your confirmation.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(value = newName, onValueChange = { newName = it }, label = { Text("New person") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             Button(
                 onClick = {
@@ -748,22 +750,34 @@ internal fun ContactsManagerCard(
                         else -> filtered.sortedBy { it.displayName.lowercase() }
                     }
                 }
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (peopleSortMode == "linked") "Sorted by most linked" else "Sorted by name",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = { showPeopleSortOptions = !showPeopleSortOptions }) {
+                        Text(if (showPeopleSortOptions) "Hide sort" else "Sort")
+                    }
+                }
+                AnimatedVisibility(
+                    visible = showPeopleSortOptions,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
                 ) {
-                    Text("Sort", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    FilterChip(
-                        selected = peopleSortMode == "name",
-                        onClick = { peopleSortMode = "name" },
-                        label = { Text("Name") }
-                    )
-                    FilterChip(
-                        selected = peopleSortMode == "linked",
-                        onClick = { peopleSortMode = "linked" },
-                        label = { Text("Most linked") }
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = peopleSortMode == "name",
+                            onClick = { peopleSortMode = "name"; showPeopleSortOptions = false },
+                            label = { Text("Name") }
+                        )
+                        FilterChip(
+                            selected = peopleSortMode == "linked",
+                            onClick = { peopleSortMode = "linked"; showPeopleSortOptions = false },
+                            label = { Text("Most linked") }
+                        )
+                    }
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -793,9 +807,26 @@ internal fun ContactsManagerCard(
                                 Text("${senderLinkCounts[person.contactId] ?: 0} linked sender labels · View profile", style = MaterialTheme.typography.bodySmall)
                             }
                         }
-                        TextButton(onClick = { avatarEditing = person }) { Text("Avatar") }
-                        TextButton(onClick = { editing = person; editName = person.displayName }) { Text("Rename") }
-                        TextButton(onClick = { deleting = person }) { Text("Delete") }
+                        Box {
+                            TextButton(onClick = { personActionsFor = person.contactId }) { Text("More") }
+                            DropdownMenu(
+                                expanded = personActionsFor == person.contactId,
+                                onDismissRequest = { personActionsFor = null }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Change avatar") },
+                                    onClick = { personActionsFor = null; avatarEditing = person }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Rename") },
+                                    onClick = { personActionsFor = null; editing = person; editName = person.displayName }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Delete person") },
+                                    onClick = { personActionsFor = null; deleting = person }
+                                )
+                            }
+                        }
                     }
                 }
             }
