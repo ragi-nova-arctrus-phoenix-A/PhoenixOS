@@ -443,6 +443,8 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
                 }
                 currentCoroutineContext().ensureActive()
                 if (!modelFileMatchesIdentity(activeModelFile, expectedIdentity)) {
+                    ignoreOrdinaryCleanupFailure { isolatedConversation?.close() }
+                    isolatedConversation = null
                     val failedModelName = mutableState.value.modelName
                     releaseResources()
                     mutableState.value = mutableState.value.withModelFileInvalidated(
