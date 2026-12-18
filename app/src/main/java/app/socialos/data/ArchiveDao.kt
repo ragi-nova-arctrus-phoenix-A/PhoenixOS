@@ -41,8 +41,10 @@ interface ArchiveDao {
  suspend fun contacts():List<ContactIdentity>
  @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun insertParticipantContactLink(link:ParticipantContactLink)
  @Query("DELETE FROM relationship_analysis_state WHERE conversationKey=:conversationKey") suspend fun resetRelationshipAnalysisCursor(conversationKey:String)
+ @Query("DELETE FROM relationship_suggestions WHERE status='pending' AND suggestionId IN (SELECT suggestionId FROM relationship_suggestion_evidence WHERE conversationKey=:conversationKey)") suspend fun deletePendingRelationshipSuggestionsForConversation(conversationKey:String)
  @Transaction suspend fun confirmParticipantContactLink(link:ParticipantContactLink) {
     insertParticipantContactLink(link)
+    deletePendingRelationshipSuggestionsForConversation(link.conversationKey)
     resetRelationshipAnalysisCursor(link.conversationKey)
  }
  @Query("""SELECT l.conversationKey AS conversationKey,c.displayLabel AS conversationLabel,l.senderLabel AS senderLabel,l.contactId AS contactId,p.displayName AS contactName,l.linkedAt AS linkedAt FROM participant_contact_links l INNER JOIN conversations c ON c.conversationKey=l.conversationKey INNER JOIN contact_identities p ON p.contactId=l.contactId LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE COALESCE(a.isSelf,0)=0 ORDER BY p.displayName COLLATE NOCASE,c.displayLabel COLLATE NOCASE""")
@@ -52,6 +54,7 @@ interface ArchiveDao {
  @Query("DELETE FROM participant_contact_links WHERE conversationKey=:conversationKey AND senderLabel=:senderLabel") suspend fun deleteParticipantContactLink(conversationKey:String,senderLabel:String)
  @Transaction suspend fun unlinkParticipant(conversationKey:String,senderLabel:String) {
     deleteParticipantContactLink(conversationKey,senderLabel)
+    deletePendingRelationshipSuggestionsForConversation(conversationKey)
     resetRelationshipAnalysisCursor(conversationKey)
  }
  @Query("UPDATE contact_identities SET displayName=:displayName,updatedAt=:updatedAt WHERE contactId=:contactId") suspend fun renameContact(contactId:String,displayName:String,updatedAt:Long)
@@ -59,7 +62,10 @@ interface ArchiveDao {
  @Query("SELECT DISTINCT conversationKey FROM participant_contact_links WHERE contactId=:contactId") suspend fun conversationKeysForContactLinks(contactId:String):List<String>
  @Query("DELETE FROM participant_contact_links WHERE contactId=:contactId") suspend fun deleteParticipantLinksForContact(contactId:String)
  @Transaction suspend fun deleteLinksForContact(contactId:String) {
-    conversationKeysForContactLinks(contactId).forEach { resetRelationshipAnalysisCursor(it) }
+    conversationKeysForContactLinks(contactId).forEach {
+        deletePendingRelationshipSuggestionsForConversation(it)
+        resetRelationshipAnalysisCursor(it)
+    }
     deleteParticipantLinksForContact(contactId)
  }
  @Query("DELETE FROM contact_identities WHERE contactId=:contactId") suspend fun deleteContact(contactId:String)
@@ -81,13 +87,23 @@ interface ArchiveDao {
  @Insert(onConflict=OnConflictStrategy.IGNORE) suspend fun insertRelationshipSuggestionEvidence(evidence:List<RelationshipSuggestionEvidence>)
  @Query("SELECT * FROM relationship_suggestions WHERE suggestionId=:suggestionId LIMIT 1") suspend fun relationshipSuggestion(suggestionId:String):RelationshipSuggestion?
  @Query("SELECT * FROM relationship_suggestions WHERE status='pending' ORDER BY createdAt DESC LIMIT :limit") suspend fun pendingRelationshipSuggestions(limit:Int=50):List<RelationshipSuggestion>
+ @Query("""DELETE FROM relationship_suggestions WHERE status='pending' AND suggestionId IN (
+    SELECT s.suggestionId FROM relationship_suggestions s
+    LEFT JOIN relationship_suggestion_evidence e ON e.suggestionId=s.suggestionId
+    GROUP BY s.suggestionId
+    HAVING COUNT(e.messageId)<2 OR COUNT(DISTINCT e.authorContactId)<2
+    )""") suspend fun purgePendingRelationshipSuggestionsWithInsufficientEvidence()
  @Query("""SELECT s.*, a.displayName AS personAName, b.displayName AS personBName,
     (SELECT COUNT(*) FROM relationship_suggestion_evidence e WHERE e.suggestionId=s.suggestionId) AS evidenceCount
     FROM relationship_suggestions s
     INNER JOIN contact_identities a ON a.contactId=s.personAId
     INNER JOIN contact_identities b ON b.contactId=s.personBId
     WHERE s.status='pending' ORDER BY s.createdAt DESC LIMIT :limit""")
- suspend fun pendingRelationshipSuggestionsWithPeople(limit:Int=30):List<RelationshipSuggestionWithPeople>
+ suspend fun loadPendingRelationshipSuggestionsWithPeople(limit:Int):List<RelationshipSuggestionWithPeople>
+ @Transaction suspend fun pendingRelationshipSuggestionsWithPeople(limit:Int=30):List<RelationshipSuggestionWithPeople> {
+    purgePendingRelationshipSuggestionsWithInsufficientEvidence()
+    return loadPendingRelationshipSuggestionsWithPeople(limit)
+ }
  @Query("""SELECT e.messageId, e.senderLabel, e.observedAt, m.body
     FROM relationship_suggestion_evidence e
     INNER JOIN social_messages m ON m.id=e.messageId
