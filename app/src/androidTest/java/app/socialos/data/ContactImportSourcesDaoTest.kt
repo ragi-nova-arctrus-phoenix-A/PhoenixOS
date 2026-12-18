@@ -260,6 +260,7 @@ class ContactImportSourcesDaoTest {
             DatabaseAccess.scope.withAccess {
                 archive.createContact(ContactIdentity("person-a", "Asha", 1L, 1L))
                 archive.createContact(ContactIdentity("person-b", "Ravi", 1L, 1L))
+                archive.createContact(ContactIdentity("person-self", "Me", 1L, 1L))
                 archive.upsertConversation("post-import-chat-a", "WhatsApp", "Chat A", 1L, 1L)
                 archive.upsertConversation("post-import-chat-b", "Instagram", "Chat B", 1L, 1L)
                 archive.confirmParticipantContactLink(
@@ -270,6 +271,10 @@ class ContactImportSourcesDaoTest {
                 )
                 archive.confirmParticipantContactLink(
                     ParticipantContactLink("post-import-chat-a", "Ravi", "person-b", 4L)
+                )
+                archive.saveAliases(listOf(ParticipantAlias("post-import-chat-a", "Me", true, 6L)))
+                archive.confirmParticipantContactLink(
+                    ParticipantContactLink("post-import-chat-a", "Me", "person-self", 6L)
                 )
                 archive.confirmParticipantContactLink(
                     ParticipantContactLink("post-import-chat-b", "Ravi", "person-b", 5L)
