@@ -228,6 +228,16 @@ internal fun transformRelationshipMapPoint(point: Offset, center: Offset, zoom: 
     )
 }
 
+internal fun relationshipMapInitials(displayName: String): String {
+    return displayName.trim()
+        .split(Regex("\\s+"))
+        .filter { it.isNotBlank() }
+        .take(2)
+        .mapNotNull { it.firstOrNull()?.uppercaseChar() }
+        .joinToString("")
+        .ifBlank { "?" }
+}
+
 internal fun relationshipMapAccessibilityDescription(
     people: List<ContactIdentity>,
     links: List<RelationshipLink>,
@@ -942,12 +952,7 @@ private fun RelationshipNetwork(
                 }
                 drawPath(relationshipHexagonPath(node.point, outerRadius), if (chosen) primary else secondary)
                 drawPath(relationshipHexagonPath(node.point, outerRadius - 3.dp.toPx()), surface)
-                val initials = node.person.displayName.trim().split(Regex("\\s+"))
-                    .filter { it.isNotBlank() }
-                    .take(2)
-                    .mapNotNull { it.firstOrNull()?.uppercaseChar() }
-                    .joinToString("")
-                    .ifBlank { "?" }
+                val initials = relationshipMapInitials(node.person.displayName)
                 val initialsPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = textColor.toArgb()
                     textAlign = Paint.Align.CENTER
