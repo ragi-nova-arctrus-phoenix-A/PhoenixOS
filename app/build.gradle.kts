@@ -25,6 +25,7 @@ android {
                     "-DLLAMA_BUILD_APP=OFF",
                     "-DLLAMA_BUILD_COMMON=ON",
                     "-DLLAMA_OPENSSL=OFF",
+                    "-DLLAMA_CURL=OFF",
                     "-DGGML_NATIVE=OFF",
                     "-DGGML_OPENMP=OFF",
                     "-DGGML_LLAMAFILE=OFF",
