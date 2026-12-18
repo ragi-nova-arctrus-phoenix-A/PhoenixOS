@@ -179,7 +179,7 @@ private suspend fun analyseRelationshipPairsAcrossArchive(
     linkedPeople: List<app.socialos.data.LinkedParticipant>,
     dao: () -> app.socialos.data.ArchiveDao
 ): Int {
-    val personIds = linkedPeople.map { it.contactId }.distinct().sorted()
+    val personIds = linkedPeople.map { it.contactId }.distinct().sorted().take(64)
     if (!runtime.state.value.ready || personIds.size < 2) return 0
     val pairs = buildList {
         for (first in 0 until personIds.lastIndex) {
