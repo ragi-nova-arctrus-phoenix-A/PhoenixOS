@@ -281,6 +281,20 @@ private suspend fun reconcileExistingRelationshipSuggestions(
     val existingSuggestions = DatabaseAccess.scope.withAccess {
         dao().relationshipSuggestionsForReconciliation(limit = 8)
     }
+
+    // Queue timestamps are also the retry-order key. Any item that cannot be
+    // conclusively reconciled is moved behind its peers, preventing a malformed
+    // response or a transient inference error from monopolising every import.
+    suspend fun defer(existing: RelationshipSuggestion) {
+        DatabaseAccess.scope.withAccess {
+            dao().deferRelationshipSuggestionReconciliation(
+                existing.suggestionId,
+                System.currentTimeMillis(),
+                linkedPeople
+            )
+        }
+    }
+
     for (existing in existingSuggestions) {
         val originalEvidence = DatabaseAccess.scope.withAccess {
             dao().relationshipSuggestionEvidenceMessages(existing.suggestionId)
@@ -291,17 +305,21 @@ private suspend fun reconcileExistingRelationshipSuggestions(
                 limit = 12
             )
         }.asReversed()
-        // Keep a small sample of original citations alongside newer context. This
-        // lets the model compare the old basis with later developments without
-        // sending an unbounded archive to the on-device runtime.
         val messages = (originalEvidence.take(8) + recentMessages)
             .distinctBy { it.id }
             .sortedWith(compareBy<app.socialos.data.SocialMessage> { it.receivedAt }.thenBy { it.id })
             .takeLast(20)
-        if (messages.size < 2) continue
+        if (messages.size < 2) {
+            defer(existing)
+            continue
+        }
 
         val pairMappings = linkedPeople.filter {
             it.contactId == existing.personAId || it.contactId == existing.personBId
+        }
+        if (pairMappings.map { it.contactId }.distinct().size != 2) {
+            defer(existing)
+            continue
         }
         val prompt = LocalRelationshipHypothesisAnalyzer.buildReconciliationPrompt(
             existing, messages, pairMappings
@@ -311,14 +329,16 @@ private suspend fun reconcileExistingRelationshipSuggestions(
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (_: Exception) {
+            defer(existing)
             continue
         }
         if (response.trim().equals("NONE", ignoreCase = true)) {
-            DatabaseAccess.scope.withAccess {
+            val withdrawn = DatabaseAccess.scope.withAccess {
                 dao().withdrawContradictedRelationshipSuggestion(
                     existing.suggestionId, System.currentTimeMillis(), linkedPeople
                 )
             }
+            if (!withdrawn) defer(existing)
             continue
         }
         val updated = LocalRelationshipHypothesisAnalyzer.parseCandidates(
@@ -326,7 +346,11 @@ private suspend fun reconcileExistingRelationshipSuggestions(
         ).firstOrNull {
             it.personAId == existing.personAId && it.personBId == existing.personBId ||
                 it.personAId == existing.personBId && it.personBId == existing.personAId
-        } ?: continue
+        }
+        if (updated == null) {
+            defer(existing)
+            continue
+        }
         val suggestionId = existing.suggestionId
         val evidence = updated.evidence.mapNotNull { message ->
             val author = pairMappings.firstOrNull {
@@ -341,17 +365,21 @@ private suspend fun reconcileExistingRelationshipSuggestions(
                 observedAt = message.receivedAt
             )
         }
-        if (evidence.size >= 2) {
-            DatabaseAccess.scope.withAccess {
-                dao().reconcileRelationshipSuggestion(
-                    suggestionId = suggestionId,
-                    label = updated.relationshipLabel,
-                    rationale = ("Updated after checking newer archive messages: " + updated.rationale).take(220),
-                    evidence = evidence,
-                    reviewedAt = System.currentTimeMillis(),
-                    expectedMappings = linkedPeople
-                )
-            }
+        if (evidence.size < 2) {
+            defer(existing)
+            continue
         }
+        val reconciled = DatabaseAccess.scope.withAccess {
+            dao().reconcileRelationshipSuggestion(
+                suggestionId = suggestionId,
+                label = updated.relationshipLabel,
+                rationale = ("Updated after checking newer archive messages: " + updated.rationale).take(220),
+                evidence = evidence,
+                reviewedAt = System.currentTimeMillis(),
+                expectedMappings = linkedPeople
+            )
+        }
+        if (!reconciled) defer(existing)
     }
 }
+
