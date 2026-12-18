@@ -1523,7 +1523,7 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val modelState by localModelRuntime.state.collectAsState()
-    var selectedFormatId by rememberSaveable { mutableStateOf("litertlm") }
+    var selectedFormatId by rememberSaveable { mutableStateOf(if (modelState.modelName?.endsWith(".gguf", ignoreCase = true) == true) "gguf" else "litertlm") }
     val selectedFormat = if (selectedFormatId == "gguf") {
         app.socialos.intelligence.LocalModelFormat.GGUF
     } else {
@@ -1534,6 +1534,11 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
     }
     LaunchedEffect(selectedFormatId) {
         storedModel = LocalModelStore.importedModel(context, selectedFormat)
+    }
+    LaunchedEffect(modelState.ready, modelState.modelName) {
+        if (modelState.ready) {
+            selectedFormatId = if (modelState.modelName?.endsWith(".gguf", ignoreCase = true) == true) "gguf" else "litertlm"
+        }
     }
     var status by remember {
         mutableStateOf(if (storedModel != null) "A local model is stored on this device." else "Choose an engine and import a compatible model.")
