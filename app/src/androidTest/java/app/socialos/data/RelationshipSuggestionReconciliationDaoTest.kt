@@ -131,6 +131,51 @@ class RelationshipSuggestionReconciliationDaoTest {
             assertEquals(2, DatabaseAccess.scope.withAccess {
                 archive.relationshipSuggestionEvidence(suggestionId).size
             })
+
+            val thirdId = DatabaseAccess.scope.withAccess {
+                messages.insert(
+                    SocialMessage(platform = "WhatsApp", sender = "Taylor", body = "Alex and I also worked on a separate task.", receivedAt = 25L, conversationKey = "chat-c")
+                )
+            }
+            assertTrue(thirdId > 0L)
+            val secondSuggestionId = "second-pair-suggestion"
+            val secondEvidence = listOf(
+                RelationshipSuggestionEvidence(secondSuggestionId, firstId, "chat-a", "person-a", "Alex", 10L),
+                RelationshipSuggestionEvidence(secondSuggestionId, thirdId, "chat-c", "person-c", "Taylor", 25L)
+            )
+            assertTrue(DatabaseAccess.scope.withAccess {
+                archive.savePendingRelationshipSuggestion(
+                    RelationshipSuggestion(
+                        suggestionId = secondSuggestionId,
+                        personAId = "person-a",
+                        personBId = "person-c",
+                        relationshipLabel = "Task collaborators",
+                        rationale = "SUPPORT: shared task; ALTERNATIVE: temporary coordination; UNCERTAINTY: wider relationship unknown.",
+                        status = "pending",
+                        createdAt = 70L,
+                        reviewedAt = null
+                    ),
+                    secondEvidence
+                )
+            })
+            val deferred = DatabaseAccess.scope.withAccess {
+                archive.deferRelationshipSuggestionReconciliation(suggestionId, 100L, mappingSnapshot)
+            }
+            assertTrue(deferred)
+            val queueAfterDeferral = DatabaseAccess.scope.withAccess {
+                archive.relationshipSuggestionsForReconciliation(8)
+            }
+            assertEquals(secondSuggestionId, queueAfterDeferral.first().suggestionId)
+            assertEquals(101L, DatabaseAccess.scope.withAccess {
+                archive.relationshipSuggestion(suggestionId)?.createdAt
+            })
+            val rejectedStaleSnapshot = DatabaseAccess.scope.withAccess {
+                archive.deferRelationshipSuggestionReconciliation(suggestionId, 200L, emptyList())
+            }
+            assertFalse(rejectedStaleSnapshot)
+            assertEquals(101L, DatabaseAccess.scope.withAccess {
+                archive.relationshipSuggestion(suggestionId)?.createdAt
+            })
         } finally {
             if (openedDatabase != null) {
                 DatabaseAccess.scope.withMaintenance { LocalDatabase.closeForMaintenance() }
