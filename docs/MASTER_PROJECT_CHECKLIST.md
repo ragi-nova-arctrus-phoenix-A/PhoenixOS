@@ -823,6 +823,6 @@ The four requested implementation areas have been consolidated on the active PR 
 
 ## People-card relationship suggestion visibility — cycle 16
 
-- [~] Show a compact “Possible connections” section on the relevant People card using pending suggestions from the shared local review queue. Show the other person's name, proposed label, rationale and evidence count; label every row NOT CONFIRMED and explain that only user-approved links appear on the map.
+- [~] Show a compact “Possible connections” section on the relevant People card using a person-filtered DAO query against the shared local review queue, so unrelated recent suggestions cannot crowd out this person's suggestions. Show the other person's name, proposed label, rationale and evidence count; label every row NOT CONFIRMED and explain that only user-approved links appear on the map.
 - [~] Keep confirmation and dismissal in the Relationship Map review surface; People-card action navigates to the map focused on the viewed person. This avoids divergent review state and duplicate write paths.
 - [~] Add helper tests ensuring only suggestions involving the viewed person appear and blank/unrelated IDs return no rows. Tests are written but not run; Room/Compose compile and device layout verification remain pending.
