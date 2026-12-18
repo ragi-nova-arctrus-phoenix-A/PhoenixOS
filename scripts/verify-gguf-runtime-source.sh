@@ -38,7 +38,7 @@ sensitive_log_values = (
     "new_token_chars",
     "formatted_prompt",
 )
-log_calls = re.findall(r"\\bLOG[ivdwe]\\s*\\((.*?)\\);", cpp, flags=re.DOTALL)
+log_calls = re.findall(r"\bLOG[ivdwe]\s*\((.*?)\);", cpp, flags=re.DOTALL)
 for call in log_calls:
     for value in sensitive_log_values:
         if value in call:
@@ -56,7 +56,7 @@ for flag in required_flags:
     if flag not in cmake:
         raise SystemExit(f"Required local-only/native build setting is missing: {flag}")
 
-if re.search(r"android\.permission\\.INTERNET", manifest):
+if "android.permission.INTERNET" in manifest:
     raise SystemExit("AndroidManifest.xml requests INTERNET permission.")
 if not license_path.is_file() or not vendor_path.is_file():
     raise SystemExit("Required llama.cpp license notices are missing from app assets.")
