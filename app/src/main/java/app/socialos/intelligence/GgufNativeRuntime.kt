@@ -78,6 +78,17 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
         )
     }
 
+    private fun evaluateInferenceMemory(): ModelMemoryDecision {
+        val activityManager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val memoryInfo = ActivityManager.MemoryInfo()
+        activityManager.getMemoryInfo(memoryInfo)
+        return GgufInferenceMemoryPolicy.evaluate(
+            availableBytes = memoryInfo.availMem,
+            lowMemory = memoryInfo.lowMemory,
+            totalMemoryBytes = memoryInfo.totalMem
+        )
+    }
+
     override suspend fun load(modelFile: File) = withContext(dispatcher) {
         mutex.withLock {
             check(!closed.get()) { "The GGUF runtime is closed." }
@@ -189,7 +200,7 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
                         return@withLock
                     }
 
-                    val memoryDecision = evaluateCurrentMemory(modelFile)
+                    val memoryDecision = evaluateInferenceMemory()
                     if (!memoryDecision.accepted) {
                         mutableState.value = mutableState.value.withInferenceBlocked(
                             "GGUF inference paused to protect device memory. ${memoryDecision.explanation}"
