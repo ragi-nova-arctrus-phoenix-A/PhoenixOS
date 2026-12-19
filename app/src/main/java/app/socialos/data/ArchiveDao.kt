@@ -557,6 +557,34 @@ interface ArchiveDao {
  suspend fun completePersonInsightAnalysisWork(contactId:String,lastMessageId:Long,analyzedAt:Long):Int
  @Query("UPDATE person_insight_analysis_work SET attemptCount=attemptCount+1,lastAttemptAt=:attemptedAt WHERE contactId=:contactId")
  suspend fun recordPersonInsightAnalysisFailure(contactId:String,attemptedAt:Long):Int
+ @Insert(onConflict=OnConflictStrategy.IGNORE)
+ suspend fun insertPersonModelInsightWork(work:PersonModelInsightWork):Long
+ @Query("UPDATE person_model_insight_work SET enqueuedAt=:enqueuedAt WHERE contactId=:contactId")
+ suspend fun refreshPersonModelInsightEnqueueTime(contactId:String,enqueuedAt:Long):Int
+ @Query("UPDATE person_model_insight_work SET lastAnalyzedMessageId=0,attemptCount=0,lastAttemptAt=0,enqueuedAt=:enqueuedAt WHERE contactId=:contactId")
+ suspend fun invalidatePersonModelInsightCursor(contactId:String,enqueuedAt:Long):Int
+ @Query("""SELECT * FROM person_model_insight_work
+  WHERE lastAnalyzedMessageId < (
+   SELECT COALESCE(MAX(m.id),0) FROM social_messages m
+   INNER JOIN participant_contact_links l ON l.conversationKey=m.conversationKey AND l.senderLabel=m.sender
+   LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel
+   WHERE l.contactId=person_model_insight_work.contactId AND COALESCE(a.isSelf,0)=0 AND m.isOutgoing=0
+  ) ORDER BY enqueuedAt,contactId LIMIT :limit""")
+ suspend fun pendingPersonModelInsightWork(limit:Int):List<PersonModelInsightWork>
+ @Query("""SELECT ci.contactId FROM contact_identities ci
+  INNER JOIN participant_contact_links l ON l.contactId=ci.contactId
+  INNER JOIN social_messages m ON m.conversationKey=l.conversationKey AND m.sender=l.senderLabel
+  LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel
+  LEFT JOIN person_model_insight_work w ON w.contactId=ci.contactId
+  WHERE COALESCE(a.isSelf,0)=0 AND m.isOutgoing=0
+  GROUP BY ci.contactId
+  HAVING COALESCE(w.lastAnalyzedMessageId,0)<MAX(m.id)
+  ORDER BY MAX(m.receivedAt) DESC LIMIT :limit""")
+ suspend fun contactsNeedingPersonModelInsightAnalysis(limit:Int):List<String>
+ @Query("UPDATE person_model_insight_work SET lastAnalyzedMessageId=:lastMessageId,attemptCount=0,lastAttemptAt=:analyzedAt WHERE contactId=:contactId")
+ suspend fun completePersonModelInsightWork(contactId:String,lastMessageId:Long,analyzedAt:Long):Int
+ @Query("UPDATE person_model_insight_work SET attemptCount=attemptCount+1,lastAttemptAt=:attemptedAt WHERE contactId=:contactId")
+ suspend fun recordPersonModelInsightFailure(contactId:String,attemptedAt:Long):Int
  @Query("SELECT * FROM conversation_memory_work ORDER BY enqueuedAt,conversationKey LIMIT :limit")
  suspend fun pendingConversationMemoryWork(limit:Int):List<ConversationMemoryWork>
  @Query("DELETE FROM conversation_memory_work WHERE conversationKey=:conversationKey")
