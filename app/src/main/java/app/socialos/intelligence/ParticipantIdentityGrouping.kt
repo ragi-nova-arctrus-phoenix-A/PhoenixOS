@@ -49,6 +49,7 @@ internal fun suggestParticipantIdentityGroups(
                 normalized.split(' ').count { it.isNotBlank() } >= 2 &&
                 rows.map { it.conversationKey }.distinct().size >= 2
         }
+        .filter { (normalized, _) -> contactByName[normalized].orEmpty().size <= 1 }
         .map { (normalized, rows) ->
             val matchingContacts = contactByName[normalized].orEmpty()
             ParticipantIdentityGroupSuggestion(
