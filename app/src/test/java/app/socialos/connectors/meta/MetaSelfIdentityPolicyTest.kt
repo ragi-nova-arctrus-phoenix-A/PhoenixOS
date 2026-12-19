@@ -70,6 +70,16 @@ class MetaSelfIdentityPolicyTest {
         )
     }
 
+    @Test fun suppressesAmbiguousPreviouslyConfirmedAliasMatches() {
+        assertTrue(
+            MetaSelfIdentityPolicy.resolveSelfLabels(
+                participantLabels = listOf("Alice", "ＡＬＩＣＥ", "Bob"),
+                previouslyConfirmedSelfLabels = listOf("Alice"),
+                selectedSelfSender = ""
+            ).isEmpty()
+        )
+    }
+
     @Test fun doesNotUseSavedIdentityWhenNormalizedParticipantMatchIsAmbiguous() {
         assertTrue(
             MetaSelfIdentityPolicy.resolveSelfLabels(
