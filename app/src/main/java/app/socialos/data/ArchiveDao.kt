@@ -591,6 +591,10 @@ interface ArchiveDao {
  suspend fun completePersonModelInsightWork(contactId:String,lastMessageId:Long,analyzedAt:Long):Int
  @Query("UPDATE person_model_insight_work SET attemptCount=attemptCount+1,lastAttemptAt=:attemptedAt WHERE contactId=:contactId")
  suspend fun recordPersonModelInsightFailure(contactId:String,attemptedAt:Long):Int
+ @Query("DELETE FROM person_model_insight_work WHERE contactId=:contactId")
+ suspend fun deletePersonModelInsightWork(contactId:String):Int
+ @Query("DELETE FROM person_insight_analysis_work WHERE contactId=:contactId")
+ suspend fun deletePersonInsightAnalysisWork(contactId:String):Int
  @Query("SELECT * FROM conversation_memory_work ORDER BY enqueuedAt,conversationKey LIMIT :limit")
  suspend fun pendingConversationMemoryWork(limit:Int):List<ConversationMemoryWork>
  @Query("DELETE FROM conversation_memory_work WHERE conversationKey=:conversationKey")
