@@ -575,8 +575,10 @@ interface ArchiveDao {
    INNER JOIN participant_contact_links l ON l.conversationKey=m.conversationKey AND l.senderLabel=m.sender
    LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel
    WHERE l.contactId=person_model_insight_work.contactId AND COALESCE(a.isSelf,0)=0 AND m.isOutgoing=0
-  ) ORDER BY enqueuedAt,contactId LIMIT :limit""")
- suspend fun pendingPersonModelInsightWork(limit:Int):List<PersonModelInsightWork>
+  )
+  AND (attemptCount=0 OR lastAttemptAt <= :now - CASE WHEN attemptCount>=8 THEN 21600000 ELSE (60000 * (1 << attemptCount)) END)
+  ORDER BY enqueuedAt,contactId LIMIT :limit""")
+ suspend fun pendingPersonModelInsightWork(limit:Int,now:Long):List<PersonModelInsightWork>
  @Query("""SELECT ci.contactId FROM contact_identities ci
   INNER JOIN participant_contact_links l ON l.contactId=ci.contactId
   INNER JOIN social_messages m ON m.conversationKey=l.conversationKey AND m.sender=l.senderLabel
@@ -589,7 +591,7 @@ interface ArchiveDao {
  suspend fun contactsNeedingPersonModelInsightAnalysis(limit:Int):List<String>
  @Query("UPDATE person_model_insight_work SET lastAnalyzedMessageId=:lastMessageId,attemptCount=0,lastAttemptAt=:analyzedAt WHERE contactId=:contactId")
  suspend fun completePersonModelInsightWork(contactId:String,lastMessageId:Long,analyzedAt:Long):Int
- @Query("UPDATE person_model_insight_work SET attemptCount=attemptCount+1,lastAttemptAt=:attemptedAt WHERE contactId=:contactId")
+ @Query("UPDATE person_model_insight_work SET attemptCount=attemptCount+1,lastAttemptAt=:attemptedAt,enqueuedAt=:attemptedAt WHERE contactId=:contactId")
  suspend fun recordPersonModelInsightFailure(contactId:String,attemptedAt:Long):Int
  @Query("DELETE FROM person_model_insight_work WHERE contactId=:contactId")
  suspend fun deletePersonModelInsightWork(contactId:String):Int
