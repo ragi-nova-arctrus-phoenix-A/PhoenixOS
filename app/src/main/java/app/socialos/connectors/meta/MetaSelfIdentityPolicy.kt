@@ -28,7 +28,7 @@ internal object MetaSelfIdentityPolicy {
         val exactMatches = participantLabels
             .filter { normalize(it).isNotBlank() && normalize(it) == savedKey }
             .distinct()
-        return exactMatches.singleOrNull()?.let(::setOf) ?: emptySet()
+        return exactMatches.singleOrNull()?.let { setOf(it) } ?: emptySet()
     }
 
     private fun normalize(value: String): String =
