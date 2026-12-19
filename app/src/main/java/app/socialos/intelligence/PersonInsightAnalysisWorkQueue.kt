@@ -169,6 +169,7 @@ object PersonInsightAnalysisWorkQueue {
             )
             dao.invalidatePersonInsightAnalysisCursor(contactId, now)
         }
+        PersonModelInsightAnalysisQueue.enqueueContacts(appContext, listOf(contactId))
         drain(appContext)
     }
 
@@ -199,6 +200,7 @@ object PersonInsightAnalysisWorkQueue {
                 dao.refreshPersonInsightAnalysisEnqueueTime(contactId, now)
             }
         }
+        PersonModelInsightAnalysisQueue.enqueueContacts(context.applicationContext, contactIds)
     }
 
     /** Process one durable item; failures remain queued for a later retry. */
