@@ -42,18 +42,23 @@ interface ArchiveDao {
  @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun confirmParticipantContactLink(link:ParticipantContactLink)
  /** Confirms a reviewed group of sender aliases atomically, so a partial group is never left behind. */
  @Transaction
- suspend fun confirmParticipantContactLinks(links:List<ParticipantContactLink>) {
-    if (links.isEmpty()) return
-    require(links.all { it.conversationKey.isNotBlank() && it.senderLabel.isNotBlank() && it.contactId.isNotBlank() })
-    links.distinctBy { it.conversationKey to it.senderLabel }.forEach { confirmParticipantContactLink(it) }
+ suspend fun confirmParticipantContactLinks(links:List<ParticipantContactLink>):Boolean {
+    if (links.isEmpty() || links.any { it.conversationKey.isBlank() || it.senderLabel.isBlank() || it.contactId.isBlank() }) return false
+    val uniqueLinks = links.distinctBy { it.conversationKey to it.senderLabel }
+    // A stale suggestion must never overwrite a link confirmed elsewhere after it was displayed.
+    if (uniqueLinks.any { contactLinkForParticipant(it.conversationKey, it.senderLabel) != null }) return false
+    uniqueLinks.forEach { confirmParticipantContactLink(it) }
+    return true
  }
  /** Creates one canonical person and links the reviewed aliases in the same transaction. */
  @Transaction
  suspend fun createContactAndLinkParticipants(contact:ContactIdentity,links:List<ParticipantContactLink>):Boolean {
     if (contact.contactId.isBlank() || contact.displayName.isBlank() || links.isEmpty()) return false
     if (links.any { it.contactId != contact.contactId || it.conversationKey.isBlank() || it.senderLabel.isBlank() }) return false
+    val uniqueLinks = links.distinctBy { it.conversationKey to it.senderLabel }
+    if (uniqueLinks.any { contactLinkForParticipant(it.conversationKey, it.senderLabel) != null }) return false
     if (createContact(contact) == -1L) return false
-    confirmParticipantContactLinks(links)
+    check(confirmParticipantContactLinks(uniqueLinks)) { "Participant links changed while the identity group was being saved." }
     return true
  }
  @Query("""SELECT l.conversationKey AS conversationKey,c.displayLabel AS conversationLabel,l.senderLabel AS senderLabel,l.contactId AS contactId,p.displayName AS contactName,l.linkedAt AS linkedAt FROM participant_contact_links l INNER JOIN conversations c ON c.conversationKey=l.conversationKey INNER JOIN contact_identities p ON p.contactId=l.contactId LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE COALESCE(a.isSelf,0)=0 ORDER BY p.displayName COLLATE NOCASE,c.displayLabel COLLATE NOCASE""")
