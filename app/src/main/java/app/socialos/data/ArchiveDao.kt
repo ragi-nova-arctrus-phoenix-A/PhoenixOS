@@ -128,6 +128,14 @@ interface ArchiveDao {
     if (evidence.isEmpty() || evidence.any { it.insightId != insight.insightId || it.messageId <= 0L || it.conversationKey.isBlank() }) return false
     val existing = personInsight(insight.insightId)
     if (existing != null) {
+        if (existing.status == "evidence_unavailable" && existing.origin != "user_confirmed") {
+            // A previously unsupported machine observation may become valid again only
+            // when fresh, currently linked source evidence is available.
+            savePersonInsight(insight.copy(createdAt = existing.createdAt))
+            deleteEvidenceForInsight(insight.insightId)
+            evidence.distinctBy { it.messageId }.takeLast(50).forEach { addPersonInsightEvidence(it) }
+            return true
+        }
         if (existing.status != "active") return false
         if (existing.origin == "user_confirmed" || existing.statement != insight.statement) {
             // New evidence or changed machine observations become review proposals.
