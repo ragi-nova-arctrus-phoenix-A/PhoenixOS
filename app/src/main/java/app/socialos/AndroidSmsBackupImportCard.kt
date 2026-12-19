@@ -86,10 +86,12 @@ internal fun AndroidSmsBackupImportCard() {
                     name to AndroidSmsBackupParser.parse(xml)
                 }
                 val saved = saveAndroidSmsBackup(context, parsedData.first, parsedData.second)
-                saved.conversationKeys.forEach { conversationKey ->
+                if (saved.conversationKeys.isNotEmpty()) {
                     scope.launch(Dispatchers.IO) {
-                        runCatchingCancellable {
-                            ConversationMemoryIndexer.indexConversation(context.applicationContext, conversationKey)
+                        saved.conversationKeys.forEach { conversationKey ->
+                            runCatchingCancellable {
+                                ConversationMemoryIndexer.indexConversation(context.applicationContext, conversationKey)
+                            }
                         }
                     }
                 }
