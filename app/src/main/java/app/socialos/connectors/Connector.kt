@@ -39,14 +39,14 @@ object ConnectorRegistry {
             PlatformId.TELEGRAM,
             "Telegram",
             ConnectorCapabilities(
-                readHistory = true,
+                readHistory = false,
                 receiveLiveUpdates = false,
                 sendMessages = false,
                 supportsAttachments = false,
-                accessMode = "User-selected Telegram Desktop JSON export (full result.json or individual chat)",
-                limitations = "Imports text messages from user-selected exports only. Media and service events are skipped; no account connection, live sync, or sending. Contacts-only JSON remains supported separately."
+                accessMode = "User-selected Telegram Desktop contacts-only JSON export",
+                limitations = "Contact names and phone numbers only; chat-bearing exports are rejected. Message import remains unavailable pending written clarification or permission. No account connection, live sync, AI analysis, indexing or sending."
             ),
-            ImplementationStatus.PARTIAL
+            ImplementationStatus.PLANNED
         ),
         ConnectorDescriptor(
             PlatformId.WHATSAPP,
