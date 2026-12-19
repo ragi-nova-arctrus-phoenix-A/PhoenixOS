@@ -46,6 +46,7 @@ internal fun suggestParticipantIdentityGroups(
     val nameGroups = unlinked.asSequence()
         .groupBy { normalizeParticipantIdentityLabel(it.senderLabel) }
         .asSequence()
+        .filter { (_, rows) -> normalizeEmailIdentity(rows.first().senderLabel) == null }
         .filter { (normalized, rows) ->
             normalized.length >= 5 &&
                 normalized !in excluded &&
@@ -78,6 +79,7 @@ internal fun suggestParticipantIdentityGroups(
         .toSet()
     val phoneGroups = unlinked.asSequence()
         .filter { (it.conversationKey to it.senderLabel) !in nameGroupedRows }
+        .filter { normalizeEmailIdentity(it.senderLabel) == null }
         .mapNotNull { candidate ->
             normalizePhoneIdentity(candidate.senderLabel)?.let { it to candidate }
         }
