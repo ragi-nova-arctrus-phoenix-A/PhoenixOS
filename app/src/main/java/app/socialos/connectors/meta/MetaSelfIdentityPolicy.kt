@@ -15,7 +15,7 @@ internal object MetaSelfIdentityPolicy {
             previouslyConfirmedSelfLabels.forEach { add(normalize(it)) }
             if (selectedSelfSender.isNotBlank()) {
                 add(normalize(selectedSelfSender))
-            } else if (savedIdentityName.isNotBlank()) {
+            } else if (isEmpty() && savedIdentityName.isNotBlank()) {
                 add(normalize(savedIdentityName))
             }
         }.filter(String::isNotBlank).toSet()
