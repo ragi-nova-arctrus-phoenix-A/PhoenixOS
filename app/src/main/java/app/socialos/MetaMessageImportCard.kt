@@ -188,7 +188,7 @@ internal fun MetaMessageImportCard() {
                 onValueChange = { selfSender = it },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Your sender name (optional)") },
-                supportingText = { Text("Used only to mark your own exported messages as outgoing.") },
+                supportingText = { Text("Used only to mark your own messages as outgoing. If blank, PhoenixOS matches your saved identity only when the exported sender label is an exact normalized name match.") },
                 singleLine = true
             )
             Button(
@@ -255,7 +255,8 @@ private suspend fun saveMetaMessageExport(
             val effectiveSelfLabels = MetaSelfIdentityPolicy.resolveSelfLabels(
                 participantLabels = parsed.participants,
                 previouslyConfirmedSelfLabels = previouslyConfirmedSelfLabels,
-                selectedSelfSender = selfSender
+                selectedSelfSender = selfSender,
+                savedIdentityName = archive.identity()?.preferredName.orEmpty()
             )
             val insertedImport = archive.insertImport(
                 SourceImport(
