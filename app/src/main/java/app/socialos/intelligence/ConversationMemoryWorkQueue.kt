@@ -16,8 +16,8 @@ import kotlinx.coroutines.sync.withLock
  * Failed or interrupted work remains queued for a later startup/import retry.
  */
 object ConversationMemoryWorkQueue {
-    private const val MAX_ITEMS_PER_DRAIN = 32
-    private const val MAX_STARTUP_RECONCILE = 8
+    private const val MAX_ITEMS_PER_DRAIN = 2
+    private const val MAX_STARTUP_RECONCILE = 2
     private val drainMutex = Mutex()
 
     /**

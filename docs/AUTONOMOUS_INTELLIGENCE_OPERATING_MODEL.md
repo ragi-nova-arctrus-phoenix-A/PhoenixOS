@@ -47,7 +47,7 @@ The target pipeline is resumable and incremental:
 6. **Reconcile:** compare new observations with existing memory, corrections and prior evidence. Add new observations, refresh evidence, and create review items for meaningful changes.
 7. **Publish:** update People cards, conversation summaries, relevant topic groups and relationship suggestions.
 8. **Retrieve:** make the latest evidence-backed context available to Local AI through bounded query-time retrieval.
-9. **Maintain:** retry interrupted work, clean stale temporary data and avoid duplicate observations. Conversation lexical indexing now uses a durable Room work queue: importers enqueue before draining, app startup resumes pending rows, each conversation uses its existing persisted message cursors, success removes the queue row, and failure increments an attempt counter while retaining the row for a later retry.
+9. **Maintain:** retry interrupted work, clean stale temporary data and avoid duplicate observations. Conversation lexical indexing now uses a durable Room work queue: importers enqueue before draining, app startup resumes pending rows with a two-conversation reconciliation cap, each conversation uses its existing persisted message cursors, success removes the queue row, and failure increments an attempt counter while retaining the row for a later retry.
 
 The pipeline must be safe to run repeatedly. Re-importing the same export must not duplicate a person, conversation, memory or evidence row.
 
