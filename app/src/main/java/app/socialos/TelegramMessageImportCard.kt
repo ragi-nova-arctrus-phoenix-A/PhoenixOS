@@ -145,7 +145,7 @@ private suspend fun saveTelegramMessageExport(
     context: Context,
     sourceName: String,
     rawJson: String,
-    chats: List<TelegramMessageExportChat>
+    chats: List<TelegramExportChat>
 ): TelegramMessageSaveResult {
     return DatabaseAccess.scope.withAccess {
         val db = LocalDatabase.get(context)
