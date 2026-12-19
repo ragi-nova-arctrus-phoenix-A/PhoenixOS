@@ -271,9 +271,12 @@ fun ConversationArchiveCard() {
                 selected?.let { conversation ->
                 androidx.compose.material3.HorizontalDivider()
                 Text(conversation.displayLabel, style = MaterialTheme.typography.titleSmall)
-                Card(Modifier.fillMaxWidth()) {
+                AuroraGlassSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(12.dp)
+                ) {
                     Column(
-                        Modifier.padding(12.dp),
+                        Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text("Import sources", style = MaterialTheme.typography.labelLarge)
@@ -327,18 +330,32 @@ fun ConversationArchiveCard() {
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         messages.forEach { message ->
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    if (message.isOutgoing) "You" else message.sender,
-                                    style = MaterialTheme.typography.labelMedium
-                                )
-                                Text(message.body, style = MaterialTheme.typography.bodyMedium)
-                                Text(
-                                    DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
-                                        .format(Date(message.receivedAt)),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = MaterialTheme.shapes.medium,
+                                color = if (message.isOutgoing) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.38f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.52f)
+                                }
+                            ) {
+                                Column(
+                                    Modifier.fillMaxWidth().padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Text(
+                                        if (message.isOutgoing) "You" else message.sender,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(message.body, style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                                            .format(Date(message.receivedAt)),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }
