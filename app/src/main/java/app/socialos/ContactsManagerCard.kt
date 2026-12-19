@@ -36,6 +36,7 @@ import app.socialos.data.PersonInsightReviewPolicy
 import app.socialos.data.SocialMessage
 import app.socialos.data.InsightHistoryMessagePreview
 import app.socialos.intelligence.LocalPersonInsightAnalyzer
+import app.socialos.intelligence.PersonInsightAnalysisWorkQueue
 import app.socialos.intelligence.personMemorySampleIndices
 import app.socialos.intelligence.suggestParticipantIdentityGroups
 import app.socialos.intelligence.LocalModelPromptBuilder
@@ -900,6 +901,11 @@ internal fun ContactsManagerCard(
                                                         "Grouped ${suggestion.conversationCount} conversations under ${suggestion.senderLabel}."
                                                     } else {
                                                         "That identity group could not be saved; no partial group was applied."
+                                                    }
+                                                    if (saved) {
+                                                        PersonInsightAnalysisWorkQueue.enqueueContactAndDrain(
+                                                            context.applicationContext, targetId
+                                                        )
                                                     }
                                                     refresh()
                                                 }.onFailure {
