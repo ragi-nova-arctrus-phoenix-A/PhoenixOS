@@ -973,7 +973,14 @@ internal fun ContactsManagerCard(
                         TextButton(onClick = { linking = candidate }) { Text(if (candidate.linkedContactId == null) "Link" else "Change") }
                         if (candidate.linkedContactId != null) TextButton(onClick = {
                             scope.launch {
-                                DatabaseAccess.scope.withAccess { LocalDatabase.get(context).archiveDao().unlinkParticipant(candidate.conversationKey, candidate.senderLabel) }
+                                val affectedContactId = DatabaseAccess.scope.withAccess {
+                                    LocalDatabase.get(context).archiveDao().unlinkParticipantAndRefresh(
+                                        candidate.conversationKey, candidate.senderLabel, System.currentTimeMillis()
+                                    )
+                                }
+                                affectedContactId?.let {
+                                    PersonInsightAnalysisWorkQueue.drain(context.applicationContext)
+                                }
                                 refresh()
                             }
                         }) { Text("Unlink") }
@@ -1082,10 +1089,14 @@ internal fun ContactsManagerCard(
                                 }
                                 TextButton(onClick = {
                                     scope.launch {
-                                        DatabaseAccess.scope.withAccess {
-                                            LocalDatabase.get(context).archiveDao().confirmParticipantContactLink(
-                                                ParticipantContactLink(match.conversationKey, match.senderLabel, person.contactId, System.currentTimeMillis())
+                                        val previousContactId = DatabaseAccess.scope.withAccess {
+                                            LocalDatabase.get(context).archiveDao().changeParticipantContactLinkAndRefresh(
+                                                ParticipantContactLink(match.conversationKey, match.senderLabel, person.contactId, System.currentTimeMillis()),
+                                                System.currentTimeMillis()
                                             )
+                                        }
+                                        previousContactId?.takeIf { it != person.contactId }?.let {
+                                            PersonInsightAnalysisWorkQueue.drain(context.applicationContext)
                                         }
                                         PersonInsightAnalysisWorkQueue.enqueueContactAndDrain(
                                             context.applicationContext, person.contactId
@@ -2006,8 +2017,14 @@ internal fun ContactsManagerCard(
                     contacts.forEach { person ->
                         TextButton(onClick = {
                             scope.launch {
-                                DatabaseAccess.scope.withAccess {
-                                    LocalDatabase.get(context).archiveDao().confirmParticipantContactLink(ParticipantContactLink(candidate.conversationKey, candidate.senderLabel, person.contactId, System.currentTimeMillis()))
+                                val previousContactId = DatabaseAccess.scope.withAccess {
+                                    LocalDatabase.get(context).archiveDao().changeParticipantContactLinkAndRefresh(
+                                        ParticipantContactLink(candidate.conversationKey, candidate.senderLabel, person.contactId, System.currentTimeMillis()),
+                                        System.currentTimeMillis()
+                                    )
+                                }
+                                previousContactId?.takeIf { it != person.contactId }?.let {
+                                    PersonInsightAnalysisWorkQueue.drain(context.applicationContext)
                                 }
                                 PersonInsightAnalysisWorkQueue.enqueueContactAndDrain(
                                     context.applicationContext, person.contactId
