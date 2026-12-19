@@ -23,11 +23,11 @@ The source still contained a complete reply-drafting pipeline, but the Local AI 
 
 - `LocalModelPromptBuilder.buildReplyPrompt` — grounded three-style model prompt.
 - `LocalReplyParser.parse` — strict NATURAL / FRIENDLY / THOUGHTFUL output validation.
-- `OfflineReplyDraftEngine.create` — explicitly labelled non-model fallback.
+- `OfflineReplyDraftEngine.create` — legacy rules-based fallback retained in source and tests, but deliberately disabled and not invoked by the app UI.
 - `ReplyDraftCopyFormatter.format` — clipboard formatting.
 - Existing parser and offline-engine unit tests.
 
-Cycle 20 reconnects these existing functions through `ReplySuggestionsCard` in the Local AI screen. It uses the prepared local context, selected output language, analysed media notes, People memories and approved writing-style profile. The UI clearly distinguishes local-model suggestions from quick offline templates. Copy is user initiated; there is no send action or external account access.
+Cycle 20 reconnects the model-backed functions through `ReplySuggestionsCard` in the Local AI screen. It uses the prepared local context, selected output language, analysed media notes, People memories and approved writing-style profile. The card remains visible in the APK, but its action is disabled until a compatible local model is loaded. No quick offline templates are generated or offered. `OfflineReplyDraftEngine` remains in the source tree for possible future reconsideration, not as an active fallback. Copy is user initiated; there is no send action or external account access.
 
 The now-unused reply-draft state left in `LocalAiHomeScreen` was removed after reconnecting the component.
 
