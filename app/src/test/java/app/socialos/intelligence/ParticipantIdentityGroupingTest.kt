@@ -93,6 +93,18 @@ class ParticipantIdentityGroupingTest {
     }
 
     @Test
+    fun exactPhoneMatchRanksAboveExactSavedNameMatch() {
+        val saved = ContactIdentity("person-1", "Aarav Mehta", 1L, 1L, phoneNumbers = "9876543210")
+        val groups = suggestParticipantIdentityGroups(
+            listOf(candidate("wa-1"), candidate("tg-2"), candidate("sms-3", "9876543210")),
+            listOf(saved)
+        )
+        assertEquals("phone:9876543210", groups.first().normalizedLabel)
+        assertTrue(groups.first().rankingScore > groups.last().rankingScore)
+        assertEquals("Strong · exact phone/email match", groups.first().evidenceStrength)
+        assertEquals("Corroborated · exact saved name", groups.last().evidenceStrength)
+    }
+    @Test
     fun groupsExactFullNamesAcrossDifferentConversations() {
         val groups = suggestParticipantIdentityGroups(
             listOf(candidate("wa-1"), candidate("telegram-2")),
@@ -103,6 +115,7 @@ class ParticipantIdentityGroupingTest {
         assertEquals("Aarav Mehta", groups.single().senderLabel)
         assertEquals(2, groups.single().conversationCount)
         assertEquals(24, groups.single().messageCount)
+        assertEquals("Corroborated · repeated sender label", groups.single().evidenceStrength)
         assertNull(groups.single().matchingContactId)
     }
 

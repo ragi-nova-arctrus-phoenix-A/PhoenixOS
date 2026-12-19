@@ -137,3 +137,10 @@ No conversation data leaves the device. No automatic message sending, model down
 - If an exact identifier is already consistently linked to one person, remaining unlinked occurrences can be suggested for that same person.
 - A unique address-book owner that conflicts with an existing confirmed link also suppresses the suggestion. This avoids silently splitting or redirecting a confirmed identity.
 - This is a conservative deterministic guardrail; it does not inspect message content or make an AI identity decision.
+
+
+## Identity evidence label precision
+
+- Evidence labels now distinguish exact phone/email matches, exact saved-name matches, consistent previously confirmed links, and repeated sender-name-only evidence.
+- Exact phone/email matches rank above exact saved-name matches; consistent confirmed links remain strong evidence. Conversation repetition and message volume are secondary deterministic tie-breakers.
+- The displayed label describes the evidence source, not a probability. The same ordering is applied by the grouping helper and People UI.

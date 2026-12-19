@@ -22,18 +22,31 @@ internal data class ParticipantIdentityGroupSuggestion(
     val messageCount: Int
         get() = candidates.sumOf { it.messageCount }
 
-    /** Evidence ordering only; this is deliberately not an identity probability. */
+    /** Evidence labels describe the source, not a probability of identity. */
     val evidenceStrength: String
         get() = when {
-            matchingContactId != null -> "Strong · exact saved identifier"
+            matchReason.startsWith("Exact phone-number") || matchReason.startsWith("Exact email-address") ->
+                "Strong · exact phone/email match"
+            matchReason.startsWith("Consistent with") ->
+                "Strong · consistent confirmed link"
+            matchReason.startsWith("Exact normalised full-name") ->
+                "Corroborated · exact saved name"
             conversationCount >= 4 -> "Strong · repeated across conversations"
             conversationCount >= 2 -> "Corroborated · repeated sender label"
             else -> "Limited · single conversation"
         }
 
+    /** Deterministic ordering only; never shown as a confidence percentage. */
     val rankingScore: Int
-        get() = (if (matchingContactId != null) 100 else 0) +
-            (conversationCount * 10) + (messageCount.coerceAtMost(100) / 20)
+        get() {
+            val sourceWeight = when {
+                matchReason.startsWith("Exact phone-number") || matchReason.startsWith("Exact email-address") -> 150
+                matchReason.startsWith("Consistent with") -> 140
+                matchReason.startsWith("Exact normalised full-name") -> 120
+                else -> 0
+            }
+            return sourceWeight + conversationCount * 10 + messageCount.coerceAtMost(100) / 20
+        }
 }
 
 internal fun normalizeParticipantIdentityLabel(value: String): String =
