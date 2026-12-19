@@ -1810,7 +1810,7 @@ private suspend fun saveScreenshotChatImport(
                 messageCount = messages.size
             )
         )
-        if (importRow == -1L) return@withTransaction ImportSaveResult(0, true)
+        if (importRow == -1L) return@withTransaction ImportSaveResult(0, true, conversationKey)
 
         archive.upsertConversation(conversationKey, "Screenshot", conversationTitle, now, now)
         val participantCounts = messages.groupingBy {
@@ -1898,7 +1898,7 @@ private suspend fun saveWhatsAppImport(
                 messageCount = preview.messages.size
             )
         )
-        if (importRow == -1L) return@withTransaction ImportSaveResult(0, true)
+        if (importRow == -1L) return@withTransaction ImportSaveResult(0, true, conversationKey)
 
         archive.upsertConversation(
             conversationKey = conversationKey,
