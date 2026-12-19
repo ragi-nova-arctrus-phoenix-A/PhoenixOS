@@ -8,6 +8,36 @@ Every user-facing PhoenixOS APK handoff must contain **three separate files**:
 
 The APK is not a complete AI handoff without both companion model files. List the exact filename, byte size, SHA-256 digest, model/runtime version and provenance for each companion file in the delivery message. Include the import instructions for the main model and Whisper archive.
 
+## Candidate model artifacts and compatibility
+
+### Main AI — Qwen3-0.6B
+
+- Baseline candidate: `Qwen3-0.6B.litertlm`, dynamic INT8, published at about 586 MB, Apache-2.0.
+- Official model repository: https://huggingface.co/litert-community/Qwen3-0.6B
+- The repository also publishes `Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm` at about 328 MiB. It uses dynamic INT4 weights and GPU composite operations; the model card reports higher CPU peak memory for the newer export than the earlier artifact on its benchmark device. Do not select it as the default merely because the file is smaller.
+- PhoenixOS currently uses LiteRT-LM 0.19.1. Check the exact model revision and runtime requirements before packaging. The Qwen model card's published memory figures are not measurements on the Lava Blaze 5G or POCO C75.
+- Keep the INT8 baseline until both target phones pass repeated cold-load, generation, unload and UI-responsiveness tests. If it fails the POCO memory gate, evaluate the smaller candidate on-device rather than assuming it is safer.
+
+### Whisper — multilingual Tiny int8
+
+Official sherpa-onnx model documentation and release:
+- Model documentation: https://k2-fsa.github.io/sherpa/onnx/spoken-language-identification/pretrained_models.html
+- Release archive: https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models
+- Expected source archive: `sherpa-onnx-whisper-tiny.tar.bz2`.
+
+The published multilingual archive contains the int8 encoder (about 12 MB), int8 decoder (about 86 MB), and tokens file (about 798 KB), alongside other optional files. Build the app-importable ZIP from only the three required files:
+
+```bash
+tar -xjf sherpa-onnx-whisper-tiny.tar.bz2
+cd sherpa-onnx-whisper-tiny
+zip -j ../whisper-tiny-multilingual-int8.zip \
+  tiny-encoder.int8.onnx \
+  tiny-decoder.int8.onnx \
+  tiny-tokens.txt
+```
+
+The resulting ZIP must use the exact filenames above. Confirm the archive structure and hashes before handoff; the app's installer validates file names, sizes and archive paths.
+
 ## Offline and licensing rules
 
 - Do not embed large model weights into the APK.
