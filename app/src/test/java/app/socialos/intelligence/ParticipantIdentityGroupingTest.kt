@@ -147,7 +147,7 @@ class ParticipantIdentityGroupingTest {
         )
         assertEquals(1, groups.size)
         assertEquals("confirmed-person", groups.single().matchingContactId)
-        assertTrue(groups.single().matchReason.contains("already linked") || groups.single().matchReason.contains("already linked"))
+        assertTrue(groups.single().matchReason.contains("already linked"))
     }
     @Test
     fun groupsExactFullNamesAcrossDifferentConversations() {
