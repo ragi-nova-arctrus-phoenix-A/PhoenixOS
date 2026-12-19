@@ -54,7 +54,7 @@ class CommunicationStyleAnalyzerTest {
         )
 
         assertEquals(
-            "Across 40 approved messages, your writing usually keeps messages brief. You asks questions frequently and often includes emoji.",
+            "Across 40 approved messages, your writing usually keeps messages brief. question marks appear frequently, and emoji appear frequently.",
             CommunicationStyleAnalyzer.plainLanguageSummary(profile)
         )
     }
