@@ -6,6 +6,23 @@ import app.socialos.data.SocialMessage
 import java.security.MessageDigest
 import java.util.Locale
 
+/**
+ * Returns bounded, evenly spaced offsets into a newest-first keyset scan.
+ * This lets the small local model see the whole history without retaining every message
+ * or biasing its prompt toward only the newest few hundred rows.
+ */
+internal fun personMemorySampleIndices(totalCount: Int, sampleSize: Int = 24): List<Int> {
+    require(sampleSize > 0)
+    if (totalCount <= 0) return emptyList()
+    if (totalCount <= sampleSize) return (0 until totalCount).toList()
+    if (sampleSize == 1) return listOf(0)
+    val lastIndex = totalCount.toLong() - 1L
+    val denominator = sampleSize.toLong() - 1L
+    return (0 until sampleSize).map { index ->
+        ((index.toLong() * lastIndex) / denominator).toInt()
+    }.distinct()
+}
+
 /** Deterministic local topic observations only; never infers personality, feelings, demographics, or relationships. */
 object LocalPersonInsightAnalyzer {
     // Keep persisted evidence bounded while retaining the newest examples.
