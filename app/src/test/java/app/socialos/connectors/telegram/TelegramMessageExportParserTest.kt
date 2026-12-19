@@ -94,7 +94,7 @@ class TelegramMessageExportParserTest {
     }
 
     @Test fun rejectsChatsWithTooManyDistinctSenders() {
-        val messages = (0..TelegramMessageExportParser.MAX_PARTICIPANTS_PER_CHAT).joinToString(",") { index ->
+        val messages = (0..100).joinToString(",") { index ->
             """{"type":"message","date_unixtime":"1704103200","from":"Sender $index","text":"Hello $index"}"""
         }
         val json = """{"id":1,"name":"chat","messages":[$messages]}"""
