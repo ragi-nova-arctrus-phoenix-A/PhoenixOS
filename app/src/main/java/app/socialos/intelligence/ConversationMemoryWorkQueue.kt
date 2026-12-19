@@ -51,6 +51,7 @@ object ConversationMemoryWorkQueue {
             }
         }
         drain(context)
+        PersonInsightAnalysisWorkQueue.reconcileAndDrain(context.applicationContext)
     }
 
     /** Processes one bounded snapshot; newly enqueued and failed items wait for a later drain. */
@@ -63,7 +64,7 @@ object ConversationMemoryWorkQueue {
         pending.forEach { work ->
             try {
                 ConversationMemoryIndexer.indexConversation(appContext, work.conversationKey)
-                PersonInsightAnalysisWorkQueue.enqueueConversationAndDrain(appContext, work.conversationKey)
+                PersonInsightAnalysisWorkQueue.enqueueConversation(appContext, work.conversationKey)
                 DatabaseAccess.scope.withAccess {
                     LocalDatabase.get(appContext).archiveDao()
                         .completeConversationMemoryWork(work.conversationKey)
