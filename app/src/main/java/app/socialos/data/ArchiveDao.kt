@@ -40,6 +40,22 @@ interface ArchiveDao {
  @Query("""SELECT * FROM contact_identities WHERE contactId NOT IN (SELECT l.contactId FROM participant_contact_links l INNER JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE a.isSelf=1) ORDER BY displayName COLLATE NOCASE""")
  suspend fun contacts():List<ContactIdentity>
  @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun confirmParticipantContactLink(link:ParticipantContactLink)
+ /** Confirms a reviewed group of sender aliases atomically, so a partial group is never left behind. */
+ @Transaction
+ suspend fun confirmParticipantContactLinks(links:List<ParticipantContactLink>) {
+    if (links.isEmpty()) return
+    require(links.all { it.conversationKey.isNotBlank() && it.senderLabel.isNotBlank() && it.contactId.isNotBlank() })
+    links.distinctBy { it.conversationKey to it.senderLabel }.forEach { confirmParticipantContactLink(it) }
+ }
+ /** Creates one canonical person and links the reviewed aliases in the same transaction. */
+ @Transaction
+ suspend fun createContactAndLinkParticipants(contact:ContactIdentity,links:List<ParticipantContactLink>):Boolean {
+    if (contact.contactId.isBlank() || contact.displayName.isBlank() || links.isEmpty()) return false
+    if (links.any { it.contactId != contact.contactId || it.conversationKey.isBlank() || it.senderLabel.isBlank() }) return false
+    if (createContact(contact) == -1L) return false
+    confirmParticipantContactLinks(links)
+    return true
+ }
  @Query("""SELECT l.conversationKey AS conversationKey,c.displayLabel AS conversationLabel,l.senderLabel AS senderLabel,l.contactId AS contactId,p.displayName AS contactName,l.linkedAt AS linkedAt FROM participant_contact_links l INNER JOIN conversations c ON c.conversationKey=l.conversationKey INNER JOIN contact_identities p ON p.contactId=l.contactId LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE COALESCE(a.isSelf,0)=0 ORDER BY p.displayName COLLATE NOCASE,c.displayLabel COLLATE NOCASE""")
  suspend fun linkedParticipants():List<LinkedParticipant>
  @Query("SELECT * FROM participant_contact_links WHERE conversationKey=:conversationKey AND senderLabel=:senderLabel LIMIT 1") suspend fun contactLinkForParticipant(conversationKey:String,senderLabel:String):ParticipantContactLink?
