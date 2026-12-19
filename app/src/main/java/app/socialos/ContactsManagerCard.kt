@@ -306,7 +306,6 @@ internal fun ContactsManagerCard(
     var pendingUpdateMessages by remember { mutableStateOf<Map<Long, InsightHistoryMessagePreview>>(emptyMap()) }
     var analysingProfile by remember { mutableStateOf(false) }
     var autoModelAnalysisContactId by remember { mutableStateOf<String?>(null) }
-    var autoDeterministicAnalysisContactId by remember { mutableStateOf<String?>(null) }
     var analysisStatus by remember { mutableStateOf("") }
     var editingInsight by remember { mutableStateOf<PersonInsight?>(null) }
     var editedInsightStatement by remember { mutableStateOf("") }
@@ -469,7 +468,6 @@ internal fun ContactsManagerCard(
             pendingProfileUpdates = data.third.second
             pendingUpdateEvidence = data.third.third.first
             pendingUpdateMessages = data.third.third.second
-            if (shouldRunDeterministic) autoDeterministicAnalysisContactId = person.contactId
             if (shouldRunModel) autoModelAnalysisContactId = person.contactId
             val evidenceCount = data.second.values.sumOf { it.size }
             analysisStatus = when {
@@ -486,7 +484,6 @@ internal fun ContactsManagerCard(
             throw cancelled
         } catch (error: Exception) {
             analysisStatus = error.message ?: "PhoenixOS could not refresh this People card."
-            if (shouldRunDeterministic) autoDeterministicAnalysisContactId = null
             if (shouldRunModel) autoModelAnalysisContactId = null
         } finally {
             analysingProfile = false
