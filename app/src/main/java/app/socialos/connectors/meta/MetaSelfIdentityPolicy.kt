@@ -16,14 +16,13 @@ internal object MetaSelfIdentityPolicy {
             if (selectedSelfSender.isNotBlank()) add(normalize(selectedSelfSender))
         }.filter(String::isNotBlank).toSet()
 
-        if (explicitKeys.isNotEmpty()) {
-            return explicitKeys.mapNotNull { key ->
-                participantLabels
-                    .filter { normalize(it).isNotBlank() && normalize(it) == key }
-                    .distinct()
-                    .singleOrNull()
-            }.toSet()
-        }
+        val explicitMatches = explicitKeys.mapNotNull { key ->
+            participantLabels
+                .filter { normalize(it).isNotBlank() && normalize(it) == key }
+                .distinct()
+                .singleOrNull()
+        }.toSet()
+        if (selectedSelfSender.isNotBlank() || explicitMatches.isNotEmpty()) return explicitMatches
         if (savedIdentityName.isBlank()) return emptySet()
         val savedKey = normalize(savedIdentityName)
         val exactMatches = participantLabels
