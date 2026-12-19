@@ -278,6 +278,16 @@ data class MediaObservation(
 )
 
 
+/** Durable, content-free cursor for autonomous deterministic People-card maintenance. */
+@Entity(tableName = "person_insight_analysis_work", indices = [Index(value = ["enqueuedAt"])])
+data class PersonInsightAnalysisWork(
+    @PrimaryKey val contactId: String,
+    val enqueuedAt: Long,
+    val lastAnalyzedMessageId: Long = 0,
+    val attemptCount: Int = 0,
+    val lastAttemptAt: Long = 0
+)
+
 /** Durable retry record for post-import conversation indexing. Contains no message content. */
 @Entity(tableName = "conversation_memory_work", indices = [Index(value = ["enqueuedAt"])])
 data class ConversationMemoryWork(
