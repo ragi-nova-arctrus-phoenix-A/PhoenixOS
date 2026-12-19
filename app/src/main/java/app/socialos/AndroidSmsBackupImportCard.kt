@@ -34,7 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.room.withTransaction
 import app.socialos.connectors.androidsms.AndroidSmsBackupParseResult
 import app.socialos.connectors.androidsms.AndroidSmsBackupParser
-import app.socialos.intelligence.ConversationMemoryIndexer
+import app.socialos.intelligence.ConversationMemoryWorkQueue
 import app.socialos.data.ConversationParticipant
 import app.socialos.data.MessageSource
 import app.socialos.data.ParticipantAlias
@@ -90,7 +90,7 @@ internal fun AndroidSmsBackupImportCard() {
                     scope.launch(Dispatchers.IO) {
                         saved.conversationKeys.forEach { conversationKey ->
                             runCatchingCancellable {
-                                ConversationMemoryIndexer.indexConversation(context.applicationContext, conversationKey)
+                                ConversationMemoryWorkQueue.enqueueAndDrain(context.applicationContext, listOf(conversationKey))
                             }
                         }
                     }

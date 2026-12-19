@@ -278,6 +278,15 @@ data class MediaObservation(
 )
 
 
+/** Durable retry record for post-import conversation indexing. Contains no message content. */
+@Entity(tableName = "conversation_memory_work", indices = [Index(value = ["enqueuedAt"])])
+data class ConversationMemoryWork(
+    @PrimaryKey val conversationKey: String,
+    val enqueuedAt: Long,
+    val attemptCount: Int = 0,
+    val lastAttemptAt: Long = 0
+)
+
 /** Progress marker for incremental, resumable indexing of every imported message in a conversation. */
 @Entity(tableName = "conversation_memory_index")
 data class ConversationMemoryIndex(

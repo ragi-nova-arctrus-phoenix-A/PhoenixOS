@@ -24,6 +24,7 @@ import app.socialos.data.PersonInsightHistory
 import app.socialos.data.ArchivedAttachment
 import app.socialos.data.MediaObservation
 import app.socialos.data.ConversationMemoryIndex
+import app.socialos.data.ConversationMemoryWork
 import app.socialos.data.ConversationMemoryTerm
 import app.socialos.data.ConversationMemoryEvidence
 import app.socialos.data.ConversationMemorySignal
@@ -56,6 +57,7 @@ import net.sqlcipher.database.SupportFactory
         ArchivedAttachment::class,
         MediaObservation::class,
         ConversationMemoryIndex::class,
+        ConversationMemoryWork::class,
         ConversationMemoryTerm::class,
         ConversationMemoryEvidence::class,
         ConversationMemorySignal::class,
@@ -64,7 +66,7 @@ import net.sqlcipher.database.SupportFactory
         LocalAiChatSession::class,
         LocalAiChatTurn::class
     ],
-    version = 17,
+    version = 18,
     exportSchema = false
 )
 abstract class SocialDatabase : RoomDatabase() {
@@ -426,6 +428,21 @@ object LocalDatabase {
         }
     }
 
+    /** Adds a durable, content-free queue for resumable post-import archive indexing. */
+    internal val MIGRATION_17_18 = object : Migration(17, 18) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            database.execSQL("""
+                CREATE TABLE IF NOT EXISTS conversation_memory_work (
+                    conversationKey TEXT NOT NULL PRIMARY KEY,
+                    enqueuedAt INTEGER NOT NULL,
+                    attemptCount INTEGER NOT NULL,
+                    lastAttemptAt INTEGER NOT NULL
+                )
+            """.trimIndent())
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_conversation_memory_work_enqueuedAt ON conversation_memory_work(enqueuedAt)")
+        }
+    }
+
     /** Persists assistant turns locally so the user can return to an unfinished conversation. */
     internal val MIGRATION_16_17 = object : Migration(16, 17) {
         override fun migrate(database: SupportSQLiteDatabase) {
@@ -495,7 +512,7 @@ object LocalDatabase {
                 val factory = SupportFactory(passphrase)
                 Room.databaseBuilder(context.applicationContext, SocialDatabase::class.java, databaseName)
                     .openHelperFactory(factory)
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18)
                     .build()
                     .also {
                         instanceDatabaseName = databaseName

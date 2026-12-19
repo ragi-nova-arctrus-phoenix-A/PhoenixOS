@@ -39,7 +39,7 @@ A user correction becomes a protected fact. New contradictory machine observatio
 
 The target pipeline is resumable and incremental:
 
-1. **Import event:** after a successful import, record changed conversations and participants. Do not reprocess the entire archive if only a small set changed.
+1. **Import event:** after a successful import, persist a content-free queue row for each changed conversation in encrypted Room. The row is keyed by conversation and contains only enqueue/attempt timestamps; no message text or sender content is copied into the queue. Do not reprocess the entire archive if only a small set changed.
 2. **Normalise:** resolve sender aliases, self identity, platform metadata, duplicate exports and conversation keys.
 3. **Group:** apply deterministic matching first, then local candidate ranking for ambiguous labels. Keep candidate links separate from confirmed links.
 4. **Index:** update bounded lexical, event and optional semantic indexes with exact evidence IDs.
@@ -47,7 +47,7 @@ The target pipeline is resumable and incremental:
 6. **Reconcile:** compare new observations with existing memory, corrections and prior evidence. Add new observations, refresh evidence, and create review items for meaningful changes.
 7. **Publish:** update People cards, conversation summaries, relevant topic groups and relationship suggestions.
 8. **Retrieve:** make the latest evidence-backed context available to Local AI through bounded query-time retrieval.
-9. **Maintain:** retry interrupted work, clean stale temporary data and avoid duplicate observations.
+9. **Maintain:** retry interrupted work, clean stale temporary data and avoid duplicate observations. Conversation lexical indexing now uses a durable Room work queue: importers enqueue before draining, app startup resumes pending rows, each conversation uses its existing persisted message cursors, success removes the queue row, and failure increments an attempt counter while retaining the row for a later retry.
 
 The pipeline must be safe to run repeatedly. Re-importing the same export must not duplicate a person, conversation, memory or evidence row.
 
