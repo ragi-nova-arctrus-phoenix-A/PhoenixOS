@@ -475,8 +475,6 @@ internal fun LocalAiHomeScreen(
             indexingProgress = ""
             contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
             contextStatus = "Loading this person’s linked conversations and People memory automatically…"
-            replyDrafts = emptyList()
-            replyStatus = ""
             onInitialContactConsumed()
         }
     }
