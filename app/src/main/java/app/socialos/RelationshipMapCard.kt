@@ -540,10 +540,20 @@ internal fun RelationshipMapCard(
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
-                                        TextButton(onClick = { selectedId = person.contactId; selectedLink = null }) {
+                                        TextButton(
+                                            onClick = { selectedId = person.contactId; selectedLink = null },
+                                            modifier = Modifier.semantics {
+                                                contentDescription = "Select ${person.displayName} in the relationship map"
+                                            }
+                                        ) {
                                             Text(if (selectedId == person.contactId) "Selected" else "Select")
                                         }
-                                        TextButton(onClick = { onOpenPerson(person.contactId) }) { Text("Profile") }
+                                        TextButton(
+                                            onClick = { onOpenPerson(person.contactId) },
+                                            modifier = Modifier.semantics {
+                                                contentDescription = "Open ${person.displayName} profile"
+                                            }
+                                        ) { Text("Profile") }
                                     }
                                     neighbours.forEach { neighbour ->
                                         Text(
