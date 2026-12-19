@@ -54,7 +54,7 @@ The main Local AI home/chat design is already agreed from the previous UI cycle.
 
 ### 5.1 Chats / Conversation Archive
 - Keep a clean searchable conversation list with person/group, platform, latest activity and useful context.
-- Use restrained glass cards for list rows, with static accent details rather than blur.
+- Use restrained glass cards for list rows, with static accent details rather than blur. The archive now uses the shared low-cost Aurora surface and distinct translucent rows for selected and unselected conversations.
 - Filters belong in one compact row or a bottom sheet.
 - Conversation detail uses readable message bubbles, date separators and a clear source/platform label.
 - Preserve import provenance and raw technical details in secondary detail views, not the primary list.
@@ -69,14 +69,14 @@ The main Local AI home/chat design is already agreed from the previous UI cycle.
 
 ### 5.3 Relationship Map
 - Preserve the honeycomb/network concept and improve legibility rather than replacing it.
-- Provide a simple list alternative for users who do not want to navigate the graph.
-- Confirmed and suggested relationships must have different, labelled visual states and a visible legend.
+- Provide a simple list alternative for users who do not want to navigate the graph. The current implementation now has a Map/List switch; list rows show only explicitly confirmed neighbours and can open the same People profile.
+- Confirmed and suggested relationships must have different, labelled visual states and a visible legend. The current graph is confirmed-only and explicitly states that AI-suggested relationships are not displayed as facts; no unconfirmed edges are drawn.
 - Tapping a person opens the same People profile. Tapping an edge opens evidence and confirmation state.
 - Keep node rendering lightweight: avoid blur, shadows and continuous motion per node. Use static highlights and simple lines.
 
 ### 5.4 Communication Profile and Settings
-- Communication Profile starts with a plain-language summary, then a small number of understandable traits and representative examples.
-- Put writing samples and deviation reviews in expandable secondary sections.
+- Communication Profile starts with a plain-language summary, then a small number of understandable traits and representative examples. The current screen now adds a deterministic summary derived only from the approved outgoing-message aggregates.
+- Put writing samples and deviation reviews in expandable secondary sections. The current review and comparison tools are now behind a user-controlled "Review samples and tools" expansion; no analysis data is removed.
 - Explain low sample size and uncertainty in ordinary language.
 - Settings uses compact grouped sections: Appearance, Local AI model, Language, Storage and privacy, About.
 - Model settings clearly show file format, engine, model state, compatibility and memory requirements.
@@ -89,6 +89,7 @@ The main Local AI home/chat design is already agreed from the previous UI cycle.
 - Preserve cumulative import and duplicate handling.
 - Show clear, actionable parser warnings and retry paths.
 - Reuse the shared shell, tokens, cards and state patterns. Do not hide important import evidence to simplify appearance.
+- WhatsApp, Meta, SMS-backup, vCard and Telegram contacts import cards now use the shared lightweight Aurora surface. Telegram's message-history scope remains blocked by the separate compliance gate; the contacts-only card stays explicitly non-AI.
 
 ## 7. Rollout and acceptance
 

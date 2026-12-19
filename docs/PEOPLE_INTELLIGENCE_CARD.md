@@ -41,4 +41,4 @@ Tapping a person from People, the relationship map, or a conversation should ope
 5. Replace the current basic profile dialog with the identity card and reuse it from People and the relationship map.
 6. Add UI tests for provenance labels, corrections, and source deletion behavior.
 
-This document is a product and implementation contract. The existing profile screen is not yet the complete AI identity card, and current relationship inference is not implemented.
+This document is a product and implementation contract. The current profile has a compact overview with quick highlights and an expandable detail area; this is an incremental usability improvement, not yet the complete sectioned AI identity card. Current relationship links remain user-confirmed only; autonomous relationship hypotheses are not implemented.

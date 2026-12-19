@@ -14,6 +14,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +34,7 @@ import app.socialos.intelligence.ReplyDraft
 import app.socialos.intelligence.ReplyDraftCopyFormatter
 import app.socialos.intelligence.ReplyLanguagePreference
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /** Restores the existing three-style reply drafting path without adding any send capability. */
@@ -51,6 +53,14 @@ internal fun ReplySuggestionsCard(
     var drafts by remember { mutableStateOf<List<ReplyDraft>>(emptyList()) }
     var status by remember { mutableStateOf("") }
     var generating by remember { mutableStateOf(false) }
+    var generationJob by remember { mutableStateOf<Job?>(null) }
+    var requestRevision by remember { mutableStateOf(0) }
+    LaunchedEffect(context.messages, context.mediaContext, context.personInsights, styleProfile, replyLanguage) {
+        generationJob?.cancel()
+        requestRevision += 1
+        drafts = emptyList()
+        status = ""
+    }
     val latestIncoming = remember(context.messages) {
         LocalModelPromptBuilder.latestIncomingMessage(context.messages)
     }
@@ -77,7 +87,8 @@ internal fun ReplySuggestionsCard(
                         if (latestIncoming == null) return@Button
                         drafts = emptyList()
                         status = ""
-                        scope.launch {
+                        val requestedRevision = requestRevision
+                        generationJob = scope.launch {
                             generating = true
                             status = "Drafting locally…"
                             try {
@@ -93,19 +104,24 @@ internal fun ReplySuggestionsCard(
                                     )
                                 )
                                 val result = LocalReplyParser.parse(runtime.state.value.response)
-                                if (result.size == 3) {
-                                    drafts = result
-                                    status = "Generated on this device · review and edit before copying."
-                                } else {
-                                    status = "The local model did not return three valid distinct drafts. Try again."
+                                if (requestRevision == requestedRevision) {
+                                    if (result.size == 3) {
+                                        drafts = result
+                                        status = "Generated on this device · review and edit before copying."
+                                    } else {
+                                        status = "The local model did not return three valid distinct drafts. Try again."
+                                    }
                                 }
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (_: Exception) {
-                                status = "Reply drafting failed. Please try again."
+                                if (requestRevision == requestedRevision) {
+                                    status = "Reply drafting failed. Please try again."
+                                }
                             } finally {
                                 runCatching { runtime.resetConversation() }
                                 generating = false
+                                generationJob = null
                             }
                         }
                     },
