@@ -69,8 +69,8 @@ The main Local AI home/chat design is already agreed from the previous UI cycle.
 
 ### 5.3 Relationship Map
 - Preserve the honeycomb/network concept and improve legibility rather than replacing it.
-- Provide a simple list alternative for users who do not want to navigate the graph.
-- Confirmed and suggested relationships must have different, labelled visual states and a visible legend.
+- Provide a simple list alternative for users who do not want to navigate the graph. The current implementation now has a Map/List switch; list rows show only explicitly confirmed neighbours and can open the same People profile.
+- Confirmed and suggested relationships must have different, labelled visual states and a visible legend. The current graph is confirmed-only and explicitly states that AI-suggested relationships are not displayed as facts; no unconfirmed edges are drawn.
 - Tapping a person opens the same People profile. Tapping an edge opens evidence and confirmation state.
 - Keep node rendering lightweight: avoid blur, shadows and continuous motion per node. Use static highlights and simple lines.
 
