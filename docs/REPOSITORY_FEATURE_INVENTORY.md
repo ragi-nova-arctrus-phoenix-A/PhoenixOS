@@ -170,3 +170,11 @@ Before implementing a feature:
 
 - Identity suggestions now expose a plain-language evidence-strength label and are ordered by exact saved identifiers, distinct-conversation repetition, and capped message-volume tie-breaks.
 - Ranking is not an identity probability and never triggers automatic linking; the user-confirmed atomic flow remains mandatory.
+
+
+### Identity-link conflict guard
+
+- Existing confirmed sender links are now checked across all occurrences of the same exact normalized name, phone number or email.
+- Conflicting canonical owners suppress suggestions; a single consistent owner can be reused for unlinked occurrences.
+- Contradictions between a saved address-book identifier and an existing confirmed link suppress the suggestion instead of silently overriding either source.
+- Added regression tests for conflicting owners, consistent-owner reuse and address-book/confirmed-link disagreement.
