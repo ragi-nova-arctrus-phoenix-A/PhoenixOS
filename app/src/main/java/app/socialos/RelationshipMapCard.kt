@@ -385,8 +385,11 @@ internal fun RelationshipMapCard(
     val missingEndpointCount = relationshipMapMissingEndpointCount(people, links)
     val knownPersonIds = remember(people) { people.map { it.contactId }.toSet() }
 
-    ElevatedCard(modifier = Modifier.fillMaxWidth().animateContentSize()) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    AuroraGlassSurface(
+        modifier = Modifier.fillMaxWidth().animateContentSize(),
+        contentPadding = PaddingValues(16.dp)
+    ) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Relationship map", style = MaterialTheme.typography.titleMedium)
