@@ -318,108 +318,112 @@ private suspend fun saveTelegramMessageExport(
     require(chats.any { chat -> chat.participants.contains(selectedSelf) }) {
         "The selected sender label is not present in this export."
     }
-    val db = DatabaseAccess.scope.withAccess { LocalDatabase.get(context) }
-    val archive = db.archiveDao()
-    val messageDao = db.messageDao()
-    val savedIdentity = DatabaseAccess.scope.withAccess { archive.identity() }
-    if (savedIdentity == null) {
-        require(preferredName.isNotBlank()) { "Enter the name PhoenixOS should use for you." }
-        db.withTransaction {
-            if (archive.identity() == null) {
+
+    return DatabaseAccess.scope.withAccess {
+        val db = LocalDatabase.get(context)
+        val archive = db.archiveDao()
+        val messageDao = db.messageDao()
+        val savedIdentity = archive.identity()
+        if (savedIdentity == null) {
+            require(preferredName.isNotBlank()) { "Enter the name PhoenixOS should use for you." }
+            db.withTransaction {
+                if (archive.identity() == null) {
+                    val now = System.currentTimeMillis()
+                    archive.saveIdentity(
+                        UserIdentity(
+                            preferredName = preferredName,
+                            createdAt = now,
+                            updatedAt = now
+                        )
+                    )
+                }
+            }
+        }
+
+        var insertedTotal = 0
+        var importedChats = 0
+        var duplicateChats = 0
+        val conversationKeys = linkedSetOf<String>()
+        chats.forEach { chat ->
+            val conversationKey = "telegram:${chat.chatId}"
+            conversationKeys += conversationKey
+            db.withTransaction {
                 val now = System.currentTimeMillis()
-                archive.saveIdentity(
-                    UserIdentity(
-                        preferredName = preferredName,
-                        createdAt = now,
-                        updatedAt = now
+                val previousSelfLabels = archive.aliasesForConversation(conversationKey)
+                    .filter { it.isSelf }
+                    .map { it.senderLabel }
+                val effectiveSelf = if (selectedSelf in chat.participants) {
+                    selectedSelf
+                } else {
+                    previousSelfLabels.singleOrNull()
+                }
+                previousSelfLabels.filter { it != effectiveSelf }.forEach { oldSelf ->
+                    messageDao.markSenderIncoming(conversationKey, oldSelf)
+                }
+                effectiveSelf?.let { messageDao.markSenderOutgoing(conversationKey, it) }
+                val aliasesToSave = (chat.participants + previousSelfLabels).distinct().map { sender ->
+                    ParticipantAlias(
+                        conversationKey = conversationKey,
+                        senderLabel = sender,
+                        isSelf = sender == effectiveSelf,
+                        confirmedAt = now
+                    )
+                }
+                archive.saveAliases(aliasesToSave)
+
+                val contentHash = sha256Telegram("Telegram|$conversationKey|$sourceHash|$selectedSelf")
+                val importId = UUID.randomUUID().toString()
+                val insertedImport = archive.insertImport(
+                    SourceImport(
+                        importId = importId,
+                        platform = "Telegram",
+                        conversationKey = conversationKey,
+                        sourceLabel = sourceName,
+                        contentHash = contentHash,
+                        importedAt = now,
+                        messageCount = chat.messages.size
                     )
                 )
+                if (insertedImport == -1L) {
+                    duplicateChats++
+                    return@withTransaction
+                }
+                archive.upsertConversation(
+                    conversationKey = conversationKey,
+                    platform = "Telegram",
+                    displayLabel = chat.title,
+                    firstImportedAt = chat.messages.minOf { it.timestampMillis },
+                    lastImportedAt = chat.messages.maxOf { it.timestampMillis }
+                )
+                chat.messages.forEach { message ->
+                    val outgoing = message.sender == effectiveSelf
+                    val row = SocialMessage(
+                        platform = "Telegram",
+                        sender = message.sender,
+                        body = message.body,
+                        receivedAt = message.timestampMillis,
+                        conversationKey = conversationKey,
+                        isOutgoing = outgoing
+                    )
+                    val insertedId = messageDao.insert(row)
+                    val messageId = if (insertedId == -1L) {
+                        messageDao.findId(conversationKey, message.timestampMillis, message.sender, message.body)
+                    } else {
+                        insertedTotal++
+                        insertedId
+                    }
+                    if (messageId != null) archive.linkMessageSource(MessageSource(messageId, importId))
+                }
+                archive.upsertParticipants(
+                    messageDao.senderCounts(conversationKey).map { count ->
+                        ConversationParticipant(conversationKey, count.senderLabel, count.messageCount)
+                    }
+                )
+                importedChats++
             }
         }
+        TelegramMessageSaveResult(insertedTotal, importedChats, duplicateChats, conversationKeys)
     }
-
-    var insertedTotal = 0
-    var importedChats = 0
-    var duplicateChats = 0
-    val conversationKeys = linkedSetOf<String>()
-    chats.forEach { chat ->
-        val conversationKey = "telegram:${chat.chatId}"
-        conversationKeys += conversationKey
-        db.withTransaction {
-            val now = System.currentTimeMillis()
-            val previousSelfLabels = archive.aliasesForConversation(conversationKey)
-                .filter { it.isSelf }
-                .map { it.senderLabel }
-            val effectiveSelf = if (selectedSelf in chat.participants) {
-                selectedSelf
-            } else {
-                previousSelfLabels.singleOrNull()
-            }
-            previousSelfLabels.filter { it != effectiveSelf }.forEach { oldSelf ->
-                messageDao.markSenderIncoming(conversationKey, oldSelf)
-            }
-            archive.saveAliases(chat.participants.map { sender ->
-                ParticipantAlias(
-                    conversationKey = conversationKey,
-                    senderLabel = sender,
-                    isSelf = sender == effectiveSelf,
-                    confirmedAt = now
-                )
-            })
-            effectiveSelf?.let { messageDao.markSenderOutgoing(conversationKey, it) }
-
-            val contentHash = sha256Telegram("Telegram|$conversationKey|$sourceHash|$selectedSelf")
-            val importId = UUID.randomUUID().toString()
-            val insertedImport = archive.insertImport(
-                SourceImport(
-                    importId = importId,
-                    platform = "Telegram",
-                    conversationKey = conversationKey,
-                    sourceLabel = sourceName,
-                    contentHash = contentHash,
-                    importedAt = now,
-                    messageCount = chat.messages.size
-                )
-            )
-            if (insertedImport == -1L) {
-                duplicateChats++
-                return@withTransaction
-            }
-            archive.upsertConversation(
-                conversationKey = conversationKey,
-                platform = "Telegram",
-                displayLabel = chat.title,
-                firstImportedAt = chat.messages.minOf { it.timestampMillis },
-                lastImportedAt = chat.messages.maxOf { it.timestampMillis }
-            )
-            chat.messages.forEach { message ->
-                val outgoing = message.sender == effectiveSelf
-                val row = SocialMessage(
-                    platform = "Telegram",
-                    sender = message.sender,
-                    body = message.body,
-                    receivedAt = message.timestampMillis,
-                    conversationKey = conversationKey,
-                    isOutgoing = outgoing
-                )
-                val insertedId = messageDao.insert(row)
-                val messageId = if (insertedId == -1L) {
-                    messageDao.findId(conversationKey, message.timestampMillis, message.sender, message.body)
-                } else {
-                    insertedTotal++
-                    insertedId
-                }
-                if (messageId != null) archive.linkMessageSource(MessageSource(messageId, importId))
-            }
-            archive.upsertParticipants(
-                messageDao.senderCounts(conversationKey).map { count ->
-                    ConversationParticipant(conversationKey, count.senderLabel, count.messageCount)
-                }
-            )
-            importedChats++
-        }
-    }
-    return TelegramMessageSaveResult(insertedTotal, importedChats, duplicateChats, conversationKeys)
 }
 
 private fun normaliseTelegramLabel(value: String): String =
