@@ -1,6 +1,6 @@
 # Autonomous intelligence and organisation model
 
-Status: product requirement for the next implementation cycle.
+Status: active architecture and implementation guide; persistent deterministic People-analysis scheduling is now implemented in the current draft branch, with model-backed orchestration still pending.
 
 PhoenixOS is an AI-led personal conversation intelligence system. It must organise the user's archive and maintain useful context with minimal manual administration. The user should not have to act as the database administrator, conversation sorter, topic tagger or relationship analyst.
 
