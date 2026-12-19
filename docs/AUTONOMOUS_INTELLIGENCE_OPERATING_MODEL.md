@@ -128,3 +128,12 @@ No conversation data leaves the device. No automatic message sending, model down
 - A unique exact saved contact identifier ranks above repeated sender-name evidence. Repetition across distinct conversations adds corroboration; message volume contributes only a small capped tie-break.
 - The People UI labels evidence as limited, corroborated, or strong. These labels describe local evidence coverage, not a probability or proof of identity.
 - Ranking never links identities. Every grouping still requires the existing explicit user confirmation and transactional revalidation. Ambiguous identifier ownership remains suppressed.
+
+
+## Identity-link conflict protection
+
+- Before suggesting that unlinked sender rows join a person, the grouping logic checks all existing rows for that exact normalized sender name, phone number, or email address.
+- If the same exact identifier is already linked to multiple canonical people, the suggestion is suppressed rather than choosing one arbitrarily.
+- If an exact identifier is already consistently linked to one person, remaining unlinked occurrences can be suggested for that same person.
+- A unique address-book owner that conflicts with an existing confirmed link also suppresses the suggestion. This avoids silently splitting or redirecting a confirmed identity.
+- This is a conservative deterministic guardrail; it does not inspect message content or make an AI identity decision.
