@@ -1243,6 +1243,11 @@ private fun PhoenixOSHome() {
                             Text("Import conversations and confirm your sender identity. PhoenixOS builds a baseline from your outgoing messages only.")
                         } else {
                             Text("Trusted baseline from ${profile.messageCount} messages you explicitly approved below. Unreviewed and rejected messages are excluded.")
+                            Text(
+                                CommunicationStyleAnalyzer.plainLanguageSummary(profile),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
                             Text("Average length: ${profile.averageWords} words · Short messages: ${profile.shortMessagePercent}%")
                             Text("Questions: ${profile.questionPercent}% · Exclamations: ${profile.exclamationPercent}%")
                             Text("Emoji use: ${profile.emojiMessagePercent}% · Lowercase starts: ${profile.lowercaseStartPercent}%")
