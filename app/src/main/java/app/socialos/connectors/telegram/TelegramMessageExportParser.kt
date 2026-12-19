@@ -54,11 +54,14 @@ object TelegramMessageExportParser {
         }
 
         val chatArray = root.optJSONObject("chats")?.optJSONArray("list")
+        var invalidChatEntries = 0
         val sourceChats = if (chatArray != null) {
             require(chatArray.length() in 1..MAX_CHATS) {
                 "The Telegram export must contain between 1 and 1,000 chats. Split larger exports."
             }
-            (0 until chatArray.length()).mapNotNull { chatArray.optJSONObject(it) }
+            (0 until chatArray.length()).mapNotNull { index ->
+                chatArray.optJSONObject(index).also { if (it == null) invalidChatEntries++ }
+            }
         } else {
             require(root.optJSONArray("messages") != null) {
                 "No Telegram chats.list or single-chat messages array was found."
@@ -67,7 +70,7 @@ object TelegramMessageExportParser {
         }
 
         val parsedChats = mutableListOf<TelegramExportChat>()
-        var skippedChats = 0
+        var skippedChats = invalidChatEntries
         var skippedRecordsTotal = 0
         var parsedMessageTotal = 0
         var rawRecordTotal = 0
