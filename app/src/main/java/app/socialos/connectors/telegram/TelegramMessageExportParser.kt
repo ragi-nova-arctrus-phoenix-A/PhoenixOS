@@ -5,6 +5,7 @@ import org.json.JSONObject
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneOffset
+import java.util.UUID
 
 data class TelegramExportMessage(
     val sender: String,
@@ -69,6 +70,7 @@ object TelegramMessageExportParser {
         var skippedChats = 0
         var skippedRecordsTotal = 0
         var parsedMessageTotal = 0
+        var rawRecordTotal = 0
 
         sourceChats.forEachIndexed { index, chat ->
             val messagesArray = chat.optJSONArray("messages")
@@ -79,8 +81,8 @@ object TelegramMessageExportParser {
             require(messagesArray.length() <= MAX_MESSAGES_PER_CHAT) {
                 "A Telegram chat exceeds the 50,000-record per-chat limit. Split the export."
             }
-            val remaining = MAX_MESSAGES_TOTAL - parsedMessageTotal
-            require(messagesArray.length() <= remaining) {
+            rawRecordTotal += messagesArray.length()
+            require(rawRecordTotal <= MAX_MESSAGES_TOTAL) {
                 "This Telegram export exceeds the 100,000-record total limit. Split it into smaller exports."
             }
 
@@ -109,6 +111,9 @@ object TelegramMessageExportParser {
                     continue
                 }
                 participants += sender
+                require(participants.size <= MAX_PARTICIPANTS_PER_CHAT) {
+                    "Telegram chat contains more than 100 distinct senders."
+                }
                 messages += TelegramExportMessage(sender, body, timestamp)
             }
 
@@ -188,6 +193,8 @@ object TelegramMessageExportParser {
     }
 
     private fun stableChatKey(title: String, participants: Set<String>): String =
-        (title.lowercase() + "|" + participants.map { it.lowercase() }.sorted().joinToString("|"))
-            .hashCode().toUInt().toString(16)
+        UUID.nameUUIDFromBytes(
+            (title.lowercase() + "|" + participants.map { it.lowercase() }.sorted().joinToString("|"))
+                .toByteArray(Charsets.UTF_8)
+        ).toString()
 }
