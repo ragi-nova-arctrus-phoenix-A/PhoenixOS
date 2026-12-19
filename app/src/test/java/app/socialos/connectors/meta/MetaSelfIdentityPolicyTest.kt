@@ -38,6 +38,26 @@ class MetaSelfIdentityPolicyTest {
         )
     }
 
+    @Test fun matchesSavedIdentityNameOnlyByExactNormalizedParticipantLabel() {
+        assertEquals(
+            setOf("Ａｌｉｃｅ"),
+            MetaSelfIdentityPolicy.resolveSelfLabels(
+                participantLabels = listOf("Bob", "Ａｌｉｃｅ"),
+                previouslyConfirmedSelfLabels = emptyList(),
+                selectedSelfSender = "",
+                savedIdentityName = "Alice"
+            )
+        )
+        assertTrue(
+            MetaSelfIdentityPolicy.resolveSelfLabels(
+                participantLabels = listOf("Alice Cooper", "Bob"),
+                previouslyConfirmedSelfLabels = emptyList(),
+                selectedSelfSender = "",
+                savedIdentityName = "Alice"
+            ).isEmpty()
+        )
+    }
+
     @Test fun doesNotInferIdentityFromAnUnconfirmedParticipant() {
         assertTrue(
             MetaSelfIdentityPolicy.resolveSelfLabels(
