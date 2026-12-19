@@ -843,6 +843,7 @@ internal fun ContactsManagerCard(
 
             val identityGroupSuggestions = remember(candidates, contacts) {
                 suggestParticipantIdentityGroups(candidates, contacts)
+                    .sortedByDescending { it.rankingScore }
             }
             if (identityGroupSuggestions.isNotEmpty()) {
                 ElevatedCard(modifier = Modifier.fillMaxWidth()) {
@@ -860,6 +861,11 @@ internal fun ContactsManagerCard(
                                     "${suggestion.conversationCount} conversations · ${suggestion.messageCount} messages",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    suggestion.evidenceStrength,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                                 Text(
                                     suggestion.matchReason,
