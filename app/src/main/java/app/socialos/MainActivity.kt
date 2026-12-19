@@ -65,7 +65,7 @@ import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
 import app.socialos.security.DatabaseKeyUnavailableException
 import app.socialos.intelligence.CommunicationStyleAnalyzer
-import app.socialos.intelligence.ConversationMemoryIndexer
+import app.socialos.intelligence.ConversationMemoryWorkQueue
 import app.socialos.intelligence.CommunicationStyleProfile
 import app.socialos.intelligence.WritingStyleDeviation
 import app.socialos.intelligence.WritingStyleDeviationAnalyzer
@@ -224,6 +224,7 @@ private fun PhoenixOSHome() {
             TemporaryMediaProcessor.deleteAbandonedTemporaryFiles(context.cacheDir)
             WhatsAppMediaZipImport.deleteAbandonedTemporaryArchives(context.cacheDir)
             TemporaryMediaCacheCleanup.deleteStaleTemporaryFiles(context.cacheDir)
+            ConversationMemoryWorkQueue.drain(context.applicationContext)
         }
         val startup = runCatchingCancellable { analyzeTrustedCommunicationStyle(context) }
         startup.onSuccess { styleProfile = it }
@@ -923,9 +924,9 @@ private fun PhoenixOSHome() {
                                                 saved.conversationKey?.let { importedConversationKey ->
                                                     scope.launch(Dispatchers.IO) {
                                                         runCatchingCancellable {
-                                                            ConversationMemoryIndexer.indexConversation(
+                                                            ConversationMemoryWorkQueue.enqueueAndDrain(
                                                                 context.applicationContext,
-                                                                importedConversationKey
+                                                                listOf(importedConversationKey)
                                                             )
                                                         }
                                                     }
@@ -1160,9 +1161,9 @@ private fun PhoenixOSHome() {
                                             saved.conversationKey?.let { importedConversationKey ->
                                                 scope.launch(Dispatchers.IO) {
                                                     runCatchingCancellable {
-                                                        ConversationMemoryIndexer.indexConversation(
+                                                        ConversationMemoryWorkQueue.enqueueAndDrain(
                                                             context.applicationContext,
-                                                            importedConversationKey
+                                                            listOf(importedConversationKey)
                                                         )
                                                     }
                                                 }
