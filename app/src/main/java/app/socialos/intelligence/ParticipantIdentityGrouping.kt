@@ -21,6 +21,19 @@ internal data class ParticipantIdentityGroupSuggestion(
 
     val messageCount: Int
         get() = candidates.sumOf { it.messageCount }
+
+    /** Evidence ordering only; this is deliberately not an identity probability. */
+    val evidenceStrength: String
+        get() = when {
+            matchingContactId != null -> "Strong · exact saved identifier"
+            conversationCount >= 4 -> "Strong · repeated across conversations"
+            conversationCount >= 2 -> "Corroborated · repeated sender label"
+            else -> "Limited · single conversation"
+        }
+
+    val rankingScore: Int
+        get() = (if (matchingContactId != null) 100 else 0) +
+            (conversationCount * 10) + (messageCount.coerceAtMost(100) / 20)
 }
 
 internal fun normalizeParticipantIdentityLabel(value: String): String =

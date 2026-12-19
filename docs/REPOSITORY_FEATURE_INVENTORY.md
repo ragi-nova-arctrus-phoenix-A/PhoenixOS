@@ -164,3 +164,9 @@ Before implementing a feature:
 - Work runs only with an already-loaded compatible local model and while the app is on a non-chat, non-People surface, avoiding contention with interactive chat and People-card analysis. It processes one person at a time using up to 24 evenly spaced messages from full linked incoming history.
 - The queue never downloads or loads models, stores prompts/message bodies, or sends data off-device. Inference failures remain queued with capped exponential backoff and queue rotation to prevent starvation; cursor advancement follows evidence validation/persistence.
 - Schema version 20 adds migration 19→20. Gradle/Room/device verification remains pending.
+
+
+### Evidence-ranked identity suggestions
+
+- Identity suggestions now expose a plain-language evidence-strength label and are ordered by exact saved identifiers, distinct-conversation repetition, and capped message-volume tie-breaks.
+- Ranking is not an identity probability and never triggers automatic linking; the user-confirmed atomic flow remains mandatory.

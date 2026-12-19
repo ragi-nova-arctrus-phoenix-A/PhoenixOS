@@ -120,3 +120,11 @@ A user can import multiple supported chat exports and, without manually tagging 
 - Local AI retrieving relevant context across the archive.
 
 No conversation data leaves the device. No automatic message sending, model download, cloud inference, telemetry or backup/restore is introduced.
+
+
+## Identity suggestion evidence ranking
+
+- Existing exact-name, phone and email suggestions are ordered by evidence strength rather than only alphabetically or by volume.
+- A unique exact saved contact identifier ranks above repeated sender-name evidence. Repetition across distinct conversations adds corroboration; message volume contributes only a small capped tie-break.
+- The People UI labels evidence as limited, corroborated, or strong. These labels describe local evidence coverage, not a probability or proof of identity.
+- Ranking never links identities. Every grouping still requires the existing explicit user confirmation and transactional revalidation. Ambiguous identifier ownership remains suppressed.
