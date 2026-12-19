@@ -1231,8 +1231,12 @@ private fun PhoenixOSHome() {
                 )
             }
             if (section == "Communication Profile") item {
-                ElevatedCard {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                var communicationToolsExpanded by rememberSaveable { mutableStateOf(false) }
+                AuroraGlassSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(16.dp)
+                ) {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Communication style profile", style = MaterialTheme.typography.titleMedium)
                         val profile = styleProfile
                         if (profile == null || profile.messageCount == 0) {
@@ -1244,6 +1248,23 @@ private fun PhoenixOSHome() {
                             Text("Emoji use: ${profile.emojiMessagePercent}% · Lowercase starts: ${profile.lowercaseStartPercent}%")
                             Text("Greeting messages: ${profile.greetingPercent}%")
                         }
+                        Text(
+                            "These patterns describe only messages you approved. They are not personality labels and cannot identify who authored a message.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        TextButton(
+                            onClick = { communicationToolsExpanded = !communicationToolsExpanded },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (communicationToolsExpanded) "Hide review tools" else "Review samples and tools")
+                        }
+                        AnimatedVisibility(
+                            visible = communicationToolsExpanded,
+                            enter = fadeIn() + expandVertically(),
+                            exit = fadeOut() + shrinkVertically()
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         HorizontalDivider()
                         Text("Review outgoing messages for your trusted baseline", style = MaterialTheme.typography.titleSmall)
                         Text("Only messages you approve become writing samples. Rejected and uncertain messages stay out of the baseline. Your decisions are saved in the encrypted local archive.", style = MaterialTheme.typography.bodySmall)
@@ -1549,6 +1570,8 @@ private fun PhoenixOSHome() {
                                 result.exampleMessages.forEach { excerpt -> Text("“${excerpt}”", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             }
                             Text("Treat this as a prompt to inspect the messages. A different topic, mood, language, device, or context can change writing style; PhoenixOS cannot identify the actual author with certainty.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                            }
                         }
                     }
                 }
