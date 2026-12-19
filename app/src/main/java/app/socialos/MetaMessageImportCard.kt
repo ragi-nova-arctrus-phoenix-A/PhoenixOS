@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.room.withTransaction
 import app.socialos.connectors.meta.MetaMessageExportParser
+import app.socialos.intelligence.ConversationMemoryIndexer
 import app.socialos.connectors.meta.MetaConversationIdentityPolicy
 import app.socialos.connectors.meta.MetaSelfIdentityPolicy
 import app.socialos.connectors.meta.MetaExportZipReader
@@ -54,6 +55,12 @@ import kotlinx.coroutines.withContext
 import java.security.MessageDigest
 import java.util.UUID
 
+private data class MetaMessageSaveResult(
+    val insertedMessages: Int,
+    val importedThreads: Int,
+    val conversationKey: String
+)
+
 @Composable
 internal fun MetaMessageImportCard() {
     val context = LocalContext.current
@@ -67,6 +74,7 @@ internal fun MetaMessageImportCard() {
             busy = true
             var importedMessages = 0
             var importedThreads = 0
+            val importedConversationKeys = linkedSetOf<String>()
             var duplicateFiles = 0
             var failedFiles = 0
             var skippedRecords = 0
@@ -124,9 +132,10 @@ internal fun MetaMessageImportCard() {
                             } else filename
                             val threadIdentity = uri.toString() + if (filename.endsWith(".zip", ignoreCase = true)) "|${threadFile.entryPath}" else ""
                             val saved = saveMetaMessageExport(context, platform, sourceLabel, threadIdentity, threadFile.json, parsed, selfSender.trim())
-                            importedMessages += saved.first
-                            importedThreads += saved.second
-                            if (saved.second == 0) duplicateFiles++
+                            importedMessages += saved.insertedMessages
+                            importedThreads += saved.importedThreads
+                            importedConversationKeys += saved.conversationKey
+                            if (saved.importedThreads == 0) duplicateFiles++
                             skippedRecords += parsed.skippedRecordCount
                         }
                     } catch (cancelled: CancellationException) {
@@ -134,6 +143,14 @@ internal fun MetaMessageImportCard() {
                     } catch (error: Exception) {
                         failedFiles++
                         failures += (error.message ?: "Could not import selected file").take(120)
+                    }
+                }
+                // Resume local archive indexing for every imported thread, including exact re-imports.
+                importedConversationKeys.forEach { conversationKey ->
+                    scope.launch(Dispatchers.IO) {
+                        runCatchingCancellable {
+                            ConversationMemoryIndexer.indexConversation(context.applicationContext, conversationKey)
+                        }
                     }
                 }
                 val summary = "Imported $importedMessages new message(s) across $importedThreads thread(s)."
@@ -207,7 +224,7 @@ private suspend fun saveMetaMessageExport(
     raw: String,
     parsed: MetaExportParseResult,
     selfSender: String
-): Pair<Int, Int> {
+): MetaMessageSaveResult {
     val sourcePlatform = if (platform == "Facebook Messenger") "Facebook Messenger" else "Instagram"
     val conversationKey = MetaConversationIdentityPolicy.createConversationKey(
         platform = sourcePlatform,
@@ -292,7 +309,7 @@ private suspend fun saveMetaMessageExport(
                 }
             }
         }
-        insertedCount to importedThreads
+        MetaMessageSaveResult(insertedCount, importedThreads, conversationKey)
     }
 }
 
