@@ -8,11 +8,13 @@ internal object MetaSelfIdentityPolicy {
     fun resolveSelfLabels(
         participantLabels: Collection<String>,
         previouslyConfirmedSelfLabels: Collection<String>,
-        selectedSelfSender: String
+        selectedSelfSender: String,
+        savedIdentityName: String = ""
     ): Set<String> {
         val confirmedKeys = buildSet {
             previouslyConfirmedSelfLabels.forEach { add(normalize(it)) }
             if (selectedSelfSender.isNotBlank()) add(normalize(selectedSelfSender))
+            if (savedIdentityName.isNotBlank()) add(normalize(savedIdentityName))
         }.filter(String::isNotBlank).toSet()
 
         if (confirmedKeys.isEmpty()) return emptySet()
