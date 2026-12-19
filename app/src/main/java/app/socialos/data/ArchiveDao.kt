@@ -74,6 +74,9 @@ interface ArchiveDao {
  /** Only messages authored by the explicitly linked person; excludes self aliases and all other group participants. */
  @Query("""SELECT DISTINCT m.* FROM social_messages m INNER JOIN participant_contact_links l ON l.conversationKey=m.conversationKey AND l.senderLabel=m.sender LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE l.contactId=:contactId AND COALESCE(a.isSelf,0)=0 AND m.isOutgoing=0 ORDER BY m.receivedAt DESC LIMIT :limit""")
  suspend fun incomingMessagesForContactAnalysis(contactId:String,limit:Int):List<SocialMessage>
+ /** Exact count used to select a bounded, evenly distributed model sample across the full linked history. */
+ @Query("""SELECT COUNT(DISTINCT m.id) FROM social_messages m INNER JOIN participant_contact_links l ON l.conversationKey=m.conversationKey AND l.senderLabel=m.sender LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE l.contactId=:contactId AND COALESCE(a.isSelf,0)=0 AND m.isOutgoing=0""")
+ suspend fun countIncomingMessagesForContactAnalysis(contactId:String):Int
  /** Stable newest-first keyset page for complete, bounded-memory People analysis. */
  @Query("""SELECT DISTINCT m.* FROM social_messages m INNER JOIN participant_contact_links l ON l.conversationKey=m.conversationKey AND l.senderLabel=m.sender LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE l.contactId=:contactId AND COALESCE(a.isSelf,0)=0 AND m.isOutgoing=0 AND (:beforeReceivedAt IS NULL OR m.receivedAt<:beforeReceivedAt OR (m.receivedAt=:beforeReceivedAt AND m.id<:beforeMessageId)) ORDER BY m.receivedAt DESC,m.id DESC LIMIT :limit""")
  suspend fun incomingMessagesForContactAnalysisPage(contactId:String,limit:Int,beforeReceivedAt:Long?,beforeMessageId:Long?):List<SocialMessage>
