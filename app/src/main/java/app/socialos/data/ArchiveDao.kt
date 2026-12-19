@@ -500,6 +500,8 @@ interface ArchiveDao {
  suspend fun contactsNeedingPersonInsightAnalysis(limit:Int):List<String>
  @Insert(onConflict=OnConflictStrategy.IGNORE)
  suspend fun insertPersonInsightAnalysisWork(work:PersonInsightAnalysisWork):Long
+ @Query("UPDATE person_insight_analysis_work SET lastAnalyzedMessageId=0,attemptCount=0,lastAttemptAt=0,enqueuedAt=:enqueuedAt WHERE contactId=:contactId")
+ suspend fun invalidatePersonInsightAnalysisCursor(contactId:String,enqueuedAt:Long):Int
  @Query("UPDATE person_insight_analysis_work SET enqueuedAt=:enqueuedAt WHERE contactId=:contactId")
  suspend fun refreshPersonInsightAnalysisEnqueueTime(contactId:String,enqueuedAt:Long):Int
  @Query("""SELECT * FROM person_insight_analysis_work
