@@ -37,7 +37,7 @@ The now-unused reply-draft state left in `LocalAiHomeScreen` was removed after r
 
 ## Cycle 21 secondary-screen reuse
 
-The approved Aurora surface is now reused across the People profile summary, Relationship Map, Conversation Archive, Communication Profile, model/appearance/speech/storage settings, and import cards. The existing People detail sections and review tools remain available behind explicit expansion rather than being deleted. Relationship Map's list alternative reuses the existing confirmed-link projection; it does not infer edges from group membership. Import screens reuse the existing parsers, identity confirmation, provenance and indexing paths rather than creating parallel pipelines.
+The approved Aurora surface is now reused across the People profile summary, Relationship Map, Conversation Archive, Communication Profile, model/appearance/speech/storage settings, and import cards. The existing People detail sections and review tools remain available behind explicit expansion rather than being deleted. The compact People overview has an explicit empty state when no evidence-backed highlights exist. Meta imports now reuse the saved preferred identity only on an exact normalized participant-label match, while preserving previously confirmed sender aliases; no fuzzy identity inference was added. Relationship Map's list alternative reuses the existing confirmed-link projection; it does not infer edges from group membership. Import screens reuse the existing parsers, identity confirmation, provenance and indexing paths rather than creating parallel pipelines.
 
 ## Remaining audit and validation work
 
