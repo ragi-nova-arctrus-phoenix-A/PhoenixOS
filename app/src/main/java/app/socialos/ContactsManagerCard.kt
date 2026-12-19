@@ -36,6 +36,7 @@ import app.socialos.data.PersonInsightReviewPolicy
 import app.socialos.data.SocialMessage
 import app.socialos.data.InsightHistoryMessagePreview
 import app.socialos.intelligence.LocalPersonInsightAnalyzer
+import app.socialos.intelligence.personMemorySampleIndices
 import app.socialos.intelligence.suggestParticipantIdentityGroups
 import app.socialos.intelligence.LocalModelPromptBuilder
 import app.socialos.intelligence.LocalModelRuntimeAdapter
@@ -366,9 +367,12 @@ internal fun ContactsManagerCard(
             val now = System.currentTimeMillis()
             // Keep model prompt context bounded, but calculate deterministic topic counts
             // across every explicitly linked incoming message using stable keyset pages.
-            val messages = DatabaseAccess.scope.withAccess {
-                LocalDatabase.get(context).archiveDao().incomingMessagesForContactAnalysis(person.contactId, 500)
+            val totalIncomingMessages = DatabaseAccess.scope.withAccess {
+                LocalDatabase.get(context).archiveDao().countIncomingMessagesForContactAnalysis(person.contactId)
             }
+            val sampleOffsets = personMemorySampleIndices(totalIncomingMessages, 24)
+            val modelPromptMessages = ArrayList<SocialMessage>(sampleOffsets.size)
+            var nextSampleOffset = 0
             val accumulator = LocalPersonInsightAnalyzer.newAccumulator(person.contactId, now)
             var beforeReceivedAt: Long? = null
             var beforeMessageId: Long? = null
@@ -381,8 +385,17 @@ internal fun ContactsManagerCard(
                 }
                 if (page.isEmpty()) break
                 accumulator.addPage(page)
+                page.forEachIndexed { index, message ->
+                    val absoluteIndex = processedMessages + index
+                    if (nextSampleOffset < sampleOffsets.size &&
+                        absoluteIndex == sampleOffsets[nextSampleOffset]
+                    ) {
+                        modelPromptMessages += message
+                        nextSampleOffset += 1
+                    }
+                }
                 processedMessages += page.size
-                analysisStatus = "Reviewed $processedMessages linked messages for recurring topics…"
+                analysisStatus = "Reviewed $processedMessages of $totalIncomingMessages linked messages across the full history…"
                 page.lastOrNull()?.let { last ->
                     beforeReceivedAt = last.receivedAt
                     beforeMessageId = last.id
@@ -390,6 +403,9 @@ internal fun ContactsManagerCard(
                 kotlinx.coroutines.yield()
             }
             val deterministicDrafts = accumulator.finish()
+            // The deterministic pass covers every linked incoming message. The model sees
+            // a bounded, evenly spaced sample from the same full history, not just the newest 500.
+            val messages = modelPromptMessages.toList()
             val existingCardInsights = DatabaseAccess.scope.withAccess {
                 LocalDatabase.get(context).archiveDao().promptInsightsForContact(person.contactId)
             }
