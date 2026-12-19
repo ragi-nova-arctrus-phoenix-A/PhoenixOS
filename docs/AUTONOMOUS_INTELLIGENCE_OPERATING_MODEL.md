@@ -100,6 +100,7 @@ The repository already has valuable foundations: cumulative import parsing, send
 
 The current user-facing People analysis path still has important gaps:
 - model-backed analysis is triggered when a People profile is opened rather than by a reliable post-import orchestration queue;
+- deterministic evidence-backed People analysis now runs even when no local model is loaded; model-backed extraction runs separately when a compatible model is ready. Both are still profile-open-triggered rather than driven by a persistent post-import queue;
 - a first conservative grouping foundation now clusters identical normalised full sender names across distinct conversations and offers one atomic, user-confirmed group action. This is deliberately not fuzzy AI matching and does not silently merge identities;
 - the People profile path now pages the complete linked incoming history for deterministic analysis and selects at most 24 evenly spaced messages across that entire history for the local-model prompt. This avoids a newest-500-only bias while keeping model context bounded; the pass is still profile-open-triggered rather than import-queue-triggered;
 - sender labels across imports are still largely managed through explicit manual linking. A conservative exact-full-name grouping suggestion now reduces repetitive linking, but semantic candidate ranking and post-import orchestration remain outstanding;
