@@ -105,4 +105,47 @@ class ParticipantIdentityGroupingTest {
 
         assertTrue(groups.isEmpty())
     }
+
+    @Test
+    fun exactAddressBookPhoneMatchSuggestsExistingPerson() {
+        val person = ContactIdentity(
+            contactId = "person-phone",
+            displayName = "Aarav Mehta",
+            createdAt = 1L,
+            updatedAt = 1L,
+            phoneNumbers = "+91 98765 43210"
+        )
+        val groups = suggestParticipantIdentityGroups(
+            listOf(
+                candidate("wa-1", "+91 98765 43210"),
+                candidate("telegram-2", "919876543210")
+            ),
+            listOf(person)
+        )
+
+        assertEquals(1, groups.size)
+        assertEquals("person-phone", groups.single().matchingContactId)
+        assertTrue(groups.single().matchReason.contains("phone-number"))
+    }
+
+    @Test
+    fun ambiguousPhoneSharedBySeveralContactsIsNotSuggested() {
+        val people = listOf(
+            ContactIdentity("person-1", "Aarav Mehta", 1L, 1L, phoneNumbers = "9876543210"),
+            ContactIdentity("person-2", "Rohan Mehta", 2L, 2L, phoneNumbers = "9876543210")
+        )
+        val groups = suggestParticipantIdentityGroups(
+            listOf(candidate("wa-1", "9876543210")),
+            people
+        )
+
+        assertTrue(groups.isEmpty())
+    }
+
+    @Test
+    fun phoneMatchRequiresACompletePlausibleNumber() {
+        assertNull(normalizePhoneIdentity("12345"))
+        assertNull(normalizePhoneIdentity("abc"))
+        assertEquals("9876543210", normalizePhoneIdentity("+91 98765 43210"))
+    }
 }
