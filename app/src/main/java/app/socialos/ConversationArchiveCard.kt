@@ -139,9 +139,12 @@ fun ConversationArchiveCard() {
         else filtered.sortedBy { it.lastImportedAt }
     }
 
-    Card(Modifier.fillMaxWidth().animateContentSize()) {
+    AuroraGlassSurface(
+        modifier = Modifier.fillMaxWidth().animateContentSize(),
+        contentPadding = PaddingValues(16.dp)
+    ) {
         Column(
-            Modifier.padding(16.dp),
+            Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text("Conversation archive", style = MaterialTheme.typography.titleMedium)
@@ -233,21 +236,31 @@ fun ConversationArchiveCard() {
             }
             if (!loading && visible.isNotEmpty()) {
                 visible.forEach { conversation ->
-                    TextButton(
-                        onClick = {
-                            val opening = selected?.conversationKey != conversation.conversationKey
-                            selected = if (opening) conversation else null
-                            if (opening) messageSearch = ""
-                        },
-                        modifier = Modifier.fillMaxWidth().animateContentSize()
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().animateContentSize(),
+                        shape = MaterialTheme.shapes.medium,
+                        color = if (selected?.conversationKey == conversation.conversationKey) {
+                            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.48f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
+                        }
                     ) {
-                        Column(Modifier.fillMaxWidth()) {
-                            Text(conversation.displayLabel, color = MaterialTheme.colorScheme.onSurface)
-                            Text(
-                                "${conversation.platform} · Updated ${DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(conversation.lastImportedAt))}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                        TextButton(
+                            onClick = {
+                                val opening = selected?.conversationKey != conversation.conversationKey
+                                selected = if (opening) conversation else null
+                                if (opening) messageSearch = ""
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(Modifier.fillMaxWidth()) {
+                                Text(conversation.displayLabel, color = MaterialTheme.colorScheme.onSurface)
+                                Text(
+                                    "${conversation.platform} · Updated ${DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(conversation.lastImportedAt))}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }
