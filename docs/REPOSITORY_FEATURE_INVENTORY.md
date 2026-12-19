@@ -184,3 +184,5 @@ Before implementing a feature:
 
 - Refined evidence labels to distinguish phone/email matches, saved-name matches, existing confirmed links and name-only repetition.
 - Exact phone/email evidence now ranks above saved-name-only matches. Ordering is deterministic and not a confidence percentage.
+
+- Added regression coverage for saved-name and email-owner conflicts against confirmed links, plus reuse of a single consistent confirmed email owner.
