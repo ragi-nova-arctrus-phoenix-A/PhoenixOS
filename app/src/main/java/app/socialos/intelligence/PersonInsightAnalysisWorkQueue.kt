@@ -53,8 +53,8 @@ object PersonInsightAnalysisWorkQueue {
     }
 
     /**
-     * Recover missed enqueue events and resume one contact per app launch.
-     * This intentionally keeps startup work small on 4 GB devices.
+     * Recover missed enqueue events and resume one contact per drain.
+     * This intentionally keeps startup/import work small on 4 GB devices.
      */
     suspend fun reconcileAndDrain(context: Context) {
         val appContext = context.applicationContext
