@@ -144,6 +144,7 @@ on:
       - "app/src/test/java/app/socialos/media/TemporaryMediaCacheCleanupTest.kt"
       - "app/src/test/java/app/socialos/intelligence/CommunicationPatternAnalyzerTest.kt"
       - ".github/workflows/test-only.yml"
+    "work/people-card-simplification-cycle21-2026-12-19",
     # Also run one test-only checkpoint for the follow-up inference guard.
   # Keep one PR verification run; avoid duplicate work for the matching branch push.
   pull_request:
