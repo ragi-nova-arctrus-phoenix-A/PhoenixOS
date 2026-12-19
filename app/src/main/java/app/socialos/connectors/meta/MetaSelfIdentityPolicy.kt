@@ -11,19 +11,22 @@ internal object MetaSelfIdentityPolicy {
         selectedSelfSender: String,
         savedIdentityName: String = ""
     ): Set<String> {
-        val confirmedKeys = buildSet {
+        val explicitKeys = buildSet {
             previouslyConfirmedSelfLabels.forEach { add(normalize(it)) }
-            if (selectedSelfSender.isNotBlank()) {
-                add(normalize(selectedSelfSender))
-            } else if (isEmpty() && savedIdentityName.isNotBlank()) {
-                add(normalize(savedIdentityName))
-            }
+            if (selectedSelfSender.isNotBlank()) add(normalize(selectedSelfSender))
         }.filter(String::isNotBlank).toSet()
 
-        if (confirmedKeys.isEmpty()) return emptySet()
-        return participantLabels
-            .filter { normalize(it).isNotBlank() && normalize(it) in confirmedKeys }
-            .toSet()
+        if (explicitKeys.isNotEmpty()) {
+            return participantLabels
+                .filter { normalize(it).isNotBlank() && normalize(it) in explicitKeys }
+                .toSet()
+        }
+        if (savedIdentityName.isBlank()) return emptySet()
+        val savedKey = normalize(savedIdentityName)
+        val exactMatches = participantLabels
+            .filter { normalize(it).isNotBlank() && normalize(it) == savedKey }
+            .distinct()
+        return exactMatches.singleOrNull()?.let(::setOf) ?: emptySet()
     }
 
     private fun normalize(value: String): String =
