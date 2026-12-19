@@ -1621,8 +1621,11 @@ private fun PhoenixOSHome() {
                 PersonContextSettingsCard()
             }
             if (section == "Settings") item {
-                ElevatedCard(modifier = Modifier.fillMaxWidth().animateContentSize()) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                AuroraGlassSurface(
+                    modifier = Modifier.fillMaxWidth().animateContentSize(),
+                    contentPadding = PaddingValues(16.dp)
+                ) {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Appearance", style = MaterialTheme.typography.titleMedium)
                         Text("Choose how PhoenixOS should look.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Surface(
@@ -1662,8 +1665,11 @@ private fun PhoenixOSHome() {
                 }
             }
             if (section == "Settings") item {
-                ElevatedCard {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                AuroraGlassSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(16.dp)
+                ) {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Offline speech transcription", style = MaterialTheme.typography.titleMedium)
                         Text(
                             "Import a ZIP containing the extracted multilingual Whisper Tiny int8 files (about 100 MB) from on-device storage. It must contain tiny-encoder.int8.onnx, tiny-decoder.int8.onnx and tiny-tokens.txt. PhoenixOS does not download the model. Audio stays metadata-only until you enable transcription.",
@@ -1739,8 +1745,11 @@ private fun PhoenixOSHome() {
             }
             if (section == "Settings") item { Text("Platform connectors", style = MaterialTheme.typography.titleLarge) }
             if (section == "Settings") items(ConnectorRegistry.connectors) { connector ->
-                ElevatedCard {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                AuroraGlassSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(14.dp)
+                ) {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(connector.displayName, style = MaterialTheme.typography.titleMedium)
                             Text(
