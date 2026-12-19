@@ -498,11 +498,10 @@ interface ArchiveDao {
   HAVING COALESCE(w.lastAnalyzedMessageId,0)<MAX(m.id)
   ORDER BY MAX(m.receivedAt) DESC LIMIT :limit""")
  suspend fun contactsNeedingPersonInsightAnalysis(limit:Int):List<String>
- @Query("""INSERT INTO person_insight_analysis_work
-  (contactId,enqueuedAt,lastAnalyzedMessageId,attemptCount,lastAttemptAt)
-  VALUES (:contactId,:enqueuedAt,0,0,0)
-  ON CONFLICT(contactId) DO UPDATE SET enqueuedAt=excluded.enqueuedAt""")
- suspend fun enqueuePersonInsightAnalysisWork(contactId:String,enqueuedAt:Long)
+ @Insert(onConflict=OnConflictStrategy.IGNORE)
+ suspend fun insertPersonInsightAnalysisWork(work:PersonInsightAnalysisWork):Long
+ @Query("UPDATE person_insight_analysis_work SET enqueuedAt=:enqueuedAt WHERE contactId=:contactId")
+ suspend fun refreshPersonInsightAnalysisEnqueueTime(contactId:String,enqueuedAt:Long):Int
  @Query("""SELECT * FROM person_insight_analysis_work
   WHERE lastAnalyzedMessageId < (
    SELECT COALESCE(MAX(m.id),0) FROM social_messages m
