@@ -44,6 +44,21 @@ internal fun normalizeParticipantIdentityLabel(value: String): String =
         .trim()
         .replace(Regex("\\s+"), " ")
 
+private fun linkedOwners(rows: List<ParticipantCandidate>): Set<String> =
+    rows.mapNotNull { it.linkedContactId?.takeIf(String::isNotBlank) }.toSet()
+
+private fun resolveOwner(
+    linked: Set<String>,
+    saved: Set<String>
+): String? {
+    // Different canonical owners already attached to the same exact identifier are a conflict.
+    if (linked.size > 1 || saved.size > 1) return null
+    val linkedOwner = linked.singleOrNull()
+    val savedOwner = saved.singleOrNull()
+    if (linkedOwner != null && savedOwner != null && linkedOwner != savedOwner) return null
+    return linkedOwner ?: savedOwner
+}
+
 internal fun suggestParticipantIdentityGroups(
     candidates: List<ParticipantCandidate>,
     contacts: List<ContactIdentity>
@@ -52,68 +67,87 @@ internal fun suggestParticipantIdentityGroups(
         "you", "me", "self", "unknown", "admin", "administrator",
         "member", "participant", "deleted account", "unknown sender"
     )
-    val unlinked = candidates.filter {
-        it.linkedContactId == null && it.conversationKey.isNotBlank() && it.senderLabel.isNotBlank()
+    val usable = candidates.filter {
+        it.conversationKey.isNotBlank() && it.senderLabel.isNotBlank()
     }
+    val unlinked = usable.filter { it.linkedContactId == null }
     val contactByName = contacts.groupBy { normalizeParticipantIdentityLabel(it.displayName) }
+
     val nameGroups = unlinked.asSequence()
         .groupBy { normalizeParticipantIdentityLabel(it.senderLabel) }
         .asSequence()
-        .filter { (_, rows) -> normalizeEmailIdentity(rows.first().senderLabel) == null }
-        .filter { (normalized, rows) ->
-            normalized.length >= 5 &&
-                normalized !in excluded &&
-                normalized.split(' ').count { it.isNotBlank() } >= 2 &&
-                rows.map { it.conversationKey }.distinct().size >= 2
+        .filter { (label, _) ->
+            label.length >= 5 &&
+                label !in excluded &&
+                label.split(' ').count { it.isNotBlank() } >= 2
         }
-        .filter { (normalized, _) -> contactByName[normalized].orEmpty().size <= 1 }
-        .map { (normalized, rows) ->
-            val matchingContact = contactByName[normalized].orEmpty().singleOrNull()
+        .filter { (_, rows) -> normalizeEmailIdentity(rows.first().senderLabel) == null }
+        .mapNotNull { (normalized, rows) ->
+            val distinctRows = rows.distinctBy { it.conversationKey to it.senderLabel }
+            if (distinctRows.map { it.conversationKey }.distinct().size < 2) return@mapNotNull null
+            val allRowsForLabel = usable.filter {
+                normalizeParticipantIdentityLabel(it.senderLabel) == normalized
+            }
+            val savedOwners = contactByName[normalized].orEmpty().map { it.contactId }.toSet()
+            val owner = resolveOwner(linkedOwners(allRowsForLabel), savedOwners)
+            // If owners conflict, do not silently split one exact sender identity across people.
+            if (linkedOwners(allRowsForLabel).size > 1 || savedOwners.size > 1 ||
+                (linkedOwners(allRowsForLabel).isNotEmpty() && savedOwners.isNotEmpty() && owner == null)
+            ) return@mapNotNull null
+            val matchingContact = owner
             ParticipantIdentityGroupSuggestion(
                 normalizedLabel = "name:$normalized",
-                senderLabel = rows.first().senderLabel.trim(),
-                candidates = rows.distinctBy { it.conversationKey to it.senderLabel },
-                matchingContactId = matchingContact?.contactId,
-                matchReason = if (matchingContact != null) {
-                    "Exact normalised full-name match with a saved person."
-                } else {
-                    "The same normalised full sender name appears in multiple conversations."
+                senderLabel = distinctRows.first().senderLabel.trim(),
+                candidates = distinctRows,
+                matchingContactId = matchingContact,
+                matchReason = when {
+                    matchingContact != null && linkedOwners(allRowsForLabel).isNotEmpty() ->
+                        "Consistent with an identity already linked in another conversation."
+                    matchingContact != null ->
+                        "Exact normalised full-name match with one saved person."
+                    else ->
+                        "The same normalised full sender name appears in multiple conversations."
                 }
             )
         }
         .toList()
 
+    val nameGroupedRows = nameGroups.flatMap { it.candidates }
+        .map { it.conversationKey to it.senderLabel }.toSet()
+
     val phoneOwners = contacts.flatMap { contact ->
         contact.phoneNumbers.split(Regex("[\\n,;]+"))
             .mapNotNull { raw -> normalizePhoneIdentity(raw)?.let { it to contact.contactId } }
     }.groupBy({ it.first }, { it.second })
-    val nameGroupedRows = nameGroups.flatMap { it.candidates }
-        .map { it.conversationKey to it.senderLabel }
-        .toSet()
     val phoneGroups = unlinked.asSequence()
         .filter { (it.conversationKey to it.senderLabel) !in nameGroupedRows }
         .filter { normalizeEmailIdentity(it.senderLabel) == null }
-        .mapNotNull { candidate ->
-            normalizePhoneIdentity(candidate.senderLabel)?.let { it to candidate }
-        }
+        .mapNotNull { candidate -> normalizePhoneIdentity(candidate.senderLabel)?.let { it to candidate } }
         .groupBy({ it.first }, { it.second })
         .asSequence()
         .mapNotNull { (digits, rows) ->
-            val ownerIds = phoneOwners[digits].orEmpty().distinct()
-            val ownerId = ownerIds.singleOrNull() ?: return@mapNotNull null
+            val allRows = usable.filter { normalizePhoneIdentity(it.senderLabel) == digits }
+            val linked = linkedOwners(allRows)
+            val saved = phoneOwners[digits].orEmpty().toSet()
+            val owner = resolveOwner(linked, saved) ?: return@mapNotNull null
+            if (linked.size > 1 || saved.size > 1) return@mapNotNull null
+            val distinctRows = rows.distinctBy { it.conversationKey to it.senderLabel }
             ParticipantIdentityGroupSuggestion(
                 normalizedLabel = "phone:$digits",
-                senderLabel = rows.first().senderLabel.trim(),
-                candidates = rows.distinctBy { it.conversationKey to it.senderLabel },
-                matchingContactId = ownerId,
-                matchReason = "Exact phone-number match with one saved address-book person."
+                senderLabel = distinctRows.first().senderLabel.trim(),
+                candidates = distinctRows,
+                matchingContactId = owner,
+                matchReason = if (linked.isNotEmpty()) {
+                    "Consistent with the person already linked to this exact phone number."
+                } else {
+                    "Exact phone-number match with one saved address-book person."
+                }
             )
         }
         .toList()
 
     val phoneGroupedRows = phoneGroups.flatMap { it.candidates }
-        .map { it.conversationKey to it.senderLabel }
-        .toSet()
+        .map { it.conversationKey to it.senderLabel }.toSet()
     val emailOwners = contacts.flatMap { contact ->
         contact.emailAddresses.split(Regex("[\\n,;]+"))
             .mapNotNull { raw -> normalizeEmailIdentity(raw)?.let { it to contact.contactId } }
@@ -121,27 +155,34 @@ internal fun suggestParticipantIdentityGroups(
     val emailGroups = unlinked.asSequence()
         .filter { (it.conversationKey to it.senderLabel) !in nameGroupedRows }
         .filter { (it.conversationKey to it.senderLabel) !in phoneGroupedRows }
-        .mapNotNull { candidate ->
-            normalizeEmailIdentity(candidate.senderLabel)?.let { it to candidate }
-        }
+        .mapNotNull { candidate -> normalizeEmailIdentity(candidate.senderLabel)?.let { it to candidate } }
         .groupBy({ it.first }, { it.second })
         .asSequence()
         .mapNotNull { (email, rows) ->
-            val ownerIds = emailOwners[email].orEmpty().distinct()
-            val ownerId = ownerIds.singleOrNull() ?: return@mapNotNull null
+            val allRows = usable.filter { normalizeEmailIdentity(it.senderLabel) == email }
+            val linked = linkedOwners(allRows)
+            val saved = emailOwners[email].orEmpty().toSet()
+            val owner = resolveOwner(linked, saved) ?: return@mapNotNull null
+            if (linked.size > 1 || saved.size > 1) return@mapNotNull null
+            val distinctRows = rows.distinctBy { it.conversationKey to it.senderLabel }
             ParticipantIdentityGroupSuggestion(
                 normalizedLabel = "email:$email",
-                senderLabel = rows.first().senderLabel.trim(),
-                candidates = rows.distinctBy { it.conversationKey to it.senderLabel },
-                matchingContactId = ownerId,
-                matchReason = "Exact email-address match with one saved address-book person."
+                senderLabel = distinctRows.first().senderLabel.trim(),
+                candidates = distinctRows,
+                matchingContactId = owner,
+                matchReason = if (linked.isNotEmpty()) {
+                    "Consistent with the person already linked to this exact email address."
+                } else {
+                    "Exact email-address match with one saved address-book person."
+                }
             )
         }
         .toList()
 
     return (nameGroups + phoneGroups + emailGroups)
         .sortedWith(
-            compareByDescending<ParticipantIdentityGroupSuggestion> { it.conversationCount }
+            compareByDescending<ParticipantIdentityGroupSuggestion> { it.rankingScore }
+                .thenByDescending { it.conversationCount }
                 .thenByDescending { it.messageCount }
                 .thenBy { it.senderLabel.lowercase(Locale.ROOT) }
         )
@@ -149,7 +190,6 @@ internal fun suggestParticipantIdentityGroups(
 
 internal fun normalizePhoneIdentity(value: String): String? =
     value.filter(Char::isDigit).takeIf { it.length in 7..15 }
-
 
 internal fun normalizeEmailIdentity(value: String): String? {
     val normalized = value.trim().lowercase(Locale.ROOT)
