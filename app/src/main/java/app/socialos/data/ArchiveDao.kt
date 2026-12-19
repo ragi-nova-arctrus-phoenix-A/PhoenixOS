@@ -477,6 +477,44 @@ interface ArchiveDao {
  suspend fun conversationsNeedingMemoryIndex(limit:Int):List<String>
  @Insert(onConflict=OnConflictStrategy.REPLACE)
  suspend fun enqueueConversationMemoryWork(work:ConversationMemoryWork)
+ @Query("""SELECT DISTINCT l.contactId FROM participant_contact_links l
+  INNER JOIN social_messages m ON m.conversationKey=l.conversationKey AND m.sender=l.senderLabel
+  LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel
+  WHERE l.conversationKey=:conversationKey AND COALESCE(a.isSelf,0)=0 AND m.isOutgoing=0
+  ORDER BY l.contactId""")
+ suspend fun linkedContactsWithIncomingMessages(conversationKey:String):List<String>
+ @Query("""SELECT COALESCE(MAX(m.id),0) FROM social_messages m
+  INNER JOIN participant_contact_links l ON l.conversationKey=m.conversationKey AND l.senderLabel=m.sender
+  LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel
+  WHERE l.contactId=:contactId AND COALESCE(a.isSelf,0)=0 AND m.isOutgoing=0""")
+ suspend fun latestIncomingMessageIdForPersonAnalysis(contactId:String):Long
+ @Query("""SELECT ci.contactId FROM contact_identities ci
+  INNER JOIN participant_contact_links l ON l.contactId=ci.contactId
+  INNER JOIN social_messages m ON m.conversationKey=l.conversationKey AND m.sender=l.senderLabel
+  LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel
+  LEFT JOIN person_insight_analysis_work w ON w.contactId=ci.contactId
+  WHERE COALESCE(a.isSelf,0)=0 AND m.isOutgoing=0
+  GROUP BY ci.contactId,w.lastAnalyzedMessageId
+  HAVING COALESCE(w.lastAnalyzedMessageId,0)<MAX(m.id)
+  ORDER BY MAX(m.receivedAt) DESC LIMIT :limit""")
+ suspend fun contactsNeedingPersonInsightAnalysis(limit:Int):List<String>
+ @Query("""INSERT INTO person_insight_analysis_work
+  (contactId,enqueuedAt,lastAnalyzedMessageId,attemptCount,lastAttemptAt)
+  VALUES (:contactId,:enqueuedAt,0,0,0)
+  ON CONFLICT(contactId) DO UPDATE SET enqueuedAt=excluded.enqueuedAt""")
+ suspend fun enqueuePersonInsightAnalysisWork(contactId:String,enqueuedAt:Long)
+ @Query("""SELECT * FROM person_insight_analysis_work
+  WHERE lastAnalyzedMessageId < (
+   SELECT COALESCE(MAX(m.id),0) FROM social_messages m
+   INNER JOIN participant_contact_links l ON l.conversationKey=m.conversationKey AND l.senderLabel=m.sender
+   LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel
+   WHERE l.contactId=person_insight_analysis_work.contactId AND COALESCE(a.isSelf,0)=0 AND m.isOutgoing=0
+  ) ORDER BY enqueuedAt,contactId LIMIT :limit""")
+ suspend fun pendingPersonInsightAnalysisWork(limit:Int):List<PersonInsightAnalysisWork>
+ @Query("UPDATE person_insight_analysis_work SET lastAnalyzedMessageId=:lastMessageId,attemptCount=0,lastAttemptAt=:analyzedAt WHERE contactId=:contactId")
+ suspend fun completePersonInsightAnalysisWork(contactId:String,lastMessageId:Long,analyzedAt:Long):Int
+ @Query("UPDATE person_insight_analysis_work SET attemptCount=attemptCount+1,lastAttemptAt=:attemptedAt WHERE contactId=:contactId")
+ suspend fun recordPersonInsightAnalysisFailure(contactId:String,attemptedAt:Long):Int
  @Query("SELECT * FROM conversation_memory_work ORDER BY enqueuedAt,conversationKey LIMIT :limit")
  suspend fun pendingConversationMemoryWork(limit:Int):List<ConversationMemoryWork>
  @Query("DELETE FROM conversation_memory_work WHERE conversationKey=:conversationKey")
