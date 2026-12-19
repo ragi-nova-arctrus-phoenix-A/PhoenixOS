@@ -224,7 +224,7 @@ private fun PhoenixOSHome() {
             TemporaryMediaProcessor.deleteAbandonedTemporaryFiles(context.cacheDir)
             WhatsAppMediaZipImport.deleteAbandonedTemporaryArchives(context.cacheDir)
             TemporaryMediaCacheCleanup.deleteStaleTemporaryFiles(context.cacheDir)
-            ConversationMemoryWorkQueue.drain(context.applicationContext)
+            ConversationMemoryWorkQueue.reconcileAndDrain(context.applicationContext)
         }
         val startup = runCatchingCancellable { analyzeTrustedCommunicationStyle(context) }
         startup.onSuccess { styleProfile = it }
