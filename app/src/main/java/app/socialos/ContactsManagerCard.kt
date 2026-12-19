@@ -849,7 +849,7 @@ internal fun ContactsManagerCard(
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Suggested cross-chat grouping", style = MaterialTheme.typography.titleSmall)
                         Text(
-                            "PhoenixOS found identical full sender names in multiple conversations. Review each suggestion once to group those chat identities; nothing is merged until you confirm.",
+                            "PhoenixOS found repeated full sender names or exact address-book phone matches. Review each suggestion once to group those chat identities; nothing is linked until you confirm.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -862,11 +862,7 @@ internal fun ContactsManagerCard(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
-                                    if (suggestion.matchingContactId != null) {
-                                        "Matches an existing saved person with this exact name."
-                                    } else {
-                                        "Would create one local person and link these sender labels."
-                                    },
+                                    suggestion.matchReason,
                                     style = MaterialTheme.typography.bodySmall
                                 )
                                 TextButton(
