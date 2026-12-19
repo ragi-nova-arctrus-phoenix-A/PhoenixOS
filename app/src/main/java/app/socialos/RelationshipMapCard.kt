@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
@@ -308,6 +309,7 @@ internal fun RelationshipMapCard(
     var note by remember { mutableStateOf("") }
     var searchQuery by remember { mutableStateOf("") }
     var selectedRelationshipFilter by remember { mutableStateOf("All") }
+    var displayMode by rememberSaveable { mutableStateOf("Map") }
     var mapPage by remember { mutableIntStateOf(0) }
     var selectedId by remember { mutableStateOf<String?>(null) }
     var selectedLink by remember { mutableStateOf<RelationshipLink?>(null) }
@@ -414,6 +416,23 @@ internal fun RelationshipMapCard(
                 }
             }
             Text("Only connections you explicitly confirm appear here. Group-chat overlap is never treated as proof.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = displayMode == "Map",
+                    onClick = { displayMode = "Map" },
+                    label = { Text("Map") }
+                )
+                FilterChip(
+                    selected = displayMode == "List",
+                    onClick = { displayMode = "List" },
+                    label = { Text("List") }
+                )
+            }
+            Text(
+                "Confirmed connections only · AI-suggested relationships are not displayed as facts.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             if (people.isNotEmpty()) {
                 Text("Filter by confirmed relationship", style = MaterialTheme.typography.labelLarge)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -495,8 +514,45 @@ internal fun RelationshipMapCard(
                         )
                     }
                 }
-                Box(Modifier.fillMaxWidth().animateContentSize()) {
-                    RelationshipNetwork(visiblePeople, mapDisplayLinks, selectedId, selectedLink, { selectedId = it; selectedLink = null }, { selectedLink = it; selectedId = null })
+                if (displayMode == "Map") {
+                    Box(Modifier.fillMaxWidth().animateContentSize()) {
+                        RelationshipNetwork(visiblePeople, mapDisplayLinks, selectedId, selectedLink, { selectedId = it; selectedLink = null }, { selectedLink = it; selectedId = null })
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        visiblePeople.forEach { person ->
+                            val neighbours = relationshipMapNeighbours(person.contactId, people, links)
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                color = if (selectedId == person.contactId) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surfaceVariant,
+                                shape = MaterialTheme.shapes.medium
+                            ) {
+                                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(person.displayName, style = MaterialTheme.typography.titleSmall)
+                                            Text(
+                                                if (neighbours.isEmpty()) "No confirmed connections" else "${neighbours.size} confirmed connection(s)",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        TextButton(onClick = { selectedId = person.contactId; selectedLink = null }) {
+                                            Text(if (selectedId == person.contactId) "Selected" else "Select")
+                                        }
+                                        TextButton(onClick = { onOpenPerson(person.contactId) }) { Text("Profile") }
+                                    }
+                                    neighbours.forEach { neighbour ->
+                                        Text(
+                                            "↔ ${neighbour.person.displayName} · ${neighbour.relationship.relationshipLabel}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
                 AnimatedVisibility(
                     visible = offPageConnectionCount > 0,
@@ -538,21 +594,23 @@ internal fun RelationshipMapCard(
                         ) { Text("Next") }
                     }
                 }
-                Text("Select a person", style = MaterialTheme.typography.labelLarge)
-                LazyRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    items(visiblePeople, key = { it.contactId }) { person ->
-                        FilterChip(
-                            selected = selectedId == person.contactId,
-                            modifier = Modifier.semantics { contentDescription = "Select ${person.displayName}" },
-                            onClick = {
-                                selectedId = person.contactId
-                                selectedLink = null
-                            },
-                            label = { Text(person.displayName, maxLines = 1) }
-                        )
+                if (displayMode == "Map") {
+                    Text("Select a person", style = MaterialTheme.typography.labelLarge)
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(visiblePeople, key = { it.contactId }) { person ->
+                            FilterChip(
+                                selected = selectedId == person.contactId,
+                                modifier = Modifier.semantics { contentDescription = "Select ${person.displayName}" },
+                                onClick = {
+                                    selectedId = person.contactId
+                                    selectedLink = null
+                                },
+                                label = { Text(person.displayName, maxLines = 1) }
+                            )
+                        }
                     }
                 }
                 if (unpagedProjection.people.size < people.size) {
