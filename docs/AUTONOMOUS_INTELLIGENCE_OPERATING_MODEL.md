@@ -144,3 +144,6 @@ No conversation data leaves the device. No automatic message sending, model down
 - Evidence labels now distinguish exact phone/email matches, exact saved-name matches, consistent previously confirmed links, and repeated sender-name-only evidence.
 - Exact phone/email matches rank above exact saved-name matches; consistent confirmed links remain strong evidence. Conversation repetition and message volume are secondary deterministic tie-breakers.
 - The displayed label describes the evidence source, not a probability. The same ordering is applied by the grouping helper and People UI.
+
+
+- Additional regression coverage verifies that a saved full-name or email owner cannot override a different confirmed canonical link, and that one consistent confirmed email owner can be reused for still-unlinked occurrences.
