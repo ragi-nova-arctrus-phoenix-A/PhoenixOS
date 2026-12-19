@@ -58,6 +58,18 @@ class MetaSelfIdentityPolicyTest {
         )
     }
 
+    @Test fun explicitSenderSelectionOverridesSavedIdentityFallback() {
+        assertEquals(
+            setOf("Bob"),
+            MetaSelfIdentityPolicy.resolveSelfLabels(
+                participantLabels = listOf("Alice", "Bob"),
+                previouslyConfirmedSelfLabels = emptyList(),
+                selectedSelfSender = "Bob",
+                savedIdentityName = "Alice"
+            )
+        )
+    }
+
     @Test fun doesNotInferIdentityFromAnUnconfirmedParticipant() {
         assertTrue(
             MetaSelfIdentityPolicy.resolveSelfLabels(
