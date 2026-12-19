@@ -468,6 +468,15 @@ interface ArchiveDao {
  @Query("DELETE FROM archived_attachments WHERE attachmentId=:attachmentId") suspend fun deleteArchivedAttachment(attachmentId:String)
  @Query("DELETE FROM archived_attachments WHERE messageId=:messageId") suspend fun deleteAttachmentsForMessage(messageId:Long)
 
+ @Insert(onConflict=OnConflictStrategy.REPLACE)
+ suspend fun enqueueConversationMemoryWork(work:ConversationMemoryWork)
+ @Query("SELECT * FROM conversation_memory_work ORDER BY enqueuedAt,conversationKey LIMIT :limit")
+ suspend fun pendingConversationMemoryWork(limit:Int):List<ConversationMemoryWork>
+ @Query("DELETE FROM conversation_memory_work WHERE conversationKey=:conversationKey")
+ suspend fun completeConversationMemoryWork(conversationKey:String):Int
+ @Query("UPDATE conversation_memory_work SET attemptCount=attemptCount+1,lastAttemptAt=:attemptedAt WHERE conversationKey=:conversationKey")
+ suspend fun recordConversationMemoryWorkFailure(conversationKey:String,attemptedAt:Long):Int
+
  @Query("SELECT * FROM conversation_memory_index WHERE conversationKey=:conversationKey LIMIT 1")
  suspend fun conversationMemoryIndex(conversationKey:String):ConversationMemoryIndex?
 
