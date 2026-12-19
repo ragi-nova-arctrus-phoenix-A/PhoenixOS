@@ -22,6 +22,29 @@ class ParticipantIdentityGroupingTest {
     )
 
     @Test
+    fun exactSavedIdentifierRanksAboveRepeatedNameOnlyEvidence() {
+        val saved = ContactIdentity(
+            contactId = "person-phone",
+            displayName = "Aarav Mehta",
+            createdAt = 1L,
+            updatedAt = 1L,
+            phoneNumbers = "9876543210"
+        )
+        val groups = suggestParticipantIdentityGroups(
+            listOf(
+                candidate("wa-1", "Aarav Mehta"),
+                candidate("tg-2", "Aarav Mehta"),
+                candidate("sms-3", "9876543210")
+            ),
+            listOf(saved)
+        )
+
+        assertEquals("phone:9876543210", groups.first().normalizedLabel)
+        assertTrue(groups.first().rankingScore > groups.last().rankingScore)
+        assertTrue(groups.first().evidenceStrength.startsWith("Strong"))
+    }
+
+    @Test
     fun groupsExactFullNamesAcrossDifferentConversations() {
         val groups = suggestParticipantIdentityGroups(
             listOf(candidate("wa-1"), candidate("telegram-2")),
