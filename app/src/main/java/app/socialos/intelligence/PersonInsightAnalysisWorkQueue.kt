@@ -17,6 +17,9 @@ import kotlinx.coroutines.sync.withLock
  * It never copies message text. Analysis reads the encrypted archive in bounded keyset
  * pages and persists only source-backed observations accepted by the existing DAO policy.
  */
+internal fun hasUnanalysedIncomingMessages(lastAnalyzedMessageId: Long, newestIncomingMessageId: Long): Boolean =
+    newestIncomingMessageId > lastAnalyzedMessageId
+
 object PersonInsightAnalysisWorkQueue {
     private const val MAX_CONTACTS_PER_DRAIN = 1
     private const val MESSAGE_PAGE_SIZE = 250
@@ -82,7 +85,6 @@ object PersonInsightAnalysisWorkQueue {
     /** Process one durable item; failures remain queued for a later retry. */
     suspend fun drain(context: Context) = drainMutex.withLock {
         val appContext = context.applicationContext
-        val dao = LocalDatabase.get(appContext).archiveDao()
         val pending = DatabaseAccess.scope.withAccess {
             dao.pendingPersonInsightAnalysisWork(MAX_CONTACTS_PER_DRAIN)
         }
@@ -111,7 +113,7 @@ object PersonInsightAnalysisWorkQueue {
         val newestMessageId = DatabaseAccess.scope.withAccess {
             archive.latestIncomingMessageIdForPersonAnalysis(contactId)
         }
-        if (newestMessageId <= previousCursor) return
+        if (!hasUnanalysedIncomingMessages(previousCursor, newestMessageId)) return
 
         val accumulator = LocalPersonInsightAnalyzer.newAccumulator(contactId, now)
         var beforeReceivedAt: Long? = null
