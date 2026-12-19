@@ -17,9 +17,12 @@ internal object MetaSelfIdentityPolicy {
         }.filter(String::isNotBlank).toSet()
 
         if (explicitKeys.isNotEmpty()) {
-            return participantLabels
-                .filter { normalize(it).isNotBlank() && normalize(it) in explicitKeys }
-                .toSet()
+            return explicitKeys.mapNotNull { key ->
+                participantLabels
+                    .filter { normalize(it).isNotBlank() && normalize(it) == key }
+                    .distinct()
+                    .singleOrNull()
+            }.toSet()
         }
         if (savedIdentityName.isBlank()) return emptySet()
         val savedKey = normalize(savedIdentityName)
