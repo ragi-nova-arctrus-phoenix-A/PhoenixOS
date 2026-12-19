@@ -80,11 +80,11 @@ Memory ownership and device acceptance requirements are documented in [Memory Li
 
 ## 5. Local memory and conversation intelligence
 
-The product requirement for autonomous grouping, analysis, reconciliation and publishing is documented in [Autonomous Intelligence Operating Model](AUTONOMOUS_INTELLIGENCE_OPERATING_MODEL.md). This is a target architecture, not a claim that the complete pipeline is implemented. Current gaps include import-triggered resumable orchestration, autonomous identity-match candidates and removing the 500-message model-prompt sample from the People profile path.
+The product requirement for autonomous grouping, analysis, reconciliation and publishing is documented in [Autonomous Intelligence Operating Model](AUTONOMOUS_INTELLIGENCE_OPERATING_MODEL.md). This is a target architecture, not a claim that the complete pipeline is implemented. WhatsApp imports now trigger resumable lexical/evidence indexing; equivalent hooks for every other importer and a unified post-import intelligence queue remain outstanding. Semantic identity ranking and contradiction-aware event management also remain in progress.
 
 | Capability | Status | Main source |
 | --- | --- | --- |
-| Resumable full-history keyword indexing in bounded batches | Present | `intelligence/ConversationMemoryIndexer.kt` |
+| Resumable full-history keyword indexing in bounded batches | Present; newly imported WhatsApp conversations trigger indexing automatically, while other import paths still need integration | `intelligence/ConversationMemoryIndexer.kt`, `MainActivity.kt` |
 | Evidence pointers back to encrypted source messages | Present | `data/ArchiveEntities.kt`, `data/ArchiveDao.kt` |
 | Candidate signals for plans, commitments, decisions, dates, preferences and milestones | Present as retrieval hints only | `ConversationMemoryIndexer.kt`, `CommunicationTextSignals.kt` |
 | Query-time relevant message retrieval across selected/all chats | Present; bounded retrieval | `intelligence/LocalMemoryEngine.kt`, `LocalContextEngine.kt` |
