@@ -75,8 +75,8 @@ The main Local AI home/chat design is already agreed from the previous UI cycle.
 - Keep node rendering lightweight: avoid blur, shadows and continuous motion per node. Use static highlights and simple lines.
 
 ### 5.4 Communication Profile and Settings
-- Communication Profile starts with a plain-language summary, then a small number of understandable traits and representative examples.
-- Put writing samples and deviation reviews in expandable secondary sections.
+- Communication Profile starts with a plain-language summary, then a small number of understandable traits and representative examples. The current screen now adds a deterministic summary derived only from the approved outgoing-message aggregates.
+- Put writing samples and deviation reviews in expandable secondary sections. The current review and comparison tools are now behind a user-controlled "Review samples and tools" expansion; no analysis data is removed.
 - Explain low sample size and uncertainty in ordinary language.
 - Settings uses compact grouped sections: Appearance, Local AI model, Language, Storage and privacy, About.
 - Model settings clearly show file format, engine, model state, compatibility and memory requirements.
