@@ -44,7 +44,7 @@ object CommunicationStyleAnalyzer {
             profile.emojiMessagePercent >= 15 -> "emoji appear sometimes"
             else -> "emoji are uncommon"
         }
-        return "Across ${profile.messageCount} approved messages, your writing $length. $questions, and $emoji."
+        return "Across ${profile.messageCount} approved messages, your writing $length. ${questions.replaceFirstChar { it.uppercase() }}, and $emoji."
     }
 
     fun analyze(messages: List<SocialMessage>): CommunicationStyleProfile {
