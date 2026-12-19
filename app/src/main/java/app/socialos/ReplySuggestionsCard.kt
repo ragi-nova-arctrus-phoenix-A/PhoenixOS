@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -137,10 +138,21 @@ internal fun ReplySuggestionsCard(
             if (status.isNotBlank()) {
                 Text(status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            drafts.forEach { draft ->
+            drafts.forEachIndexed { index, draft ->
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(draft.style.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    Text(draft.text, style = MaterialTheme.typography.bodyMedium)
+                    OutlinedTextField(
+                        value = draft.text,
+                        onValueChange = { edited ->
+                            drafts = drafts.toMutableList().also { updated ->
+                                updated[index] = draft.copy(text = edited)
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2,
+                        maxLines = 5,
+                        label = { Text("${draft.style.label} reply") }
+                    )
                     TextButton(onClick = {
                         clipboard.setText(AnnotatedString(draft.text))
                         status = "${draft.style.label} draft copied."
