@@ -35,7 +35,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.room.withTransaction
 import app.socialos.connectors.meta.MetaMessageExportParser
-import app.socialos.intelligence.ConversationMemoryIndexer
+import app.socialos.intelligence.ConversationMemoryWorkQueue
 import app.socialos.connectors.meta.MetaConversationIdentityPolicy
 import app.socialos.connectors.meta.MetaSelfIdentityPolicy
 import app.socialos.connectors.meta.MetaExportZipReader
@@ -150,7 +150,7 @@ internal fun MetaMessageImportCard() {
                     scope.launch(Dispatchers.IO) {
                         importedConversationKeys.forEach { conversationKey ->
                             runCatchingCancellable {
-                                ConversationMemoryIndexer.indexConversation(context.applicationContext, conversationKey)
+                                ConversationMemoryWorkQueue.enqueueAndDrain(context.applicationContext, listOf(conversationKey))
                             }
                         }
                     }
