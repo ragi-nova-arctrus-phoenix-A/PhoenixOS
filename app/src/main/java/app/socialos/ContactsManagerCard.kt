@@ -36,6 +36,7 @@ import app.socialos.data.PersonInsightReviewPolicy
 import app.socialos.data.SocialMessage
 import app.socialos.data.InsightHistoryMessagePreview
 import app.socialos.intelligence.LocalPersonInsightAnalyzer
+import app.socialos.intelligence.suggestParticipantIdentityGroups
 import app.socialos.intelligence.LocalModelPromptBuilder
 import app.socialos.intelligence.LocalModelRuntimeAdapter
 import app.socialos.intelligence.CommunicationPatternAnalyzer
@@ -316,6 +317,7 @@ internal fun ContactsManagerCard(
     var insightReviewBusyId by remember { mutableStateOf<String?>(null) }
     var insightReviewStatus by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("People are linked only when you confirm the match.") }
+    var groupingBusyLabel by remember { mutableStateOf<String?>(null) }
 
     suspend fun refresh() {
         val result = DatabaseAccess.scope.withAccess {
@@ -798,6 +800,95 @@ internal fun ContactsManagerCard(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                        }
+                    }
+                }
+            }
+
+            val identityGroupSuggestions = remember(candidates, contacts) {
+                suggestParticipantIdentityGroups(candidates, contacts)
+            }
+            if (identityGroupSuggestions.isNotEmpty()) {
+                ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Suggested cross-chat grouping", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "PhoenixOS found identical full sender names in multiple conversations. Review each suggestion once to group those chat identities; nothing is merged until you confirm.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        identityGroupSuggestions.take(5).forEach { suggestion ->
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(suggestion.senderLabel, style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    "${suggestion.conversationCount} conversations · ${suggestion.messageCount} messages",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    if (suggestion.matchingContactId != null) {
+                                        "Matches an existing saved person with this exact name."
+                                    } else {
+                                        "Would create one local person and link these sender labels."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                TextButton(
+                                    enabled = groupingBusyLabel == null,
+                                    onClick = {
+                                        if (groupingBusyLabel == null) {
+                                            groupingBusyLabel = suggestion.normalizedLabel
+                                            scope.launch {
+                                                val now = System.currentTimeMillis()
+                                                val targetId = suggestion.matchingContactId ?: UUID.randomUUID().toString()
+                                                val links = suggestion.candidates.map { candidate ->
+                                                    ParticipantContactLink(
+                                                        conversationKey = candidate.conversationKey,
+                                                        senderLabel = candidate.senderLabel,
+                                                        contactId = targetId,
+                                                        linkedAt = now,
+                                                        confirmation = "user_confirmed_group"
+                                                    )
+                                                }
+                                                val result = runCatchingCancellable {
+                                                    DatabaseAccess.scope.withAccess {
+                                                        val dao = LocalDatabase.get(context).archiveDao()
+                                                        if (suggestion.matchingContactId != null) {
+                                                            dao.confirmParticipantContactLinks(links)
+                                                            true
+                                                        } else {
+                                                            dao.createContactAndLinkParticipants(
+                                                                ContactIdentity(targetId, suggestion.senderLabel, now, now),
+                                                                links
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                result.onSuccess { saved ->
+                                                    status = if (saved) {
+                                                        "Grouped ${suggestion.conversationCount} conversations under ${suggestion.senderLabel}."
+                                                    } else {
+                                                        "That identity group could not be saved; no partial group was applied."
+                                                    }
+                                                    refresh()
+                                                }.onFailure {
+                                                    status = "Could not save that identity group. Existing links were left unchanged."
+                                                }
+                                                groupingBusyLabel = null
+                                            }
+                                        }
+                                    }
+                                ) {
+                                    Text(
+                                        when {
+                                            groupingBusyLabel == suggestion.normalizedLabel -> "Grouping…"
+                                            suggestion.matchingContactId != null -> "Confirm group"
+                                            else -> "Create person & group"
+                                        }
+                                    )
+                                }
+                            }
+                            HorizontalDivider()
                         }
                     }
                 }
