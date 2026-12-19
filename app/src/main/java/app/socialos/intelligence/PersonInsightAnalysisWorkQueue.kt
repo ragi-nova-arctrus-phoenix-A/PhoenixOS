@@ -3,6 +3,7 @@ package app.socialos.intelligence
 import android.content.Context
 import app.socialos.data.PersonInsightAnalysisWork
 import app.socialos.data.PersonModelInsightWork
+import app.socialos.data.SocialMessage
 import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
 import kotlinx.coroutines.CancellationException
@@ -10,7 +11,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.io.IOException
 
 /**
  * Autonomous deterministic People-card maintenance.
