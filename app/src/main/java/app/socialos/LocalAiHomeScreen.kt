@@ -1240,6 +1240,14 @@ internal fun LocalAiHomeScreen(
                     }
                 }
                 }
+                    ReplySuggestionsCard(
+                        context = contextBundle ?: LocalContextBundle(emptyList(), 0, 0, emptyList(), 0),
+                        runtime = localModelRuntime,
+                        styleProfile = styleProfile,
+                        replyLanguage = replyLanguage,
+                        busy = workspaceLoading || preparing || chatSending || localModelState.generating ||
+                            loadedChatSessionId != chatSessionId
+                    )
                     Text("PhoenixOS", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Text("Ask about your conversations, people, plans or anything you want to understand.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (workspaceLoading || preparing || loadedChatSessionId != chatSessionId) {
