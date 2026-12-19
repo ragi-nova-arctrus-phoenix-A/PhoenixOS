@@ -27,7 +27,7 @@ object PersonInsightAnalysisWorkQueue {
     private val drainMutex = Mutex()
 
     /** Queue the people linked to a conversation after its archive indexing/import succeeds. */
-    suspend fun enqueueConversationAndDrain(context: Context, conversationKey: String) {
+    suspend fun enqueueConversation(context: Context, conversationKey: String) {
         if (conversationKey.isBlank()) return
         val appContext = context.applicationContext
         val contactIds = DatabaseAccess.scope.withAccess {
@@ -35,7 +35,6 @@ object PersonInsightAnalysisWorkQueue {
                 .linkedContactsWithIncomingMessages(conversationKey)
         }
         enqueueContacts(appContext, contactIds)
-        drain(appContext)
     }
 
     /** Reanalyse a person after an explicit identity-link change, including older newly linked history. */
@@ -86,7 +85,8 @@ object PersonInsightAnalysisWorkQueue {
     suspend fun drain(context: Context) = drainMutex.withLock {
         val appContext = context.applicationContext
         val pending = DatabaseAccess.scope.withAccess {
-            dao.pendingPersonInsightAnalysisWork(MAX_CONTACTS_PER_DRAIN)
+            LocalDatabase.get(appContext).archiveDao()
+                .pendingPersonInsightAnalysisWork(MAX_CONTACTS_PER_DRAIN)
         }
         pending.forEach { work ->
             try {
