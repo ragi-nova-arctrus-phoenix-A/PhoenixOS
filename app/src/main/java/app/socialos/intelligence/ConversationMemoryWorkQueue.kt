@@ -17,7 +17,22 @@ import kotlinx.coroutines.sync.withLock
  */
 object ConversationMemoryWorkQueue {
     private const val MAX_ITEMS_PER_DRAIN = 32
+    private const val MAX_STARTUP_RECONCILE = 8
     private val drainMutex = Mutex()
+
+    /**
+     * Recovers the narrow crash window between a successful archive commit and enqueue.
+     * Only conversations whose persisted indexing cursor trails their newest message are
+     * selected, and the startup scan is deliberately capped to keep low-RAM launches bounded.
+     */
+    suspend fun reconcileAndDrain(context: Context) {
+        val appContext = context.applicationContext
+        val keys = DatabaseAccess.scope.withAccess {
+            LocalDatabase.get(appContext).archiveDao()
+                .conversationsNeedingMemoryIndex(MAX_STARTUP_RECONCILE)
+        }
+        enqueueAndDrain(appContext, keys)
+    }
 
     suspend fun enqueueAndDrain(context: Context, conversationKeys: Collection<String>) {
         val keys = conversationKeys.asSequence()
