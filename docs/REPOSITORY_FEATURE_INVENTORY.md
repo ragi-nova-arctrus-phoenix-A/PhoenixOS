@@ -161,6 +161,6 @@ Before implementing a feature:
 ### Durable model-backed People analysis
 - Added a separate content-free encrypted-Room work queue and cursor for local-model observations, independent from deterministic topic maintenance.
 - Imports and explicit identity changes enqueue affected people; startup reconciliation recovers missed enqueue events.
-- Work runs only with an already-loaded compatible local model and away from interactive chat surfaces. It processes one person at a time using up to 24 evenly spaced messages from full linked incoming history.
+- Work runs only with an already-loaded compatible local model and while the app is on a non-chat, non-People surface, avoiding contention with interactive chat and People-card analysis. It processes one person at a time using up to 24 evenly spaced messages from full linked incoming history.
 - The queue never downloads or loads models, stores prompts/message bodies, or sends data off-device. Inference failures remain queued for retry; cursor advancement follows evidence validation/persistence.
 - Schema version 20 adds migration 19→20. Gradle/Room/device verification remains pending.
