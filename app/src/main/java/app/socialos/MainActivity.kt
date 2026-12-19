@@ -126,7 +126,7 @@ private data class ImportPreview(
             .map { it.key to it.value }
 }
 
-private data class ImportSaveResult(val insertedMessages: Int, val alreadyImported: Boolean)
+private data class ImportSaveResult(val insertedMessages: Int, val alreadyImported: Boolean, val conversationKey: String? = null)
 
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -920,6 +920,16 @@ private fun PhoenixOSHome() {
                                                 }
                                             }
                                             result.onSuccess { saved ->
+                                                saved.conversationKey?.let { importedConversationKey ->
+                                                    scope.launch(Dispatchers.IO) {
+                                                        runCatchingCancellable {
+                                                            ConversationMemoryIndexer.indexConversation(
+                                                                context.applicationContext,
+                                                                importedConversationKey
+                                                            )
+                                                        }
+                                                    }
+                                                }
                                                 screenshotChatImportStatus = if (saved.alreadyImported) {
                                                     "This screenshot conversation has already been imported."
                                                 } else {
@@ -1147,12 +1157,14 @@ private fun PhoenixOSHome() {
                                         result.onSuccess { saved ->
                                             // Re-import is idempotent: the persisted cursor resumes any
                                             // unfinished lexical/evidence indexing for this conversation.
-                                            scope.launch(Dispatchers.IO) {
-                                                runCatchingCancellable {
-                                                    ConversationMemoryIndexer.indexConversation(
-                                                        context.applicationContext,
-                                                        currentPreview.conversationKey
-                                                    )
+                                            saved.conversationKey?.let { importedConversationKey ->
+                                                scope.launch(Dispatchers.IO) {
+                                                    runCatchingCancellable {
+                                                        ConversationMemoryIndexer.indexConversation(
+                                                            context.applicationContext,
+                                                            importedConversationKey
+                                                        )
+                                                    }
                                                 }
                                             }
                                             importedCount = saved.insertedMessages
@@ -1775,7 +1787,7 @@ private suspend fun saveScreenshotChatImport(
     val importId = UUID.randomUUID().toString()
 
         db.withTransaction {
-        if (archive.hasImport(contentHash) > 0) return@withTransaction ImportSaveResult(0, true)
+        if (archive.hasImport(contentHash) > 0) return@withTransaction ImportSaveResult(0, true, conversationKey)
         val linkedContact = if (chatKind == "one_to_one" && contact == null) {
             val created = ContactIdentity(
                 contactId = UUID.randomUUID().toString(),
@@ -1798,7 +1810,7 @@ private suspend fun saveScreenshotChatImport(
                 messageCount = messages.size
             )
         )
-        if (importRow == -1L) return@withTransaction ImportSaveResult(0, true)
+        if (importRow == -1L) return@withTransaction ImportSaveResult(0, true, conversationKey)
 
         archive.upsertConversation(conversationKey, "Screenshot", conversationTitle, now, now)
         val participantCounts = messages.groupingBy {
@@ -1844,7 +1856,7 @@ private suspend fun saveScreenshotChatImport(
                 )
             )
         }
-        ImportSaveResult(insertedCount, false)
+        ImportSaveResult(insertedCount, false, conversationKey)
         }
     }
 }
@@ -1886,7 +1898,7 @@ private suspend fun saveWhatsAppImport(
                 messageCount = preview.messages.size
             )
         )
-        if (importRow == -1L) return@withTransaction ImportSaveResult(0, true)
+        if (importRow == -1L) return@withTransaction ImportSaveResult(0, true, conversationKey)
 
         archive.upsertConversation(
             conversationKey = conversationKey,
@@ -2053,7 +2065,7 @@ private suspend fun saveWhatsAppImport(
         )
         // Recompute from the complete deduplicated archive, not from this export's arrival time.
         archive.refreshConversationMessageBounds(conversationKey)
-        ImportSaveResult(newlyInserted, false)
+        ImportSaveResult(newlyInserted, false, conversationKey)
     }
         }
     }

@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.room.withTransaction
 import app.socialos.connectors.androidsms.AndroidSmsBackupParseResult
 import app.socialos.connectors.androidsms.AndroidSmsBackupParser
+import app.socialos.intelligence.ConversationMemoryIndexer
 import app.socialos.data.ConversationParticipant
 import app.socialos.data.MessageSource
 import app.socialos.data.ParticipantAlias
@@ -47,6 +48,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.security.MessageDigest
 import java.util.UUID
+
+private data class AndroidSmsBackupSaveResult(
+    val insertedMessages: Int,
+    val importedThreads: Int,
+    val conversationKeys: Set<String>
+)
 
 @Composable
 internal fun AndroidSmsBackupImportCard() {
@@ -79,7 +86,16 @@ internal fun AndroidSmsBackupImportCard() {
                     name to AndroidSmsBackupParser.parse(xml)
                 }
                 val saved = saveAndroidSmsBackup(context, parsedData.first, parsedData.second)
-                status = "Imported ${saved.first} new SMS message(s) across ${saved.second} contact thread(s). ${parsedData.second.ignoredRecordCount} unsupported or incomplete record(s) were skipped. Messages remain local."
+                if (saved.conversationKeys.isNotEmpty()) {
+                    scope.launch(Dispatchers.IO) {
+                        saved.conversationKeys.forEach { conversationKey ->
+                            runCatchingCancellable {
+                                ConversationMemoryIndexer.indexConversation(context.applicationContext, conversationKey)
+                            }
+                        }
+                    }
+                }
+                status = "Imported ${saved.insertedMessages} new SMS message(s) across ${saved.importedThreads} contact thread(s). ${parsedData.second.ignoredRecordCount} unsupported or incomplete record(s) were skipped. Messages remain local."
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -147,7 +163,7 @@ private suspend fun saveAndroidSmsBackup(
     context: Context,
     sourceName: String,
     parsed: AndroidSmsBackupParseResult
-): Pair<Int, Int> {
+): AndroidSmsBackupSaveResult {
     val grouped = parsed.messages.groupBy { AndroidSmsBackupParser.normalizedAddress(it.address) }
     return DatabaseAccess.scope.withAccess {
         val db = LocalDatabase.get(context)
@@ -155,10 +171,12 @@ private suspend fun saveAndroidSmsBackup(
         val messageDao = db.messageDao()
         var insertedTotal = 0
         var importedThreads = 0
+        val conversationKeys = linkedSetOf<String>()
         db.withTransaction {
             grouped.forEach { (normalisedAddress, messages) ->
                 val address = messages.first().address
                 val conversationKey = "android-sms:${sha256(normalisedAddress)}"
+                conversationKeys += conversationKey
                 val contentHash = sha256(conversationKey + messages.joinToString("") {
                     "${it.timestampMillis}:${it.isOutgoing}:${it.body.length}:${it.body}"
                 })
@@ -216,7 +234,7 @@ private suspend fun saveAndroidSmsBackup(
                 importedThreads++
             }
         }
-        insertedTotal to importedThreads
+        AndroidSmsBackupSaveResult(insertedTotal, importedThreads, conversationKeys)
     }
 }
 
