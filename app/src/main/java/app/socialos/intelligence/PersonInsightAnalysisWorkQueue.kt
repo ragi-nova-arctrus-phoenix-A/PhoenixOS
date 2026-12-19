@@ -115,7 +115,7 @@ object PersonModelInsightAnalysisQueue {
 
         if (samples.size < 3 || !runtime.state.value.ready) return
         val person = DatabaseAccess.scope.withAccess {
-            LocalDatabase.get(context).archiveDao().contacts().firstOrNull { it.contactId == contactId }
+            LocalDatabase.get(context).archiveDao().contactById(contactId)
         } ?: return
         val existing = DatabaseAccess.scope.withAccess { dao.promptInsightsForContact(contactId) }
         var response = ""
