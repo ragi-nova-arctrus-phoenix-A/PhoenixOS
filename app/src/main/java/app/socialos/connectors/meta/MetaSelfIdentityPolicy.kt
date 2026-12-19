@@ -3,7 +3,7 @@ package app.socialos.connectors.meta
 import java.text.Normalizer
 import java.util.Locale
 
-/** Resolves only participant labels explicitly selected now or previously confirmed by the user. */
+/** Uses explicit selections, prior confirmations, or one unique exact match to the saved identity. */
 internal object MetaSelfIdentityPolicy {
     fun resolveSelfLabels(
         participantLabels: Collection<String>,
