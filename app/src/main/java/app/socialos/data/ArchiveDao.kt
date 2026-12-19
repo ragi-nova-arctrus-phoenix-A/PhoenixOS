@@ -39,6 +39,8 @@ interface ArchiveDao {
  suspend fun saveTelegramImportedContact(contactId:String,displayName:String,createdAt:Long,updatedAt:Long,avatarKey:String,phoneNumbers:String)
  @Query("""SELECT * FROM contact_identities WHERE contactId NOT IN (SELECT l.contactId FROM participant_contact_links l INNER JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE a.isSelf=1) ORDER BY displayName COLLATE NOCASE""")
  suspend fun contacts():List<ContactIdentity>
+ @Query("SELECT * FROM contact_identities WHERE contactId=:contactId LIMIT 1")
+ suspend fun contactById(contactId:String):ContactIdentity?
  @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun confirmParticipantContactLink(link:ParticipantContactLink)
  /** Confirms a reviewed group of sender aliases atomically, so a partial group is never left behind. */
  @Transaction
