@@ -70,6 +70,17 @@ class MetaSelfIdentityPolicyTest {
         )
     }
 
+    @Test fun doesNotUseSavedIdentityWhenNormalizedParticipantMatchIsAmbiguous() {
+        assertTrue(
+            MetaSelfIdentityPolicy.resolveSelfLabels(
+                participantLabels = listOf("Alice", "ＡＬＩＣＥ", "Bob"),
+                previouslyConfirmedSelfLabels = emptyList(),
+                selectedSelfSender = "",
+                savedIdentityName = "Alice"
+            ).isEmpty()
+        )
+    }
+
     @Test fun explicitSenderSelectionOverridesSavedIdentityFallback() {
         assertEquals(
             setOf("Bob"),
