@@ -122,7 +122,11 @@ object PersonModelInsightAnalysisQueue {
         try {
             runtime.resetConversation()
             runtime.generate(LocalModelPromptBuilder.buildPersonMemoryPrompt(person.displayName, samples, existing))
-            response = runtime.state.value.response
+            val generationState = runtime.state.value
+            if (generationState.error != null || generationState.response.isBlank()) {
+                throw IllegalStateException("Local model did not return a usable People analysis.")
+            }
+            response = generationState.response
         } finally {
             try { runtime.resetConversation() } catch (_: Exception) { }
         }
