@@ -1087,6 +1087,9 @@ internal fun ContactsManagerCard(
                                                 ParticipantContactLink(match.conversationKey, match.senderLabel, person.contactId, System.currentTimeMillis())
                                             )
                                         }
+                                        PersonInsightAnalysisWorkQueue.enqueueContactAndDrain(
+                                            context.applicationContext, person.contactId
+                                        )
                                         status = "Confirmed ${match.senderLabel} as ${person.displayName}."
                                         refresh()
                                     }
@@ -2006,6 +2009,9 @@ internal fun ContactsManagerCard(
                                 DatabaseAccess.scope.withAccess {
                                     LocalDatabase.get(context).archiveDao().confirmParticipantContactLink(ParticipantContactLink(candidate.conversationKey, candidate.senderLabel, person.contactId, System.currentTimeMillis()))
                                 }
+                                PersonInsightAnalysisWorkQueue.enqueueContactAndDrain(
+                                    context.applicationContext, person.contactId
+                                )
                                 linking = null
                                 status = "Link confirmed. This label now belongs to ${person.displayName}."
                                 refresh()
