@@ -70,6 +70,29 @@ class MetaSelfIdentityPolicyTest {
         )
     }
 
+    @Test fun usesSavedIdentityWhenPreviousAliasesAreAbsentFromNewThread() {
+        assertEquals(
+            setOf("Alice"),
+            MetaSelfIdentityPolicy.resolveSelfLabels(
+                participantLabels = listOf("Alice", "Bob"),
+                previouslyConfirmedSelfLabels = listOf("Old sender label"),
+                selectedSelfSender = "",
+                savedIdentityName = "Alice"
+            )
+        )
+    }
+
+    @Test fun invalidExplicitSelectionDoesNotFallBackToSavedIdentity() {
+        assertTrue(
+            MetaSelfIdentityPolicy.resolveSelfLabels(
+                participantLabels = listOf("Alice", "Bob"),
+                previouslyConfirmedSelfLabels = emptyList(),
+                selectedSelfSender = "Not in this export",
+                savedIdentityName = "Alice"
+            ).isEmpty()
+        )
+    }
+
     @Test fun suppressesAmbiguousPreviouslyConfirmedAliasMatches() {
         assertTrue(
             MetaSelfIdentityPolicy.resolveSelfLabels(
