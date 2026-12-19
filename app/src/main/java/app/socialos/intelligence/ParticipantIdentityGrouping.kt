@@ -96,7 +96,35 @@ internal fun suggestParticipantIdentityGroups(
         }
         .toList()
 
-    return (nameGroups + phoneGroups)
+    val phoneGroupedRows = phoneGroups.flatMap { it.candidates }
+        .map { it.conversationKey to it.senderLabel }
+        .toSet()
+    val emailOwners = contacts.flatMap { contact ->
+        contact.emailAddresses.split(Regex("[\\n,;]+"))
+            .mapNotNull { raw -> normalizeEmailIdentity(raw)?.let { it to contact.contactId } }
+    }.groupBy({ it.first }, { it.second })
+    val emailGroups = unlinked.asSequence()
+        .filter { (it.conversationKey to it.senderLabel) !in nameGroupedRows }
+        .filter { (it.conversationKey to it.senderLabel) !in phoneGroupedRows }
+        .mapNotNull { candidate ->
+            normalizeEmailIdentity(candidate.senderLabel)?.let { it to candidate }
+        }
+        .groupBy({ it.first }, { it.second })
+        .asSequence()
+        .mapNotNull { (email, rows) ->
+            val ownerIds = emailOwners[email].orEmpty().distinct()
+            val ownerId = ownerIds.singleOrNull() ?: return@mapNotNull null
+            ParticipantIdentityGroupSuggestion(
+                normalizedLabel = "email:$email",
+                senderLabel = rows.first().senderLabel.trim(),
+                candidates = rows.distinctBy { it.conversationKey to it.senderLabel },
+                matchingContactId = ownerId,
+                matchReason = "Exact email-address match with one saved address-book person."
+            )
+        }
+        .toList()
+
+    return (nameGroups + phoneGroups + emailGroups)
         .sortedWith(
             compareByDescending<ParticipantIdentityGroupSuggestion> { it.conversationCount }
                 .thenByDescending { it.messageCount }
@@ -106,3 +134,11 @@ internal fun suggestParticipantIdentityGroups(
 
 internal fun normalizePhoneIdentity(value: String): String? =
     value.filter(Char::isDigit).takeIf { it.length in 7..15 }
+
+
+internal fun normalizeEmailIdentity(value: String): String? {
+    val normalized = value.trim().lowercase(Locale.ROOT)
+    val valid = normalized.length <= 254 &&
+        Regex("""^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$""").matches(normalized)
+    return normalized.takeIf { valid }
+}
