@@ -1073,6 +1073,12 @@ internal fun ContactsManagerCard(
                                 }
                             }
                         }
+                    } else {
+                        Text(
+                            "No evidence-backed highlights yet. More imported conversation history may help PhoenixOS build this profile.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                     TextButton(
                         onClick = { showExtendedProfileDetails = !showExtendedProfileDetails },
