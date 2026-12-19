@@ -65,6 +65,7 @@ import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
 import app.socialos.security.DatabaseKeyUnavailableException
 import app.socialos.intelligence.CommunicationStyleAnalyzer
+import app.socialos.intelligence.ConversationMemoryIndexer
 import app.socialos.intelligence.CommunicationStyleProfile
 import app.socialos.intelligence.WritingStyleDeviation
 import app.socialos.intelligence.WritingStyleDeviationAnalyzer
@@ -1144,6 +1145,16 @@ private fun PhoenixOSHome() {
                                             }
                                         }
                                         result.onSuccess { saved ->
+                                            // Re-import is idempotent: the persisted cursor resumes any
+                                            // unfinished lexical/evidence indexing for this conversation.
+                                            scope.launch(Dispatchers.IO) {
+                                                runCatchingCancellable {
+                                                    ConversationMemoryIndexer.indexConversation(
+                                                        context.applicationContext,
+                                                        currentPreview.conversationKey
+                                                    )
+                                                }
+                                            }
                                             importedCount = saved.insertedMessages
                                             importStatus = when {
                                                 saved.alreadyImported -> "This exact export is already in your archive. No duplicate import was created."
