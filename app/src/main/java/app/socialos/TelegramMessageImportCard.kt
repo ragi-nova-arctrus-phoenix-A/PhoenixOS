@@ -23,7 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.room.withTransaction
-import app.socialos.connectors.telegram.TelegramMessageExportChat
+import app.socialos.connectors.telegram.TelegramExportChat
 import app.socialos.connectors.telegram.TelegramMessageExportParser
 import app.socialos.data.ConversationParticipant
 import app.socialos.data.MessageSource
