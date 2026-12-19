@@ -471,7 +471,7 @@ interface ArchiveDao {
  @Query("""SELECT c.conversationKey FROM conversations c
   INNER JOIN social_messages m ON m.conversationKey=c.conversationKey
   LEFT JOIN conversation_memory_index i ON i.conversationKey=c.conversationKey
-  GROUP BY c.conversationKey
+  GROUP BY c.conversationKey,i.lastIndexedMessageId
   HAVING COALESCE(i.lastIndexedMessageId,0) < MAX(m.id)
   ORDER BY MAX(m.id) DESC LIMIT :limit""")
  suspend fun conversationsNeedingMemoryIndex(limit:Int):List<String>
