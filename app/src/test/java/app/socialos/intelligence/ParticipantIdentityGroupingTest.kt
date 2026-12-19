@@ -45,6 +45,54 @@ class ParticipantIdentityGroupingTest {
     }
 
     @Test
+    fun suppressesNameSuggestionWhenSameLabelIsAlreadyLinkedToDifferentPeople() {
+        val groups = suggestParticipantIdentityGroups(
+            listOf(
+                candidate("wa-1", linkedContactId = "person-1"),
+                candidate("tg-2", linkedContactId = "person-2"),
+                candidate("sms-3")
+            ),
+            emptyList()
+        )
+        assertTrue(groups.isEmpty())
+    }
+
+    @Test
+    fun reusesOneConsistentExistingLinkForUnlinkedOccurrences() {
+        val groups = suggestParticipantIdentityGroups(
+            listOf(
+                candidate("wa-1", linkedContactId = "person-1"),
+                candidate("tg-2"),
+                candidate("sms-3")
+            ),
+            emptyList()
+        )
+        assertEquals(1, groups.size)
+        assertEquals("person-1", groups.single().matchingContactId)
+        assertEquals(2, groups.single().candidates.size)
+        assertTrue(groups.single().matchReason.contains("already linked"))
+    }
+
+    @Test
+    fun suppressesPhoneSuggestionWhenSavedOwnerConflictsWithConfirmedLink() {
+        val saved = ContactIdentity(
+            contactId = "person-saved",
+            displayName = "Aarav Mehta",
+            createdAt = 1L,
+            updatedAt = 1L,
+            phoneNumbers = "9876543210"
+        )
+        val groups = suggestParticipantIdentityGroups(
+            listOf(
+                candidate("wa-1", "9876543210", linkedContactId = "person-linked"),
+                candidate("tg-2", "9876543210")
+            ),
+            listOf(saved)
+        )
+        assertTrue(groups.isEmpty())
+    }
+
+    @Test
     fun groupsExactFullNamesAcrossDifferentConversations() {
         val groups = suggestParticipantIdentityGroups(
             listOf(candidate("wa-1"), candidate("telegram-2")),
