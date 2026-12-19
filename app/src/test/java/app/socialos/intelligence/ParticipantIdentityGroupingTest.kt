@@ -143,6 +143,57 @@ class ParticipantIdentityGroupingTest {
     }
 
     @Test
+    fun exactEmailMatchSuggestsOneSavedPersonCaseInsensitively() {
+        val person = ContactIdentity(
+            contactId = "person-email",
+            displayName = "Aarav Mehta",
+            createdAt = 1L,
+            updatedAt = 1L,
+            emailAddresses = "AARAV.Mehta@example.com"
+        )
+        val groups = suggestParticipantIdentityGroups(
+            listOf(candidate("meta-1", "aarav.mehta@example.com")),
+            listOf(person)
+        )
+
+        assertEquals(1, groups.size)
+        assertEquals("person-email", groups.single().matchingContactId)
+        assertTrue(groups.single().matchReason.contains("email-address"))
+    }
+
+    @Test
+    fun emailSharedBySeveralSavedPeopleIsNotSuggested() {
+        val people = listOf(
+            ContactIdentity("person-1", "Aarav Mehta", 1L, 1L, emailAddresses = "shared@example.com"),
+            ContactIdentity("person-2", "Rohan Mehta", 2L, 2L, emailAddresses = "shared@example.com")
+        )
+        val groups = suggestParticipantIdentityGroups(
+            listOf(candidate("meta-1", "shared@example.com")),
+            people
+        )
+
+        assertTrue(groups.isEmpty())
+    }
+
+    @Test
+    fun malformedEmailSenderIsNotSuggested() {
+        val person = ContactIdentity(
+            contactId = "person-email",
+            displayName = "Aarav Mehta",
+            createdAt = 1L,
+            updatedAt = 1L,
+            emailAddresses = "aarav@example.com"
+        )
+        val groups = suggestParticipantIdentityGroups(
+            listOf(candidate("meta-1", "aarav@@example")),
+            listOf(person)
+        )
+
+        assertTrue(groups.isEmpty())
+        assertNull(normalizeEmailIdentity("not-an-email"))
+    }
+
+    @Test
     fun phoneMatchRequiresACompletePlausibleNumber() {
         assertNull(normalizePhoneIdentity("12345"))
         assertNull(normalizePhoneIdentity("abc"))
