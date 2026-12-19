@@ -178,3 +178,9 @@ Before implementing a feature:
 - Conflicting canonical owners suppress suggestions; a single consistent owner can be reused for unlinked occurrences.
 - Contradictions between a saved address-book identifier and an existing confirmed link suppress the suggestion instead of silently overriding either source.
 - Added regression tests for conflicting owners, consistent-owner reuse and address-book/confirmed-link disagreement.
+
+
+### Identity evidence label precision
+
+- Refined evidence labels to distinguish phone/email matches, saved-name matches, existing confirmed links and name-only repetition.
+- Exact phone/email evidence now ranks above saved-name-only matches. Ordering is deterministic and not a confidence percentage.
