@@ -67,6 +67,7 @@ Memory ownership and device acceptance requirements are documented in [Memory Li
 | Capability | Status | Main source |
 | --- | --- | --- |
 | People profiles and explicit sender-label-to-person links | Present | `ContactsManagerCard.kt`, `data/ArchiveDao.kt` |
+| Conservative cross-chat grouping suggestions for identical normalised full sender names; one atomic user-confirmed action can link the cluster or create a person | Present in source; unit tests added, execution/build verification pending; deliberately no fuzzy auto-merge | `intelligence/ParticipantIdentityGrouping.kt`, `ContactsManagerCard.kt`, `data/ArchiveDao.kt` |
 | People Intelligence observations with provenance, evidence, confidence and timestamps | Present; model-generated depth and device acceptance remain in progress | `intelligence/LocalPersonInsightAnalyzer.kt`, `data/PersonInsightHistorySnapshot.kt` |
 | Distinguish user-confirmed corrections, observed patterns and unverified hypotheses | Present | `data/PersonInsightReviewPolicy.kt`, `intelligence/PersonInsightUpdatePolicy.kt` |
 | Review, accept, correct, dismiss and restore insight history | Present in source; regression tests exist | `ContactsManagerCard.kt`, `data/PersonInsightHistorySnapshot.kt` |
