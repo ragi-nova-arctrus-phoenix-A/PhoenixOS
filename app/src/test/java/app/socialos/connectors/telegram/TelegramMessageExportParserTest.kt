@@ -46,6 +46,18 @@ class TelegramMessageExportParserTest {
         assertEquals("Hi there!", parsed.chats.single().messages.single().body)
     }
 
+    @Test fun fallsBackToIsoDateAndCreatesStableIdWhenChatIdIsMissing() {
+        val json = """{"name":"No id","messages":[
+          {"type":"message","date":"2024-01-01T10:00:00","from":"Alex","text":"Hello"}
+        ]}"""
+        val first = TelegramMessageExportParser.parse(json).chats.single()
+        val second = TelegramMessageExportParser.parse(json).chats.single()
+
+        assertEquals(1_704_103_200_000L, first.messages.single().timestampMillis)
+        assertEquals(first.chatId, second.chatId)
+        assertTrue(first.chatId.startsWith("local-"))
+    }
+
     @Test fun skipsServiceMediaOnlyMalformedAndInvalidRows() {
         val parsed = TelegramMessageExportParser.parse(
             """{"id":1,"name":"chat","messages":[
