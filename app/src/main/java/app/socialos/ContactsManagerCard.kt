@@ -1000,6 +1000,7 @@ internal fun ContactsManagerCard(
     }
 
     viewingProfile?.let { person ->
+        var showExtendedProfileDetails by rememberSaveable(person.contactId) { mutableStateOf(false) }
         val linked = candidates.filter { it.linkedContactId == person.contactId }
         val totalMessages = linked.sumOf { it.messageCount }
         val conversationCount = linked.map { it.conversationKey }.distinct().size
@@ -1032,31 +1033,29 @@ internal fun ContactsManagerCard(
                     Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()).animateContentSize(),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Surface(
+                    AuroraGlassSurface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = MaterialTheme.shapes.large,
-                        color = MaterialTheme.colorScheme.primaryContainer
+                        contentPadding = PaddingValues(12.dp)
                     ) {
-                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                            Text(
-                                "$conversationCount linked chats · $totalMessages messages",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(
-                                    onClick = { onOpenLocalAiForPerson(person.contactId) },
-                                    modifier = Modifier.weight(1f)
-                                ) { Text("Ask AI") }
-                                OutlinedButton(
-                                    onClick = { onOpenRelationshipMapForPerson(person.contactId) },
-                                    modifier = Modifier.weight(1f)
-                                ) { Text("Network") }
-                            }
+                        Text(
+                            "$conversationCount linked chats · $totalMessages messages",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = { onOpenLocalAiForPerson(person.contactId) },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Ask AI") }
+                            OutlinedButton(
+                                onClick = { onOpenRelationshipMapForPerson(person.contactId) },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Connections") }
                         }
                     }
                     if (profileInsights.isNotEmpty()) {
-                        Text("Quick highlights", style = MaterialTheme.typography.titleSmall)
+                        Text("Overview", style = MaterialTheme.typography.titleSmall)
                         profileInsights.take(2).forEach { insight ->
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1075,6 +1074,18 @@ internal fun ContactsManagerCard(
                             }
                         }
                     }
+                    TextButton(
+                        onClick = { showExtendedProfileDetails = !showExtendedProfileDetails },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (showExtendedProfileDetails) "Show less" else "More about " + person.displayName)
+                    }
+                    AnimatedVisibility(
+                        visible = showExtendedProfileDetails,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically()
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (person.phoneNumbers.isNotBlank() || person.emailAddresses.isNotBlank() || person.organization.isNotBlank() || person.notes.isNotBlank()) {
                         Text("Address book details", style = MaterialTheme.typography.titleSmall)
                         if (person.organization.isNotBlank()) Text("Organisation: ${person.organization}", style = MaterialTheme.typography.bodySmall)
@@ -1997,6 +2008,8 @@ internal fun ContactsManagerCard(
                     }
                     HorizontalDivider()
                     Text("Identity is based only on sender labels you explicitly linked. Message totals are from imported archives; they do not indicate relationship strength.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                 }
             },
             confirmButton = {
