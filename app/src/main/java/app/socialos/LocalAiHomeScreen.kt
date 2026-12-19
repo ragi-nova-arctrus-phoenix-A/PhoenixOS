@@ -44,9 +44,6 @@ import app.socialos.intelligence.ContextMessageDirection
 import app.socialos.intelligence.ConversationMemoryIndexer
 import app.socialos.intelligence.ConversationMemoryIndexStage
 import app.socialos.intelligence.MediaContextExcerpt
-import app.socialos.intelligence.ReplyDraft
-import app.socialos.intelligence.ReplyDraftCopyFormatter
-import app.socialos.intelligence.LocalReplyParser
 import app.socialos.intelligence.LocalModelPromptBuilder
 import app.socialos.intelligence.ReplyLanguagePreference
 import app.socialos.intelligence.PersonContextPreference
@@ -130,13 +127,7 @@ internal fun LocalAiHomeScreen(
     val contextPreparationGuard = remember { LatestOperationGuard() }
     var contextPreparationJob by remember { mutableStateOf<Job?>(null) }
     var indexingProgress by remember { mutableStateOf("") }
-    var replyDrafts by remember { mutableStateOf<List<ReplyDraft>>(emptyList()) }
-    var editedReplyTexts by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-    var replyStatus by remember { mutableStateOf("") }
-    var replyGenerationJob by remember { mutableStateOf<Job?>(null) }
-    var replyRequestInProgress by remember { mutableStateOf(false) }
     var replyContextRevision by remember { mutableStateOf(0) }
-    var generatedForRevision by remember { mutableStateOf(-1) }
     var chatMessages by remember { mutableStateOf<List<LocalAiChatMessage>>(emptyList()) }
     val chatScrollState = rememberScrollState()
     var chatInput by rememberSaveable { mutableStateOf("") }
@@ -168,11 +159,6 @@ internal fun LocalAiHomeScreen(
 
     fun invalidateReplyContext() {
         replyContextRevision += 1
-        replyGenerationJob?.cancel()
-        replyGenerationJob = null
-        replyRequestInProgress = false
-        replyDrafts = emptyList()
-        replyStatus = ""
         chatContextRevision = -1
         chatInput = ""
     }
@@ -198,7 +184,6 @@ internal fun LocalAiHomeScreen(
                 .putString(ReplyLanguagePreferenceCodec.STORAGE_KEY, ReplyLanguagePreferenceCodec.encode(preference))
                 .apply()
             invalidateReplyContext()
-            replyStatus = "Reply language changed. Generate new drafts to apply it."
         }
         replyLanguageMenuOpen = false
     }
@@ -490,8 +475,6 @@ internal fun LocalAiHomeScreen(
             indexingProgress = ""
             contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
             contextStatus = "Loading this person’s linked conversations and People memory automatically…"
-            replyDrafts = emptyList()
-            replyStatus = ""
             onInitialContactConsumed()
         }
     }
@@ -841,8 +824,6 @@ internal fun LocalAiHomeScreen(
                                         indexingProgress = ""
                                         contextStatus = "Choose an archived conversation to prepare local context."
                                         contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
-                                        replyDrafts = emptyList()
-                                        replyStatus = ""
                                         conversationMenuOpen = false
                                     }
                                 )
@@ -902,8 +883,6 @@ internal fun LocalAiHomeScreen(
                                         indexingProgress = ""
                                         contextStatus = "Choose an archived conversation to prepare local context."
                                         contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
-                                        replyDrafts = emptyList()
-                                        replyStatus = ""
                                         contactMenuOpen = false
                                     }
                                 )
@@ -926,8 +905,6 @@ internal fun LocalAiHomeScreen(
                                 preparing = false
                                 indexingProgress = ""
                                 contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
-                                replyDrafts = emptyList()
-                                replyStatus = ""
                                 contextStatus = "Focus changed. Prepare context again to use the new focus."
                             }
                             focus = it
@@ -984,8 +961,6 @@ internal fun LocalAiHomeScreen(
                             val operationToken = contextPreparationGuard.begin()
                             contextPreparationJob = scope.launch {
                                 preparing = true
-                                replyDrafts = emptyList()
-                                replyStatus = ""
                                 try {
                                     indexingProgress = "Starting local indexing…"
                                     contextStatus = "Preparing context locally…"
@@ -1240,6 +1215,14 @@ internal fun LocalAiHomeScreen(
                     }
                 }
                 }
+                    ReplySuggestionsCard(
+                        context = contextBundle ?: LocalContextBundle(emptyList(), 0, 0, emptyList(), 0),
+                        runtime = localModelRuntime,
+                        styleProfile = styleProfile,
+                        replyLanguage = replyLanguage,
+                        busy = workspaceLoading || preparing || chatSending || localModelState.generating ||
+                            loadedChatSessionId != chatSessionId
+                    )
                     Text("PhoenixOS", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Text("Ask about your conversations, people, plans or anything you want to understand.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (workspaceLoading || preparing || loadedChatSessionId != chatSessionId) {
