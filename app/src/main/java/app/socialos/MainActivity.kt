@@ -224,7 +224,7 @@ private fun PhoenixOSHome() {
     LaunchedEffect(localModelState.ready, selectedSection) {
         // The shared model runtime is also used by interactive chat. Background
         // People extraction therefore runs only away from both chat surfaces.
-        if (!localModelState.ready || selectedSection == "Local AI" || selectedSection == "Chat") {
+        if (!localModelState.ready || selectedSection == "Local AI" || selectedSection == "Chat" || selectedSection == "People") {
             return@LaunchedEffect
         }
         while (localModelRuntime.state.value.ready) {
