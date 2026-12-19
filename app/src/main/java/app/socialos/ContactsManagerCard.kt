@@ -36,6 +36,7 @@ import app.socialos.data.PersonInsightReviewPolicy
 import app.socialos.data.SocialMessage
 import app.socialos.data.InsightHistoryMessagePreview
 import app.socialos.intelligence.LocalPersonInsightAnalyzer
+import app.socialos.intelligence.PersonInsightAnalysisWorkQueue
 import app.socialos.intelligence.personMemorySampleIndices
 import app.socialos.intelligence.suggestParticipantIdentityGroups
 import app.socialos.intelligence.LocalModelPromptBuilder
@@ -305,7 +306,6 @@ internal fun ContactsManagerCard(
     var pendingUpdateMessages by remember { mutableStateOf<Map<Long, InsightHistoryMessagePreview>>(emptyMap()) }
     var analysingProfile by remember { mutableStateOf(false) }
     var autoModelAnalysisContactId by remember { mutableStateOf<String?>(null) }
-    var autoDeterministicAnalysisContactId by remember { mutableStateOf<String?>(null) }
     var analysisStatus by remember { mutableStateOf("") }
     var editingInsight by remember { mutableStateOf<PersonInsight?>(null) }
     var editedInsightStatement by remember { mutableStateOf("") }
@@ -358,7 +358,9 @@ internal fun ContactsManagerCard(
     LaunchedEffect(viewingProfile?.contactId, localModelState.ready, profileInsightsLoading) {
         delay(100)
         val person = viewingProfile ?: return@LaunchedEffect
-        val shouldRunDeterministic = autoDeterministicAnalysisContactId != person.contactId
+        // Deterministic full-history maintenance now runs from the durable background queue.
+        // Opening a profile must not trigger a second full-archive scan.
+        val shouldRunDeterministic = false
         val shouldRunModel = localModelState.ready && autoModelAnalysisContactId != person.contactId
         if (profileInsightsLoading || analysingProfile ||
             (!shouldRunDeterministic && !shouldRunModel)
@@ -466,7 +468,6 @@ internal fun ContactsManagerCard(
             pendingProfileUpdates = data.third.second
             pendingUpdateEvidence = data.third.third.first
             pendingUpdateMessages = data.third.third.second
-            if (shouldRunDeterministic) autoDeterministicAnalysisContactId = person.contactId
             if (shouldRunModel) autoModelAnalysisContactId = person.contactId
             val evidenceCount = data.second.values.sumOf { it.size }
             analysisStatus = when {
@@ -483,7 +484,6 @@ internal fun ContactsManagerCard(
             throw cancelled
         } catch (error: Exception) {
             analysisStatus = error.message ?: "PhoenixOS could not refresh this People card."
-            if (shouldRunDeterministic) autoDeterministicAnalysisContactId = null
             if (shouldRunModel) autoModelAnalysisContactId = null
         } finally {
             analysingProfile = false
@@ -901,6 +901,11 @@ internal fun ContactsManagerCard(
                                                     } else {
                                                         "That identity group could not be saved; no partial group was applied."
                                                     }
+                                                    if (saved) {
+                                                        PersonInsightAnalysisWorkQueue.enqueueContactAndDrain(
+                                                            context.applicationContext, targetId
+                                                        )
+                                                    }
                                                     refresh()
                                                 }.onFailure {
                                                     status = "Could not save that identity group. Existing links were left unchanged."
@@ -1082,6 +1087,9 @@ internal fun ContactsManagerCard(
                                                 ParticipantContactLink(match.conversationKey, match.senderLabel, person.contactId, System.currentTimeMillis())
                                             )
                                         }
+                                        PersonInsightAnalysisWorkQueue.enqueueContactAndDrain(
+                                            context.applicationContext, person.contactId
+                                        )
                                         status = "Confirmed ${match.senderLabel} as ${person.displayName}."
                                         refresh()
                                     }
@@ -2001,6 +2009,9 @@ internal fun ContactsManagerCard(
                                 DatabaseAccess.scope.withAccess {
                                     LocalDatabase.get(context).archiveDao().confirmParticipantContactLink(ParticipantContactLink(candidate.conversationKey, candidate.senderLabel, person.contactId, System.currentTimeMillis()))
                                 }
+                                PersonInsightAnalysisWorkQueue.enqueueContactAndDrain(
+                                    context.applicationContext, person.contactId
+                                )
                                 linking = null
                                 status = "Link confirmed. This label now belongs to ${person.displayName}."
                                 refresh()

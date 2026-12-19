@@ -1,6 +1,6 @@
 # Autonomous intelligence and organisation model
 
-Status: product requirement for the next implementation cycle.
+Status: active architecture and implementation guide; persistent deterministic People-analysis scheduling is now implemented in the current draft branch, with model-backed orchestration still pending.
 
 PhoenixOS is an AI-led personal conversation intelligence system. It must organise the user's archive and maintain useful context with minimal manual administration. The user should not have to act as the database administrator, conversation sorter, topic tagger or relationship analyst.
 
@@ -47,7 +47,7 @@ The target pipeline is resumable and incremental:
 6. **Reconcile:** compare new observations with existing memory, corrections and prior evidence. Add new observations, refresh evidence, and create review items for meaningful changes.
 7. **Publish:** update People cards, conversation summaries, relevant topic groups and relationship suggestions.
 8. **Retrieve:** make the latest evidence-backed context available to Local AI through bounded query-time retrieval.
-9. **Maintain:** retry interrupted work, clean stale temporary data and avoid duplicate observations. Conversation lexical indexing now uses a durable Room work queue: importers enqueue before draining, app startup resumes pending rows with a two-conversation reconciliation cap, each conversation uses its existing persisted message cursors, success removes the queue row, and failure increments an attempt counter while retaining the row for a later retry.
+9. **Maintain:** retry interrupted work, clean stale temporary data and avoid duplicate observations. Conversation lexical indexing uses a durable Room queue: importers enqueue before draining, startup resumes pending rows with a two-conversation reconciliation cap, and failed work remains queued. Deterministic People-card analysis now has a separate encrypted-Room work cursor per canonical person. Successful conversation indexing enqueues linked people; startup reconciles missed events; one person's full incoming history is processed per drain in 250-message keyset pages; the cursor advances only after evidence-backed observations are persisted; failures remain retryable. Explicitly confirmed individual or grouped identity-link changes invalidate that person's cursor so newly linked older messages are included.
 
 The pipeline must be safe to run repeatedly. Re-importing the same export must not duplicate a person, conversation, memory or evidence row.
 
@@ -99,10 +99,10 @@ Cloudy remains optional visual research only. The current Compose-native Aurora 
 The repository already has valuable foundations: cumulative import parsing, sender aliases, explicit participant links, full-history keyword indexing, bounded People insight analysis, source-linked evidence, correction-protection policies and Local AI retrieval.
 
 The current user-facing People analysis path still has important gaps:
-- model-backed analysis is triggered when a People profile is opened rather than by a reliable post-import orchestration queue;
-- deterministic evidence-backed People analysis now runs even when no local model is loaded; model-backed extraction runs separately when a compatible model is ready. Both are still profile-open-triggered rather than driven by a persistent post-import queue;
+- deterministic evidence-backed People analysis is now scheduled by a persistent post-import/startup queue, independent of profile navigation and model availability. The queue stores only contact IDs, message-ID cursors and retry metadata; it reads the encrypted archive in bounded pages and reuses the existing evidence/correction policy;
+- local-model semantic extraction remains a separate profile-open/model-ready path, with its full-history sample bounded to 24 evenly spaced messages; durable model-backed orchestration is still outstanding;
 - a first conservative grouping foundation now clusters identical normalised full sender names across distinct conversations and matches exact sender phone numbers against a unique saved address-book contact. It offers one atomic, user-confirmed group action. This is deliberately not fuzzy AI matching and does not silently merge identities;
-- the People profile path now pages the complete linked incoming history for deterministic analysis and selects at most 24 evenly spaced messages across that entire history for the local-model prompt. This avoids a newest-500-only bias while keeping model context bounded; the pass is still profile-open-triggered rather than import-queue-triggered;
+- deterministic People analysis now pages the complete linked incoming history from its persistent queue in bounded 250-message batches. Separately, when a compatible model is ready and a profile is opened, the model path traverses the full history to select at most 24 evenly spaced messages; this avoids a newest-500-only bias while keeping model context bounded;
 - sender labels across imports are still largely managed through explicit manual linking. A conservative exact-full-name grouping suggestion now reduces repetitive linking, but semantic candidate ranking and post-import orchestration remain outstanding;
 - derived topic groups, plan/commitment state and cross-person connection suggestions are not yet maintained as one resumable intelligence cycle.
 
