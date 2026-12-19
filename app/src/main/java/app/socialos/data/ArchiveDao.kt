@@ -81,6 +81,8 @@ interface ArchiveDao {
     markObservedInsightsWithoutEvidence(contactId,now)
     insertPersonInsightAnalysisWork(PersonInsightAnalysisWork(contactId=contactId,enqueuedAt=now))
     invalidatePersonInsightAnalysisCursor(contactId,now)
+    insertPersonModelInsightWork(PersonModelInsightWork(contactId=contactId,enqueuedAt=now))
+    invalidatePersonModelInsightCursor(contactId,now)
  }
  @Transaction suspend fun unlinkParticipantAndRefresh(conversationKey:String,senderLabel:String,now:Long):String? {
     val previous = contactLinkForParticipant(conversationKey,senderLabel) ?: return null
@@ -96,6 +98,8 @@ interface ArchiveDao {
     }
     insertPersonInsightAnalysisWork(PersonInsightAnalysisWork(contactId=link.contactId,enqueuedAt=now))
     invalidatePersonInsightAnalysisCursor(link.contactId,now)
+    insertPersonModelInsightWork(PersonModelInsightWork(contactId=link.contactId,enqueuedAt=now))
+    invalidatePersonModelInsightCursor(link.contactId,now)
     return previous?.contactId
  }
  @Query("UPDATE contact_identities SET displayName=:displayName,updatedAt=:updatedAt WHERE contactId=:contactId") suspend fun renameContact(contactId:String,displayName:String,updatedAt:Long)
