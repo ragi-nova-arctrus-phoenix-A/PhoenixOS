@@ -84,7 +84,7 @@ The product requirement for autonomous grouping, analysis, reconciliation and pu
 
 | Capability | Status | Main source |
 | --- | --- | --- |
-| Resumable full-history keyword indexing in bounded batches | Present; WhatsApp, Meta, SMS-backup and screenshot chat imports trigger sequential indexing automatically; unified persistent queue/retry orchestration remains future work | `intelligence/ConversationMemoryIndexer.kt`, `MainActivity.kt`, `MetaMessageImportCard.kt`, `AndroidSmsBackupImportCard.kt` |
+| Resumable full-history keyword indexing in bounded batches | Present; WhatsApp, Meta, SMS-backup and screenshot chat imports enqueue durable content-free Room work records and drain sequentially; interrupted/failed items remain queued for a later startup/import retry | `intelligence/ConversationMemoryIndexer.kt`, `MainActivity.kt`, `MetaMessageImportCard.kt`, `AndroidSmsBackupImportCard.kt` |
 | Evidence pointers back to encrypted source messages | Present | `data/ArchiveEntities.kt`, `data/ArchiveDao.kt` |
 | Candidate signals for plans, commitments, decisions, dates, preferences and milestones | Present as retrieval hints only | `ConversationMemoryIndexer.kt`, `CommunicationTextSignals.kt` |
 | Query-time relevant message retrieval across selected/all chats | Present; bounded retrieval | `intelligence/LocalMemoryEngine.kt`, `LocalContextEngine.kt` |
