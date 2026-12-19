@@ -54,7 +54,7 @@ The main Local AI home/chat design is already agreed from the previous UI cycle.
 
 ### 5.1 Chats / Conversation Archive
 - Keep a clean searchable conversation list with person/group, platform, latest activity and useful context.
-- Use restrained glass cards for list rows, with static accent details rather than blur.
+- Use restrained glass cards for list rows, with static accent details rather than blur. The archive now uses the shared low-cost Aurora surface and distinct translucent rows for selected and unselected conversations.
 - Filters belong in one compact row or a bottom sheet.
 - Conversation detail uses readable message bubbles, date separators and a clear source/platform label.
 - Preserve import provenance and raw technical details in secondary detail views, not the primary list.
