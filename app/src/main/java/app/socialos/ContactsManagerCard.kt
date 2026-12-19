@@ -359,7 +359,9 @@ internal fun ContactsManagerCard(
     LaunchedEffect(viewingProfile?.contactId, localModelState.ready, profileInsightsLoading) {
         delay(100)
         val person = viewingProfile ?: return@LaunchedEffect
-        val shouldRunDeterministic = autoDeterministicAnalysisContactId != person.contactId
+        // Deterministic full-history maintenance now runs from the durable background queue.
+        // Opening a profile must not trigger a second full-archive scan.
+        val shouldRunDeterministic = false
         val shouldRunModel = localModelState.ready && autoModelAnalysisContactId != person.contactId
         if (profileInsightsLoading || analysingProfile ||
             (!shouldRunDeterministic && !shouldRunModel)
