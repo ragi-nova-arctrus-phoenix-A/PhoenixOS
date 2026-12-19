@@ -16,6 +16,10 @@ interface MessageDao {
     @Query("UPDATE social_messages SET isOutgoing = 1 WHERE conversationKey = :conversationKey AND sender = :sender")
     suspend fun markSenderOutgoing(conversationKey: String, sender: String): Int
 
+    /** Reverses a previous self-sender correction when the user explicitly selects a different sender. */
+    @Query("UPDATE social_messages SET isOutgoing = 0 WHERE conversationKey = :conversationKey AND sender = :sender")
+    suspend fun markSenderIncoming(conversationKey: String, sender: String): Int
+
     @Query("""
         SELECT id FROM social_messages
         WHERE conversationKey = :conversationKey
