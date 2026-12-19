@@ -1589,7 +1589,6 @@ private fun PhoenixOSHome() {
             }
             if (section == "Chat") item { ConversationArchiveCard() }
             if (section == "People") item { VCardImportCard() }
-            if (section == "People") item { TelegramMessageImportCard() }
             if (section == "People") item { TelegramContactsImportCard() }
             if (section == "People") item {
                 ContactsManagerCard(
