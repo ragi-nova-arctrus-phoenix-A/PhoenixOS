@@ -73,7 +73,7 @@ internal fun ReplySuggestionsCard(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = {
-                        val incoming = latestIncoming ?: return@Button
+                        if (latestIncoming == null) return@Button
                         drafts = emptyList()
                         status = ""
                         scope.launch {
