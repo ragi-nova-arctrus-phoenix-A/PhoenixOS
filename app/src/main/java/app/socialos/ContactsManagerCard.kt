@@ -887,7 +887,6 @@ internal fun ContactsManagerCard(
                                                         val dao = LocalDatabase.get(context).archiveDao()
                                                         if (suggestion.matchingContactId != null) {
                                                             dao.confirmParticipantContactLinks(links)
-                                                            true
                                                         } else {
                                                             dao.createContactAndLinkParticipants(
                                                                 ContactIdentity(targetId, suggestion.senderLabel, now, now),
