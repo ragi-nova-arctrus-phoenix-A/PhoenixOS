@@ -139,6 +139,6 @@ internal fun normalizePhoneIdentity(value: String): String? =
 internal fun normalizeEmailIdentity(value: String): String? {
     val normalized = value.trim().lowercase(Locale.ROOT)
     val valid = normalized.length <= 254 &&
-        Regex("""^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$""").matches(normalized)
+        Regex("""^[^\s@]+@[^\s@]+\.[^\s@]+$""").matches(normalized)
     return normalized.takeIf { valid }
 }
