@@ -60,7 +60,7 @@ object PersonModelInsightAnalysisQueue {
         if (!runtime.state.value.ready) return@withLock
         val appContext = context.applicationContext
         val pending = DatabaseAccess.scope.withAccess {
-            LocalDatabase.get(appContext).archiveDao().pendingPersonModelInsightWork(MAX_CONTACTS_PER_DRAIN)
+            LocalDatabase.get(appContext).archiveDao().pendingPersonModelInsightWork(MAX_CONTACTS_PER_DRAIN, System.currentTimeMillis())
         }
         pending.forEach { work ->
             try {
