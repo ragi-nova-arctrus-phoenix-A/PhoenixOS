@@ -105,6 +105,51 @@ class ParticipantIdentityGroupingTest {
         assertEquals("Corroborated · exact saved name", groups.last().evidenceStrength)
     }
     @Test
+    fun suppressesSavedNameMatchWhenItConflictsWithExistingConfirmedLink() {
+        val saved = ContactIdentity("saved-person", "Aarav Mehta", 1L, 1L)
+        val groups = suggestParticipantIdentityGroups(
+            listOf(
+                candidate("wa-1", "Aarav Mehta", linkedContactId = "confirmed-person"),
+                candidate("tg-2", "Aarav Mehta")
+            ),
+            listOf(saved)
+        )
+        assertTrue(groups.isEmpty())
+    }
+
+    @Test
+    fun suppressesEmailMatchWhenItConflictsWithExistingConfirmedLink() {
+        val saved = ContactIdentity(
+            contactId = "saved-person",
+            displayName = "Aarav Mehta",
+            createdAt = 1L,
+            updatedAt = 1L,
+            emailAddresses = "aarav@example.com"
+        )
+        val groups = suggestParticipantIdentityGroups(
+            listOf(
+                candidate("meta-1", "aarav@example.com", linkedContactId = "confirmed-person"),
+                candidate("meta-2", "aarav@example.com")
+            ),
+            listOf(saved)
+        )
+        assertTrue(groups.isEmpty())
+    }
+
+    @Test
+    fun reusesOneConsistentConfirmedEmailOwnerForUnlinkedOccurrence() {
+        val groups = suggestParticipantIdentityGroups(
+            listOf(
+                candidate("meta-1", "aarav@example.com", linkedContactId = "confirmed-person"),
+                candidate("meta-2", "aarav@example.com")
+            ),
+            emptyList()
+        )
+        assertEquals(1, groups.size)
+        assertEquals("confirmed-person", groups.single().matchingContactId)
+        assertTrue(groups.single().matchReason.contains("already linked") || groups.single().matchReason.contains("already linked"))
+    }
+    @Test
     fun groupsExactFullNamesAcrossDifferentConversations() {
         val groups = suggestParticipantIdentityGroups(
             listOf(candidate("wa-1"), candidate("telegram-2")),
