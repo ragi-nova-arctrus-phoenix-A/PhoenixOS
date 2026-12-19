@@ -5,6 +5,8 @@ import app.socialos.data.PersonInsightAnalysisWork
 import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -30,6 +32,21 @@ object PersonInsightAnalysisWorkQueue {
                 .linkedContactsWithIncomingMessages(conversationKey)
         }
         enqueueContacts(appContext, contactIds)
+        drain(appContext)
+    }
+
+    /** Reanalyse a person after an explicit identity-link change, including older newly linked history. */
+    suspend fun enqueueContactAndDrain(context: Context, contactId: String) {
+        if (contactId.isBlank()) return
+        val appContext = context.applicationContext
+        val now = System.currentTimeMillis()
+        DatabaseAccess.scope.withAccess {
+            val dao = LocalDatabase.get(appContext).archiveDao()
+            dao.insertPersonInsightAnalysisWork(
+                PersonInsightAnalysisWork(contactId = contactId, enqueuedAt = now)
+            )
+            dao.invalidatePersonInsightAnalysisCursor(contactId, now)
+        }
         drain(appContext)
     }
 
@@ -71,7 +88,9 @@ object PersonInsightAnalysisWorkQueue {
         }
         pending.forEach { work ->
             try {
-                analyseContact(appContext, work.contactId, work.lastAnalyzedMessageId)
+                withContext(Dispatchers.IO) {
+                    analyseContact(appContext, work.contactId, work.lastAnalyzedMessageId)
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
