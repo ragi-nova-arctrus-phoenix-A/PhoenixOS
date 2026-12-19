@@ -14,6 +14,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +52,12 @@ internal fun ReplySuggestionsCard(
     var drafts by remember { mutableStateOf<List<ReplyDraft>>(emptyList()) }
     var status by remember { mutableStateOf("") }
     var generating by remember { mutableStateOf(false) }
+    var requestRevision by remember { mutableStateOf(0) }
+    LaunchedEffect(context.messages, context.mediaContext, context.personInsights, styleProfile, replyLanguage) {
+        requestRevision += 1
+        drafts = emptyList()
+        status = ""
+    }
     val latestIncoming = remember(context.messages) {
         LocalModelPromptBuilder.latestIncomingMessage(context.messages)
     }
@@ -77,6 +84,7 @@ internal fun ReplySuggestionsCard(
                         if (latestIncoming == null) return@Button
                         drafts = emptyList()
                         status = ""
+                        val requestedRevision = requestRevision
                         scope.launch {
                             generating = true
                             status = "Drafting locally…"
@@ -93,11 +101,13 @@ internal fun ReplySuggestionsCard(
                                     )
                                 )
                                 val result = LocalReplyParser.parse(runtime.state.value.response)
-                                if (result.size == 3) {
-                                    drafts = result
-                                    status = "Generated on this device · review and edit before copying."
-                                } else {
-                                    status = "The local model did not return three valid distinct drafts. Try again."
+                                if (requestRevision == requestedRevision) {
+                                    if (result.size == 3) {
+                                        drafts = result
+                                        status = "Generated on this device · review and edit before copying."
+                                    } else {
+                                        status = "The local model did not return three valid distinct drafts. Try again."
+                                    }
                                 }
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
