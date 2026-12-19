@@ -65,6 +65,39 @@ interface ArchiveDao {
  suspend fun linkedParticipants():List<LinkedParticipant>
  @Query("SELECT * FROM participant_contact_links WHERE conversationKey=:conversationKey AND senderLabel=:senderLabel LIMIT 1") suspend fun contactLinkForParticipant(conversationKey:String,senderLabel:String):ParticipantContactLink?
  @Query("DELETE FROM participant_contact_links WHERE conversationKey=:conversationKey AND senderLabel=:senderLabel") suspend fun unlinkParticipant(conversationKey:String,senderLabel:String)
+ @Query("DELETE FROM person_insight_evidence WHERE insightId IN (SELECT insightId FROM person_insights WHERE contactId=:contactId) AND NOT EXISTS (SELECT 1 FROM social_messages m INNER JOIN participant_contact_links l ON l.conversationKey=m.conversationKey AND l.senderLabel=m.sender LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE m.id=person_insight_evidence.messageId AND m.conversationKey=person_insight_evidence.conversationKey AND l.contactId=:contactId AND COALESCE(a.isSelf,0)=0 AND m.isOutgoing=0)")
+ suspend fun deleteUnlinkedPersonInsightEvidence(contactId:String):Int
+ @Query("DELETE FROM pending_person_insight_update_evidence WHERE insightId IN (SELECT insightId FROM person_insights WHERE contactId=:contactId) AND NOT EXISTS (SELECT 1 FROM social_messages m INNER JOIN participant_contact_links l ON l.conversationKey=m.conversationKey AND l.senderLabel=m.sender LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE m.id=pending_person_insight_update_evidence.messageId AND m.conversationKey=pending_person_insight_update_evidence.conversationKey AND l.contactId=:contactId AND COALESCE(a.isSelf,0)=0 AND m.isOutgoing=0)")
+ suspend fun deleteUnlinkedPendingInsightEvidence(contactId:String):Int
+ @Query("UPDATE pending_person_insight_updates SET status='dismissed' WHERE status='pending' AND insightId IN (SELECT i.insightId FROM person_insights i WHERE i.contactId=:contactId) AND NOT EXISTS (SELECT 1 FROM pending_person_insight_update_evidence e WHERE e.insightId=pending_person_insight_updates.insightId)")
+ suspend fun dismissProposalsWithoutLinkedEvidence(contactId:String):Int
+ @Query("UPDATE person_insights SET status='evidence_unavailable',updatedAt=:updatedAt WHERE contactId=:contactId AND status='active' AND origin!='user_confirmed' AND NOT EXISTS (SELECT 1 FROM person_insight_evidence e WHERE e.insightId=person_insights.insightId)")
+ suspend fun markObservedInsightsWithoutEvidence(contactId:String,updatedAt:Long):Int
+ @Transaction suspend fun refreshPersonInsightsAfterIdentityChange(contactId:String,now:Long) {
+    if (contactId.isBlank()) return
+    deleteUnlinkedPersonInsightEvidence(contactId)
+    deleteUnlinkedPendingInsightEvidence(contactId)
+    dismissProposalsWithoutLinkedEvidence(contactId)
+    markObservedInsightsWithoutEvidence(contactId,now)
+    insertPersonInsightAnalysisWork(PersonInsightAnalysisWork(contactId=contactId,enqueuedAt=now))
+    invalidatePersonInsightAnalysisCursor(contactId,now)
+ }
+ @Transaction suspend fun unlinkParticipantAndRefresh(conversationKey:String,senderLabel:String,now:Long):String? {
+    val previous = contactLinkForParticipant(conversationKey,senderLabel) ?: return null
+    unlinkParticipant(conversationKey,senderLabel)
+    refreshPersonInsightsAfterIdentityChange(previous.contactId,now)
+    return previous.contactId
+ }
+ @Transaction suspend fun changeParticipantContactLinkAndRefresh(link:ParticipantContactLink,now:Long):String? {
+    val previous = contactLinkForParticipant(link.conversationKey,link.senderLabel)
+    confirmParticipantContactLink(link)
+    if (previous != null && previous.contactId != link.contactId) {
+        refreshPersonInsightsAfterIdentityChange(previous.contactId,now)
+    }
+    insertPersonInsightAnalysisWork(PersonInsightAnalysisWork(contactId=link.contactId,enqueuedAt=now))
+    invalidatePersonInsightAnalysisCursor(link.contactId,now)
+    return previous?.contactId
+ }
  @Query("UPDATE contact_identities SET displayName=:displayName,updatedAt=:updatedAt WHERE contactId=:contactId") suspend fun renameContact(contactId:String,displayName:String,updatedAt:Long)
  @Query("UPDATE contact_identities SET avatarKey=:avatarKey,updatedAt=:updatedAt WHERE contactId=:contactId") suspend fun updateContactAvatar(contactId:String,avatarKey:String,updatedAt:Long)
  @Query("DELETE FROM participant_contact_links WHERE contactId=:contactId") suspend fun deleteLinksForContact(contactId:String)
