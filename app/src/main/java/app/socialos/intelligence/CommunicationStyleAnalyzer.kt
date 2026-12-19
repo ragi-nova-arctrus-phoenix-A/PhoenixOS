@@ -35,16 +35,16 @@ object CommunicationStyleAnalyzer {
             else -> "uses a mix of brief and detailed messages"
         }
         val questions = when {
-            profile.questionPercent >= 35 -> "asks questions frequently"
-            profile.questionPercent >= 15 -> "sometimes asks questions"
-            else -> "uses relatively few questions"
+            profile.questionPercent >= 35 -> "question marks appear frequently"
+            profile.questionPercent >= 15 -> "question marks appear sometimes"
+            else -> "few messages contain question marks"
         }
         val emoji = when {
-            profile.emojiMessagePercent >= 40 -> "often includes emoji"
-            profile.emojiMessagePercent >= 15 -> "sometimes includes emoji"
-            else -> "rarely includes emoji"
+            profile.emojiMessagePercent >= 40 -> "emoji appear frequently"
+            profile.emojiMessagePercent >= 15 -> "emoji appear sometimes"
+            else -> "emoji are uncommon"
         }
-        return "Across ${profile.messageCount} approved messages, your writing $length. You $questions and $emoji."
+        return "Across ${profile.messageCount} approved messages, your writing $length. $questions, and $emoji."
     }
 
     fun analyze(messages: List<SocialMessage>): CommunicationStyleProfile {
