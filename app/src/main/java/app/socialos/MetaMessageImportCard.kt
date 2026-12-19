@@ -146,10 +146,12 @@ internal fun MetaMessageImportCard() {
                     }
                 }
                 // Resume local archive indexing for every imported thread, including exact re-imports.
-                importedConversationKeys.forEach { conversationKey ->
+                if (importedConversationKeys.isNotEmpty()) {
                     scope.launch(Dispatchers.IO) {
-                        runCatchingCancellable {
-                            ConversationMemoryIndexer.indexConversation(context.applicationContext, conversationKey)
+                        importedConversationKeys.forEach { conversationKey ->
+                            runCatchingCancellable {
+                                ConversationMemoryIndexer.indexConversation(context.applicationContext, conversationKey)
+                            }
                         }
                     }
                 }
