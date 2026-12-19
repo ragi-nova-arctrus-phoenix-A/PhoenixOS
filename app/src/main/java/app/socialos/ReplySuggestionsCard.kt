@@ -112,7 +112,9 @@ internal fun ReplySuggestionsCard(
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (_: Exception) {
-                                status = "Reply drafting failed. Please try again."
+                                if (requestRevision == requestedRevision) {
+                                    status = "Reply drafting failed. Please try again."
+                                }
                             } finally {
                                 runCatching { runtime.resetConversation() }
                                 generating = false
