@@ -34,6 +34,7 @@ import app.socialos.intelligence.ReplyDraft
 import app.socialos.intelligence.ReplyDraftCopyFormatter
 import app.socialos.intelligence.ReplyLanguagePreference
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /** Restores the existing three-style reply drafting path without adding any send capability. */
@@ -52,8 +53,10 @@ internal fun ReplySuggestionsCard(
     var drafts by remember { mutableStateOf<List<ReplyDraft>>(emptyList()) }
     var status by remember { mutableStateOf("") }
     var generating by remember { mutableStateOf(false) }
+    var generationJob by remember { mutableStateOf<Job?>(null) }
     var requestRevision by remember { mutableStateOf(0) }
     LaunchedEffect(context.messages, context.mediaContext, context.personInsights, styleProfile, replyLanguage) {
+        generationJob?.cancel()
         requestRevision += 1
         drafts = emptyList()
         status = ""
@@ -85,7 +88,7 @@ internal fun ReplySuggestionsCard(
                         drafts = emptyList()
                         status = ""
                         val requestedRevision = requestRevision
-                        scope.launch {
+                        generationJob = scope.launch {
                             generating = true
                             status = "Drafting locally…"
                             try {
@@ -118,6 +121,7 @@ internal fun ReplySuggestionsCard(
                             } finally {
                                 runCatching { runtime.resetConversation() }
                                 generating = false
+                                generationJob = null
                             }
                         }
                     },
