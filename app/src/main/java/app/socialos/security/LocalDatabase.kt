@@ -18,6 +18,7 @@ import app.socialos.data.ParticipantContactLink
 import app.socialos.data.RelationshipLink
 import app.socialos.data.PersonInsight
 import app.socialos.data.PersonInsightAnalysisWork
+import app.socialos.data.PersonModelInsightWork
 import app.socialos.data.PersonInsightEvidence
 import app.socialos.data.PendingPersonInsightUpdate
 import app.socialos.data.PendingPersonInsightUpdateEvidence
@@ -52,6 +53,7 @@ import net.sqlcipher.database.SupportFactory
         RelationshipLink::class,
         PersonInsight::class,
         PersonInsightAnalysisWork::class,
+        PersonModelInsightWork::class,
         PersonInsightEvidence::class,
         PendingPersonInsightUpdate::class,
         PendingPersonInsightUpdateEvidence::class,
@@ -68,7 +70,7 @@ import net.sqlcipher.database.SupportFactory
         LocalAiChatSession::class,
         LocalAiChatTurn::class
     ],
-    version = 19,
+    version = 20,
     exportSchema = false
 )
 abstract class SocialDatabase : RoomDatabase() {
@@ -430,6 +432,22 @@ object LocalDatabase {
         }
     }
 
+    /** Adds a separate resumable queue for local-model-backed People observations. */
+    internal val MIGRATION_19_20 = object : Migration(19, 20) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            database.execSQL("""
+                CREATE TABLE IF NOT EXISTS person_model_insight_work (
+                    contactId TEXT NOT NULL PRIMARY KEY,
+                    enqueuedAt INTEGER NOT NULL,
+                    lastAnalyzedMessageId INTEGER NOT NULL,
+                    attemptCount INTEGER NOT NULL,
+                    lastAttemptAt INTEGER NOT NULL
+                )
+            """.trimIndent())
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_person_model_insight_work_enqueuedAt ON person_model_insight_work(enqueuedAt)")
+        }
+    }
+
     /** Adds a durable, content-free queue for autonomous People-card analysis. */
     internal val MIGRATION_18_19 = object : Migration(18, 19) {
         override fun migrate(database: SupportSQLiteDatabase) {
@@ -530,7 +548,7 @@ object LocalDatabase {
                 val factory = SupportFactory(passphrase)
                 Room.databaseBuilder(context.applicationContext, SocialDatabase::class.java, databaseName)
                     .openHelperFactory(factory)
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20)
                     .build()
                     .also {
                         instanceDatabaseName = databaseName

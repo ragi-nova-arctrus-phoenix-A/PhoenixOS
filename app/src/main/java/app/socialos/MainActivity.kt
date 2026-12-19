@@ -66,6 +66,7 @@ import app.socialos.security.LocalDatabase
 import app.socialos.security.DatabaseKeyUnavailableException
 import app.socialos.intelligence.CommunicationStyleAnalyzer
 import app.socialos.intelligence.ConversationMemoryWorkQueue
+import app.socialos.intelligence.PersonModelInsightAnalysisQueue
 import app.socialos.intelligence.CommunicationStyleProfile
 import app.socialos.intelligence.WritingStyleDeviation
 import app.socialos.intelligence.WritingStyleDeviationAnalyzer
@@ -137,6 +138,7 @@ private fun PhoenixOSHome() {
     val localModelRuntime = remember(context) {
         LocalModelProviderRegistry.createRuntime(context.applicationContext)
     }
+    val localModelState by localModelRuntime.state.collectAsState()
     DisposableEffect(localModelRuntime) {
         onDispose { localModelRuntime.close() }
     }
@@ -219,12 +221,32 @@ private fun PhoenixOSHome() {
             .putString("appearance_mode", appearanceMode)
             .apply()
     }
+    LaunchedEffect(localModelState.ready, selectedSection) {
+        // The shared model runtime is also used by interactive chat. Background
+        // People extraction therefore runs only away from both chat surfaces.
+        if (!localModelState.ready || selectedSection == "Local AI" || selectedSection == "Chat" || selectedSection == "People") {
+            return@LaunchedEffect
+        }
+        while (localModelRuntime.state.value.ready) {
+            try {
+                PersonModelInsightAnalysisQueue.reconcile(context.applicationContext)
+                PersonModelInsightAnalysisQueue.drain(context.applicationContext, localModelRuntime)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Durable work remains queued; retry on the next bounded wake-up.
+            }
+            delay(60_000L)
+        }
+    }
+
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
             TemporaryMediaProcessor.deleteAbandonedTemporaryFiles(context.cacheDir)
             WhatsAppMediaZipImport.deleteAbandonedTemporaryArchives(context.cacheDir)
             TemporaryMediaCacheCleanup.deleteStaleTemporaryFiles(context.cacheDir)
             ConversationMemoryWorkQueue.reconcileAndDrain(context.applicationContext)
+            PersonModelInsightAnalysisQueue.reconcile(context.applicationContext)
         }
         val startup = runCatchingCancellable { analyzeTrustedCommunicationStyle(context) }
         startup.onSuccess { styleProfile = it }

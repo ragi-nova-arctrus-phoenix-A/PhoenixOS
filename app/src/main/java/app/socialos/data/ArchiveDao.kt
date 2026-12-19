@@ -39,6 +39,8 @@ interface ArchiveDao {
  suspend fun saveTelegramImportedContact(contactId:String,displayName:String,createdAt:Long,updatedAt:Long,avatarKey:String,phoneNumbers:String)
  @Query("""SELECT * FROM contact_identities WHERE contactId NOT IN (SELECT l.contactId FROM participant_contact_links l INNER JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE a.isSelf=1) ORDER BY displayName COLLATE NOCASE""")
  suspend fun contacts():List<ContactIdentity>
+ @Query("SELECT * FROM contact_identities WHERE contactId=:contactId LIMIT 1")
+ suspend fun contactById(contactId:String):ContactIdentity?
  @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun confirmParticipantContactLink(link:ParticipantContactLink)
  /** Confirms a reviewed group of sender aliases atomically, so a partial group is never left behind. */
  @Transaction
@@ -81,6 +83,8 @@ interface ArchiveDao {
     markObservedInsightsWithoutEvidence(contactId,now)
     insertPersonInsightAnalysisWork(PersonInsightAnalysisWork(contactId=contactId,enqueuedAt=now))
     invalidatePersonInsightAnalysisCursor(contactId,now)
+    insertPersonModelInsightWork(PersonModelInsightWork(contactId=contactId,enqueuedAt=now))
+    invalidatePersonModelInsightCursor(contactId,now)
  }
  @Transaction suspend fun unlinkParticipantAndRefresh(conversationKey:String,senderLabel:String,now:Long):String? {
     val previous = contactLinkForParticipant(conversationKey,senderLabel) ?: return null
@@ -96,6 +100,8 @@ interface ArchiveDao {
     }
     insertPersonInsightAnalysisWork(PersonInsightAnalysisWork(contactId=link.contactId,enqueuedAt=now))
     invalidatePersonInsightAnalysisCursor(link.contactId,now)
+    insertPersonModelInsightWork(PersonModelInsightWork(contactId=link.contactId,enqueuedAt=now))
+    invalidatePersonModelInsightCursor(link.contactId,now)
     return previous?.contactId
  }
  @Query("UPDATE contact_identities SET displayName=:displayName,updatedAt=:updatedAt WHERE contactId=:contactId") suspend fun renameContact(contactId:String,displayName:String,updatedAt:Long)
@@ -557,6 +563,40 @@ interface ArchiveDao {
  suspend fun completePersonInsightAnalysisWork(contactId:String,lastMessageId:Long,analyzedAt:Long):Int
  @Query("UPDATE person_insight_analysis_work SET attemptCount=attemptCount+1,lastAttemptAt=:attemptedAt WHERE contactId=:contactId")
  suspend fun recordPersonInsightAnalysisFailure(contactId:String,attemptedAt:Long):Int
+ @Insert(onConflict=OnConflictStrategy.IGNORE)
+ suspend fun insertPersonModelInsightWork(work:PersonModelInsightWork):Long
+ @Query("UPDATE person_model_insight_work SET enqueuedAt=:enqueuedAt WHERE contactId=:contactId")
+ suspend fun refreshPersonModelInsightEnqueueTime(contactId:String,enqueuedAt:Long):Int
+ @Query("UPDATE person_model_insight_work SET lastAnalyzedMessageId=0,attemptCount=0,lastAttemptAt=0,enqueuedAt=:enqueuedAt WHERE contactId=:contactId")
+ suspend fun invalidatePersonModelInsightCursor(contactId:String,enqueuedAt:Long):Int
+ @Query("""SELECT * FROM person_model_insight_work
+  WHERE lastAnalyzedMessageId < (
+   SELECT COALESCE(MAX(m.id),0) FROM social_messages m
+   INNER JOIN participant_contact_links l ON l.conversationKey=m.conversationKey AND l.senderLabel=m.sender
+   LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel
+   WHERE l.contactId=person_model_insight_work.contactId AND COALESCE(a.isSelf,0)=0 AND m.isOutgoing=0
+  )
+  AND (attemptCount=0 OR lastAttemptAt <= :now - CASE WHEN attemptCount>=8 THEN 21600000 ELSE (60000 * (1 << attemptCount)) END)
+  ORDER BY enqueuedAt,contactId LIMIT :limit""")
+ suspend fun pendingPersonModelInsightWork(limit:Int,now:Long):List<PersonModelInsightWork>
+ @Query("""SELECT ci.contactId FROM contact_identities ci
+  INNER JOIN participant_contact_links l ON l.contactId=ci.contactId
+  INNER JOIN social_messages m ON m.conversationKey=l.conversationKey AND m.sender=l.senderLabel
+  LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel
+  LEFT JOIN person_model_insight_work w ON w.contactId=ci.contactId
+  WHERE COALESCE(a.isSelf,0)=0 AND m.isOutgoing=0
+  GROUP BY ci.contactId
+  HAVING COALESCE(w.lastAnalyzedMessageId,0)<MAX(m.id)
+  ORDER BY MAX(m.receivedAt) DESC LIMIT :limit""")
+ suspend fun contactsNeedingPersonModelInsightAnalysis(limit:Int):List<String>
+ @Query("UPDATE person_model_insight_work SET lastAnalyzedMessageId=:lastMessageId,attemptCount=0,lastAttemptAt=:analyzedAt WHERE contactId=:contactId")
+ suspend fun completePersonModelInsightWork(contactId:String,lastMessageId:Long,analyzedAt:Long):Int
+ @Query("UPDATE person_model_insight_work SET attemptCount=attemptCount+1,lastAttemptAt=:attemptedAt,enqueuedAt=:attemptedAt WHERE contactId=:contactId")
+ suspend fun recordPersonModelInsightFailure(contactId:String,attemptedAt:Long):Int
+ @Query("DELETE FROM person_model_insight_work WHERE contactId=:contactId")
+ suspend fun deletePersonModelInsightWork(contactId:String):Int
+ @Query("DELETE FROM person_insight_analysis_work WHERE contactId=:contactId")
+ suspend fun deletePersonInsightAnalysisWork(contactId:String):Int
  @Query("SELECT * FROM conversation_memory_work ORDER BY enqueuedAt,conversationKey LIMIT :limit")
  suspend fun pendingConversationMemoryWork(limit:Int):List<ConversationMemoryWork>
  @Query("DELETE FROM conversation_memory_work WHERE conversationKey=:conversationKey")
