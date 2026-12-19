@@ -58,6 +58,18 @@ class MetaSelfIdentityPolicyTest {
         )
     }
 
+    @Test fun previouslyConfirmedMetaAliasTakesPriorityOverSavedNameFallback() {
+        assertEquals(
+            setOf("A. User"),
+            MetaSelfIdentityPolicy.resolveSelfLabels(
+                participantLabels = listOf("Alice", "A. User"),
+                previouslyConfirmedSelfLabels = listOf("A. User"),
+                selectedSelfSender = "",
+                savedIdentityName = "Alice"
+            )
+        )
+    }
+
     @Test fun explicitSenderSelectionOverridesSavedIdentityFallback() {
         assertEquals(
             setOf("Bob"),
