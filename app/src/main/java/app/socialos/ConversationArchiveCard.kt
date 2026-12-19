@@ -271,12 +271,13 @@ fun ConversationArchiveCard() {
                 selected?.let { conversation ->
                 androidx.compose.material3.HorizontalDivider()
                 Text(conversation.displayLabel, style = MaterialTheme.typography.titleSmall)
-                AuroraGlassSurface(
+                Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(12.dp)
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f)
                 ) {
                     Column(
-                        Modifier.fillMaxWidth(),
+                        Modifier.fillMaxWidth().padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text("Import sources", style = MaterialTheme.typography.labelLarge)
