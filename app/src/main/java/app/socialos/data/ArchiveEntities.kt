@@ -288,6 +288,16 @@ data class PersonInsightAnalysisWork(
     val lastAttemptAt: Long = 0
 )
 
+/** Separate durable cursor for model-backed People observations; never stores prompts or message text. */
+@Entity(tableName = "person_model_insight_work", indices = [Index(value = ["enqueuedAt"])])
+data class PersonModelInsightWork(
+    @PrimaryKey val contactId: String,
+    val enqueuedAt: Long,
+    val lastAnalyzedMessageId: Long = 0,
+    val attemptCount: Int = 0,
+    val lastAttemptAt: Long = 0
+)
+
 /** Durable retry record for post-import conversation indexing. Contains no message content. */
 @Entity(tableName = "conversation_memory_work", indices = [Index(value = ["enqueuedAt"])])
 data class ConversationMemoryWork(
