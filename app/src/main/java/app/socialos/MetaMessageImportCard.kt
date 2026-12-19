@@ -249,9 +249,13 @@ private suspend fun saveMetaMessageExport(
         db.withTransaction {
             val now = System.currentTimeMillis()
             val importId = UUID.randomUUID().toString()
-            val previouslyConfirmedSelfLabels = archive.aliasesForConversation(conversationKey)
-                .filter { it.isSelf }
-                .map { it.senderLabel }
+            val previouslyConfirmedSelfLabels = archive.conversations()
+                .filter { it.platform.equals(sourcePlatform, ignoreCase = true) }
+                .flatMap { existing ->
+                    archive.aliasesForConversation(existing.conversationKey)
+                        .filter { it.isSelf }
+                        .map { it.senderLabel }
+                }
             val effectiveSelfLabels = MetaSelfIdentityPolicy.resolveSelfLabels(
                 participantLabels = parsed.participants,
                 previouslyConfirmedSelfLabels = previouslyConfirmedSelfLabels,
