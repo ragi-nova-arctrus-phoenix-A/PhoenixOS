@@ -150,3 +150,9 @@ Before implementing a feature:
 3. Extend the existing implementation instead of creating a duplicate.
 4. Update this inventory when a feature is added, removed, or changes status.
 5. Keep this file as a public-safe source map only; do not copy private roadmap details or approval notes into it. The legacy repository checklist is a separate file and its public visibility/history needs a separate decision before release.
+
+
+### Identity-change evidence maintenance
+- Unlinking a sender or moving it to another person now prunes active and pending insight evidence that is no longer supported by that person's remaining sender links.
+- Machine observations with no remaining linked evidence are marked `evidence_unavailable`; pending proposals with no live evidence are dismissed. User-confirmed insight wording is preserved.
+- The affected person's durable analysis cursor is invalidated so any remaining linked history can be reprocessed. This is a source-level implementation and still needs Room/Gradle regression tests.
