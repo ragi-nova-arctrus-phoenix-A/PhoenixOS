@@ -89,6 +89,7 @@ The main Local AI home/chat design is already agreed from the previous UI cycle.
 - Preserve cumulative import and duplicate handling.
 - Show clear, actionable parser warnings and retry paths.
 - Reuse the shared shell, tokens, cards and state patterns. Do not hide important import evidence to simplify appearance.
+- WhatsApp, Meta, SMS-backup, vCard and Telegram contacts import cards now use the shared lightweight Aurora surface. Telegram's message-history scope remains blocked by the separate compliance gate; the contacts-only card stays explicitly non-AI.
 
 ## 7. Rollout and acceptance
 
