@@ -48,6 +48,12 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
     private val mutableState = MutableStateFlow(LocalModelState())
     override val state: StateFlow<LocalModelState> = mutableState.asStateFlow()
 
+    override fun cancelGeneration() {
+        activeGenerationJob.get()?.cancel(
+            CancellationException("The GGUF generation was cancelled for a model/runtime change.")
+        )
+    }
+
     private external fun nativeInit()
     private external fun nativeLoadModel(modelPath: String): Int
     private external fun nativePrepare(): Int
@@ -317,15 +323,18 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
         }
     }
 
-    override suspend fun unload() = withContext(dispatcher) {
-        mutex.withLock {
+    override suspend fun unload() {
+        cancelGeneration()
+        withContext(dispatcher) {
+            mutex.withLock {
             check(!closed.get()) { "The GGUF runtime is closed." }
             releaseNativeModel()
             if (initialized) {
                 nativeShutdown()
                 initialized = false
             }
-            mutableState.value = LocalModelState()
+                mutableState.value = LocalModelState()
+            }
         }
     }
 
