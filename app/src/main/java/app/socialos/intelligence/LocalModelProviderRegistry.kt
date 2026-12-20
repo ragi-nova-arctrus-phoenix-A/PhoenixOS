@@ -20,6 +20,25 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.atomic.AtomicReference
 
+/** Holds the router's active generation job so cancellation never needs the operation mutex. */
+internal class ActiveGenerationCancellation {
+    private val activeJob = AtomicReference<Job?>(null)
+
+    fun attach(job: Job?) {
+        activeJob.set(job)
+    }
+
+    fun clear(job: Job?) {
+        activeJob.compareAndSet(job, null)
+    }
+
+    fun cancel() {
+        activeJob.get()?.cancel(
+            CancellationException("The active local generation was cancelled for a model/runtime change.")
+        )
+    }
+}
+
 /** UI and conversation features depend on this contract, never on a backend API. */
 interface LocalModelRuntimeAdapter : Closeable {
     val state: StateFlow<LocalModelState>
@@ -161,9 +180,9 @@ private class RoutingLocalModelRuntime(context: Context) : LocalModelRuntimeAdap
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val mutex = Mutex()
     private val mutableState = MutableStateFlow(LocalModelState())
-    private val activeGenerationJob = AtomicReference<Job?>(null)
+    private val generationCancellation = ActiveGenerationCancellation()
     private var activeProviderId: String? = null
-    private var activeRuntime: LocalModelRuntimeAdapter? = null
+    @Volatile private var activeRuntime: LocalModelRuntimeAdapter? = null
     private var stateCollection: kotlinx.coroutines.Job? = null
     private var closed = false
 
@@ -176,26 +195,26 @@ private class RoutingLocalModelRuntime(context: Context) : LocalModelRuntimeAdap
         cancelGeneration()
         mutex.withLock {
             check(!closed) { "The local model router is closed." }
-        val provider = LocalModelProviderRegistry.providerFor(modelFile)
-            ?: throw IllegalArgumentException(LocalModelProviderRegistry.inspect(modelFile).explanation)
+            val provider = LocalModelProviderRegistry.providerFor(modelFile)
+                ?: throw IllegalArgumentException(LocalModelProviderRegistry.inspect(modelFile).explanation)
 
-        if (activeProviderId != provider.id) {
-            activeRuntime?.unload()
-            stateCollection?.cancel()
-            val runtime = runtimes.getOrPut(provider.id) { provider.createRuntime(appContext) }
-            activeProviderId = provider.id
-            activeRuntime = runtime
-            stateCollection = scope.launch {
-                runtime.state.collect { mutableState.value = it }
+            if (activeProviderId != provider.id) {
+                activeRuntime?.unload()
+                stateCollection?.cancel()
+                val runtime = runtimes.getOrPut(provider.id) { provider.createRuntime(appContext) }
+                activeProviderId = provider.id
+                activeRuntime = runtime
+                stateCollection = scope.launch {
+                    runtime.state.collect { mutableState.value = it }
+                }
             }
-        }
-        activeRuntime!!.load(modelFile)
+            activeRuntime!!.load(modelFile)
         }
     }
 
     override suspend fun generate(prompt: String) {
         val generationJob = currentCoroutineContext()[Job]
-        activeGenerationJob.set(generationJob)
+        generationCancellation.attach(generationJob)
         try {
             mutex.withLock {
                 check(!closed) { "The local model router is closed." }
@@ -203,14 +222,12 @@ private class RoutingLocalModelRuntime(context: Context) : LocalModelRuntimeAdap
                 runtime.generate(prompt)
             }
         } finally {
-            activeGenerationJob.compareAndSet(generationJob, null)
+            generationCancellation.clear(generationJob)
         }
     }
 
     override fun cancelGeneration() {
-        activeGenerationJob.get()?.cancel(
-            CancellationException("The active local generation was cancelled for a model/runtime change.")
-        )
+        generationCancellation.cancel()
         activeRuntime?.cancelGeneration()
     }
 
