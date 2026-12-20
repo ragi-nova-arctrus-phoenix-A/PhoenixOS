@@ -71,6 +71,11 @@ class DurableAnalysisQueueDaoTest {
             assertEquals("conversation-a", firstConversation)
             DatabaseAccess.scope.withAccess {
                 archive.recordConversationMemoryWorkFailure(firstConversation, failureTime)
+                // Startup reconciliation may enqueue the same key again; it must not reset
+                // the existing failure count or make the item immediately eligible.
+                archive.enqueueConversationMemoryWork(
+                    ConversationMemoryWork("conversation-a", failureTime + 1L)
+                )
             }
             assertEquals(
                 "conversation-b",
@@ -99,6 +104,8 @@ class DurableAnalysisQueueDaoTest {
             assertEquals("person-a", firstPerson)
             DatabaseAccess.scope.withAccess {
                 archive.recordPersonInsightAnalysisFailure(firstPerson, failureTime)
+                // A fresh import refreshes queue priority, but preserves the retry window.
+                archive.refreshPersonInsightAnalysisEnqueueTime("person-a", failureTime + 1L)
             }
             assertEquals(
                 "person-b",
