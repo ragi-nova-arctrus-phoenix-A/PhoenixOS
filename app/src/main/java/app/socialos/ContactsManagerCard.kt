@@ -27,6 +27,7 @@ import app.socialos.data.ContactSourceImport
 import app.socialos.data.ParticipantCandidate
 import app.socialos.data.ParticipantContactLink
 import app.socialos.data.RelationshipLink
+import app.socialos.data.RelationshipSuggestionWithPeople
 import app.socialos.data.PersonInsight
 import app.socialos.data.PersonInsightEvidence
 import app.socialos.data.PendingPersonInsightUpdate
@@ -193,6 +194,16 @@ internal fun filterParticipantCandidates(
     }
 }
 
+internal fun pendingRelationshipSuggestionsForPerson(
+    personId: String,
+    suggestions: List<RelationshipSuggestionWithPeople>
+): List<RelationshipSuggestionWithPeople> {
+    if (personId.isBlank()) return emptyList()
+    return suggestions.filter { suggestion ->
+        suggestion.suggestion.personAId == personId || suggestion.suggestion.personBId == personId
+    }
+}
+
 internal fun confirmedRelationshipProfiles(
     personId: String,
     people: List<ContactIdentity>,
@@ -298,6 +309,7 @@ internal fun ContactsManagerCard(
     var communicationPatternsLoading by remember { mutableStateOf(false) }
     var communicationPatternsProgress by remember { mutableStateOf("") }
     var profileInsights by remember { mutableStateOf<List<PersonInsight>>(emptyList()) }
+    var profileRelationshipSuggestions by remember { mutableStateOf<List<RelationshipSuggestionWithPeople>>(emptyList()) }
     var profileEvidence by remember { mutableStateOf<Map<String, List<PersonInsightEvidence>>>(emptyMap()) }
     var expandedInsightEvidenceIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var profileEvidenceMessages by remember { mutableStateOf<Map<Long, InsightHistoryMessagePreview>>(emptyMap()) }
@@ -352,6 +364,21 @@ internal fun ContactsManagerCard(
         if (target != null) {
             viewingProfile = target
             onProfileOpened()
+        }
+    }
+
+    LaunchedEffect(viewingProfile?.contactId) {
+        val requestedContactId = viewingProfile?.contactId
+        profileRelationshipSuggestions = emptyList()
+        if (requestedContactId.isNullOrBlank()) return@LaunchedEffect
+        val suggestions = runCatchingCancellable {
+            DatabaseAccess.scope.withAccess {
+                LocalDatabase.get(context).archiveDao()
+                    .pendingRelationshipSuggestionsForPersonWithPeople(requestedContactId, 3)
+            }
+        }.getOrDefault(emptyList())
+        if (viewingProfile?.contactId == requestedContactId) {
+            profileRelationshipSuggestions = pendingRelationshipSuggestionsForPerson(requestedContactId, suggestions)
         }
     }
 
@@ -1079,6 +1106,37 @@ internal fun ContactsManagerCard(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                    }
+                    if (profileRelationshipSuggestions.isNotEmpty()) {
+                        Text("Possible connections", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "These are evidence-backed suggestions, not confirmed relationships. They do not appear as map connections until you approve them.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        profileRelationshipSuggestions.take(3).forEach { item ->
+                            val otherName = if (item.suggestion.personAId == person.contactId) item.personBName else item.personAName
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = MaterialTheme.shapes.medium
+                            ) {
+                                Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(otherName, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                                        Text("NOT CONFIRMED", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
+                                    }
+                                    Text(item.suggestion.relationshipLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                    Text(item.suggestion.rationale, style = MaterialTheme.typography.bodySmall)
+                                    Text("${item.evidenceCount} supporting messages", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    TextButton(
+                                        onClick = { onOpenRelationshipMapForPerson(person.contactId) },
+                                        modifier = Modifier.align(Alignment.End)
+                                    ) { Text("Review in network") }
+                                }
+                            }
+                        }
                     }
                     TextButton(
                         onClick = { showExtendedProfileDetails = !showExtendedProfileDetails },
