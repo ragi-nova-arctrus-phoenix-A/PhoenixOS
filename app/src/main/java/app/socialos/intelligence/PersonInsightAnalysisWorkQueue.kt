@@ -3,7 +3,6 @@ package app.socialos.intelligence
 import android.content.Context
 import app.socialos.data.PersonInsightAnalysisWork
 import app.socialos.data.PersonModelInsightWork
-import app.socialos.data.SocialMessage
 import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
 import kotlinx.coroutines.CancellationException
