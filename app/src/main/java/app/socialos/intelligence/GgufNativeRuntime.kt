@@ -139,7 +139,7 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
                 currentCoroutineContext().ensureActive()
                 val prepareResult = nativePrepare()
                 if (prepareResult != 0) {
-                    throw IllegalStateException("llama.cpp could not allocate the model context.")
+                    throw IllegalStateException("llama.cpp could not prepare the model context, batch, chat template or sampler.")
                 }
 
                 currentCoroutineContext().ensureActive()
@@ -162,22 +162,26 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
                 mutableState.value = LocalModelState(ready = true, modelName = modelFile.name)
             } catch (cancelled: CancellationException) {
                 releaseNativeModel()
+                shutdownNativeBackend()
                 mutableState.value = LocalModelState()
                 throw cancelled
             } catch (memoryError: OutOfMemoryError) {
                 releaseNativeModel()
+                shutdownNativeBackend()
                 mutableState.value = LocalModelState().withModelLoadMemoryFailure(
                     "The device ran out of memory while loading this GGUF model. Try a smaller quantised model or free memory.",
                     modelFile.name
                 )
             } catch (error: Exception) {
                 releaseNativeModel()
+                shutdownNativeBackend()
                 mutableState.value = LocalModelState(
                     error = error.message ?: "The GGUF model could not be loaded.",
                     modelName = modelFile.name
                 )
             } catch (error: LinkageError) {
                 releaseNativeModel()
+                shutdownNativeBackend()
                 mutableState.value = LocalModelState(
                     error = "The GGUF native runtime could not start: ${error.message ?: "native library error"}.",
                     modelName = modelFile.name
@@ -339,6 +343,7 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
                         ignoreOrdinaryCleanupFailure { nativeCancelGeneration() }
                         val failedName = modelFile.name
                         releaseNativeModel()
+                        shutdownNativeBackend()
                         mutableState.value = mutableState.value.withNativeMemoryFailure(
                             "The device ran out of memory during GGUF inference. The model was unloaded; try a smaller quantised model."
                         ).copy(modelName = failedName)
@@ -364,10 +369,7 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
             mutex.withLock {
                 check(!closed.get()) { "The GGUF runtime is closed." }
                 releaseNativeModel()
-                if (initialized) {
-                    nativeShutdown()
-                    initialized = false
-                }
+                shutdownNativeBackend()
                 mutableState.value = LocalModelState()
             }
         }
@@ -389,6 +391,12 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
         }
     }
 
+    private fun shutdownNativeBackend() {
+        if (!initialized) return
+        ignoreOrdinaryCleanupFailure { nativeShutdown() }
+        initialized = false
+    }
+
     private fun releaseNativeModel() {
         if (nativeModelLoaded) {
             ignoreOrdinaryCleanupFailure { nativeCancelGeneration() }
@@ -407,10 +415,7 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
             try {
                 mutex.withLock {
                     releaseNativeModel()
-                    if (initialized) {
-                        ignoreOrdinaryCleanupFailure { nativeShutdown() }
-                        initialized = false
-                    }
+                    shutdownNativeBackend()
                 }
             } finally {
                 mutableState.value = LocalModelState()

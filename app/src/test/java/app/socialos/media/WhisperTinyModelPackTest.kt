@@ -116,36 +116,15 @@ class WhisperTinyModelPackTest {
         val sizes = mapOf(
             WhisperTinyModelPack.ENCODER_FILE to 1L * 1024L * 1024L,
             WhisperTinyModelPack.DECODER_FILE to 50L * 1024L * 1024L,
-            WhisperTinyModelPack.TOKENS_FILE to 100L * 1024L
+            WhisperTinyModelPack.TOKENS_FILE to 100L * 1024L,
+            WhisperTinyModelPack.LICENSE_FILE to 1_062L
         )
-        sizes.forEach { (name, size) -> createSizedFile(File(directory, name), size) }
+        sizes.filterKeys { it != WhisperTinyModelPack.LICENSE_FILE }
+            .forEach { (name, size) -> createSizedFile(File(directory, name), size) }
+        File(directory, WhisperTinyModelPack.LICENSE_FILE).writeText(MIT_LICENSE)
         val hashes = sizes.keys.associateWith { sha256(File(directory, it)) }
         File(directory, WhisperTinyModelPack.CHECKSUMS_FILE).writeText(
-            hashes.toSortedMap().entries.joinToString("\n", postfix = "\n") { "${it.value}  ${it.key}" }
-        )
-        File(directory, WhisperTinyModelPack.LICENSE_FILE).writeText(
-            """MIT License
-
-            Copyright (c) 2022 OpenAI
-
-            Permission is hereby granted, free of charge, to any person obtaining a copy
-            of this software and associated documentation files (the "Software"), to deal
-            in the Software without restriction, including without limitation the rights
-            to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-            copies of the Software, and to permit persons to whom the Software is
-            furnished to do so, subject to the following conditions:
-
-            The above copyright notice and this permission notice shall be included in all
-            copies or substantial portions of the Software.
-
-            THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-            IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-            FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-            AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-            LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-            OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-            SOFTWARE.
-            """.trimIndent() + "\n"
+            hashes.toSortedMap().entries.joinToString("\\n", postfix = "\\n") { "${it.value}  ${it.key}" }
         )
         return Fixture(hashes, sizes)
     }
@@ -166,4 +145,28 @@ class WhisperTinyModelPackTest {
         }
         return digest.digest().joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
     }
+    private companion object {
+        const val MIT_LICENSE = """MIT License
+
+Copyright (c) 2022 OpenAI
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+"""
+    }
+
 }

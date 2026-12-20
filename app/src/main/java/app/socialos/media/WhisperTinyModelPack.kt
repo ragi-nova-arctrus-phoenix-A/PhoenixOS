@@ -25,19 +25,22 @@ object WhisperTinyModelPack {
     private const val MAX_LICENSE_BYTES = 16L * 1024L
 
     private val modelFiles = setOf(ENCODER_FILE, DECODER_FILE, TOKENS_FILE)
-    private val requiredFiles = modelFiles + setOf(CHECKSUMS_FILE, LICENSE_FILE)
+    private val integrityFiles = modelFiles + LICENSE_FILE
+    private val requiredFiles = integrityFiles + CHECKSUMS_FILE
 
     // Pinned to csukuangfj/sherpa-onnx-whisper-tiny at upstream revision
-    // 65176e2deb88badc814a94058666cadccc29b61c.
+    // 65176e2deb88badc814a94058666cadccc29b61c, plus the upstream OpenAI Whisper MIT notice.
     private val pinnedSha256 = mapOf(
         ENCODER_FILE to "d24fb083ae3b1041fc24e97971d60e280c9342201fbb67b0ab428a8b4a51a434",
         DECODER_FILE to "d2fece8dd42771f1df975c6c0445770d0c292bf7547c2cae04a6c0cc57540925",
-        TOKENS_FILE to "b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126"
+        TOKENS_FILE to "b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126",
+        LICENSE_FILE to "4cee032c257507f36fc09453706ccbb936d29a2ee5d7932141e443517c1de330"
     )
     private val pinnedBytes = mapOf(
         ENCODER_FILE to 12_937_772L,
         DECODER_FILE to 89_855_401L,
-        TOKENS_FILE to 816_730L
+        TOKENS_FILE to 816_730L,
+        LICENSE_FILE to 1_062L
     )
 
     fun validate(directory: File): Boolean = validate(directory, pinnedSha256, pinnedBytes)
@@ -48,17 +51,18 @@ object WhisperTinyModelPack {
         expectedHashes: Map<String, String>,
         expectedSizes: Map<String, Long>
     ): Boolean = runCatching {
-        if (!directory.isDirectory || expectedHashes.keys != modelFiles || expectedSizes.keys != modelFiles) {
+        if (!directory.isDirectory || expectedHashes.keys != integrityFiles || expectedSizes.keys != integrityFiles) {
             return@runCatching false
         }
         val canonicalDirectory = directory.canonicalFile
-        for (name in modelFiles) {
+        for (name in integrityFiles) {
             val file = File(canonicalDirectory, name)
             val size = file.length()
             val sizeValid = when (name) {
                 ENCODER_FILE -> size in (1L * 1024L * 1024L)..MAX_ENCODER_BYTES
                 DECODER_FILE -> size in (50L * 1024L * 1024L)..MAX_DECODER_BYTES
                 TOKENS_FILE -> size in (100L * 1024L)..MAX_TOKENS_BYTES
+                LICENSE_FILE -> size in 500L..MAX_LICENSE_BYTES
                 else -> false
             }
             if (!file.isFile || file.canonicalFile.parentFile != canonicalDirectory ||
@@ -79,7 +83,9 @@ object WhisperTinyModelPack {
         if (manifest != expectedHashes) return@runCatching false
 
         val license = licenseFile.readText(Charsets.UTF_8)
-        license.contains("MIT License") && license.contains("Copyright (c) 2022 OpenAI")
+        license.contains("MIT License") && license.contains("Copyright (c) 2022 OpenAI") &&
+            license.contains("Permission is hereby granted") && license.contains("THE SOFTWARE IS PROVIDED") &&
+            sha256(licenseFile) == expectedHashes[LICENSE_FILE]
     }.getOrDefault(false)
 
     private fun parseChecksumManifest(file: File): Map<String, String>? {
@@ -90,9 +96,9 @@ object WhisperTinyModelPack {
             if (trimmed.isEmpty()) continue
             val match = pattern.matchEntire(trimmed) ?: return null
             val name = match.groupValues[2]
-            if (name !in modelFiles || parsed.put(name, match.groupValues[1].lowercase()) != null) return null
+            if (name !in integrityFiles || parsed.put(name, match.groupValues[1].lowercase()) != null) return null
         }
-        return parsed.takeIf { it.keys == modelFiles }
+        return parsed.takeIf { it.keys == integrityFiles }
     }
 
     private fun sha256(file: File): String {
