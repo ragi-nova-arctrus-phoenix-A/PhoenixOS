@@ -326,6 +326,7 @@ class ParticipantIdentityGroupingTest {
     fun phoneMatchRequiresACompletePlausibleNumber() {
         assertNull(normalizePhoneIdentity("12345"))
         assertNull(normalizePhoneIdentity("abc"))
-        assertEquals("9876543210", normalizePhoneIdentity("+91 98765 43210"))
+        // Formatting is removed, but country codes are preserved; no suffix/country guessing.
+        assertEquals("919876543210", normalizePhoneIdentity("+91 98765 43210"))
     }
 }
