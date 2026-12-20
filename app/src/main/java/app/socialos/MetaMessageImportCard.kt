@@ -131,7 +131,7 @@ internal fun MetaMessageImportCard() {
                             val sourceLabel = if (filename.endsWith(".zip", ignoreCase = true)) {
                                 "$filename · ${threadFile.entryPath}"
                             } else filename
-                            val threadIdentity = uri.toString() + if (filename.endsWith(".zip", ignoreCase = true)) "|${threadFile.entryPath}" else ""
+                            val threadIdentity = if (filename.endsWith(".zip", ignoreCase = true)) "meta-export-entry:${threadFile.entryPath}" else uri.toString()
                             val saved = saveMetaMessageExport(context, platform, sourceLabel, threadIdentity, threadFile.json, parsed, selfSender.trim())
                             importedMessages += saved.insertedMessages
                             importedThreads += saved.importedThreads
