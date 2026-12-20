@@ -17,6 +17,8 @@ internal suspend fun analyseRelationshipSuggestionsAfterImport(
     runtime: LocalModelRuntimeAdapter
 ): Int {
     if (conversationKey.isBlank() || !runtime.state.value.ready) return 0
+    // GGUF currently has no separate-context inference path; never pollute or reset interactive chat to run background analysis.
+    if (runtime.state.value.modelName?.endsWith(".gguf", ignoreCase = true) == true) return 0
     val dao = { LocalDatabase.get(context).archiveDao() }
     // Use every explicitly linked sender mapping, not only participants from the just-imported chat.
     val linkedPeople = DatabaseAccess.scope.withAccess {

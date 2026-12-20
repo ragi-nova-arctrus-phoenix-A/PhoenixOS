@@ -21,7 +21,7 @@ data class RelationshipAnalysisState(
         ForeignKey(entity = ContactIdentity::class, parentColumns = ["contactId"], childColumns = ["personAId"], onDelete = ForeignKey.CASCADE),
         ForeignKey(entity = ContactIdentity::class, parentColumns = ["contactId"], childColumns = ["personBId"], onDelete = ForeignKey.CASCADE)
     ],
-    indices = [Index(value = ["status", "createdAt"]), Index(value = ["personAId", "personBId", "status"])]
+    indices = [Index(value = ["status", "createdAt"]), Index(value = ["personAId", "personBId", "status"]), Index(value = ["personBId"])]
 )
 data class RelationshipSuggestion(
     @PrimaryKey val suggestionId: String,

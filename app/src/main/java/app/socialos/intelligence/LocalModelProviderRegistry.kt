@@ -44,6 +44,10 @@ interface LocalModelRuntimeAdapter : Closeable {
     val state: StateFlow<LocalModelState>
     suspend fun load(modelFile: File)
     suspend fun generate(prompt: String)
+    /** One-shot inference that must not alter interactive chat history. */
+    suspend fun generateIsolated(prompt: String): String {
+        throw UnsupportedOperationException("This local model engine does not support isolated background analysis.")
+    }
     /** Cancels an in-flight generation without waiting for the runtime's operation lock. */
     fun cancelGeneration() {}
     suspend fun unload()
@@ -220,6 +224,21 @@ private class RoutingLocalModelRuntime(context: Context) : LocalModelRuntimeAdap
                 check(!closed) { "The local model router is closed." }
                 val runtime = activeRuntime ?: throw IllegalStateException("Load a local model before generating a response.")
                 runtime.generate(prompt)
+            }
+        } finally {
+            generationCancellation.clear(generationJob)
+        }
+    }
+
+    override suspend fun generateIsolated(prompt: String): String {
+        val generationJob = currentCoroutineContext()[Job]
+        generationCancellation.attach(generationJob)
+        try {
+            return mutex.withLock {
+                check(!closed) { "The local model router is closed." }
+                val runtime = activeRuntime
+                    ?: throw IllegalStateException("Load a local model before analysing linked conversations.")
+                runtime.generateIsolated(prompt)
             }
         } finally {
             generationCancellation.clear(generationJob)

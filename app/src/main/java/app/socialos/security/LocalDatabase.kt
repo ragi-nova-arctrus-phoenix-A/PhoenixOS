@@ -536,6 +536,7 @@ object LocalDatabase {
             )""".trimIndent())
             database.execSQL("CREATE INDEX IF NOT EXISTS index_relationship_suggestions_status_createdAt ON relationship_suggestions(status, createdAt)")
             database.execSQL("CREATE INDEX IF NOT EXISTS index_relationship_suggestions_personAId_personBId_status ON relationship_suggestions(personAId, personBId, status)")
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_relationship_suggestions_personBId ON relationship_suggestions(personBId)")
             database.execSQL("""CREATE TABLE IF NOT EXISTS relationship_suggestion_evidence (
                 suggestionId TEXT NOT NULL,
                 messageId INTEGER NOT NULL,
