@@ -603,7 +603,10 @@ interface ArchiveDao {
   WHERE attemptCount=0 OR lastAttemptAt <= :now - CASE WHEN attemptCount>=8 THEN 21600000 ELSE (60000 * (1 << attemptCount)) END
   ORDER BY enqueuedAt,conversationKey LIMIT :limit""")
  suspend fun pendingConversationMemoryWork(limit:Int,now:Long):List<ConversationMemoryWork>
- @Query("DELETE FROM conversation_memory_work WHERE conversationKey=:conversationKey")
+ @Query("""DELETE FROM conversation_memory_work
+  WHERE conversationKey=:conversationKey
+  AND COALESCE((SELECT lastIndexedMessageId FROM conversation_memory_index WHERE conversationKey=:conversationKey),0)
+      >= COALESCE((SELECT MAX(id) FROM social_messages WHERE conversationKey=:conversationKey),0)""")
  suspend fun completeConversationMemoryWork(conversationKey:String):Int
  @Query("UPDATE conversation_memory_work SET attemptCount=attemptCount+1,lastAttemptAt=:attemptedAt,enqueuedAt=:attemptedAt WHERE conversationKey=:conversationKey")
  suspend fun recordConversationMemoryWorkFailure(conversationKey:String,attemptedAt:Long):Int
