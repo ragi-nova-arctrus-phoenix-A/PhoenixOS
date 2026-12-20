@@ -74,6 +74,7 @@ import app.socialos.security.DatabaseKeyUnavailableException
 import app.socialos.intelligence.CommunicationStyleAnalyzer
 import app.socialos.intelligence.ConversationMemoryWorkQueue
 import app.socialos.intelligence.PersonModelInsightAnalysisQueue
+import app.socialos.intelligence.analyseRelationshipSuggestionsAfterImport
 import app.socialos.intelligence.CommunicationStyleProfile
 import app.socialos.intelligence.WritingStyleDeviation
 import app.socialos.intelligence.WritingStyleDeviationAnalyzer
@@ -957,6 +958,11 @@ private fun PhoenixOSHome() {
                                                                 context.applicationContext,
                                                                 listOf(importedConversationKey)
                                                             )
+                                                            analyseRelationshipSuggestionsAfterImport(
+                                                                context.applicationContext,
+                                                                importedConversationKey,
+                                                                localModelRuntime
+                                                            )
                                                         }
                                                     }
                                                 }
@@ -1193,6 +1199,11 @@ private fun PhoenixOSHome() {
                                                         ConversationMemoryWorkQueue.enqueueAndDrain(
                                                             context.applicationContext,
                                                             listOf(importedConversationKey)
+                                                        )
+                                                        analyseRelationshipSuggestionsAfterImport(
+                                                            context.applicationContext,
+                                                            importedConversationKey,
+                                                            localModelRuntime
                                                         )
                                                     }
                                                 }
