@@ -126,6 +126,28 @@ class MetaSelfIdentityPolicyTest {
         )
     }
 
+    @Test fun explicitSenderSelectionDoesNotAlsoApplyPreviouslyConfirmedAliases() {
+        assertEquals(
+            setOf("Bob"),
+            MetaSelfIdentityPolicy.resolveSelfLabels(
+                participantLabels = listOf("Alice", "Bob"),
+                previouslyConfirmedSelfLabels = listOf("Alice"),
+                selectedSelfSender = "Bob"
+            )
+        )
+    }
+
+    @Test fun ambiguousPreviousAliasPreventsSavedIdentityFallback() {
+        assertTrue(
+            MetaSelfIdentityPolicy.resolveSelfLabels(
+                participantLabels = listOf("Alice", "ＡＬＩＣＥ", "Bob"),
+                previouslyConfirmedSelfLabels = listOf("Alice"),
+                selectedSelfSender = "",
+                savedIdentityName = "Bob"
+            ).isEmpty()
+        )
+    }
+
     @Test fun doesNotInferIdentityFromAnUnconfirmedParticipant() {
         assertTrue(
             MetaSelfIdentityPolicy.resolveSelfLabels(
