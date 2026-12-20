@@ -413,7 +413,7 @@ internal fun LocalAiHomeScreen(
                         archive.promptInsightsForContact(person.contactId).map { insight ->
                             LocalMemoryEngine.promptContextLine(person.contactName, insight)
                         }
-                    }.filter { it.isNotBlank() }.distinct().take(12)
+                    }.filter { it.statement.isNotBlank() }.distinctBy { it.category + it.statement }.take(12)
                 }
                 val media = if (prepared.messages.isEmpty()) emptyList() else DatabaseAccess.scope.withAccess {
                     LocalDatabase.get(context).archiveDao().mediaContextForMessages(prepared.messages.map { it.id })

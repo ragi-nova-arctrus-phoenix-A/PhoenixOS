@@ -588,4 +588,40 @@ class LocalModelPromptBuilderTest {
     }
 
 
+
+    @Test fun assistantPromptPrioritisesExactQuestionAndUsefulSpecificAnswers() {
+        val prompt = LocalModelPromptBuilder.buildAssistantContextPrompt(
+            messages = listOf(message(1, "We should meet on Saturday to finish the project.")),
+            userMessage = "When are we meeting?"
+        )
+        assertTrue(prompt.contains("Do not substitute a generic conversation summary"))
+        assertTrue(prompt.contains("Answer with the best-supported date or sequence"))
+        assertTrue(prompt.contains("Answer the exact question directly"))
+        assertTrue(prompt.contains("We should meet on Saturday"))
+    }
+
+    @Test fun assistantPromptDistinguishesConfirmedMemoryFromMachineObservation() {
+        val prompt = LocalModelPromptBuilder.buildAssistantContextPrompt(
+            messages = emptyList(),
+            userMessage = "What do I know about this person?",
+            personInsights = listOf(
+                PersonInsightPromptContext("Preference", "Likes concise updates", 0.9f, "user_confirmed"),
+                PersonInsightPromptContext("Recurring topic", "Often discusses coursework", 0.8f, "observed")
+            )
+        )
+        assertTrue(prompt.contains("USER-CONFIRMED"))
+        assertTrue(prompt.contains("OBSERVED"))
+        assertTrue(prompt.contains("observations are fallible"))
+    }
+
+    @Test fun followUpPromptDoesNotCollapseIntoGenericAdvice() {
+        val prompt = LocalModelPromptBuilder.buildAssistantFollowUpPrompt(
+            userMessage = "What did she ask me to bring?",
+            relevantMessages = listOf(message(1, "Please bring the printed notes tomorrow."))
+        )
+        assertTrue(prompt.contains("exact question directly"))
+        assertTrue(prompt.contains("printed notes tomorrow"))
+        assertTrue(prompt.contains("Never invent facts"))
+    }
+
 }
