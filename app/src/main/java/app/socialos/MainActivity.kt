@@ -699,10 +699,26 @@ private fun PhoenixOSHome() {
                 }
             }
             if (section == "Chat" && databaseRecoveryError.isBlank()) item {
-                AndroidSmsBackupImportCard()
+                AndroidSmsBackupImportCard(onConversationsImported = { conversationKeys ->
+                    scope.launch(Dispatchers.IO) {
+                        conversationKeys.forEach { key ->
+                            runCatchingCancellable {
+                                analyseRelationshipSuggestionsAfterImport(context.applicationContext, key, localModelRuntime)
+                            }
+                        }
+                    }
+                })
             }
             if (section == "Chat" && databaseRecoveryError.isBlank()) item {
-                MetaMessageImportCard()
+                MetaMessageImportCard(onConversationsImported = { conversationKeys ->
+                    scope.launch(Dispatchers.IO) {
+                        conversationKeys.forEach { key ->
+                            runCatchingCancellable {
+                                analyseRelationshipSuggestionsAfterImport(context.applicationContext, key, localModelRuntime)
+                            }
+                        }
+                    }
+                })
             }
             if (section == "Chat") item {
                 ElevatedCard {

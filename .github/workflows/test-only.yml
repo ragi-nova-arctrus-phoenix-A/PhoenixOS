@@ -175,6 +175,6 @@ jobs:
           profile: pixel_2
           emulator-boot-timeout: 600
           disable-animations: true
-          script: gradle --no-daemon -Pphoenixos.testAbi=x86_64 -Pandroid.testInstrumentationRunnerArguments.class=app.socialos.data.RelationshipSuggestionReconciliationDaoTest :app:connectedDebugAndroidTest
+          script: gradle --no-daemon -Pphoenixos.testAbi=x86_64 -Pandroid.testInstrumentationRunnerArguments.class=app.socialos.data.RelationshipSuggestionReconciliationDaoTest,app.socialos.security.LocalDatabaseMigrationTest :app:connectedDebugAndroidTest
       - name: Validate release APK checker syntax without building an APK
         run: bash -n scripts/verify-apk.sh

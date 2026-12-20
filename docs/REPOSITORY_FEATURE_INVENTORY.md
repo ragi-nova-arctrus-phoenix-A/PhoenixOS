@@ -72,7 +72,8 @@ Memory ownership and device acceptance requirements are documented in [Memory Li
 | Distinguish user-confirmed corrections, observed patterns and unverified hypotheses | Present | `data/PersonInsightReviewPolicy.kt`, `intelligence/PersonInsightUpdatePolicy.kt` |
 | Review, accept, correct, dismiss and restore insight history | Present in source; regression tests exist | `ContactsManagerCard.kt`, `data/PersonInsightHistorySnapshot.kt` |
 | Recurring topics, communication patterns and source-backed message signals | Present; signals are evidence/retrieval hints, not proof of intent | `intelligence/CommunicationPatternAnalyzer.kt`, `CommunicationTextSignals.kt` |
-| Confirmed relationships between saved people | Present; user-controlled | `RelationshipMapCard.kt`, `data/RelationshipSuggestionPolicy.kt` |
+| Evidence-backed relationship suggestions, source-message previews and explicit confirm/dismiss review | Restored in the integration candidate; isolated background inference is LiteRT-LM-only for now; Room migration and emulator verification pending | `intelligence/RelationshipSuggestionAnalysis.kt`, `data/ArchiveDao.kt`, `RelationshipMapCard.kt`, `data/RelationshipSuggestionPolicy.kt` |
+| Confirmed relationships between saved people | Present; user-controlled; only confirmed links appear as map facts | `RelationshipMapCard.kt`, `data/RelationshipSuggestionPolicy.kt` |
 | Relationship map with honeycomb layout, search, filters, zoom, paging and confirmed-neighbour detail | Present; touch, accessibility and device visual acceptance remain | `RelationshipMapCard.kt` |
 | People/profile navigation handoffs from map and Local AI | Present | `MainActivity.kt`, `ContactsManagerCard.kt`, `RelationshipMapCard.kt` |
 | Full-history profile message timeline, search, direction/platform filters and pagination | Present in source; device performance verification remains | `ContactsManagerCard.kt`, `data/MessageDao.kt` |

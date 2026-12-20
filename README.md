@@ -27,6 +27,7 @@ Each connector declares its own history, live-update, attachment and sending cap
 - WhatsApp plain-text export picker and on-device parser.
 - Imported messages retain sender, timestamp, multiline body and outgoing/incoming classification.
 - Re-imports are idempotent while legitimate repeated messages within an export are preserved using stable occurrence slots; the archive uses a composite uniqueness key rather than collapsing identical repeated messages.
+- Evidence-backed relationship suggestions are kept separate from confirmed map links and require explicit user review. Background relationship inference uses an isolated LiteRT-LM conversation when that engine is loaded; GGUF chat remains supported, but isolated background relationship inference is not yet implemented for GGUF.
 - Bounded conversation-context builder with resumable full-history keyword indexing and exact message provenance.
 - Dual local inference backends: LiteRT-LM for .litertlm bundles and an arm64 llama.cpp native backend for .gguf files. One model is active at a time; models are stored independently in app-private storage. The GGUF backend is a new prototype and still requires native-build and device acceptance.
 - Local media-analysis foundations for imported images, GIFs, videos, documents and optional audio transcription; see [Media Intelligence and Zero-Retention Media Handling](docs/MEDIA_INTELLIGENCE.md).

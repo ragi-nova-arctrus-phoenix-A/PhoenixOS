@@ -63,7 +63,7 @@ private data class MetaMessageSaveResult(
 )
 
 @Composable
-internal fun MetaMessageImportCard() {
+internal fun MetaMessageImportCard(onConversationsImported: (Set<String>) -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var platform by remember { mutableStateOf("Instagram") }
@@ -148,6 +148,7 @@ internal fun MetaMessageImportCard() {
                 }
                 // Resume local archive indexing for every imported thread, including exact re-imports.
                 if (importedConversationKeys.isNotEmpty()) {
+                    onConversationsImported(importedConversationKeys)
                     scope.launch(Dispatchers.IO) {
                         importedConversationKeys.forEach { conversationKey ->
                             runCatchingCancellable {

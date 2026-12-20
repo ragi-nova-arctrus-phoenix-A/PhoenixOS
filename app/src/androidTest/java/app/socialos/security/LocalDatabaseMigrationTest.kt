@@ -255,6 +255,50 @@ class LocalDatabaseMigrationTest {
             dbHelper.close()
         }
     }
+
+    @Test
+    fun relationshipSuggestionMigrationCreatesEvidenceTablesAndIndexes() {
+        val dbHelper = helper(21) { db ->
+            db.execSQL("CREATE TABLE contact_identities (contactId TEXT NOT NULL PRIMARY KEY)")
+            db.execSQL("CREATE TABLE social_messages (id INTEGER NOT NULL PRIMARY KEY)")
+        }
+        try {
+            val db = dbHelper.writableDatabase
+            LocalDatabase.MIGRATION_21_22.migrate(db)
+            db.execSQL("INSERT INTO contact_identities VALUES ('person-a')")
+            db.execSQL("INSERT INTO contact_identities VALUES ('person-b')")
+            db.execSQL("INSERT INTO social_messages VALUES (7)")
+            db.execSQL("""INSERT INTO relationship_suggestions
+                (suggestionId,personAId,personBId,relationshipLabel,rationale,status,createdAt,reviewedAt)
+                VALUES ('suggestion-1','person-a','person-b','Friend','Evidence from both people','pending',100,NULL)""")
+            db.execSQL("""INSERT INTO relationship_suggestion_evidence
+                (suggestionId,messageId,conversationKey,authorContactId,senderLabel,observedAt)
+                VALUES ('suggestion-1',7,'chat','person-a','Alex',100)""")
+            db.execSQL("DELETE FROM social_messages WHERE id=7")
+            db.query("SELECT COUNT(*) FROM relationship_suggestion_evidence").use {
+                assertTrue(it.moveToFirst())
+                assertEquals(0, it.getInt(0))
+            }
+            db.query("SELECT COUNT(*) FROM relationship_suggestions").use {
+                assertTrue(it.moveToFirst())
+                assertEquals(1, it.getInt(0))
+            }
+            db.query("PRAGMA index_list(relationship_suggestions)").use { cursor ->
+                val names = mutableSetOf<String>()
+                while (cursor.moveToNext()) names += cursor.getString(1)
+                assertTrue(names.contains("index_relationship_suggestions_personBId"))
+            }
+            db.query("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='relationship_analysis_state'").use {
+                assertTrue(it.moveToFirst())
+                assertEquals(1, it.getInt(0))
+            }
+            // The migration is safe to re-run for databases that already carried the mainline tables.
+            LocalDatabase.MIGRATION_21_22.migrate(db)
+        } finally {
+            dbHelper.close()
+        }
+    }
+
     @Test
     fun fullWipeDestroysOnlyItsOwnWrappedDatabaseKey() {
         val context = ApplicationProvider.getApplicationContext<Context>()

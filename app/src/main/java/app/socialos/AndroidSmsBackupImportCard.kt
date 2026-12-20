@@ -57,7 +57,7 @@ private data class AndroidSmsBackupSaveResult(
 )
 
 @Composable
-internal fun AndroidSmsBackupImportCard() {
+internal fun AndroidSmsBackupImportCard(onConversationsImported: (Set<String>) -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
@@ -88,6 +88,7 @@ internal fun AndroidSmsBackupImportCard() {
                 }
                 val saved = saveAndroidSmsBackup(context, parsedData.first, parsedData.second)
                 if (saved.conversationKeys.isNotEmpty()) {
+                    onConversationsImported(saved.conversationKeys)
                     scope.launch(Dispatchers.IO) {
                         saved.conversationKeys.forEach { conversationKey ->
                             runCatchingCancellable {
