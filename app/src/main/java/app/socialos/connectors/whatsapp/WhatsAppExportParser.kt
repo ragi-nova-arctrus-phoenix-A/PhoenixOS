@@ -110,14 +110,18 @@ object WhatsAppExportParser {
         }
         flush()
         var totalAttachments = 0
-        return result.map { message ->
+        // Update the existing bounded list in place rather than allocating a second
+        // 100,000-element list while parsing a large export on a low-RAM phone.
+        result.indices.forEach { index ->
+            val message = result[index]
             val remaining = (MAX_TOTAL_ATTACHMENTS - totalAttachments).coerceAtLeast(0)
             val attachments = if (remaining == 0) emptyList() else {
                 extractAttachmentFileNames(message.body, minOf(MAX_ATTACHMENTS_PER_MESSAGE, remaining))
             }
             totalAttachments += attachments.size
-            message.copy(attachmentFileNames = attachments)
+            result[index] = message.copy(attachmentFileNames = attachments)
         }
+        return result
     }
 
     private val attachedFilePattern = Regex(
