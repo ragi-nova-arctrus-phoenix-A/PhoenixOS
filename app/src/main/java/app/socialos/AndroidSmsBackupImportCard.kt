@@ -39,6 +39,7 @@ import app.socialos.data.ConversationParticipant
 import app.socialos.data.MessageSource
 import app.socialos.data.ParticipantAlias
 import app.socialos.data.SocialMessage
+import app.socialos.data.MessageOccurrenceTracker
 import app.socialos.data.SourceImport
 import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
@@ -210,19 +211,24 @@ private suspend fun saveAndroidSmsBackup(
                         ParticipantAlias(conversationKey, "You", true, now)
                     )
                 )
+                val occurrenceTracker = MessageOccurrenceTracker()
                 messages.forEach { message ->
                     val sender = if (message.isOutgoing) "You" else address
+                    val occurrenceIndex = occurrenceTracker.next(
+                        conversationKey, message.timestampMillis, sender, message.body
+                    )
                     val row = SocialMessage(
                         platform = "Android SMS export",
                         sender = sender,
                         body = message.body,
                         receivedAt = message.timestampMillis,
                         conversationKey = conversationKey,
-                        isOutgoing = message.isOutgoing
+                        isOutgoing = message.isOutgoing,
+                        occurrenceIndex = occurrenceIndex
                     )
                     val insertedId = messageDao.insert(row)
                     val messageId = if (insertedId == -1L) {
-                        messageDao.findId(conversationKey, message.timestampMillis, sender, message.body)
+                        messageDao.findId(conversationKey, message.timestampMillis, sender, message.body, occurrenceIndex)
                     } else {
                         insertedTotal++
                         insertedId

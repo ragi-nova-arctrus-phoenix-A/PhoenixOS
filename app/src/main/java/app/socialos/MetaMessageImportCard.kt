@@ -45,6 +45,7 @@ import app.socialos.data.ConversationParticipant
 import app.socialos.data.MessageSource
 import app.socialos.data.ParticipantAlias
 import app.socialos.data.SocialMessage
+import app.socialos.data.MessageOccurrenceTracker
 import app.socialos.data.SourceImport
 import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
@@ -284,19 +285,24 @@ private suspend fun saveMetaMessageExport(
                 archive.saveAliases(parsed.participants.map { sender ->
                     ParticipantAlias(conversationKey, sender, sender in effectiveSelfLabels, now)
                 })
+                val occurrenceTracker = MessageOccurrenceTracker()
                 parsed.messages.forEach { message ->
                     val outgoing = message.sender in effectiveSelfLabels
+                    val occurrenceIndex = occurrenceTracker.next(
+                        conversationKey, message.timestampMillis, message.sender, message.body
+                    )
                     val row = SocialMessage(
                         platform = sourcePlatform,
                         sender = message.sender,
                         body = message.body,
                         receivedAt = message.timestampMillis,
                         conversationKey = conversationKey,
-                        isOutgoing = outgoing
+                        isOutgoing = outgoing,
+                        occurrenceIndex = occurrenceIndex
                     )
                     val insertedId = messageDao.insert(row)
                     val messageId = if (insertedId == -1L) {
-                        messageDao.findId(conversationKey, message.timestampMillis, message.sender, message.body)
+                        messageDao.findId(conversationKey, message.timestampMillis, message.sender, message.body, occurrenceIndex)
                     } else {
                         insertedCount++
                         insertedId

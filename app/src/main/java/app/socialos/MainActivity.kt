@@ -64,6 +64,7 @@ import app.socialos.data.MessageSource
 import app.socialos.data.MediaObservation
 import app.socialos.data.ParticipantAlias
 import app.socialos.data.SocialMessage
+import app.socialos.data.MessageOccurrenceTracker
 import app.socialos.data.SourceImport
 import app.socialos.data.UserIdentity
 import app.socialos.data.WritingStyleReview
@@ -1896,21 +1897,24 @@ private suspend fun saveScreenshotChatImport(
         })
 
         var insertedCount = 0
+        val occurrenceTracker = MessageOccurrenceTracker()
         messages.forEachIndexed { index, message ->
             val outgoing = message.isOutgoing
             val sender = message.senderLabel
             val receivedAt = now + index
+            val occurrenceIndex = occurrenceTracker.next(conversationKey, receivedAt, sender, message.body)
             val row = SocialMessage(
                 platform = "Screenshot",
                 sender = sender,
                 body = message.body,
                 receivedAt = receivedAt,
                 conversationKey = conversationKey,
-                isOutgoing = outgoing
+                isOutgoing = outgoing,
+                occurrenceIndex = occurrenceIndex
             )
             val inserted = db.messageDao().insert(row)
             val messageId = if (inserted == -1L) {
-                db.messageDao().findId(conversationKey, receivedAt, sender, message.body)
+                db.messageDao().findId(conversationKey, receivedAt, sender, message.body, occurrenceIndex)
             } else {
                 insertedCount++
                 inserted
@@ -2029,14 +2033,19 @@ private suspend fun saveWhatsAppImport(
         // A one-to-one claim set prevents two same-minute, same-sender messages with
         // identical captions but different filenames from collapsing into one row.
         val claimedReconciliationMessageIds = mutableSetOf<Long>()
+        val occurrenceTracker = MessageOccurrenceTracker()
         preview.messages.forEach { message ->
+            val occurrenceIndex = occurrenceTracker.next(
+                conversationKey, message.timestampMillis, message.sender, message.body
+            )
             val row = SocialMessage(
                 platform = "WhatsApp",
                 sender = message.sender,
                 body = message.body,
                 receivedAt = message.timestampMillis,
                 conversationKey = conversationKey,
-                isOutgoing = message.sender == selectedSelf
+                isOutgoing = message.sender == selectedSelf,
+                occurrenceIndex = occurrenceIndex
             )
             val stableBody = WhatsAppExportParser.stableMessageBodyForReconciliation(message.body)
             val existingReconciliationCandidate = messageDao.messagesAtTimestampBySender(
@@ -2051,7 +2060,7 @@ private suspend fun saveWhatsAppImport(
             val insertedId = if (existingReconciliationCandidate != null) -1L else messageDao.insert(row)
             val messageId = when {
                 existingReconciliationCandidate != null -> existingReconciliationCandidate.id
-                insertedId == -1L -> messageDao.findId(conversationKey, message.timestampMillis, message.sender, message.body)
+                insertedId == -1L -> messageDao.findId(conversationKey, message.timestampMillis, message.sender, message.body, occurrenceIndex)
                 else -> {
                     newlyInserted++
                     insertedId
