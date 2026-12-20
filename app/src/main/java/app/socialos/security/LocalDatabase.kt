@@ -70,7 +70,7 @@ import net.sqlcipher.database.SupportFactory
         LocalAiChatSession::class,
         LocalAiChatTurn::class
     ],
-    version = 20,
+    version = 21,
     exportSchema = false
 )
 abstract class SocialDatabase : RoomDatabase() {
@@ -503,6 +503,15 @@ object LocalDatabase {
         }
     }
 
+    /** Allows repeated same-minute messages while retaining per-occurrence import deduplication. */
+    internal val MIGRATION_20_21 = object : Migration(20, 21) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            database.execSQL("DROP INDEX IF EXISTS index_social_messages_conversationKey_receivedAt_sender_body")
+            database.execSQL("ALTER TABLE social_messages ADD COLUMN occurrenceIndex INTEGER NOT NULL DEFAULT 0")
+            database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_social_messages_conversationKey_receivedAt_sender_body_occurrenceIndex ON social_messages(conversationKey, receivedAt, sender, body, occurrenceIndex)")
+        }
+    }
+
     @Volatile private var instance: SocialDatabase? = null
     @Volatile private var instanceDatabaseName: String? = null
 
@@ -548,7 +557,7 @@ object LocalDatabase {
                 val factory = SupportFactory(passphrase)
                 Room.databaseBuilder(context.applicationContext, SocialDatabase::class.java, databaseName)
                     .openHelperFactory(factory)
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21)
                     .build()
                     .also {
                         instanceDatabaseName = databaseName

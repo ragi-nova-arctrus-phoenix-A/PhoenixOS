@@ -16,8 +16,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.Button
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -103,8 +103,11 @@ internal fun VCardImportCard() {
             }
         }
     }
-    ElevatedCard(modifier = Modifier.fillMaxWidth().animateContentSize()) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    AuroraGlassSurface(
+        modifier = Modifier.fillMaxWidth().animateContentSize(),
+        contentPadding = PaddingValues(16.dp)
+    ) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Import address book", style = MaterialTheme.typography.titleMedium)
             Text(
                 "Choose a vCard (.vcf) export to add people and their contact details. No Contacts permission is requested, and PhoenixOS does not upload the file.",

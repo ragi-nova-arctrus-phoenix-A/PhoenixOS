@@ -16,8 +16,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.Button
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +45,7 @@ import app.socialos.data.ConversationParticipant
 import app.socialos.data.MessageSource
 import app.socialos.data.ParticipantAlias
 import app.socialos.data.SocialMessage
+import app.socialos.data.MessageOccurrenceTracker
 import app.socialos.data.SourceImport
 import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
@@ -130,7 +131,7 @@ internal fun MetaMessageImportCard() {
                             val sourceLabel = if (filename.endsWith(".zip", ignoreCase = true)) {
                                 "$filename · ${threadFile.entryPath}"
                             } else filename
-                            val threadIdentity = uri.toString() + if (filename.endsWith(".zip", ignoreCase = true)) "|${threadFile.entryPath}" else ""
+                            val threadIdentity = if (filename.endsWith(".zip", ignoreCase = true)) "meta-export-entry:${threadFile.entryPath}" else uri.toString()
                             val saved = saveMetaMessageExport(context, platform, sourceLabel, threadIdentity, threadFile.json, parsed, selfSender.trim())
                             importedMessages += saved.insertedMessages
                             importedThreads += saved.importedThreads
@@ -168,8 +169,11 @@ internal fun MetaMessageImportCard() {
         }
     }
 
-    ElevatedCard(modifier = Modifier.fillMaxWidth().animateContentSize()) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    AuroraGlassSurface(
+        modifier = Modifier.fillMaxWidth().animateContentSize(),
+        contentPadding = PaddingValues(16.dp)
+    ) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Import Instagram / Messenger exports", style = MaterialTheme.typography.titleMedium)
             Text("Select individual thread JSON files or a Meta export ZIP. ZIP imports extract only messages/inbox thread JSON files in memory; each thread is validated separately. Text only; no account connection, live sync or media import.", style = MaterialTheme.typography.bodySmall)
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -185,7 +189,7 @@ internal fun MetaMessageImportCard() {
                 onValueChange = { selfSender = it },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Your sender name (optional)") },
-                supportingText = { Text("Used only to mark your own exported messages as outgoing.") },
+                supportingText = { Text("Used only to mark your own messages as outgoing. If blank, PhoenixOS matches your saved identity only when the exported sender label is an exact normalized name match.") },
                 singleLine = true
             )
             Button(
@@ -246,13 +250,18 @@ private suspend fun saveMetaMessageExport(
         db.withTransaction {
             val now = System.currentTimeMillis()
             val importId = UUID.randomUUID().toString()
-            val previouslyConfirmedSelfLabels = archive.aliasesForConversation(conversationKey)
-                .filter { it.isSelf }
-                .map { it.senderLabel }
+            val previouslyConfirmedSelfLabels = archive.conversations()
+                .filter { it.platform.equals(sourcePlatform, ignoreCase = true) }
+                .flatMap { existing ->
+                    archive.aliasesForConversation(existing.conversationKey)
+                        .filter { it.isSelf }
+                        .map { it.senderLabel }
+                }
             val effectiveSelfLabels = MetaSelfIdentityPolicy.resolveSelfLabels(
                 participantLabels = parsed.participants,
                 previouslyConfirmedSelfLabels = previouslyConfirmedSelfLabels,
-                selectedSelfSender = selfSender
+                selectedSelfSender = selfSender,
+                savedIdentityName = archive.identity()?.preferredName.orEmpty()
             )
             val insertedImport = archive.insertImport(
                 SourceImport(
@@ -276,19 +285,24 @@ private suspend fun saveMetaMessageExport(
                 archive.saveAliases(parsed.participants.map { sender ->
                     ParticipantAlias(conversationKey, sender, sender in effectiveSelfLabels, now)
                 })
+                val occurrenceTracker = MessageOccurrenceTracker()
                 parsed.messages.forEach { message ->
                     val outgoing = message.sender in effectiveSelfLabels
+                    val occurrenceIndex = occurrenceTracker.next(
+                        conversationKey, message.timestampMillis, message.sender, message.body
+                    )
                     val row = SocialMessage(
                         platform = sourcePlatform,
                         sender = message.sender,
                         body = message.body,
                         receivedAt = message.timestampMillis,
                         conversationKey = conversationKey,
-                        isOutgoing = outgoing
+                        isOutgoing = outgoing,
+                        occurrenceIndex = occurrenceIndex
                     )
                     val insertedId = messageDao.insert(row)
                     val messageId = if (insertedId == -1L) {
-                        messageDao.findId(conversationKey, message.timestampMillis, message.sender, message.body)
+                        messageDao.findId(conversationKey, message.timestampMillis, message.sender, message.body, occurrenceIndex)
                     } else {
                         insertedCount++
                         insertedId

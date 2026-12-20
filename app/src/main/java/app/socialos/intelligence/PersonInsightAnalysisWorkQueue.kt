@@ -212,7 +212,7 @@ object PersonInsightAnalysisWorkQueue {
         val appContext = context.applicationContext
         val pending = DatabaseAccess.scope.withAccess {
             LocalDatabase.get(appContext).archiveDao()
-                .pendingPersonInsightAnalysisWork(MAX_CONTACTS_PER_DRAIN)
+                .pendingPersonInsightAnalysisWork(MAX_CONTACTS_PER_DRAIN, System.currentTimeMillis())
         }
         pending.forEach { work ->
             try {

@@ -1,16 +1,18 @@
 # Telegram integration feasibility and compliance gate
 
-**Status: Telegram messages remain excluded from all PhoenixOS AI/intelligence features. A narrowly scoped, user-selected Telegram Desktop contacts-only JSON import is implemented for names and phone numbers only. No TDLib account connection or message connector is included.**
+**Status: Telegram contacts-only JSON import is implemented for names and phone numbers as a non-AI feature. Telegram message history is not currently imported, searched or processed by PhoenixOS. Any future archive or AI/ML use remains separately gated by the published content-licensing terms, including the narrow requirement for explicit, informed, affirmative and continuing consent from every relevant participant for the specific chat/context. No TDLib account connection or message connector is included.**
 
 ## Executive decision
 
 TDLib supports Android and Java/JNI integration, asynchronous requests and ordered update delivery. It can maintain an encrypted local database using a user-provided encryption key. A user-authorized account connection and incremental chat-history sync are technically possible.
 
-However, Telegram's current API Terms of Service, section 1.5, state that developers are prohibited from using, accessing or aggregating data obtained from the Telegram platform to train, fine-tune, or otherwise engage in the development, enhancement or deployment of AI/ML models and similar technologies.
+Telegram's API Terms of Service, section 1.5, incorporates its Terms of Service for Content Licensing and AI Scraping. Those terms prohibit scraping, indexing, harvesting, aggregating or using data obtained from Telegram to train, fine-tune, validate, benchmark, develop, enhance or deploy AI/ML systems.
 
-PhoenixOS is explicitly an AI-enabled conversation application. Passing Telegram messages into its local context engine, prompt builder, summaries, topic indexes, writing-style analysis, embeddings, or other AI features could fall within that restriction. Local/on-device processing should not be assumed to create an exemption. This is a release-blocking policy question, not merely a technical implementation detail.
+The current Content Licensing terms also describe a narrow exception: all relevant users must individually give explicit, informed, affirmative and continued consent, limited to the specific content and chat, channel or non-global context window for which consent was requested. Consent in one context does not license other chats or the wider platform. A user importing their own account export is not, by itself, proof that every other participant has consented.
 
-**Do not implement a TDLib connector that feeds Telegram content into PhoenixOS AI unless Telegram provides written clarification/permission or a reviewed architecture demonstrably complies with the current terms.** Do not treat Telegram Desktop export files as a workaround; their separate policy treatment has not been established here.
+PhoenixOS is an AI-enabled conversation application. Feeding Telegram content into local prompts, summaries, topic indexes, writing-style analysis, embeddings, retrieval or relationship insights is therefore not automatically permitted merely because inference runs on-device. The published terms do not state that local execution is an exemption.
+
+**This is a scoped compliance gate, not a permanent ban on Telegram history.** A future per-chat AI path may be possible if it can meet the terms' all-participant, context-specific and continuing-consent requirements, or if Telegram/qualified counsel confirms another compliant basis. Until then, keep Telegram message content out of PhoenixOS AI/ML pipelines. A user-selected Desktop export is not a workaround around the content-licensing terms; whether archive-only storage/search is separately permissible also needs review before release.
 
 ## Official technical facts
 
@@ -25,14 +27,14 @@ PhoenixOS is explicitly an AI-enabled conversation application. Passing Telegram
 
 ## Required policy gate
 
-Before implementation, obtain a written answer from Telegram or qualified counsel addressing whether PhoenixOS may:
-1. Connect to a user's Telegram account through TDLib.
-2. locally retain Telegram messages for ordinary archive/search functionality.
-3. process Telegram message content with on-device AI for reply suggestions, summaries, topic retrieval, writing-style analysis, or relationship insights.
-4. include Telegram content in derived indexes or model prompts.
-5. retain derived AI outputs after the source is revoked or deleted.
+Before implementation, obtain a written answer from Telegram or qualified counsel addressing:
+1. Whether a user-selected Telegram Desktop JSON export may be retained and searched locally for archive-only use.
+2. Whether the API and Content Licensing terms apply to that exported-file route in the same way as a TDLib client.
+3. How PhoenixOS can obtain, record, scope and revoke explicit, informed, affirmative and continued consent from every relevant participant for each chat/context.
+4. Whether per-chat consent permits the specific local AI features proposed (reply drafting, summaries, topic retrieval, writing-style analysis and relationship insights).
+5. How edits, deletions, participant changes and consent withdrawal must invalidate derived indexes, prompts and AI outputs.
 
-Until the AI-use question is resolved, Telegram data must not enter any PhoenixOS AI or intelligence pipeline. An archive-only connector would still need a separate review of the applicable API and content terms.
+Until a compliant consent path or authoritative clarification is established, Telegram message content must remain outside all PhoenixOS AI/ML and derived-intelligence pipelines. Archive-only import/search is a separate question and is not enabled by this note.
 
 ## Architecture requirements if permission is obtained
 
@@ -48,7 +50,9 @@ Until the AI-use question is resolved, Telegram data must not enter any PhoenixO
 
 ## Current scope decision (updated)
 
-- Telegram messages remain excluded from PhoenixOS AI, ML, search/context indexes, summaries, writing-style analysis, relationship insights, and reply generation. Local/on-device execution is not treated as an exemption.
+- Telegram message-history import is not a permanent product prohibition, but remains unimplemented pending a compliant data-handling decision. Message content stays excluded from PhoenixOS AI/ML, search/context indexes, summaries, writing-style analysis, relationship insights and reply generation until a per-chat, all-relevant-participant consent flow or authoritative clarification is established.
+- The current Telegram Content Licensing terms explicitly describe an exception based on individual, explicit, informed, affirmative and continued consent, scoped to the specific content and chat/context. PhoenixOS must not assume that the exporting user's consent covers other participants.
+- Archive-only import/search remains separately gated for review; do not claim that Desktop export is a terms workaround or that local-only processing alone grants permission.
 - No TDLib dependency, native binaries, login screen, authorization flow, account sync, message import, attachment import, or sending has been added.
 - A deliberately narrow non-AI contact import is available in People: the user selects a Telegram Desktop machine-readable JSON export that contains the Contacts list only. PhoenixOS accepts only the contacts list records and stores first/last name plus phone number as contact-book data.
 - The parser rejects exports containing chats or left_chats, so users must export only the Contacts category rather than selecting a full export. Frequent-contact rankings, account metadata, sessions, chat titles, message content and media are not imported.
@@ -67,6 +71,7 @@ User workflow: Telegram Desktop → Settings → Advanced → Export Telegram da
 
 - [Telegram Data Export Schema](https://core.telegram.org/import-export) — contacts-only export fields and full-export structure.
 - [Telegram API Terms of Service](https://core.telegram.org/api/terms) — especially section 1.5 (AI/ML restrictions), plus transparency and channel obligations.
+- [Telegram Terms of Service for Content Licensing](https://telegram.org/tos/content-licensing) — AI/ML restrictions and the explicit, informed, affirmative and continued consent exception.
 - [TDLib overview](https://core.telegram.org/tdlib/) — Android support, Java/JNI bindings, local encryption and asynchronous design.
 - [TDLib getting started](https://core.telegram.org/tdlib/getting-started) — authorization, required parameters, update ordering, chat lists and history pagination.
 - [Telegram user authorization](https://core.telegram.org/api/auth) — supported authorization and two-step verification flows.

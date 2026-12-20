@@ -171,6 +171,12 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
     private val mutableState = MutableStateFlow(LocalModelState())
     override val state: StateFlow<LocalModelState> = mutableState.asStateFlow()
 
+    override fun cancelGeneration() {
+        activeGenerationJob.get()?.cancel(
+            CancellationException("The LiteRT-LM generation was cancelled for a model/runtime change.")
+        )
+    }
+
     override suspend fun load(modelFile: File) = withContext(dispatcher) {
         mutex.withLock {
             check(!closed.get()) { "The local model runtime is closed." }
@@ -432,11 +438,14 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
         }
     }
 
-    override suspend fun unload() = withContext(dispatcher) {
-        mutex.withLock {
-            check(!closed.get()) { "The local model runtime is closed." }
-            releaseResources()
-            mutableState.value = LocalModelState()
+    override suspend fun unload() {
+        cancelGeneration()
+        withContext(dispatcher) {
+            mutex.withLock {
+                check(!closed.get()) { "The local model runtime is closed." }
+                releaseResources()
+                mutableState.value = LocalModelState()
+            }
         }
     }
 

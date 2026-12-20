@@ -1,6 +1,6 @@
 # Existing feature and helper reuse audit
 
-Audit target: the Cycle 20 branch based on the Cycle 19 delivery branch. This is a source-level audit, not a build or device-verification report.
+Audit target: the Cycle 21 branch based on the Cycle 20 reply-drafting branch. This is a source-level audit, not a build or device-verification report.
 
 ## Existing systems confirmed in active use
 
@@ -27,13 +27,17 @@ The source still contained a complete reply-drafting pipeline, but the Local AI 
 - `ReplyDraftCopyFormatter.format` — clipboard formatting.
 - Existing parser and offline-engine unit tests.
 
-Cycle 20 reconnects the model-backed functions through `ReplySuggestionsCard` in the Local AI screen. It uses the prepared local context, selected output language, analysed media notes, People memories and approved writing-style profile. The card remains visible in the APK, but its action is disabled until a compatible local model is loaded. No quick offline templates are generated or offered. `OfflineReplyDraftEngine` remains in the source tree for possible future reconsideration, not as an active fallback. Copy is user initiated; there is no send action or external account access.
+Cycle 20 reconnects the model-backed functions through `ReplySuggestionsCard` in the Local AI screen. It uses the prepared local context, selected output language, analysed media notes, People memories and approved writing-style profile. The card remains visible in the APK, but its action is disabled until a compatible local model is loaded. No quick offline templates are generated or offered. If conversation/media/People context, approved writing-style profile or output language changes during generation, the in-flight job is cancelled, stale output is discarded, and the runtime conversation is reset. `OfflineReplyDraftEngine` remains in the source tree for possible future reconsideration, not as an active fallback. Copy is user initiated; there is no send action or external account access.
 
 The now-unused reply-draft state left in `LocalAiHomeScreen` was removed after reconnecting the component.
 
 ## Deliberately not reintroduced
 
 `ConversationContextBuilder` remains a platform-neutral legacy context-window utility. The current Local AI path uses `LocalContextEngine`, which adds focus retrieval, recent-turn reservation, Unicode-safe sanitisation, fair character allocation, topic hints and retrieval counters. Replacing the current path with the older utility would reduce functionality.
+
+## Cycle 21 secondary-screen reuse
+
+The approved Aurora surface is now reused across the People profile summary, Relationship Map, Conversation Archive, Communication Profile, model/appearance/speech/storage settings, and import cards. The existing People detail sections and review tools remain available behind explicit expansion rather than being deleted. The compact People overview has an explicit empty state when no evidence-backed highlights exist. Meta imports now reuse previously confirmed sender aliases across conversations on the same platform and fall back to the saved preferred identity only on a unique exact normalized participant-label match. Ambiguous duplicate-name matches are suppressed; an explicit sender selection takes priority. No fuzzy identity inference was added. Relationship Map's list alternative reuses the existing confirmed-link projection; it does not infer edges from group membership. Import screens reuse the existing parsers, identity confirmation, provenance and indexing paths rather than creating parallel pipelines.
 
 ## Remaining audit and validation work
 

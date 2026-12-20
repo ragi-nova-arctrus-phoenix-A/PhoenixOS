@@ -5,7 +5,7 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "social_messages", indices = [Index(value = ["conversationKey", "receivedAt", "sender", "body"], unique = true)])
+@Entity(tableName = "social_messages", indices = [Index(value = ["conversationKey", "receivedAt", "sender", "body", "occurrenceIndex"], unique = true)])
 data class SocialMessage(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val platform: String,
@@ -13,7 +13,8 @@ data class SocialMessage(
     val body: String,
     val receivedAt: Long,
     val conversationKey: String,
-    @ColumnInfo(defaultValue = "0") val isOutgoing: Boolean = false
+    @ColumnInfo(defaultValue = "0") val isOutgoing: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val occurrenceIndex: Int = 0
 )
 
 /** Small projection for history evidence previews; never loads the full message row. */

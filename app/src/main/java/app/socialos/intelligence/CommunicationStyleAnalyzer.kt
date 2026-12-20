@@ -24,6 +24,29 @@ data class CommunicationStyleProfile(
 object CommunicationStyleAnalyzer {
     private val wordPattern = Regex("\\S+")
 
+    /** Describes aggregate writing signals without turning them into personality or identity claims. */
+    fun plainLanguageSummary(profile: CommunicationStyleProfile): String {
+        if (profile.messageCount <= 0) {
+            return "There are not enough approved outgoing messages to describe your writing style yet."
+        }
+        val length = when {
+            profile.averageWords <= 5 && profile.shortMessagePercent >= 60 -> "usually keeps messages brief"
+            profile.averageWords >= 15 && profile.shortMessagePercent < 35 -> "often writes more detailed messages"
+            else -> "uses a mix of brief and detailed messages"
+        }
+        val questions = when {
+            profile.questionPercent >= 35 -> "question marks appear frequently"
+            profile.questionPercent >= 15 -> "question marks appear sometimes"
+            else -> "few messages contain question marks"
+        }
+        val emoji = when {
+            profile.emojiMessagePercent >= 40 -> "emoji appear frequently"
+            profile.emojiMessagePercent >= 15 -> "emoji appear sometimes"
+            else -> "emoji are uncommon"
+        }
+        return "Across ${profile.messageCount} approved messages, your writing $length. ${questions.replaceFirstChar { it.uppercase() }}, and $emoji."
+    }
+
     fun analyze(messages: List<SocialMessage>): CommunicationStyleProfile {
         // Prefer the newest persisted row for duplicate IDs, while preserving
         // distinct unsaved rows that still carry the default ID of zero.

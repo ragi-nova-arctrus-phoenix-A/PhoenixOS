@@ -8,6 +8,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Column
@@ -16,13 +17,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -139,9 +140,12 @@ fun ConversationArchiveCard() {
         else filtered.sortedBy { it.lastImportedAt }
     }
 
-    Card(Modifier.fillMaxWidth().animateContentSize()) {
+    AuroraGlassSurface(
+        modifier = Modifier.fillMaxWidth().animateContentSize(),
+        contentPadding = PaddingValues(16.dp)
+    ) {
         Column(
-            Modifier.padding(16.dp),
+            Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text("Conversation archive", style = MaterialTheme.typography.titleMedium)
@@ -233,21 +237,31 @@ fun ConversationArchiveCard() {
             }
             if (!loading && visible.isNotEmpty()) {
                 visible.forEach { conversation ->
-                    TextButton(
-                        onClick = {
-                            val opening = selected?.conversationKey != conversation.conversationKey
-                            selected = if (opening) conversation else null
-                            if (opening) messageSearch = ""
-                        },
-                        modifier = Modifier.fillMaxWidth().animateContentSize()
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().animateContentSize(),
+                        shape = MaterialTheme.shapes.medium,
+                        color = if (selected?.conversationKey == conversation.conversationKey) {
+                            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.48f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
+                        }
                     ) {
-                        Column(Modifier.fillMaxWidth()) {
-                            Text(conversation.displayLabel, color = MaterialTheme.colorScheme.onSurface)
-                            Text(
-                                "${conversation.platform} · Updated ${DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(conversation.lastImportedAt))}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                        TextButton(
+                            onClick = {
+                                val opening = selected?.conversationKey != conversation.conversationKey
+                                selected = if (opening) conversation else null
+                                if (opening) messageSearch = ""
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(Modifier.fillMaxWidth()) {
+                                Text(conversation.displayLabel, color = MaterialTheme.colorScheme.onSurface)
+                                Text(
+                                    "${conversation.platform} · Updated ${DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(conversation.lastImportedAt))}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }
@@ -257,9 +271,13 @@ fun ConversationArchiveCard() {
                 selected?.let { conversation ->
                 androidx.compose.material3.HorizontalDivider()
                 Text(conversation.displayLabel, style = MaterialTheme.typography.titleSmall)
-                Card(Modifier.fillMaxWidth()) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f)
+                ) {
                     Column(
-                        Modifier.padding(12.dp),
+                        Modifier.fillMaxWidth().padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text("Import sources", style = MaterialTheme.typography.labelLarge)
@@ -313,18 +331,32 @@ fun ConversationArchiveCard() {
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         messages.forEach { message ->
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    if (message.isOutgoing) "You" else message.sender,
-                                    style = MaterialTheme.typography.labelMedium
-                                )
-                                Text(message.body, style = MaterialTheme.typography.bodyMedium)
-                                Text(
-                                    DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
-                                        .format(Date(message.receivedAt)),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = MaterialTheme.shapes.medium,
+                                color = if (message.isOutgoing) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.38f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.52f)
+                                }
+                            ) {
+                                Column(
+                                    Modifier.fillMaxWidth().padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Text(
+                                        if (message.isOutgoing) "You" else message.sender,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(message.body, style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                                            .format(Date(message.receivedAt)),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }

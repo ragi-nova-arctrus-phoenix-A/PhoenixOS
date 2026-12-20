@@ -80,7 +80,7 @@ Memory ownership and device acceptance requirements are documented in [Memory Li
 
 ## 5. Local memory and conversation intelligence
 
-The product requirement for autonomous grouping, analysis, reconciliation and publishing is documented in [Autonomous Intelligence Operating Model](AUTONOMOUS_INTELLIGENCE_OPERATING_MODEL.md). This is a target architecture, not a claim that the complete pipeline is implemented. WhatsApp, Meta (Instagram/Messenger), SMS-backup and screenshot chat imports now trigger resumable lexical/evidence indexing. Contacts-only imports do not create conversation messages. A persistent post-import lexical-indexing queue is now implemented; durable model-backed People-analysis orchestration remains outstanding. Semantic identity ranking and contradiction-aware event management also remain in progress.
+The product requirement for autonomous grouping, analysis, reconciliation and publishing is documented in [Autonomous Intelligence Operating Model](AUTONOMOUS_INTELLIGENCE_OPERATING_MODEL.md). This is a target architecture, not a claim that the complete pipeline is implemented. WhatsApp, Meta (Instagram/Messenger), SMS-backup and screenshot chat imports now trigger resumable lexical/evidence indexing. Contacts-only imports do not create conversation messages. Both deterministic People analysis and a separate durable model-backed People-analysis queue are implemented in source, with retry/backoff and cursor safeguards; Gradle/Room and device verification remain pending. Semantic long-term memory, contradiction-aware event management and richer event understanding remain in progress.
 
 | Capability | Status | Main source |
 | --- | --- | --- |

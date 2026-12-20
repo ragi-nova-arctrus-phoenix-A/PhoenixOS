@@ -16,8 +16,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.Button
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -39,6 +39,7 @@ import app.socialos.data.ConversationParticipant
 import app.socialos.data.MessageSource
 import app.socialos.data.ParticipantAlias
 import app.socialos.data.SocialMessage
+import app.socialos.data.MessageOccurrenceTracker
 import app.socialos.data.SourceImport
 import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
@@ -106,8 +107,11 @@ internal fun AndroidSmsBackupImportCard() {
         }
     }
 
-    ElevatedCard(modifier = Modifier.fillMaxWidth().animateContentSize()) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    AuroraGlassSurface(
+        modifier = Modifier.fillMaxWidth().animateContentSize(),
+        contentPadding = PaddingValues(16.dp)
+    ) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Import Android SMS backup", style = MaterialTheme.typography.titleMedium)
             Text(
                 "Choose an XML backup created by SMS Backup & Restore or another exporter using the same format. This is a one-time snapshot import; PhoenixOS will not become your default SMS app.",
@@ -207,19 +211,24 @@ private suspend fun saveAndroidSmsBackup(
                         ParticipantAlias(conversationKey, "You", true, now)
                     )
                 )
+                val occurrenceTracker = MessageOccurrenceTracker()
                 messages.forEach { message ->
                     val sender = if (message.isOutgoing) "You" else address
+                    val occurrenceIndex = occurrenceTracker.next(
+                        conversationKey, message.timestampMillis, sender, message.body
+                    )
                     val row = SocialMessage(
                         platform = "Android SMS export",
                         sender = sender,
                         body = message.body,
                         receivedAt = message.timestampMillis,
                         conversationKey = conversationKey,
-                        isOutgoing = message.isOutgoing
+                        isOutgoing = message.isOutgoing,
+                        occurrenceIndex = occurrenceIndex
                     )
                     val insertedId = messageDao.insert(row)
                     val messageId = if (insertedId == -1L) {
-                        messageDao.findId(conversationKey, message.timestampMillis, sender, message.body)
+                        messageDao.findId(conversationKey, message.timestampMillis, sender, message.body, occurrenceIndex)
                     } else {
                         insertedTotal++
                         insertedId

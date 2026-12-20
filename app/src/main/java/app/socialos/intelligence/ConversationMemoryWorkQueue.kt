@@ -59,7 +59,7 @@ object ConversationMemoryWorkQueue {
         val appContext = context.applicationContext
         val pending = DatabaseAccess.scope.withAccess {
             LocalDatabase.get(appContext).archiveDao()
-                .pendingConversationMemoryWork(MAX_ITEMS_PER_DRAIN)
+                .pendingConversationMemoryWork(MAX_ITEMS_PER_DRAIN, System.currentTimeMillis())
         }
         pending.forEach { work ->
             try {

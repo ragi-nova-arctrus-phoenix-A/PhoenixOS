@@ -4,10 +4,13 @@ import android.content.Context
 import java.io.Closeable
 import java.io.File
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -15,12 +18,34 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.atomic.AtomicReference
+
+/** Holds the router's active generation job so cancellation never needs the operation mutex. */
+internal class ActiveGenerationCancellation {
+    private val activeJob = AtomicReference<Job?>(null)
+
+    fun attach(job: Job?) {
+        activeJob.set(job)
+    }
+
+    fun clear(job: Job?) {
+        activeJob.compareAndSet(job, null)
+    }
+
+    fun cancel() {
+        activeJob.get()?.cancel(
+            CancellationException("The active local generation was cancelled for a model/runtime change.")
+        )
+    }
+}
 
 /** UI and conversation features depend on this contract, never on a backend API. */
 interface LocalModelRuntimeAdapter : Closeable {
     val state: StateFlow<LocalModelState>
     suspend fun load(modelFile: File)
     suspend fun generate(prompt: String)
+    /** Cancels an in-flight generation without waiting for the runtime's operation lock. */
+    fun cancelGeneration() {}
     suspend fun unload()
     suspend fun resetConversation()
 }
@@ -155,42 +180,65 @@ private class RoutingLocalModelRuntime(context: Context) : LocalModelRuntimeAdap
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val mutex = Mutex()
     private val mutableState = MutableStateFlow(LocalModelState())
+    private val generationCancellation = ActiveGenerationCancellation()
     private var activeProviderId: String? = null
-    private var activeRuntime: LocalModelRuntimeAdapter? = null
+    @Volatile private var activeRuntime: LocalModelRuntimeAdapter? = null
     private var stateCollection: kotlinx.coroutines.Job? = null
     private var closed = false
 
     override val state: StateFlow<LocalModelState> = mutableState.asStateFlow()
 
-    override suspend fun load(modelFile: File) = mutex.withLock {
-        check(!closed) { "The local model router is closed." }
-        val provider = LocalModelProviderRegistry.providerFor(modelFile)
-            ?: throw IllegalArgumentException(LocalModelProviderRegistry.inspect(modelFile).explanation)
+    override suspend fun load(modelFile: File) {
+        // Cancel before taking the router mutex: generate() holds it while collecting
+        // tokens, so waiting for the lock first would make provider switching wait
+        // for the entire response instead of allowing a safe early unload.
+        cancelGeneration()
+        mutex.withLock {
+            check(!closed) { "The local model router is closed." }
+            val provider = LocalModelProviderRegistry.providerFor(modelFile)
+                ?: throw IllegalArgumentException(LocalModelProviderRegistry.inspect(modelFile).explanation)
 
-        if (activeProviderId != provider.id) {
-            activeRuntime?.unload()
-            stateCollection?.cancel()
-            val runtime = runtimes.getOrPut(provider.id) { provider.createRuntime(appContext) }
-            activeProviderId = provider.id
-            activeRuntime = runtime
-            stateCollection = scope.launch {
-                runtime.state.collect { mutableState.value = it }
+            if (activeProviderId != provider.id) {
+                activeRuntime?.unload()
+                stateCollection?.cancel()
+                val runtime = runtimes.getOrPut(provider.id) { provider.createRuntime(appContext) }
+                activeProviderId = provider.id
+                activeRuntime = runtime
+                stateCollection = scope.launch {
+                    runtime.state.collect { mutableState.value = it }
+                }
             }
+            activeRuntime!!.load(modelFile)
         }
-        activeRuntime!!.load(modelFile)
     }
 
-    override suspend fun generate(prompt: String) = mutex.withLock {
-        check(!closed) { "The local model router is closed." }
-        val runtime = activeRuntime ?: throw IllegalStateException("Load a local model before generating a response.")
-        runtime.generate(prompt)
+    override suspend fun generate(prompt: String) {
+        val generationJob = currentCoroutineContext()[Job]
+        generationCancellation.attach(generationJob)
+        try {
+            mutex.withLock {
+                check(!closed) { "The local model router is closed." }
+                val runtime = activeRuntime ?: throw IllegalStateException("Load a local model before generating a response.")
+                runtime.generate(prompt)
+            }
+        } finally {
+            generationCancellation.clear(generationJob)
+        }
     }
 
-    override suspend fun unload() = mutex.withLock {
-        check(!closed) { "The local model router is closed." }
-        val runtime = activeRuntime ?: return@withLock
-        runtime.unload()
-        mutableState.value = runtime.state.value
+    override fun cancelGeneration() {
+        generationCancellation.cancel()
+        activeRuntime?.cancelGeneration()
+    }
+
+    override suspend fun unload() {
+        cancelGeneration()
+        mutex.withLock {
+            check(!closed) { "The local model router is closed." }
+            val runtime = activeRuntime ?: return@withLock
+            runtime.unload()
+            mutableState.value = runtime.state.value
+        }
     }
 
     override suspend fun resetConversation() = mutex.withLock {
@@ -201,6 +249,7 @@ private class RoutingLocalModelRuntime(context: Context) : LocalModelRuntimeAdap
 
     override fun close() {
         if (closed) return
+        cancelGeneration()
         closed = true
         stateCollection?.cancel()
         runtimes.values.forEach { it.close() }
