@@ -186,6 +186,7 @@ object LocalModelPromptBuilder {
         // cloud assistants. Keep the seed prompt deliberately compact and let retrieval
         // choose the most relevant evidence instead of serialising whole chat histories.
         val safeQuestion = userMessage.filterNot { it.isISOControl() }.takeCodePoints(500).trim()
+        val safeFocus = focus.filterNot { it.isISOControl() }.takeCodePoints(MAX_FOCUS_CHARS).trim()
         val selected = selectMessagesForPrompt(messages).takeLast(MAX_MESSAGES)
         val transcript = priorChatTurns.takeLast(6)
         return buildString {

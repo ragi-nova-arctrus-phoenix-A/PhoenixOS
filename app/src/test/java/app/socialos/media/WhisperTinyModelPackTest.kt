@@ -10,12 +10,13 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.file.Files
+import java.security.MessageDigest
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 class WhisperTinyModelPackTest {
     @Test
-    fun validatesOnlyCompletePlausibleModelPack() {
+    fun validatesOnlyCompletePlausibleModelPackWithPinnedChecksums() {
         val root = Files.createTempDirectory("phoenix-whisper-pack").toFile()
         val incomplete = File(root, "incomplete").apply { mkdirs() }
         try {
@@ -23,11 +24,43 @@ class WhisperTinyModelPackTest {
             assertNull(WhisperTinyModelPack.metadata(incomplete))
 
             val valid = File(root, "valid").apply { mkdirs() }
-            createSizedFile(File(valid, WhisperTinyModelPack.ENCODER_FILE), 1L * 1024L * 1024L)
-            createSizedFile(File(valid, WhisperTinyModelPack.DECODER_FILE), 50L * 1024L * 1024L)
-            createSizedFile(File(valid, WhisperTinyModelPack.TOKENS_FILE), 100L * 1024L)
-            assertTrue(WhisperTinyModelPack.validate(valid))
-            assertNotNull(WhisperTinyModelPack.metadata(valid))
+            val fixture = createFixture(valid)
+            assertTrue(WhisperTinyModelPack.validate(valid, fixture.hashes, fixture.sizes))
+            // Synthetic fixture hashes are deliberately not accepted as the production model.
+            assertNull(WhisperTinyModelPack.metadata(valid))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun rejectsModelTamperingEvenWhenNamesAndSizesStillMatch() {
+        val root = Files.createTempDirectory("phoenix-whisper-tamper").toFile()
+        try {
+            val fixture = createFixture(root)
+            assertTrue(WhisperTinyModelPack.validate(root, fixture.hashes, fixture.sizes))
+            RandomAccessFile(File(root, WhisperTinyModelPack.DECODER_FILE), "rw").use {
+                it.seek(0)
+                it.write(1)
+            }
+            assertFalse(WhisperTinyModelPack.validate(root, fixture.hashes, fixture.sizes))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun rejectsChecksumManifestMismatchAndMissingLicense() {
+        val root = Files.createTempDirectory("phoenix-whisper-manifest").toFile()
+        try {
+            val fixture = createFixture(root)
+            File(root, WhisperTinyModelPack.CHECKSUMS_FILE).writeText(
+                "0".repeat(64) + "  ${WhisperTinyModelPack.ENCODER_FILE}\n"
+            )
+            assertFalse(WhisperTinyModelPack.validate(root, fixture.hashes, fixture.sizes))
+            createFixture(root)
+            File(root, WhisperTinyModelPack.LICENSE_FILE).delete()
+            assertFalse(WhisperTinyModelPack.validate(root, fixture.hashes, fixture.sizes))
         } finally {
             root.deleteRecursively()
         }
@@ -77,7 +110,39 @@ class WhisperTinyModelPackTest {
         }
     }
 
+    private data class Fixture(val hashes: Map<String, String>, val sizes: Map<String, Long>)
+
+    private fun createFixture(directory: File): Fixture {
+        val sizes = mapOf(
+            WhisperTinyModelPack.ENCODER_FILE to 1L * 1024L * 1024L,
+            WhisperTinyModelPack.DECODER_FILE to 50L * 1024L * 1024L,
+            WhisperTinyModelPack.TOKENS_FILE to 100L * 1024L
+        )
+        sizes.forEach { (name, size) -> createSizedFile(File(directory, name), size) }
+        val hashes = sizes.keys.associateWith { sha256(File(directory, it)) }
+        File(directory, WhisperTinyModelPack.CHECKSUMS_FILE).writeText(
+            hashes.toSortedMap().entries.joinToString("\n", postfix = "\n") { "${it.value}  ${it.key}" }
+        )
+        File(directory, WhisperTinyModelPack.LICENSE_FILE).writeText(
+            "MIT License\n\nCopyright (c) 2022 OpenAI\n\nPermission is hereby granted, free of charge, to any person obtaining a copy.\n"
+        )
+        return Fixture(hashes, sizes)
+    }
+
     private fun createSizedFile(file: File, length: Long) {
         RandomAccessFile(file, "rw").use { it.setLength(length) }
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
     }
 }
