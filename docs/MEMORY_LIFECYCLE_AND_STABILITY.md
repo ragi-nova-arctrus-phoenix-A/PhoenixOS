@@ -44,3 +44,11 @@ Status: implementation hardening in progress. This document records ownership ru
 - Repeat the tests after screen navigation and background/foreground transitions.
 
 A successful unit test or successful APK build alone is not proof of leak-free behaviour. Device profiling and repeated lifecycle tests are mandatory before the final APK.
+
+
+## Durable background-work fairness
+
+- Import indexing and People analysis are persisted as small cursor/retry rows; message bodies are fetched only in bounded keyset pages from the encrypted archive.
+- Deterministic conversation indexing and deterministic People analysis use capped exponential retry windows (two minutes initially, six hours maximum).
+- Failed work is rotated to the queue tail and is temporarily ineligible, so one bad item cannot monopolise each bounded drain.
+- Cancellation leaves the current cursor unadvanced and is not treated as a processing failure. The next startup/import reconciliation can safely resume from the last committed batch.
