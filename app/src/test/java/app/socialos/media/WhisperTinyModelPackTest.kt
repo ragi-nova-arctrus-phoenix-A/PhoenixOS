@@ -124,7 +124,7 @@ class WhisperTinyModelPackTest {
         File(directory, WhisperTinyModelPack.LICENSE_FILE).writeText(MIT_LICENSE)
         val hashes = sizes.keys.associateWith { sha256(File(directory, it)) }
         File(directory, WhisperTinyModelPack.CHECKSUMS_FILE).writeText(
-            hashes.toSortedMap().entries.joinToString("\\n", postfix = "\\n") { "${it.value}  ${it.key}" }
+            hashes.toSortedMap().entries.joinToString("\n", postfix = "\n") { "${it.value}  ${it.key}" }
         )
         return Fixture(hashes, sizes)
     }
