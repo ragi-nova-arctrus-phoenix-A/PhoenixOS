@@ -75,7 +75,8 @@ object MetaMessageExportParser {
         return MetaExportParseResult(
             title = title.take(200),
             participants = participants.toList().sortedBy { it.lowercase() },
-            messages = messages.distinctBy { Triple(it.timestampMillis, it.sender, it.body) }.sortedBy { it.timestampMillis },
+            // Preserve repeated rows: timestamp precision may be coarse, and the archive assigns occurrence slots.
+            messages = messages.sortedBy { it.timestampMillis },
             skippedRecordCount = skipped
         )
     }

@@ -6,6 +6,23 @@ import app.socialos.data.SocialMessage
 import java.security.MessageDigest
 import java.util.Locale
 
+/**
+ * Returns bounded, evenly spaced offsets into a newest-first keyset scan.
+ * This lets the small local model see the whole history without retaining every message
+ * or biasing its prompt toward only the newest few hundred rows.
+ */
+internal fun personMemorySampleIndices(totalCount: Int, sampleSize: Int = 24): List<Int> {
+    require(sampleSize > 0)
+    if (totalCount <= 0) return emptyList()
+    if (totalCount <= sampleSize) return (0 until totalCount).toList()
+    if (sampleSize == 1) return listOf(0)
+    val lastIndex = totalCount.toLong() - 1L
+    val denominator = sampleSize.toLong() - 1L
+    return (0 until sampleSize).map { index ->
+        ((index.toLong() * lastIndex) / denominator).toInt()
+    }.distinct()
+}
+
 /** Deterministic local topic observations only; never infers personality, feelings, demographics, or relationships. */
 object LocalPersonInsightAnalyzer {
     // Keep persisted evidence bounded while retaining the newest examples.
@@ -83,30 +100,6 @@ object LocalPersonInsightAnalyzer {
     fun newAccumulator(contactId: String, now: Long): Accumulator {
         require(contactId.isNotBlank())
         return Accumulator(contactId, now)
-    }
-
-    /**
-     * Combines repeated model claims emitted from separate bounded archive batches.
-     * Claim identity is stable per normalized category + statement, so distinct
-     * preferences or milestones cannot overwrite one another. Evidence stays bounded.
-     */
-    internal fun mergeModelDrafts(previous: Draft?, incoming: Draft): Draft {
-        if (previous == null) return incoming
-        require(previous.insight.insightId == incoming.insight.insightId) {
-            "Only drafts for the same normalized claim can be merged."
-        }
-        val mergedEvidence = (previous.evidence + incoming.evidence)
-            .distinctBy { it.messageId }
-            .sortedWith(compareBy<PersonInsightEvidence> { it.observedAt }.thenBy { it.messageId })
-            .takeLast(MAX_EVIDENCE_PER_INSIGHT)
-        return incoming.copy(
-            insight = incoming.insight.copy(
-                createdAt = minOf(previous.insight.createdAt, incoming.insight.createdAt),
-                updatedAt = maxOf(previous.insight.updatedAt, incoming.insight.updatedAt),
-                lastObservedAt = maxOf(previous.insight.lastObservedAt, incoming.insight.lastObservedAt)
-            ),
-            evidence = mergedEvidence
-        )
     }
 
 
@@ -209,13 +202,7 @@ object LocalPersonInsightAnalyzer {
                 .mapNotNull { allowed[it] }
                 .sortedWith(compareBy<SocialMessage> { it.receivedAt }.thenBy { it.id })
             if (supportingMessages.size < 3) return@forEach
-            // Keep separate claims in the same category instead of collapsing every
-            // preference (or milestone) for this person into one mutable slot.
-            val claimKey = statement.lowercase(Locale.ROOT)
-                .replace(Regex("[^\\p{L}\\p{M}\\p{N}]+"), " ")
-                .trim()
-                .replace(Regex("\\s+"), " ")
-            val insightId = stableId(contactId, "model|$category|$claimKey")
+            val insightId = stableId(contactId, "model|$category")
             val evidence = supportingMessages.takeLast(MAX_EVIDENCE_PER_INSIGHT).map { message ->
                 PersonInsightEvidence(insightId, message.id, message.conversationKey, message.receivedAt)
             }

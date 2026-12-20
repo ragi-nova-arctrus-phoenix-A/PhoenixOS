@@ -44,9 +44,6 @@ import app.socialos.intelligence.ContextMessageDirection
 import app.socialos.intelligence.ConversationMemoryIndexer
 import app.socialos.intelligence.ConversationMemoryIndexStage
 import app.socialos.intelligence.MediaContextExcerpt
-import app.socialos.intelligence.ReplyDraft
-import app.socialos.intelligence.ReplyDraftCopyFormatter
-import app.socialos.intelligence.LocalReplyParser
 import app.socialos.intelligence.LocalModelPromptBuilder
 import app.socialos.intelligence.ReplyLanguagePreference
 import app.socialos.intelligence.PersonContextPreference
@@ -130,19 +127,12 @@ internal fun LocalAiHomeScreen(
     val contextPreparationGuard = remember { LatestOperationGuard() }
     var contextPreparationJob by remember { mutableStateOf<Job?>(null) }
     var indexingProgress by remember { mutableStateOf("") }
-    var replyDrafts by remember { mutableStateOf<List<ReplyDraft>>(emptyList()) }
-    var editedReplyTexts by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-    var replyStatus by remember { mutableStateOf("") }
-    var replyGenerationJob by remember { mutableStateOf<Job?>(null) }
-    var replyRequestInProgress by remember { mutableStateOf(false) }
     var replyContextRevision by remember { mutableStateOf(0) }
-    var generatedForRevision by remember { mutableStateOf(-1) }
     var chatMessages by remember { mutableStateOf<List<LocalAiChatMessage>>(emptyList()) }
+    val chatScrollState = rememberScrollState()
     var chatInput by rememberSaveable { mutableStateOf("") }
     var chatContextRevision by remember { mutableIntStateOf(-1) }
     var chatSending by remember { mutableStateOf(false) }
-    var chatResetting by remember { mutableStateOf(false) }
-    var chatActionStatus by remember { mutableStateOf("") }
     var chatGenerationJob by remember { mutableStateOf<Job?>(null) }
     var loadedChatSessionId by remember { mutableStateOf<String?>(null) }
     var autoBriefedSessionId by remember { mutableStateOf<String?>(null) }
@@ -162,13 +152,13 @@ internal fun LocalAiHomeScreen(
         ?: "All imported conversations"
 
 
+    // Keep the newest user/assistant turn visible as the conversation grows.
+    LaunchedEffect(chatMessages.size, chatSending, localModelState.generating) {
+        chatScrollState.animateScrollTo(chatScrollState.maxValue)
+    }
+
     fun invalidateReplyContext() {
         replyContextRevision += 1
-        replyGenerationJob?.cancel()
-        replyGenerationJob = null
-        replyRequestInProgress = false
-        replyDrafts = emptyList()
-        replyStatus = ""
         chatContextRevision = -1
         chatInput = ""
     }
@@ -194,7 +184,6 @@ internal fun LocalAiHomeScreen(
                 .putString(ReplyLanguagePreferenceCodec.STORAGE_KEY, ReplyLanguagePreferenceCodec.encode(preference))
                 .apply()
             invalidateReplyContext()
-            replyStatus = "Reply language changed. Generate new drafts to apply it."
         }
         replyLanguageMenuOpen = false
     }
@@ -204,7 +193,6 @@ internal fun LocalAiHomeScreen(
         chatGenerationJob?.cancel()
         chatGenerationJob = null
         chatSending = false
-        chatActionStatus = ""
         loadedChatSessionId = null
         chatMessages = emptyList()
         chatContextRevision = -1
@@ -487,8 +475,6 @@ internal fun LocalAiHomeScreen(
             indexingProgress = ""
             contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
             contextStatus = "Loading this person’s linked conversations and People memory automatically…"
-            replyDrafts = emptyList()
-            replyStatus = ""
             onInitialContactConsumed()
         }
     }
@@ -616,6 +602,7 @@ internal fun LocalAiHomeScreen(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        // Keep the landing screen chat-first; legacy setup hero content stays hidden.
         if (false) {
         AnimatedVisibility(
             visible = !onboardingComplete,
@@ -650,7 +637,7 @@ internal fun LocalAiHomeScreen(
                         )
                         LocalAiSetupStepRow(
                             title = "2. Load your local AI model",
-                            detail = "Import a compatible .litertlm file from Settings.",
+                            detail = "Import a compatible .litertlm or .gguf model from Settings.",
                             complete = localModelState.ready,
                             actionLabel = "Set up",
                             onClick = { onNavigate("Settings") }
@@ -726,6 +713,7 @@ internal fun LocalAiHomeScreen(
             tonalElevation = 1.dp
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Legacy manual context selectors are hidden; the chat panel below remains visible.
                 if (false) {
                 Text("YOUR CONTEXT", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 Text("Choose what PhoenixOS should focus on. Your imported history and automatically analysed People memories are brought in automatically.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -836,8 +824,6 @@ internal fun LocalAiHomeScreen(
                                         indexingProgress = ""
                                         contextStatus = "Choose an archived conversation to prepare local context."
                                         contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
-                                        replyDrafts = emptyList()
-                                        replyStatus = ""
                                         conversationMenuOpen = false
                                     }
                                 )
@@ -897,8 +883,6 @@ internal fun LocalAiHomeScreen(
                                         indexingProgress = ""
                                         contextStatus = "Choose an archived conversation to prepare local context."
                                         contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
-                                        replyDrafts = emptyList()
-                                        replyStatus = ""
                                         contactMenuOpen = false
                                     }
                                 )
@@ -921,8 +905,6 @@ internal fun LocalAiHomeScreen(
                                 preparing = false
                                 indexingProgress = ""
                                 contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
-                                replyDrafts = emptyList()
-                                replyStatus = ""
                                 contextStatus = "Focus changed. Prepare context again to use the new focus."
                             }
                             focus = it
@@ -979,8 +961,6 @@ internal fun LocalAiHomeScreen(
                             val operationToken = contextPreparationGuard.begin()
                             contextPreparationJob = scope.launch {
                                 preparing = true
-                                replyDrafts = emptyList()
-                                replyStatus = ""
                                 try {
                                     indexingProgress = "Starting local indexing…"
                                     contextStatus = "Preparing context locally…"
@@ -1234,6 +1214,15 @@ internal fun LocalAiHomeScreen(
                         }
                     }
                 }
+                }
+                    ReplySuggestionsCard(
+                        context = contextBundle ?: LocalContextBundle(emptyList(), 0, 0, emptyList(), 0),
+                        runtime = localModelRuntime,
+                        styleProfile = styleProfile,
+                        replyLanguage = replyLanguage,
+                        busy = workspaceLoading || preparing || chatSending || localModelState.generating ||
+                            loadedChatSessionId != chatSessionId
+                    )
                     Text("PhoenixOS", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Text("Ask about your conversations, people, plans or anything you want to understand.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (workspaceLoading || preparing || loadedChatSessionId != chatSessionId) {
@@ -1250,7 +1239,7 @@ internal fun LocalAiHomeScreen(
                             )
                         }
                     }
-                    Column(Modifier.fillMaxWidth().heightIn(min = 100.dp, max = 300.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.fillMaxWidth().heightIn(min = 100.dp, max = 360.dp).verticalScroll(chatScrollState), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (chatMessages.isEmpty()) {
                             Text(if (localModelState.ready) "What would you like to understand?" else "Load your on-device model in Settings to start chatting.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -1273,44 +1262,26 @@ internal fun LocalAiHomeScreen(
                         }
                     }
                     OutlinedTextField(value = chatInput, onValueChange = { chatInput = it.take(2_000) }, modifier = Modifier.fillMaxWidth(), label = { Text("Message PhoenixOS") }, placeholder = { Text("Ask anything…") }, minLines = 1, maxLines = 3, enabled = localModelState.ready && !localModelState.generating && !chatSending && !workspaceLoading && !preparing && loadedChatSessionId == chatSessionId)
-                    if (chatActionStatus.isNotBlank()) {
-                        Text(chatActionStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                    }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(
-                            onClick = {
-                                if (chatResetting || localModelState.generating || chatSending) return@TextButton
-                                val sessionIdForReset = chatSessionId
-                                chatResetting = true
-                                chatActionStatus = ""
-                                scope.launch {
-                                    try {
-                                        // Reset the in-memory runtime first. If that fails, the saved
-                                        // conversation remains untouched and can still be restored.
-                                        localModelRuntime.resetConversation()
-                                        DatabaseAccess.scope.withAccess {
-                                            LocalDatabase.get(context).archiveDao().clearLocalAiChatTurns(sessionIdForReset)
-                                        }
-                                        if (loadedChatSessionId == sessionIdForReset) {
-                                            chatGenerationJob = null
-                                            chatMessages = emptyList()
-                                            chatContextRevision = -1
-                                            chatInput = ""
-                                        }
-                                    } catch (cancelled: CancellationException) {
-                                        throw cancelled
-                                    } catch (error: Exception) {
-                                        if (loadedChatSessionId == sessionIdForReset) {
-                                            chatActionStatus = error.message
-                                                ?: "Couldn't start a new chat. Your saved conversation has been kept."
-                                        }
-                                    } finally {
-                                        chatResetting = false
-                                    }
+                        TextButton(onClick = {
+                            chatGenerationJob?.cancel()
+                            chatGenerationJob = null
+                            chatMessages = emptyList()
+                            chatContextRevision = -1
+                            chatInput = ""
+                            scope.launch {
+                                DatabaseAccess.scope.withAccess {
+                                    LocalDatabase.get(context).archiveDao().clearLocalAiChatTurns(chatSessionId)
                                 }
-                            },
-                            enabled = chatMessages.isNotEmpty() && !localModelState.generating && !chatSending && !chatResetting
-                        ) { Text(if (chatResetting) "Resetting…" else "New chat") }
+                                localModelRuntime.resetConversation()
+                            }
+                        }, enabled = chatMessages.isNotEmpty() && !localModelState.generating && !chatSending) { Text("New chat") }
+                        if (localModelState.generating || chatSending) {
+                            TextButton(
+                                onClick = { chatGenerationJob?.cancel() },
+                                enabled = chatGenerationJob?.isActive == true
+                            ) { Text("Stop") }
+                        }
                         Spacer(Modifier.weight(1f))
                         Button(onClick = {
                             val bundle = contextBundle ?: LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
@@ -1428,8 +1399,8 @@ internal fun LocalAiHomeScreen(
                                             maxMessages = 20,
                                             maxCharacters = 5_200
                                         )
-                                        // Start each turn with a fresh LiteRT conversation. The last
-                                        // four visible turns are rehydrated above, so native KV-cache
+                                        // Start each turn with a fresh active local-runtime conversation. The last
+                                        // six visible turns are rehydrated above, so native KV-cache
                                         // growth cannot exhaust the small model's context window.
                                         localModelRuntime.resetConversation()
                                         chatContextRevision = replyContextRevision
@@ -1446,7 +1417,7 @@ internal fun LocalAiHomeScreen(
                                         var generationState = localModelRuntime.state.value
                                         if (isLocalModelContextLimitError(generationState.error)) {
                                             // One automatic compact retry handles token/context limits
-                                            // reported by LiteRT without asking the user to reset chat.
+                                            // reported by the active local runtime without asking the user to reset chat.
                                             localModelRuntime.resetConversation()
                                             localModelRuntime.generate(LocalModelPromptBuilder.buildAssistantFollowUpPrompt(
                                                 userMessage = question,
@@ -1491,8 +1462,8 @@ internal fun LocalAiHomeScreen(
                     localModelState.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                 }
             }
-        }
 
+        // Workspace tiles stay in the side menu so the home screen remains a focused AI chat.
         if (false) {
         Text("EXPLORE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1538,9 +1509,25 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val modelState by localModelRuntime.state.collectAsState()
-    var storedModel by remember(context) { mutableStateOf(LocalModelStore.importedModel(context)) }
+    var selectedFormatId by rememberSaveable { mutableStateOf(if (modelState.modelName?.endsWith(".gguf", ignoreCase = true) == true) "gguf" else "litertlm") }
+    val selectedFormat = if (selectedFormatId == "gguf") {
+        app.socialos.intelligence.LocalModelFormat.GGUF
+    } else {
+        app.socialos.intelligence.LocalModelFormat.LITERT_LM
+    }
+    var storedModel by remember(context) {
+        mutableStateOf(LocalModelStore.importedModel(context, app.socialos.intelligence.LocalModelFormat.LITERT_LM))
+    }
+    LaunchedEffect(selectedFormatId) {
+        storedModel = LocalModelStore.importedModel(context, selectedFormat)
+    }
+    LaunchedEffect(modelState.ready, modelState.modelName) {
+        if (modelState.ready) {
+            selectedFormatId = if (modelState.modelName?.endsWith(".gguf", ignoreCase = true) == true) "gguf" else "litertlm"
+        }
+    }
     var status by remember {
-        mutableStateOf(if (storedModel != null) "A local model is stored on this device." else "No local language model is installed.")
+        mutableStateOf(if (storedModel != null) "A local model is stored on this device." else "Choose an engine and import a compatible model.")
     }
     var importing by remember { mutableStateOf(false) }
     var importProgress by remember { mutableStateOf("") }
@@ -1549,6 +1536,7 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
     }
     var importJob by remember { mutableStateOf<Job?>(null) }
     var modelLoadJob by remember { mutableStateOf<Job?>(null) }
+
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null && importJob?.isActive != true) {
             importJob = scope.launch {
@@ -1556,7 +1544,7 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                 status = "Importing the selected model into private app storage…"
                 importProgress = "Starting model import…"
                 try {
-                    storedModel = LocalModelStore.importModel(context, uri) { copiedBytes, totalBytes ->
+                    val imported = LocalModelStore.importModel(context, uri) { copiedBytes, totalBytes ->
                         withContext(Dispatchers.Main.immediate) {
                             val copiedMb = copiedBytes / (1024L * 1024L)
                             availableStorageBytes = LocalModelStore.availableStorageBytes(context)
@@ -1569,23 +1557,25 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                             }
                         }
                     }
+                    selectedFormatId = if (imported.extension.equals("gguf", ignoreCase = true)) "gguf" else "litertlm"
+                    storedModel = imported
                     importProgress = ""
-                    status = "Model imported. Load it when you are ready."
+                    status = "Model imported and validated. Load it when you are ready."
                 } catch (cancelled: CancellationException) {
-                    storedModel = runCatching { LocalModelStore.importedModel(context) }.getOrNull()
+                    storedModel = runCatching { LocalModelStore.importedModel(context, selectedFormat) }.getOrNull()
                     importProgress = ""
                     status = if (storedModel != null) {
-                        "Import cancelled. A complete stored model remains available."
+                        "Import cancelled. The previous complete model remains available."
                     } else {
-                        "Import cancelled. No complete model is currently stored."
+                        "Import cancelled. No complete model is currently stored for this engine."
                     }
                     throw cancelled
                 } catch (memoryError: OutOfMemoryError) {
-                    storedModel = runCatching { LocalModelStore.importedModel(context) }.getOrNull()
+                    storedModel = runCatching { LocalModelStore.importedModel(context, selectedFormat) }.getOrNull()
                     importProgress = ""
                     status = "The device ran out of memory during model import. The staged file was discarded; free memory and try again."
                 } catch (error: Exception) {
-                    storedModel = runCatching { LocalModelStore.importedModel(context) }.getOrNull()
+                    storedModel = runCatching { LocalModelStore.importedModel(context, selectedFormat) }.getOrNull()
                     importProgress = ""
                     status = error.message ?: "Model import failed."
                 } finally {
@@ -1597,17 +1587,50 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
         }
     }
 
-    ElevatedCard {
+    AuroraGlassSurface(
+        modifier = Modifier.fillMaxWidth().animateContentSize(),
+        contentPadding = PaddingValues(16.dp)
+    ) {
         Column(
-            Modifier.fillMaxWidth().padding(16.dp),
+            Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text("On-device language model", style = MaterialTheme.typography.titleMedium)
             Text(
-                "Choose a .litertlm file already on your device. PhoenixOS does not download models or send conversation data anywhere. To switch models, unload the current model, import its replacement, then load the replacement.",
+                "PhoenixOS supports two local engines: Google LiteRT-LM for .litertlm models and llama.cpp for .gguf models. Both run on this device; no model downloads or conversation uploads are used. Only one model is active at a time.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = selectedFormat == app.socialos.intelligence.LocalModelFormat.LITERT_LM,
+                    onClick = {
+                        selectedFormatId = "litertlm"
+                        status = if (LocalModelStore.importedModel(context, app.socialos.intelligence.LocalModelFormat.LITERT_LM) != null) "LiteRT-LM model selected." else "No LiteRT-LM model is stored yet."
+                    },
+                    enabled = !modelState.ready && !modelState.loading && !modelState.generating && !importing,
+                    label = { Text("LiteRT-LM") }
+                )
+                FilterChip(
+                    selected = selectedFormat == app.socialos.intelligence.LocalModelFormat.GGUF,
+                    onClick = {
+                        selectedFormatId = "gguf"
+                        status = if (LocalModelStore.importedModel(context, app.socialos.intelligence.LocalModelFormat.GGUF) != null) "GGUF model selected." else "No GGUF model is stored yet."
+                    },
+                    enabled = !modelState.ready && !modelState.loading && !modelState.generating && !importing,
+                    label = { Text("GGUF · llama.cpp") }
+                )
+            }
+            Text(
+                if (selectedFormat == app.socialos.intelligence.LocalModelFormat.GGUF) {
+                    "GGUF is loaded through the bundled llama.cpp CPU engine. Start with a small quantised chat/instruct model; not every architecture or chat template is supported. Context and batch settings are deliberately conservative for 4 GB devices."
+                } else {
+                    "LiteRT-LM accepts compatible .litertlm bundles. CPU inference is used for the current baseline."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
             storedModel?.let { file ->
                 val info = LocalModelProviderRegistry.inspect(file)
                 Text("Stored model · ${file.length() / (1024L * 1024L)} MB", style = MaterialTheme.typography.labelMedium)
@@ -1616,7 +1639,7 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                     style = MaterialTheme.typography.bodySmall,
                     color = if (info.compatible) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
                 )
-            } ?: Text("No model file stored.", style = MaterialTheme.typography.bodyMedium)
+            } ?: Text("No model file stored for this engine.", style = MaterialTheme.typography.bodyMedium)
 
             availableStorageBytes?.let { bytes ->
                 val freeMb = bytes / (1024L * 1024L)
@@ -1639,13 +1662,13 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                     onClick = { picker.launch(arrayOf("*/*")) },
                     enabled = !importing && !modelState.loading && !modelState.ready,
                     modifier = Modifier.weight(1f)
-                ) { Text(if (storedModel == null) "Import model" else "Switch model") }
+                ) { Text(if (storedModel == null) "Import model" else "Replace this model") }
                 OutlinedButton(
                     onClick = {
-                        if (LocalModelStore.removeImportedModel(context)) {
+                        if (LocalModelStore.removeImportedModel(context, selectedFormat)) {
                             storedModel = null
                             availableStorageBytes = LocalModelStore.availableStorageBytes(context)
-                            status = "Stored model and temporary import files removed."
+                            status = "The selected engine's model and staged import files were removed."
                         } else {
                             status = "Could not remove every stored model file."
                         }
@@ -1672,7 +1695,7 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                     onClick = {
                         if (modelLoadJob?.isActive != true) {
                             modelLoadJob = scope.launch {
-                                status = "Loading model with CPU inference…"
+                                status = "Loading model locally…"
                                 try {
                                     localModelRuntime.load(storedModel!!)
                                     status = localModelRuntime.state.value.error
@@ -1693,26 +1716,38 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                 ) { Text(if (modelState.loading) "Loading…" else if (modelState.ready) "Model ready" else "Load model") }
             }
             if (modelState.loading || modelLoadJob?.isActive == true) {
+                if (selectedFormat == app.socialos.intelligence.LocalModelFormat.GGUF) {
+                    Text(
+                        "The native GGUF loader finishes its current load step before a cancel request can take effect.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 TextButton(
                     onClick = {
-                        status = "Cancelling model load…"
+                        status = if (selectedFormat == app.socialos.intelligence.LocalModelFormat.GGUF) {
+                            "Cancel requested; waiting for the current native load step to finish…"
+                        } else {
+                            "Cancelling model load…"
+                        }
                         modelLoadJob?.cancel()
                     },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Cancel model load") }
+                ) { Text(if (selectedFormat == app.socialos.intelligence.LocalModelFormat.GGUF) "Request cancel" else "Cancel model load") }
             }
             if (modelState.ready) {
-                Text("Active model: ${modelState.modelName ?: "Local model"}", style = MaterialTheme.typography.bodyMedium)
+                val activeEngine = if (modelState.modelName?.endsWith(".gguf", ignoreCase = true) == true) "GGUF · llama.cpp" else "LiteRT-LM"
+                Text("Active engine: $activeEngine · ${modelState.modelName ?: "Local model"}", style = MaterialTheme.typography.bodyMedium)
                 OutlinedButton(
                     onClick = {
                         scope.launch {
                             localModelRuntime.unload()
-                            status = "Model unloaded and memory released. You can now switch or remove it."
+                            status = "Model unloaded and memory released. You can now switch engines or remove a model."
                         }
                     },
                     enabled = !modelState.generating && !modelState.loading,
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Unload model to switch or remove") }
+                ) { Text("Unload model to switch engines") }
             }
             Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             modelState.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }

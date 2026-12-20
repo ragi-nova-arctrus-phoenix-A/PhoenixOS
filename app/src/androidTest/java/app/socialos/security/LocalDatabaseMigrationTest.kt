@@ -34,6 +34,44 @@ class LocalDatabaseMigrationTest {
     }
 
     @Test
+    fun messageOccurrenceMigrationPreservesExistingRowsAndAllowsLegitimateRepeats() {
+        val dbHelper = helper(20) { db ->
+            db.execSQL("""
+                CREATE TABLE social_messages (
+                    id INTEGER NOT NULL PRIMARY KEY,
+                    platform TEXT NOT NULL,
+                    sender TEXT NOT NULL,
+                    body TEXT NOT NULL,
+                    receivedAt INTEGER NOT NULL,
+                    conversationKey TEXT NOT NULL,
+                    isOutgoing INTEGER NOT NULL DEFAULT 0
+                )
+            """.trimIndent())
+            db.execSQL("CREATE UNIQUE INDEX index_social_messages_conversationKey_receivedAt_sender_body ON social_messages(conversationKey, receivedAt, sender, body)")
+            db.execSQL("INSERT INTO social_messages VALUES (1,'WhatsApp','Alex','OK',1000,'chat',0)")
+        }
+        try {
+            val db = dbHelper.writableDatabase
+            LocalDatabase.MIGRATION_20_21.migrate(db)
+            db.query("SELECT occurrenceIndex FROM social_messages WHERE id=1").use {
+                assertTrue(it.moveToFirst())
+                assertEquals(0, it.getInt(0))
+            }
+            db.execSQL("INSERT INTO social_messages (id,platform,sender,body,receivedAt,conversationKey,isOutgoing,occurrenceIndex) VALUES (2,'WhatsApp','Alex','OK',1000,'chat',0,1)")
+            db.query("SELECT COUNT(*) FROM social_messages WHERE conversationKey='chat' AND receivedAt=1000 AND sender='Alex' AND body='OK'").use {
+                assertTrue(it.moveToFirst())
+                assertEquals(2, it.getInt(0))
+            }
+            val duplicateOccurrenceRejected = runCatching {
+                db.execSQL("INSERT INTO social_messages (id,platform,sender,body,receivedAt,conversationKey,isOutgoing,occurrenceIndex) VALUES (3,'WhatsApp','Alex','OK',1000,'chat',0,1)")
+            }.isFailure
+            assertTrue(duplicateOccurrenceRejected)
+        } finally {
+            dbHelper.close()
+        }
+    }
+
+    @Test
     fun deletingMessagesKeepsMemoryAggregatesConsistentAfterMigration() {
         val dbHelper = helper(10) { db ->
             db.execSQL("CREATE TABLE social_messages (id INTEGER NOT NULL PRIMARY KEY, conversationKey TEXT NOT NULL)")

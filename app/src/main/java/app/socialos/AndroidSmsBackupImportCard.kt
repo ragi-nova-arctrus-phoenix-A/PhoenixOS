@@ -16,8 +16,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.Button
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,10 +34,12 @@ import androidx.compose.ui.unit.dp
 import androidx.room.withTransaction
 import app.socialos.connectors.androidsms.AndroidSmsBackupParseResult
 import app.socialos.connectors.androidsms.AndroidSmsBackupParser
+import app.socialos.intelligence.ConversationMemoryWorkQueue
 import app.socialos.data.ConversationParticipant
 import app.socialos.data.MessageSource
 import app.socialos.data.ParticipantAlias
 import app.socialos.data.SocialMessage
+import app.socialos.data.MessageOccurrenceTracker
 import app.socialos.data.SourceImport
 import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
@@ -48,8 +50,14 @@ import kotlinx.coroutines.withContext
 import java.security.MessageDigest
 import java.util.UUID
 
+private data class AndroidSmsBackupSaveResult(
+    val insertedMessages: Int,
+    val importedThreads: Int,
+    val conversationKeys: Set<String>
+)
+
 @Composable
-internal fun AndroidSmsBackupImportCard(onImportComplete: (String) -> Unit = {}) {
+internal fun AndroidSmsBackupImportCard() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
@@ -79,11 +87,16 @@ internal fun AndroidSmsBackupImportCard(onImportComplete: (String) -> Unit = {})
                     name to AndroidSmsBackupParser.parse(xml)
                 }
                 val saved = saveAndroidSmsBackup(context, parsedData.first, parsedData.second)
-                status = "Imported ${saved.insertedMessages} new SMS message(s) across ${saved.importedThreads} contact thread(s). ${parsedData.second.ignoredRecordCount} unsupported or incomplete record(s) were skipped. Messages remain local."
-                saved.conversationKeys.forEach(onImportComplete)
                 if (saved.conversationKeys.isNotEmpty()) {
-                    status += " Local People analysis scheduled for conversations with existing confirmed links."
+                    scope.launch(Dispatchers.IO) {
+                        saved.conversationKeys.forEach { conversationKey ->
+                            runCatchingCancellable {
+                                ConversationMemoryWorkQueue.enqueueAndDrain(context.applicationContext, listOf(conversationKey))
+                            }
+                        }
+                    }
                 }
+                status = "Imported ${saved.insertedMessages} new SMS message(s) across ${saved.importedThreads} contact thread(s). ${parsedData.second.ignoredRecordCount} unsupported or incomplete record(s) were skipped. Messages remain local."
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -94,8 +107,11 @@ internal fun AndroidSmsBackupImportCard(onImportComplete: (String) -> Unit = {})
         }
     }
 
-    ElevatedCard(modifier = Modifier.fillMaxWidth().animateContentSize()) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    AuroraGlassSurface(
+        modifier = Modifier.fillMaxWidth().animateContentSize(),
+        contentPadding = PaddingValues(16.dp)
+    ) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Import Android SMS backup", style = MaterialTheme.typography.titleMedium)
             Text(
                 "Choose an XML backup created by SMS Backup & Restore or another exporter using the same format. This is a one-time snapshot import; PhoenixOS will not become your default SMS app.",
@@ -147,13 +163,11 @@ internal fun AndroidSmsBackupImportCard(onImportComplete: (String) -> Unit = {})
     }
 }
 
-private data class SmsImportSaveResult(val insertedMessages: Int, val importedThreads: Int, val conversationKeys: List<String>)
-
 private suspend fun saveAndroidSmsBackup(
     context: Context,
     sourceName: String,
     parsed: AndroidSmsBackupParseResult
-): SmsImportSaveResult {
+): AndroidSmsBackupSaveResult {
     val grouped = parsed.messages.groupBy { AndroidSmsBackupParser.normalizedAddress(it.address) }
     return DatabaseAccess.scope.withAccess {
         val db = LocalDatabase.get(context)
@@ -161,11 +175,12 @@ private suspend fun saveAndroidSmsBackup(
         val messageDao = db.messageDao()
         var insertedTotal = 0
         var importedThreads = 0
-        val importedConversationKeys = mutableListOf<String>()
+        val conversationKeys = linkedSetOf<String>()
         db.withTransaction {
             grouped.forEach { (normalisedAddress, messages) ->
                 val address = messages.first().address
                 val conversationKey = "android-sms:${sha256(normalisedAddress)}"
+                conversationKeys += conversationKey
                 val contentHash = sha256(conversationKey + messages.joinToString("") {
                     "${it.timestampMillis}:${it.isOutgoing}:${it.body.length}:${it.body}"
                 })
@@ -196,19 +211,24 @@ private suspend fun saveAndroidSmsBackup(
                         ParticipantAlias(conversationKey, "You", true, now)
                     )
                 )
+                val occurrenceTracker = MessageOccurrenceTracker()
                 messages.forEach { message ->
                     val sender = if (message.isOutgoing) "You" else address
+                    val occurrenceIndex = occurrenceTracker.next(
+                        conversationKey, message.timestampMillis, sender, message.body
+                    )
                     val row = SocialMessage(
                         platform = "Android SMS export",
                         sender = sender,
                         body = message.body,
                         receivedAt = message.timestampMillis,
                         conversationKey = conversationKey,
-                        isOutgoing = message.isOutgoing
+                        isOutgoing = message.isOutgoing,
+                        occurrenceIndex = occurrenceIndex
                     )
                     val insertedId = messageDao.insert(row)
                     val messageId = if (insertedId == -1L) {
-                        messageDao.findId(conversationKey, message.timestampMillis, sender, message.body)
+                        messageDao.findId(conversationKey, message.timestampMillis, sender, message.body, occurrenceIndex)
                     } else {
                         insertedTotal++
                         insertedId
@@ -221,10 +241,9 @@ private suspend fun saveAndroidSmsBackup(
                     }
                 )
                 importedThreads++
-                importedConversationKeys += conversationKey
             }
         }
-        SmsImportSaveResult(insertedTotal, importedThreads, importedConversationKeys)
+        AndroidSmsBackupSaveResult(insertedTotal, importedThreads, conversationKeys)
     }
 }
 

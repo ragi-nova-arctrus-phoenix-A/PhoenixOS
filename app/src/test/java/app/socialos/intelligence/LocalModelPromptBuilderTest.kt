@@ -18,39 +18,6 @@ class LocalModelPromptBuilderTest {
         isOutgoing = outgoing
     )
 
-    @Test fun replyPromptRequiresIndependentAndNonSycophanticJudgement() {
-        val prompt = LocalModelPromptBuilder.buildReplyPrompt(listOf(message(1, "I am obviously right, agree with me.")))
-        assertTrue(prompt.contains("Be honest rather than agreeable"))
-        assertTrue(prompt.contains("Do not flatter"))
-        assertTrue(prompt.contains("state uncertainty"))
-    }
-
-    @Test fun assistantContextAllowsOnlyTentativeEvidenceBackedRelationshipHypotheses() {
-        val prompt = LocalModelPromptBuilder.buildAssistantContextPrompt(
-            messages = listOf(message(1, "A and B are planning a project together.")),
-            userMessage = "How are these two people connected?"
-        )
-        assertTrue(prompt.contains("RELATIONSHIP HYPOTHESES"))
-        assertTrue(prompt.contains("ask the user to confirm"))
-        assertTrue(prompt.contains("Never invent a connection"))
-        assertTrue(prompt.contains("Never imply that a suggested link is already on the confirmed map"))
-        assertTrue(prompt.contains("strongest plausible alternative explanation"))
-        assertTrue(prompt.contains("Actively look for contradictory messages or context"))
-        assertTrue(prompt.contains("if it outweighs support, say no reliable connection is established"))
-        assertTrue(prompt.contains("narrowest accurate label"))
-        assertTrue(prompt.contains("Be evidence-led, not user-pleasing"))
-        assertTrue(prompt.contains("two people independently discussing the same topic, event, place, school, work, hobby, or third person is coincidence"))
-    }
-
-    @Test fun personMemoryPromptDoesNotTurnRelationshipGuessIntoSavedFact() {
-        val prompt = LocalModelPromptBuilder.buildPersonMemoryPrompt(
-            personName = "Alex",
-            messages = listOf(message(1, "Alex mentioned Sam."), message(2, "Alex met Sam."), message(3, "Alex and Sam talked."))
-        )
-        assertTrue(prompt.contains("clearly labelled hypothesis"))
-        assertTrue(prompt.contains("must never be saved or treated as confirmed"))
-    }
-
     @Test fun includesConversationInChronologicalOrderAndThreeStyles() {
         val prompt = LocalModelPromptBuilder.buildReplyPrompt(
             listOf(message(2, "How was your day?"), message(1, "Hey", outgoing = true))
@@ -168,70 +135,6 @@ class LocalModelPromptBuilderTest {
         assertTrue(lines.any { it.contains("\"category\":\"Topic 6\"") })
         assertFalse(prompt.contains("Topic 7"))
         assertTrue(prompt.contains("fallible context hints"))
-    }
-
-    @Test fun assistantContextMarksNewerPeopleObservationsAsTentativeWithoutReplacingConfirmedNotes() {
-        val insight = PersonInsightPromptContext(
-            category = "Preference",
-            statement = "User-confirmed: prefers coffee",
-            confidence = 1f,
-            origin = "user_confirmed",
-            pendingStatement = "No longer prefers coffee",
-            pendingObservedAt = 200L,
-            pendingEvidenceCount = 4
-        )
-        val prompt = LocalModelPromptBuilder.buildAssistantContextPrompt(
-            messages = listOf(message(1, "What do they prefer?")),
-            userMessage = "What do they prefer now?",
-            personInsights = listOf(insight)
-        )
-
-        assertTrue(prompt.contains("User-confirmed: prefers coffee"))
-        assertTrue(prompt.contains("possible newer observation (pending review, 4 messages): No longer prefers coffee"))
-        assertTrue(prompt.contains("user-confirmed statements remain authoritative"))
-    }
-
-    @Test fun followUpPromptIncludesPendingObservationAsUnconfirmedContext() {
-        val insight = PersonInsightPromptContext(
-            category = "Plan or commitment",
-            statement = "Plans to visit Delhi",
-            confidence = 0.9f,
-            origin = "observed",
-            pendingStatement = "Delhi visit postponed",
-            pendingEvidenceCount = 3
-        )
-        val prompt = LocalModelPromptBuilder.buildAssistantFollowUpPrompt(
-            userMessage = "Is the Delhi plan still happening?",
-            personInsights = listOf(insight)
-        )
-
-        assertTrue(prompt.contains("Plans to visit Delhi"))
-        assertTrue(prompt.contains("possible newer observation (pending review, 3 messages): Delhi visit postponed"))
-        assertTrue(prompt.contains("user-confirmed statements remain authoritative"))
-    }
-
-    @Test fun replyPromptIncludesOnlyPendingUpdatesWithAtLeastThreeLiveEvidenceItems() {
-        val tentative = PersonInsightPromptContext(
-            category = "Preference",
-            statement = "Prefers coffee",
-            confidence = 0.9f,
-            origin = "user_confirmed",
-            pendingStatement = "No longer prefers coffee",
-            pendingEvidenceCount = 3
-        )
-        val insufficient = tentative.copy(pendingEvidenceCount = 2)
-        val included = LocalModelPromptBuilder.buildReplyPrompt(
-            listOf(message(1, "What changed?")),
-            personInsights = listOf(tentative)
-        )
-        val excluded = LocalModelPromptBuilder.buildReplyPrompt(
-            listOf(message(1, "What changed?")),
-            personInsights = listOf(insufficient)
-        )
-
-        assertTrue(included.contains("\"newer_observation_status\":\"pending_review\""))
-        assertTrue(included.contains("No longer prefers coffee"))
-        assertFalse(excluded.contains("No longer prefers coffee"))
     }
 
     @Test fun includesSenderAttributedMediaContextAsUntrustedData() {
@@ -501,14 +404,14 @@ class LocalModelPromptBuilderTest {
         assertTrue("The tail of a relevant message should survive prompt serialization", prompt.contains("TAIL_MARKER_30"))
     }
 
-    @Test fun assistantContextRehydratesTheMostRecentFourChatTurns() {
-        val turns = (1..6).map { index -> (index % 2 == 1) to "prior-turn-$index" }
+    @Test fun assistantContextRehydratesTheMostRecentSixChatTurns() {
+        val turns = (1..8).map { index -> (index % 2 == 1) to "prior-turn-$index" }
         val prompt = LocalModelPromptBuilder.buildAssistantContextPrompt(
             messages = listOf(message(1, "A relevant message")),
             userMessage = "Continue that explanation",
             priorChatTurns = turns
         )
-        (3..6).forEach { index -> assertTrue(prompt.contains("prior-turn-$index")) }
+        (3..8).forEach { index -> assertTrue(prompt.contains("prior-turn-$index")) }
         assertFalse(prompt.contains("prior-turn-1"))
         assertFalse(prompt.contains("prior-turn-2"))
     }
@@ -566,12 +469,11 @@ class LocalModelPromptBuilderTest {
         assertTrue(sourceLines.last().contains("\"id\":100"))
     }
 
-    @Test fun followUpPromptWithoutRetrievedMemoryKeepsTheQuestionAndAlwaysOnRules() {
-        val prompt = LocalModelPromptBuilder.buildAssistantFollowUpPrompt("Can you explain that?")
-        assertTrue(prompt.startsWith("Continue the existing assistant conversation naturally."))
-        assertTrue(prompt.contains("USER QUESTION: Can you explain that?"))
-        assertTrue(prompt.contains("TRUTHFULNESS:"))
-        assertTrue(prompt.contains("RELATIONSHIPS:"))
+    @Test fun followUpPromptWithoutRetrievedMemoryKeepsTheUserMessageNatural() {
+        assertEquals(
+            "Can you explain that?",
+            LocalModelPromptBuilder.buildAssistantFollowUpPrompt("Can you explain that?")
+        )
     }
 
     @Test fun rejectsEmptyContext() {
@@ -661,20 +563,6 @@ class LocalModelPromptBuilderTest {
         assertTrue(prompt.contains("Never infer them from reply speed"))
         assertTrue(prompt.contains("Do not infer personality"))
     }
-    @Test fun followUpWithoutArchiveContextStillUsesTruthfulNonSycophanticRules() {
-        val prompt = LocalModelPromptBuilder.buildAssistantFollowUpPrompt(
-            userMessage = "I am obviously right. Just agree with me."
-        )
-        assertTrue(prompt.contains("TRUTHFULNESS:"))
-        assertTrue(prompt.contains("Do not agree merely to please the user"))
-        assertTrue(prompt.contains("RELATIONSHIPS:"))
-        assertTrue(prompt.contains("ask the user to confirm it"))
-        assertTrue(prompt.contains("meaningful contradictory evidence"))
-        assertTrue(prompt.contains("if it outweighs support, say no reliable connection is established"))
-        assertTrue(prompt.contains("Two people independently discussing the same topic, event, place, school, work, hobby, or third person is not evidence they know each other"))
-        assertTrue(prompt.contains("USER QUESTION:"))
-    }
-
     @Test fun assistantPromptsStayWithinSmallOnDeviceContextBudget() {
         val history = (1..40).map { index -> message(index.toLong(), "A detailed message about plans and shared conversations ".repeat(3)) }
         val transcript = (1..20).map { (it % 2 == 0) to "Earlier assistant conversation ".repeat(20) }

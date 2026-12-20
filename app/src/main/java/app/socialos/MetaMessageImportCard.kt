@@ -16,8 +16,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.Button
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.room.withTransaction
 import app.socialos.connectors.meta.MetaMessageExportParser
+import app.socialos.intelligence.ConversationMemoryWorkQueue
 import app.socialos.connectors.meta.MetaConversationIdentityPolicy
 import app.socialos.connectors.meta.MetaSelfIdentityPolicy
 import app.socialos.connectors.meta.MetaExportZipReader
@@ -44,6 +45,7 @@ import app.socialos.data.ConversationParticipant
 import app.socialos.data.MessageSource
 import app.socialos.data.ParticipantAlias
 import app.socialos.data.SocialMessage
+import app.socialos.data.MessageOccurrenceTracker
 import app.socialos.data.SourceImport
 import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
@@ -54,8 +56,14 @@ import kotlinx.coroutines.withContext
 import java.security.MessageDigest
 import java.util.UUID
 
+private data class MetaMessageSaveResult(
+    val insertedMessages: Int,
+    val importedThreads: Int,
+    val conversationKey: String
+)
+
 @Composable
-internal fun MetaMessageImportCard(onImportComplete: (String) -> Unit = {}) {
+internal fun MetaMessageImportCard() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var platform by remember { mutableStateOf("Instagram") }
@@ -67,6 +75,7 @@ internal fun MetaMessageImportCard(onImportComplete: (String) -> Unit = {}) {
             busy = true
             var importedMessages = 0
             var importedThreads = 0
+            val importedConversationKeys = linkedSetOf<String>()
             var duplicateFiles = 0
             var failedFiles = 0
             var skippedRecords = 0
@@ -122,14 +131,12 @@ internal fun MetaMessageImportCard(onImportComplete: (String) -> Unit = {}) {
                             val sourceLabel = if (filename.endsWith(".zip", ignoreCase = true)) {
                                 "$filename · ${threadFile.entryPath}"
                             } else filename
-                            val threadIdentity = uri.toString() + if (filename.endsWith(".zip", ignoreCase = true)) "|${threadFile.entryPath}" else ""
+                            val threadIdentity = if (filename.endsWith(".zip", ignoreCase = true)) "meta-export-entry:${threadFile.entryPath}" else uri.toString()
                             val saved = saveMetaMessageExport(context, platform, sourceLabel, threadIdentity, threadFile.json, parsed, selfSender.trim())
                             importedMessages += saved.insertedMessages
                             importedThreads += saved.importedThreads
+                            importedConversationKeys += saved.conversationKey
                             if (saved.importedThreads == 0) duplicateFiles++
-                            if (saved.importedThreads > 0) {
-                                onImportComplete(saved.conversationKey)
-                            }
                             skippedRecords += parsed.skippedRecordCount
                         }
                     } catch (cancelled: CancellationException) {
@@ -139,11 +146,21 @@ internal fun MetaMessageImportCard(onImportComplete: (String) -> Unit = {}) {
                         failures += (error.message ?: "Could not import selected file").take(120)
                     }
                 }
+                // Resume local archive indexing for every imported thread, including exact re-imports.
+                if (importedConversationKeys.isNotEmpty()) {
+                    scope.launch(Dispatchers.IO) {
+                        importedConversationKeys.forEach { conversationKey ->
+                            runCatchingCancellable {
+                                ConversationMemoryWorkQueue.enqueueAndDrain(context.applicationContext, listOf(conversationKey))
+                            }
+                        }
+                    }
+                }
                 val summary = "Imported $importedMessages new message(s) across $importedThreads thread(s)."
                 val duplicates = if (duplicateFiles > 0) " $duplicateFiles already-imported/duplicate file(s) ignored." else ""
                 val skipped = if (skippedRecords > 0) " $skippedRecords unsupported or incomplete record(s) skipped." else ""
                 val failed = if (failedFiles > 0) " $failedFiles file(s) could not be imported: ${failures.take(2).joinToString("; ")}" else ""
-                status = summary + duplicates + skipped + failed + " Local People analysis was scheduled for linked conversations. Attachments remain unimported."
+                status = summary + duplicates + skipped + failed + " Attachments remain unimported."
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } finally {
@@ -152,8 +169,11 @@ internal fun MetaMessageImportCard(onImportComplete: (String) -> Unit = {}) {
         }
     }
 
-    ElevatedCard(modifier = Modifier.fillMaxWidth().animateContentSize()) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    AuroraGlassSurface(
+        modifier = Modifier.fillMaxWidth().animateContentSize(),
+        contentPadding = PaddingValues(16.dp)
+    ) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Import Instagram / Messenger exports", style = MaterialTheme.typography.titleMedium)
             Text("Select individual thread JSON files or a Meta export ZIP. ZIP imports extract only messages/inbox thread JSON files in memory; each thread is validated separately. Text only; no account connection, live sync or media import.", style = MaterialTheme.typography.bodySmall)
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -169,7 +189,7 @@ internal fun MetaMessageImportCard(onImportComplete: (String) -> Unit = {}) {
                 onValueChange = { selfSender = it },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Your sender name (optional)") },
-                supportingText = { Text("Used only to mark your own exported messages as outgoing.") },
+                supportingText = { Text("Used only to mark your own messages as outgoing. If blank, PhoenixOS matches your saved identity only when the exported sender label is an exact normalized name match.") },
                 singleLine = true
             )
             Button(
@@ -202,8 +222,6 @@ internal fun MetaMessageImportCard(onImportComplete: (String) -> Unit = {}) {
     }
 }
 
-private data class MetaImportSaveResult(val insertedMessages: Int, val importedThreads: Int, val conversationKey: String)
-
 private suspend fun saveMetaMessageExport(
     context: Context,
     platform: String,
@@ -212,7 +230,7 @@ private suspend fun saveMetaMessageExport(
     raw: String,
     parsed: MetaExportParseResult,
     selfSender: String
-): MetaImportSaveResult {
+): MetaMessageSaveResult {
     val sourcePlatform = if (platform == "Facebook Messenger") "Facebook Messenger" else "Instagram"
     val conversationKey = MetaConversationIdentityPolicy.createConversationKey(
         platform = sourcePlatform,
@@ -232,13 +250,18 @@ private suspend fun saveMetaMessageExport(
         db.withTransaction {
             val now = System.currentTimeMillis()
             val importId = UUID.randomUUID().toString()
-            val previouslyConfirmedSelfLabels = archive.aliasesForConversation(conversationKey)
-                .filter { it.isSelf }
-                .map { it.senderLabel }
+            val previouslyConfirmedSelfLabels = archive.conversations()
+                .filter { it.platform.equals(sourcePlatform, ignoreCase = true) }
+                .flatMap { existing ->
+                    archive.aliasesForConversation(existing.conversationKey)
+                        .filter { it.isSelf }
+                        .map { it.senderLabel }
+                }
             val effectiveSelfLabels = MetaSelfIdentityPolicy.resolveSelfLabels(
                 participantLabels = parsed.participants,
                 previouslyConfirmedSelfLabels = previouslyConfirmedSelfLabels,
-                selectedSelfSender = selfSender
+                selectedSelfSender = selfSender,
+                savedIdentityName = archive.identity()?.preferredName.orEmpty()
             )
             val insertedImport = archive.insertImport(
                 SourceImport(
@@ -262,19 +285,24 @@ private suspend fun saveMetaMessageExport(
                 archive.saveAliases(parsed.participants.map { sender ->
                     ParticipantAlias(conversationKey, sender, sender in effectiveSelfLabels, now)
                 })
+                val occurrenceTracker = MessageOccurrenceTracker()
                 parsed.messages.forEach { message ->
                     val outgoing = message.sender in effectiveSelfLabels
+                    val occurrenceIndex = occurrenceTracker.next(
+                        conversationKey, message.timestampMillis, message.sender, message.body
+                    )
                     val row = SocialMessage(
                         platform = sourcePlatform,
                         sender = message.sender,
                         body = message.body,
                         receivedAt = message.timestampMillis,
                         conversationKey = conversationKey,
-                        isOutgoing = outgoing
+                        isOutgoing = outgoing,
+                        occurrenceIndex = occurrenceIndex
                     )
                     val insertedId = messageDao.insert(row)
                     val messageId = if (insertedId == -1L) {
-                        messageDao.findId(conversationKey, message.timestampMillis, message.sender, message.body)
+                        messageDao.findId(conversationKey, message.timestampMillis, message.sender, message.body, occurrenceIndex)
                     } else {
                         insertedCount++
                         insertedId
@@ -297,7 +325,7 @@ private suspend fun saveMetaMessageExport(
                 }
             }
         }
-        MetaImportSaveResult(insertedCount, importedThreads, conversationKey)
+        MetaMessageSaveResult(insertedCount, importedThreads, conversationKey)
     }
 }
 

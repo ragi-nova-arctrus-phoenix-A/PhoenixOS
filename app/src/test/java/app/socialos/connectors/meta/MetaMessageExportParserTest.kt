@@ -37,7 +37,7 @@ class MetaMessageExportParserTest {
         assertEquals(3, parsed.skippedRecordCount)
     }
 
-    @Test fun sortsMessagesAndDeduplicatesRepeatedRows() {
+    @Test fun sortsMessagesAndPreservesLegitimateRepeatedRows() {
         val parsed = MetaMessageExportParser.parse(
             """{"messages":[
               {"sender_name":"B","timestamp_ms":1700000002000,"content":"Second"},
@@ -46,8 +46,8 @@ class MetaMessageExportParserTest {
             ]}""",
             "thread"
         )
-        assertEquals(2, parsed.messages.size)
-        assertEquals("First", parsed.messages.first().body)
+        assertEquals(3, parsed.messages.size)
+        assertEquals(listOf("First", "First", "Second"), parsed.messages.map { it.body })
     }
 
     @Test fun rejectsInvalidRootAndOversizedOrExcessiveExports() {

@@ -8,8 +8,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.Button
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -93,8 +93,11 @@ internal fun TelegramContactsImportCard() {
             }
         }
     }
-    ElevatedCard {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    AuroraGlassSurface(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(16.dp)
+    ) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Telegram contacts (non-AI)", style = MaterialTheme.typography.titleMedium)
             Text(
                 "In Telegram Desktop, export only Contacts and choose machine-readable JSON. Select the contacts-only result.json here. Do not select a full export containing chats. PhoenixOS rejects exports with chat collections and stores only contact names and phone numbers; no Telegram account connection, message import, AI analysis, indexing or reply generation is provided.",

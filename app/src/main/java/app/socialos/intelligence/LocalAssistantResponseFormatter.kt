@@ -1,0 +1,42 @@
+package app.socialos.intelligence
+
+/**
+ * Applies conservative presentation cleanup to model output and detects severe word-joining.
+ *
+ * This deliberately does not guess where arbitrary missing spaces belong. When the model
+ * produces a severely joined response, the runtime asks it once for a clean rewrite instead.
+ */
+internal object LocalAssistantResponseFormatter {
+    private val rolePrefix = Regex("(?im)^\\s*(?:assistant|model)\\s*:\\s*")
+    private val spacesBeforePunctuation = Regex("[ \\t]+([,.;:!?])")
+    private val repeatedBlankLines = Regex("\\n{3,}")
+    private val bulletPrefix = Regex("(?m)^[ \\t]*[-*][ \\t]+")
+
+    fun format(raw: String): String {
+        var text = raw
+            .replace("\r\n", "\n")
+            .replace('\r', '\n')
+            .replace('\u00a0', ' ')
+        text = rolePrefix.replace(text, "")
+        text = spacesBeforePunctuation.replace(text, "$1")
+        text = bulletPrefix.replace(text, "• ")
+        text = Regex("[ \\t]{2,}").replace(text, " ")
+        text = Regex("[ \\t]+\\n").replace(text, "\n")
+        text = Regex("\\n[ \\t]+").replace(text, "\n")
+        text = repeatedBlankLines.replace(text, "\n\n")
+        return text.trim()
+    }
+
+    fun needsSpacingRepair(raw: String): Boolean {
+        val text = raw.replace(Regex("https?://\\S+"), " ")
+        if (text.contains("```")) return false
+        val words = Regex("[\\p{L}\\p{N}]+").findAll(text).map { it.value }.toList()
+        val letterCount = words.sumOf { word -> word.count { it.isLetter() } }
+        if (letterCount < 70 || words.isEmpty()) return false
+        val averageWordLength = letterCount.toDouble() / words.size
+        val longestWord = words.maxOf { it.length }
+        return (words.size <= 3 && letterCount >= 70) ||
+            longestWord >= 40 ||
+            (words.size >= 5 && averageWordLength >= 17.0)
+    }
+}
