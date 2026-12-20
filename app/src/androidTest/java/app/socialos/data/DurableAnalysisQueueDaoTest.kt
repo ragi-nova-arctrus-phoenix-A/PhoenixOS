@@ -98,6 +98,26 @@ class DurableAnalysisQueueDaoTest {
                 }
             )
 
+            // A message can arrive after the indexer reads its final empty page but before
+            // the worker removes its queue row. Completion must be conditional on the cursor.
+            val raceMessageId = DatabaseAccess.scope.withAccess {
+                messages.insert(
+                    SocialMessage(
+                        platform = "WhatsApp",
+                        sender = "New sender",
+                        body = "Arrived during drain",
+                        receivedAt = 1_700_000_000_003L,
+                        conversationKey = "race-chat"
+                    )
+                )
+            }
+            DatabaseAccess.scope.withAccess {
+                archive.enqueueConversationMemoryWork(ConversationMemoryWork("race-chat", 3L))
+                assertEquals(0, archive.completeConversationMemoryWork("race-chat"))
+                archive.advanceConversationMemoryIndexBatch("race-chat", raceMessageId, 1, failureTime)
+                assertEquals(1, archive.completeConversationMemoryWork("race-chat"))
+            }
+
             val firstPerson = DatabaseAccess.scope.withAccess {
                 archive.pendingPersonInsightAnalysisWork(1, failureTime).single().contactId
             }
