@@ -5,6 +5,13 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+val phoenixosTestAbi = providers.gradleProperty("phoenixos.testAbi").orNull
+val phoenixosNativeAbi = when (phoenixosTestAbi) {
+    null -> "arm64-v8a"
+    "x86_64" -> "x86_64"
+    else -> throw GradleException("Unsupported PhoenixOS test ABI: $phoenixosTestAbi")
+}
+
 android {
     namespace = "app.socialos"
     compileSdk = 35
@@ -13,9 +20,9 @@ android {
         applicationId = "app.socialos"
         minSdk = 26
         targetSdk = 35
-        // Both supported phones are 64-bit ARM; ship one complete, non-split APK
-        // with only the native ABI they can execute.
-        ndk { abiFilters += "arm64-v8a" }
+        // Release builds default to one ARM64 APK for both supported phones.
+        // The x86_64 override is only used by the test-only emulator workflow.
+        ndk { abiFilters += phoenixosNativeAbi }
         externalNativeBuild {
             cmake {
                 arguments += listOf(

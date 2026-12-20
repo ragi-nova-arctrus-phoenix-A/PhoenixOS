@@ -29,6 +29,12 @@ on:
       - "app/src/main/res/**"
       - "app/src/main/AndroidManifest.xml"
       - "app/build.gradle.kts"
+      - "app/src/main/cpp/CMakeLists.txt"
+      - "app/src/main/cpp/phoenix_llama.cpp"
+      - "app/src/main/java/app/socialos/intelligence/RelationshipSuggestionAnalysis.kt"
+      - "app/src/main/java/app/socialos/data/RelationshipSuggestionEntities.kt"
+      - "app/src/main/java/app/socialos/intelligence/LocalModelProviderRegistry.kt"
+      - "app/src/main/java/app/socialos/intelligence/GgufNativeRuntime.kt"
       - "scripts/verify-apk.sh"
       - "app/src/main/java/app/socialos/MainActivity.kt"
       - "app/src/main/java/app/socialos/LocalAiSetupProgress.kt"
@@ -145,6 +151,8 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -161,6 +169,8 @@ jobs:
           test -x "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" "ndk;29.0.13113456" "cmake;3.31.6"
+      - name: Compile target ARM64 GGUF native runtime (no APK task)
+        run: gradle --no-daemon :app:externalNativeBuildDebug
       - name: Fetch checksum-verified official sherpa-onnx runtime
         run: bash scripts/fetch-sherpa-onnx-runtime.sh
       - name: Compile and run unit tests (no APK task)

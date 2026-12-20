@@ -1107,7 +1107,6 @@ internal fun ContactsManagerCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    }
                     if (profileRelationshipSuggestions.isNotEmpty()) {
                         Text("Possible connections", style = MaterialTheme.typography.titleSmall)
                         Text(

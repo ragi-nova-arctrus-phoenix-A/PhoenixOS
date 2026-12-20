@@ -57,7 +57,7 @@ Memory ownership and device acceptance requirements are documented in [Memory Li
 | Screenshot chat OCR and review | Present for Latin and optional Devanagari OCR; sender-side edits and one-to-one/group confirmation are user-controlled | `intelligence/ScreenshotChatParser.kt`, `ScreenshotPageProcessor.kt`, `MainActivity.kt` |
 | vCard address-book import | Present; document-picker based, no broad Contacts permission | `connectors/vcard/VCardParser.kt`, `VCardImportCard.kt` |
 | Telegram contacts-only JSON import | Present for names and phone numbers only | `connectors/telegram/TelegramContactsParser.kt`, `TelegramContactsImportCard.kt` |
-| Telegram message history, live sync, attachments or sending | Blocked / excluded pending written policy clarification | `docs/TELEGRAM_INTEGRATION_FEASIBILITY.md` |
+| Telegram message history, live sync, attachments or sending | Not implemented; any future archive/AI use remains subject to the narrow participant-consent gate in the published terms | `docs/TELEGRAM_INTEGRATION_FEASIBILITY.md` |
 | Conversation archive browse/search/filter and source provenance | Present; paginated history and source records are in place | `ConversationArchiveCard.kt`, `data/ArchiveDao.kt` |
 | Conversation/source deletion with derived-evidence cleanup and confirmation | Present in source; instrumentation/device acceptance must be maintained | `ConversationArchiveCard.kt`, `data/ArchiveDao.kt` |
 | Live WhatsApp/Meta sync, account login, private app database scraping | Excluded | `README.md`, `docs/STRICT_LOCAL_ONLY_ARCHITECTURE.md` |

@@ -94,7 +94,7 @@
 - [~] Confirmed links store a relationship label and optional note; no unvalidated numeric relationship-strength score is presented
 - [x] Distinguish confirmed relationships from inferred possibilities (only manually confirmed person-to-person links are drawn; no inferred link is presented as fact)
 - [~] Confirmed relationships are distinguished from suggestions and source-linked People insights show evidence; broader relationship-confidence presentation remains pending
-- [D] PhoenixOS does not auto-suggest or infer relationship links in the first release; only user-confirmed links are displayed
+- [~] Evidence-backed relationship hypotheses may be proposed from explicitly linked people and separate message evidence; they remain unconfirmed until the user reviews them. Only confirmed links are drawn as map facts. Background isolated inference currently requires LiteRT-LM; GGUF chat is supported but its separate-context background inference remains pending.
 - [~] Zoom and drag (PR #111 adds pinch/drag pan, zoom controls, reset and transformed hit-testing; CI/device test-only verification passed; device verification pending)
 - [~] Screen-reader access to relationship map (summary and zoom labels implemented; confirmed-connection counts now exclude duplicate, malformed and missing-person records, with regression coverage; full app-wide accessibility and device test-only verification passed; device verification pending)
 - [~] Search people on map (name search and direct-neighbour expansion already present; test-only verification passed; device verification pending)
@@ -105,7 +105,7 @@
 - [~] Navigate larger networks in bounded 18-person pages (PR #130 adds paged map projections and Previous/Next controls; test-only CI passed; physical-device test-only verification passed; device verification pending)
 - [~] Indicate confirmed links that continue across map pages (PR #135 adds a deduplicated off-page connection notice; CI/device test-only verification passed; device verification pending)
 - [~] Larger-network layout uses bounded 18-person pages, stable ordering and off-page link notices; target-device performance pending
-- [D] Automated relationship inference is excluded from the first release to avoid presenting uncertain social guesses as facts
+- [~] Relationship inference is restricted to evidence-backed, reviewable suggestions and never presented as fact before user confirmation; broader longitudinal inference and GGUF isolated analysis remain pending.
 
 ### Conversation archive
 - [x] Persistent conversation archive
@@ -242,10 +242,10 @@ This is separate from ordinary reply generation.
 - [ ] Verify real model loading on target devices
 - [ ] Speed and memory benchmarks
 - [ ] Reply-quality evaluation
-- [x] Settings supports importing, replacing, loading, unloading and removing the selected LiteRT-LM model
-- [D] LiteRT-LM is the supported first-release runtime; additional inference backends are excluded from the release scope
-- [D] Model conversion is excluded; PhoenixOS accepts supported user-selected LiteRT-LM model files and rejects unsupported formats
-- [~] LiteRT-LM format and device/storage preflight checks exist; per-model quality/performance profiles await target-device measurements
+- [~] Settings supports importing, replacing, loading, unloading and removing user-selected LiteRT-LM and GGUF models; native/provider/device validation remains pending
+- [~] LiteRT-LM and GGUF providers are implemented in source; GGUF native compilation, real-model load/generate/cancel/unload and provider-switch validation remain release gates
+- [D] Model conversion is excluded; PhoenixOS accepts supported user-selected .litertlm and .gguf files and rejects unsupported formats
+- [~] LiteRT-LM and GGUF format/device/storage preflight checks exist; per-model quality/performance profiles await target-device measurements
 - [~] Runtime failures are surfaced without cloud fallback or fabricated responses; model retry/quality acceptance remains pending device testing
 
 ### Media context
@@ -257,9 +257,9 @@ This is separate from ordinary reply generation.
 ## 6. Messaging platform integrations
 
 ### Telegram
-- [~] TDLib integration investigation (technical feasibility confirmed; Telegram API Terms section 1.5 blocks feeding Telegram data into PhoenixOS AI pending written clarification/permission)
-- [D] Direct Telegram account connection excluded: Telegram AI data-use terms require written clarification/permission before feeding Telegram content into local AI
-- [D] Telegram history/live updates/sending excluded until a compliant, explicitly authorised integration is established
+- [~] Telegram policy investigation: contacts-only import is implemented; any message-history archive or AI/ML use must satisfy the narrow published content-licensing exception, including explicit, informed, affirmative and continuing consent from every relevant participant for the specific chat/context.
+- [~] Direct Telegram account connection is not implemented. A user's own export is not sufficient consent for other participants; any future route requires a compliant, participant-consented design.
+- [~] Telegram message history, live updates, attachments and sending are not implemented; any future message-history route remains subject to the specific participant-consent gate.
 
 ### WhatsApp
 - [~] Reconcile incremental WhatsApp re-imports: preserve the archive's actual message time range, deduplicate messages across changed exports, and replace stale per-message media filename pointers when a later export changes attachment names (regression tests added; test-only verification passed; device verification pending)

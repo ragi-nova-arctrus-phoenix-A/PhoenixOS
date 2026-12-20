@@ -4,8 +4,13 @@ project(phoenix-llama LANGUAGES C CXX)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 17)
 
-if(NOT ANDROID_ABI STREQUAL "arm64-v8a")
-    message(FATAL_ERROR "PhoenixOS currently packages only arm64-v8a.")
+if(ANDROID_ABI STREQUAL "arm64-v8a")
+        elseif(ANDROID_ABI STREQUAL "x86_64")
+    # x86_64 is a test-only emulator target; release packaging defaults to ARM64.
+    set(GGML_SYSTEM_ARCH X86 CACHE STRING "" FORCE)
+    set(GGML_CPU_KLEIDIAI OFF CACHE BOOL "" FORCE)
+else()
+    message(FATAL_ERROR "PhoenixOS supports arm64-v8a releases and x86_64 test builds only.")
 endif()
 
 set(LLAMA_SRC "${CMAKE_CURRENT_LIST_DIR}/../../../../third_party/llama.cpp")
