@@ -131,7 +131,7 @@ object WhisperTinyModelPack {
                     val entry = zip.nextEntry ?: break
                     entries += 1
                     require(entries <= MAX_ENTRIES) { "Model archive contains too many entries." }
-                    val normalized = entry.name.replace('\\\\', '/')
+                    val normalized = entry.name.replace('\\', '/')
                     require(
                         normalized.isNotBlank() &&
                             !normalized.startsWith("/") &&
