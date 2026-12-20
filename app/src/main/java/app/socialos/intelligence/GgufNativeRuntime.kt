@@ -327,12 +327,12 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
         cancelGeneration()
         withContext(dispatcher) {
             mutex.withLock {
-            check(!closed.get()) { "The GGUF runtime is closed." }
-            releaseNativeModel()
-            if (initialized) {
-                nativeShutdown()
-                initialized = false
-            }
+                check(!closed.get()) { "The GGUF runtime is closed." }
+                releaseNativeModel()
+                if (initialized) {
+                    nativeShutdown()
+                    initialized = false
+                }
                 mutableState.value = LocalModelState()
             }
         }
