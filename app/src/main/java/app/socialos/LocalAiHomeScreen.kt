@@ -42,7 +42,6 @@ import app.socialos.intelligence.LocalMemoryEngine
 import app.socialos.intelligence.ContextPreviewWindow
 import app.socialos.intelligence.ContextMessageDirection
 import app.socialos.intelligence.ConversationMemoryIndexer
-import app.socialos.intelligence.ConversationMemoryIndexStage
 import app.socialos.intelligence.MediaContextExcerpt
 import app.socialos.intelligence.LocalModelPromptBuilder
 import app.socialos.intelligence.ReplyLanguagePreference
@@ -347,9 +346,13 @@ internal fun LocalAiHomeScreen(
         }
     }
 
-    LaunchedEffect(workspaceLoadAttempt, localModelState.ready) {
-        workspaceLoading = true
+    // Load the chat workspace independently of model readiness. Full-history indexing
+    // and People analysis are owned by the durable background queues in MainActivity.
+    LaunchedEffect(workspaceLoadAttempt) {
+        workspaceLoading = conversations.isEmpty() && contacts.isEmpty()
+        preparing = true
         workspaceLoadError = null
+        contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
         try {
             val loaded = DatabaseAccess.scope.withAccess {
                 val db = LocalDatabase.get(context)
@@ -361,23 +364,14 @@ internal fun LocalAiHomeScreen(
             }
             conversations = loaded.first
             contacts = loaded.second
-            if (initialContactId == null && selectedConversation == null && selectedContact == null && loaded.first.isNotEmpty()) {
-                contextStatus = "Building local memory from all imported conversations…"
-                var indexedThisPass = 0
-                loaded.first.forEachIndexed { index, conversation ->
-                    contextStatus = "Building local memory · conversation ${index + 1}/${loaded.first.size}"
-                    val memoryIndex = ConversationMemoryIndexer.indexConversation(context, conversation.conversationKey) { progress ->
-                        val stage = when (progress.stage) {
-                            ConversationMemoryIndexStage.KEYWORDS -> "Indexing conversation topics"
-                            ConversationMemoryIndexStage.SIGNALS -> "Indexing plans, decisions, preferences and milestones"
-                        }
-                        contextStatus = "${stage} · conversation ${index + 1}/${loaded.first.size} · ${progress.processedMessages} messages"
-                    }
-                    indexedThisPass += memoryIndex.processedThisRun
-                }
+            workspaceLoading = false
+            if (loaded.first.isEmpty()) {
+                contextStatus = "No imported conversations yet. Import a chat to build local context."
+                return@LaunchedEffect
+            }
+            contextStatus = "Preparing relevant conversation context…"
+            val preparedContext = withContext(Dispatchers.IO) {
                 val allConversationKeys = loaded.first.map { it.conversationKey }.distinct()
-                // Keep a bounded continuity sample from the newest non-empty chats,
-                // but retrieve historical evidence across every imported conversation.
                 val recent = DatabaseAccess.scope.withAccess {
                     val messageDao = LocalDatabase.get(context).messageDao()
                     val recentMessages = mutableListOf<SocialMessage>()
@@ -413,45 +407,29 @@ internal fun LocalAiHomeScreen(
                     )
                 }
                 val linkedPeople = loaded.third.distinctBy { it.contactId }
-                loaded.third.distinctBy { it.contactId }.forEachIndexed { index, person ->
-                    contextStatus = "Building people memory · person ${index + 1}/${loaded.third.distinctBy { it.contactId }.size}"
-                    DatabaseAccess.scope.withAccess {
-                        LocalMemoryEngine.buildPersonMemoryFromArchive(
-                            archiveDao = LocalDatabase.get(context).archiveDao(),
-                            contactId = person.contactId,
-                            generateModelResponse = if (localModelState.ready) {
-                                { prompt ->
-                                    localModelRuntime.resetConversation()
-                                    localModelRuntime.generate(prompt)
-                                    val state = localModelRuntime.state.value
-                                    if (state.error != null) "" else state.response
-                                }
-                            } else null
-                        )
-                    }
-                }
                 val personMemory = if (linkedPeople.isEmpty()) emptyList() else DatabaseAccess.scope.withAccess {
                     val archive = LocalDatabase.get(context).archiveDao()
                     linkedPeople.flatMap { person ->
                         archive.promptInsightsForContact(person.contactId).map { insight ->
                             LocalMemoryEngine.promptContextLine(person.contactName, insight)
                         }
-                    }.filter { it.statement.isNotBlank() }.distinctBy { it.statement }.take(12)
+                    }.filter { it.isNotBlank() }.distinct().take(12)
                 }
                 val media = if (prepared.messages.isEmpty()) emptyList() else DatabaseAccess.scope.withAccess {
                     LocalDatabase.get(context).archiveDao().mediaContextForMessages(prepared.messages.map { it.id })
                 }
-                contextBundle = prepared.copy(
+                prepared.copy(
                     mediaContext = media.distinctBy { it.attachmentId }.take(6).map {
                         MediaContextExcerpt(it.senderLabel, it.mimeType, it.category, it.description, it.transcript)
                     },
                     personInsights = personMemory
                 )
-                contextStatus = if (prepared.messages.isEmpty()) {
-                    "No usable messages were found in the imported archive yet."
-                } else {
-                    "Archive ready · ${indexedThisPass} new messages indexed across ${allConversationKeys.size} chats, ${prepared.messages.size} relevant/recent messages prepared for local AI."
-                }
+            }
+            contextBundle = preparedContext
+            contextStatus = if (preparedContext.messages.isEmpty()) {
+                "No usable messages were found in the imported archive yet. Background indexing will continue separately."
+            } else {
+                "Archive ready · ${loaded.first.size} chats · ${preparedContext.messages.size} relevant/recent messages prepared. Full-history indexing continues in the background."
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -460,6 +438,7 @@ internal fun LocalAiHomeScreen(
                 ?: "PhoenixOS could not load your saved workspace."
         } finally {
             workspaceLoading = false
+            preparing = false
         }
     }
     LaunchedEffect(initialContactId, contacts) {
@@ -491,7 +470,7 @@ internal fun LocalAiHomeScreen(
                 val sourceData = DatabaseAccess.scope.withAccess {
                     val db = LocalDatabase.get(context)
                     db.archiveDao().linkedParticipants().filter { it.contactId == person.contactId } to
-                        db.messageDao().contextMessagesForContact(person.contactId, 1_000)
+                        db.messageDao().contextMessagesForContact(person.contactId, 120)
                 }
                 if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
                 val links = sourceData.first
@@ -501,19 +480,7 @@ internal fun LocalAiHomeScreen(
                     return@launch
                 }
                 val keys = links.map { it.conversationKey }.distinct()
-                keys.forEachIndexed { index, key ->
-                    indexingProgress = "Indexing linked conversation ${index + 1}/${keys.size}…"
-                    ConversationMemoryIndexer.indexConversation(context, key) { progress ->
-                        val stage = when (progress.stage) {
-                            ConversationMemoryIndexStage.KEYWORDS -> "Indexing topics"
-                            ConversationMemoryIndexStage.SIGNALS -> "Indexing plans and decisions"
-                        }
-                        if (contextPreparationGuard.isCurrent(operationToken)) {
-                            indexingProgress = "${stage} · conversation ${index + 1}/${keys.size} · ${progress.processedMessages} messages"
-                        }
-                    }
-                    if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
-                }
+                indexingProgress = "Retrieving older matching messages from the saved archive index…"
                 val retrievalFocus = focus.ifBlank { recent.firstOrNull { !it.isOutgoing }?.body.orEmpty() }
                 val terms = ConversationMemoryIndexer.expandQueryTerms(retrievalFocus).take(24)
                 val signals = ConversationMemoryIndexer.signalTypesForQuery(retrievalFocus)
@@ -530,20 +497,8 @@ internal fun LocalAiHomeScreen(
                     }
                 }
                 if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
-                val selected = LocalContextEngine.build(recent + historical, retrievalFocus, maxMessages = 32, maxCharacters = 8_000)
-                DatabaseAccess.scope.withAccess {
-                    LocalMemoryEngine.buildPersonMemoryFromArchive(
-                        archiveDao = LocalDatabase.get(context).archiveDao(),
-                        contactId = person.contactId,
-                        generateModelResponse = if (localModelState.ready) {
-                            { prompt ->
-                                localModelRuntime.resetConversation()
-                                localModelRuntime.generate(prompt)
-                                val state = localModelRuntime.state.value
-                                if (state.error != null) "" else state.response
-                            }
-                        } else null
-                    )
+                val selected = withContext(Dispatchers.Default) {
+                    LocalContextEngine.build(recent + historical, retrievalFocus, maxMessages = 32, maxCharacters = 8_000)
                 }
                 val preferences = context.getSharedPreferences("phoenixos_ai", Context.MODE_PRIVATE)
                 val includePeopleMemory = PersonContextPreference.decode(
@@ -951,7 +906,7 @@ internal fun LocalAiHomeScreen(
                         onClick = { personContextGeneration += 1 },
                         enabled = selectedContact != null && !preparing,
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text(if (preparing) "Updating…" else "Refresh linked People memory") }
+                    ) { Text(if (preparing) "Updating…" else "Refresh linked context") }
                     Button(
                         onClick = {
                             val chosen = selectedConversation ?: return@Button
@@ -962,18 +917,7 @@ internal fun LocalAiHomeScreen(
                             contextPreparationJob = scope.launch {
                                 preparing = true
                                 try {
-                                    indexingProgress = "Starting local indexing…"
-                                    contextStatus = "Preparing context locally…"
-                                    val memory = ConversationMemoryIndexer.indexConversation(context, chosen.conversationKey) { progress ->
-                                        val stage = when (progress.stage) {
-                                            ConversationMemoryIndexStage.KEYWORDS -> "Extracting keywords"
-                                            ConversationMemoryIndexStage.SIGNALS -> "Checking plans, dates and commitments"
-                                        }
-                                        if (contextPreparationGuard.isCurrent(operationToken)) {
-                                            indexingProgress = "$stage · ${progress.processedMessages} messages"
-                                        }
-                                    }
-                                    if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
+                                    indexingProgress = "Retrieving matching history from the saved archive index…"
                                     val recent = DatabaseAccess.scope.withAccess {
                                         LocalDatabase.get(context).messageDao().contextMessages(chosen.conversationKey, 120)
                                     }
@@ -989,13 +933,13 @@ internal fun LocalAiHomeScreen(
                                         if (historicalIds.isEmpty()) emptyList() else db.messageDao().messagesByIds(historicalIds)
                                     }
                                     if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
-                                    val selected = LocalContextEngine.build(recent + historical, retrievalFocus, maxMessages = 32, maxCharacters = 8_000)
+                                    val selected = withContext(Dispatchers.Default) { LocalContextEngine.build(recent + historical, retrievalFocus, maxMessages = 32, maxCharacters = 8_000) }
                                     val media = if (selected.messages.isEmpty()) emptyList() else DatabaseAccess.scope.withAccess {
                                         LocalDatabase.get(context).archiveDao().mediaContextForMessages(selected.messages.map { it.id })
                                     }
                                     if (!contextPreparationGuard.isCurrent(operationToken)) return@launch
                                     val withMedia = selected.copy(
-                                        topicHints = (selected.topicHints + memory.topicSignals.map { it.term } + signalTypes.map { "candidate:$it" }).distinct().take(8),
+                                        topicHints = (selected.topicHints + signalTypes.map { "candidate:$it" }).distinct().take(8),
                                         mediaContext = media.distinctBy { it.attachmentId }.take(6).map {
                                             MediaContextExcerpt(it.senderLabel, it.mimeType, it.category, it.description, it.transcript)
                                         }
@@ -1005,7 +949,7 @@ internal fun LocalAiHomeScreen(
                                         showAllContextMessages = false
                                         contextBundle = bundle
                                         contextStatus = if (bundle.messages.isEmpty()) "No usable messages found in this conversation." else
-                                            "Indexed ${memory.totalIndexed} messages across the full imported history; added ${memory.processedThisRun} new messages this pass. Prepared ${bundle.messages.size} relevant/recent messages from ${bundle.totalAvailable} candidates."
+                                            "Prepared ${bundle.messages.size} relevant/recent messages from ${bundle.totalAvailable} candidates. Full-history indexing continues in the background."
                                     }
                                 } catch (cancelled: CancellationException) {
                                     throw cancelled

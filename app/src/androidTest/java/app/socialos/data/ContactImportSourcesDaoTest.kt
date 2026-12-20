@@ -369,22 +369,33 @@ class ContactImportSourcesDaoTest {
                 )
             }
 
-            val pending = DatabaseAccess.scope.withAccess {
+            val promptContext = DatabaseAccess.scope.withAccess {
                 archive.promptInsightsForContact("person-a").single()
             }
-            assertEquals("Prefers coffee", pending.statement)
-            assertEquals("No longer prefers coffee", pending.pendingStatement)
-            assertEquals(3L, pending.pendingObservedAt)
-            assertEquals(3, pending.pendingEvidenceCount)
+            assertEquals("Prefers coffee", promptContext.statement)
+            assertEquals("observed", promptContext.origin)
+            val pendingState = DatabaseAccess.scope.withAccess {
+                archive.pendingUpdatesForContact("person-a").single().status to
+                    archive.countLivePendingUpdateEvidence("coffee-preference")
+            }
+            assertEquals("pending", pendingState.first)
+            assertEquals(3, pendingState.second)
 
             assertTrue(DatabaseAccess.scope.withAccess {
                 archive.keepCurrentInsight("coffee-preference")
             })
             val kept = DatabaseAccess.scope.withAccess {
+                archive.pendingUpdateForInsight("coffee-preference")
+            }
+            assertEquals("kept", kept?.status)
+            val keptPromptContext = DatabaseAccess.scope.withAccess {
                 archive.promptInsightsForContact("person-a").single()
             }
-            assertEquals(null, kept.pendingStatement)
-            assertEquals(0, kept.pendingEvidenceCount)
+            assertEquals("Prefers coffee", keptPromptContext.statement)
+            assertEquals("observed", keptPromptContext.origin)
+            assertTrue(DatabaseAccess.scope.withAccess {
+                archive.pendingUpdatesForContact("person-a").isEmpty()
+            })
         } finally {
             if (openedDatabase != null) {
                 DatabaseAccess.scope.withMaintenance { LocalDatabase.closeForMaintenance() }
