@@ -190,7 +190,6 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
         }
     }
 
-    @OptIn(InternalCoroutinesApi::class)
     /**
      * Background People analysis must not contaminate the interactive GGUF chat.
      * Rebuild the system-only context before and after the one-shot inference.
@@ -225,6 +224,7 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
         return response ?: throw IllegalStateException("The GGUF isolated response was unavailable.")
     }
 
+    @OptIn(InternalCoroutinesApi::class)
     override suspend fun generate(prompt: String) {
         check(generationGuard.tryStart()) { "A local response is already being generated." }
         try {

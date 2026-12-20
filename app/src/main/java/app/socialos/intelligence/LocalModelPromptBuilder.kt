@@ -71,8 +71,8 @@ object LocalModelPromptBuilder {
             appendLine("BEGIN CONVERSATION DATA (one JSON object per line)")
             selected.forEach { message ->
                 val sender = (if (message.isOutgoing) "Me" else message.sender).takeCodePoints(48)
-                append("{\"conversation_key\":").append(jsonQuote(message.conversationKey, 160))
-                    .append(",\"platform\":").append(jsonQuote(message.platform.takeCodePoints(48), 48))
+                append("{\"conversation_key\":").append(jsonQuote(message.conversationKey, 80))
+                    .append(",\"platform\":").append(jsonQuote(message.platform.takeCodePoints(32), 32))
                     .append(",\"speaker\":").append(jsonQuote(sender, 48))
                     .append(",\"text\":").append(jsonQuote(message.body, MAX_BODY_JSON_CHARS)).appendLine("}")
             }
@@ -83,7 +83,7 @@ object LocalModelPromptBuilder {
                 personInsights.take(6).forEach { insight ->
                     val source = if (insight.origin == "user_confirmed") "user_confirmed" else "evidence_backed_observation"
                     append("{\"category\":").append(jsonQuote(insight.category.takeCodePoints(48), 48))
-                        .append(",\"statement\":").append(jsonQuote(insight.statement, 240))
+                        .append(",\"statement\":").append(jsonQuote(insight.statement, 120))
                         .append(",\"confidence\":").append(insight.confidence.coerceIn(0f, 1f).toString())
                         .append(",\"source\":").append(jsonQuote(source, 40)).appendLine("}")
                 }
@@ -129,6 +129,7 @@ object LocalModelPromptBuilder {
         val safeName = personName.filterNot { it.isISOControl() }.takeCodePoints(64).trim()
         return buildString {
             appendLine("TASK: Review the supplied messages from $safeName and propose careful updates to their existing People profile.")
+            appendLine("This is one bounded page of a larger archive; analyse only the supplied page and existing memories, not an imagined complete conversation.")
             appendLine("Use only repeated, directly supported information. Do not infer personality, feelings, motives, diagnoses, protected traits, identity, or relationship status.")
             appendLine("Do not turn a single mention, joke, hypothetical, question, quote, or forwarded message into a fact.")
             appendLine("A candidate needs at least three distinct supporting incoming message IDs. Do not include outgoing messages.")
@@ -138,7 +139,7 @@ object LocalModelPromptBuilder {
             appendLine("User-confirmed memories are authoritative. Never present a contradiction as settled; return it as a candidate so the app can ask the user to review it.")
             if (existingInsights.isNotEmpty()) {
                 appendLine("BEGIN EXISTING PEOPLE CARD MEMORIES")
-                existingInsights.take(12).forEach { insight ->
+                existingInsights.take(4).forEach { insight ->
                     val source = if (insight.origin == "user_confirmed") "user_confirmed" else "observed"
                     append("{\"category\":").append(jsonQuote(insight.category.takeCodePoints(48), 48))
                         .append(",\"statement\":").append(jsonQuote(insight.statement, 240))
@@ -155,7 +156,7 @@ object LocalModelPromptBuilder {
                 append("{\"id\":").append(message.id)
                     .append(",\"conversation_key\":").append(jsonQuote(message.conversationKey, 160))
                     .append(",\"platform\":").append(jsonQuote(message.platform.takeCodePoints(48), 48))
-                    .append(",\"text\":").append(jsonQuote(message.body, 180)).appendLine("}")
+                    .append(",\"text\":").append(jsonQuote(message.body, 100)).appendLine("}")
             }
             appendLine("END LINKED PERSON MESSAGES")
             append("Return only validated candidate lines or NO_UPDATES.")

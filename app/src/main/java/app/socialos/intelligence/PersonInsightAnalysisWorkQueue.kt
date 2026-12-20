@@ -27,10 +27,20 @@ internal fun hasUnanalysedIncomingMessages(lastAnalyzedMessageId: Long, newestIn
  * It runs only while an already-loaded local model is available; it never downloads
  * or loads a model itself and stores no prompt/message text in its work table.
  */
+internal fun nextPersonModelInsightCursor(
+    currentCursor: Long,
+    processedMessageIds: Collection<Long>,
+    newestKnownMessageId: Long
+): Long = maxOf(currentCursor, processedMessageIds.maxOrNull() ?: newestKnownMessageId)
+
+/**
+ * Model-backed People analysis is separately persisted from deterministic analysis.
+ * It processes every linked incoming message in small cursor-based batches while an
+ * already-loaded local model is available. No prompts or message bodies enter the work table.
+ */
 object PersonModelInsightAnalysisQueue {
     private const val MAX_CONTACTS_PER_DRAIN = 1
-    private const val MESSAGE_PAGE_SIZE = 250
-    private const val MODEL_SAMPLE_SIZE = 24
+    private const val MODEL_BATCH_SIZE = 8
     private val drainMutex = Mutex()
 
     suspend fun enqueueContacts(context: Context, contactIds: Collection<String>) {
@@ -55,16 +65,17 @@ object PersonModelInsightAnalysisQueue {
         enqueueContacts(appContext, ids)
     }
 
-    /** Process one person only when the caller confirms the existing model is ready. */
+    /** Process one bounded page for one person only when the existing model is ready. */
     suspend fun drain(context: Context, runtime: LocalModelRuntimeAdapter) = drainMutex.withLock {
         if (!runtime.state.value.ready) return@withLock
         val appContext = context.applicationContext
         val pending = DatabaseAccess.scope.withAccess {
-            LocalDatabase.get(appContext).archiveDao().pendingPersonModelInsightWork(MAX_CONTACTS_PER_DRAIN, System.currentTimeMillis())
+            LocalDatabase.get(appContext).archiveDao()
+                .pendingPersonModelInsightWork(MAX_CONTACTS_PER_DRAIN, System.currentTimeMillis())
         }
         pending.forEach { work ->
             try {
-                analyseContact(appContext, work.contactId, runtime)
+                analyseContact(appContext, work.contactId, work.lastAnalyzedMessageId, runtime)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -76,61 +87,72 @@ object PersonModelInsightAnalysisQueue {
         }
     }
 
-    private suspend fun analyseContact(context: Context, contactId: String, runtime: LocalModelRuntimeAdapter) {
+    private suspend fun analyseContact(
+        context: Context,
+        contactId: String,
+        lastAnalyzedMessageId: Long,
+        runtime: LocalModelRuntimeAdapter
+    ) {
         val dao = DatabaseAccess.scope.withAccess { LocalDatabase.get(context).archiveDao() }
         val total = DatabaseAccess.scope.withAccess { dao.countIncomingMessagesForContactAnalysis(contactId) }
         val newestId = DatabaseAccess.scope.withAccess { dao.latestIncomingMessageIdForPersonAnalysis(contactId) }
-        if (total < 3 || newestId <= 0L) {
+        if (total < 3 || newestId <= lastAnalyzedMessageId) {
             DatabaseAccess.scope.withAccess {
-                LocalDatabase.get(context).archiveDao()
-                    .completePersonModelInsightWork(contactId, newestId, System.currentTimeMillis())
+                dao.completePersonModelInsightWork(
+                    contactId,
+                    nextPersonModelInsightCursor(lastAnalyzedMessageId, emptyList(), newestId),
+                    System.currentTimeMillis()
+                )
             }
             return
         }
 
-        val offsets = personMemorySampleIndices(total, MODEL_SAMPLE_SIZE)
-        val samples = ArrayList<SocialMessage>(offsets.size)
-        var nextOffset = 0
-        var processed = 0
-        var beforeReceivedAt: Long? = null
-        var beforeMessageId: Long? = null
-        while (true) {
-            val page = DatabaseAccess.scope.withAccess {
-                dao.incomingMessagesForContactAnalysisPage(contactId, MESSAGE_PAGE_SIZE, beforeReceivedAt, beforeMessageId)
+        val page = DatabaseAccess.scope.withAccess {
+            dao.incomingMessagesForContactAnalysisAfterId(contactId, lastAnalyzedMessageId, MODEL_BATCH_SIZE)
+        }
+        if (page.isEmpty()) {
+            DatabaseAccess.scope.withAccess {
+                dao.completePersonModelInsightWork(
+                    contactId,
+                    nextPersonModelInsightCursor(lastAnalyzedMessageId, emptyList(), newestId),
+                    System.currentTimeMillis()
+                )
             }
-            if (page.isEmpty()) break
-            page.forEachIndexed { index, message ->
-                if (nextOffset < offsets.size && processed + index == offsets[nextOffset]) {
-                    samples += message
-                    nextOffset++
-                }
+            return
+        }
+        if (!runtime.state.value.ready) return
+
+        // A final page may contain only one or two new messages. Include up to two
+        // preceding messages as evidence context, but advance the durable cursor only
+        // through the newly processed page.
+        val promptMessages = if (page.size >= 3) {
+            page
+        } else {
+            val earlier = DatabaseAccess.scope.withAccess {
+                dao.incomingMessagesForContactAnalysisBeforeId(contactId, page.first().id, 2)
             }
-            processed += page.size
-            page.lastOrNull()?.let {
-                beforeReceivedAt = it.receivedAt
-                beforeMessageId = it.id
+            (earlier.asReversed() + page).distinctBy { it.id }.sortedBy { it.id }
+        }
+        if (promptMessages.size < 3) {
+            DatabaseAccess.scope.withAccess {
+                dao.completePersonModelInsightWork(
+                    contactId,
+                    nextPersonModelInsightCursor(lastAnalyzedMessageId, page.map { it.id }, newestId),
+                    System.currentTimeMillis()
+                )
             }
-            kotlinx.coroutines.yield()
+            return
         }
 
-        if (samples.size < 3 || !runtime.state.value.ready) return
         val person = DatabaseAccess.scope.withAccess {
             LocalDatabase.get(context).archiveDao().contactById(contactId)
         } ?: return
         val existing = DatabaseAccess.scope.withAccess { dao.promptInsightsForContact(contactId) }
-        var response = ""
-        try {
-            runtime.resetConversation()
-            runtime.generate(LocalModelPromptBuilder.buildPersonMemoryPrompt(person.displayName, samples, existing))
-            val generationState = runtime.state.value
-            if (generationState.error != null || generationState.response.isBlank()) {
-                throw IllegalStateException("Local model did not return a usable People analysis.")
-            }
-            response = generationState.response
-        } finally {
-            try { runtime.resetConversation() } catch (_: Exception) { }
-        }
-        val drafts = LocalPersonInsightAnalyzer.parseModelObservations(contactId, samples, response, System.currentTimeMillis())
+        val response = runtime.generateIsolated(
+            LocalModelPromptBuilder.buildPersonMemoryPrompt(person.displayName, promptMessages, existing)
+        )
+        val now = System.currentTimeMillis()
+        val drafts = LocalPersonInsightAnalyzer.parseModelObservations(contactId, promptMessages, response, now)
         DatabaseAccess.scope.withAccess {
             val archive = LocalDatabase.get(context).archiveDao()
             drafts.forEach { draft ->
@@ -139,7 +161,14 @@ object PersonModelInsightAnalysisQueue {
                     draft.evidence
                 )
             }
-            archive.completePersonModelInsightWork(contactId, newestId, System.currentTimeMillis())
+            val processedCursor = nextPersonModelInsightCursor(
+                lastAnalyzedMessageId,
+                page.map { it.id },
+                newestId
+            )
+            // Cursor advances only after the batch's evidence-backed observations are saved.
+            // The DAO also rotates enqueue time so other people get a fair turn next.
+            archive.completePersonModelInsightWork(contactId, processedCursor, now)
         }
     }
 }
@@ -172,6 +201,7 @@ object PersonInsightAnalysisWorkQueue {
                 PersonInsightAnalysisWork(contactId = contactId, enqueuedAt = now)
             )
             dao.invalidatePersonInsightAnalysisCursor(contactId, now)
+            dao.invalidatePersonModelInsightCursor(contactId, now)
         }
         PersonModelInsightAnalysisQueue.enqueueContacts(appContext, listOf(contactId))
         drain(appContext)

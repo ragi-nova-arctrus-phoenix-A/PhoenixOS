@@ -141,6 +141,12 @@ interface ArchiveDao {
  /** Stable newest-first keyset page for complete, bounded-memory People analysis. */
  @Query("""SELECT DISTINCT m.* FROM social_messages m INNER JOIN participant_contact_links l ON l.conversationKey=m.conversationKey AND l.senderLabel=m.sender LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE l.contactId=:contactId AND COALESCE(a.isSelf,0)=0 AND m.isOutgoing=0 AND (:beforeReceivedAt IS NULL OR m.receivedAt<:beforeReceivedAt OR (m.receivedAt=:beforeReceivedAt AND m.id<:beforeMessageId)) ORDER BY m.receivedAt DESC,m.id DESC LIMIT :limit""")
  suspend fun incomingMessagesForContactAnalysisPage(contactId:String,limit:Int,beforeReceivedAt:Long?,beforeMessageId:Long?):List<SocialMessage>
+ /** Next bounded model-analysis batch, ordered by stable insertion ID so the durable cursor covers every linked message. */
+ @Query("""SELECT DISTINCT m.* FROM social_messages m INNER JOIN participant_contact_links l ON l.conversationKey=m.conversationKey AND l.senderLabel=m.sender LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE l.contactId=:contactId AND COALESCE(a.isSelf,0)=0 AND m.isOutgoing=0 AND m.id>:afterMessageId ORDER BY m.id ASC LIMIT :limit""")
+ suspend fun incomingMessagesForContactAnalysisAfterId(contactId:String,afterMessageId:Long,limit:Int):List<SocialMessage>
+ /** Small overlap for a final model batch with fewer than three new messages. */
+ @Query("""SELECT DISTINCT m.* FROM social_messages m INNER JOIN participant_contact_links l ON l.conversationKey=m.conversationKey AND l.senderLabel=m.sender LEFT JOIN participant_aliases a ON a.conversationKey=l.conversationKey AND a.senderLabel=l.senderLabel WHERE l.contactId=:contactId AND COALESCE(a.isSelf,0)=0 AND m.isOutgoing=0 AND m.id<:beforeMessageId ORDER BY m.id DESC LIMIT :limit""")
+ suspend fun incomingMessagesForContactAnalysisBeforeId(contactId:String,beforeMessageId:Long,limit:Int):List<SocialMessage>
  @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun saveRelationshipLink(link:RelationshipLink)
  @Insert(onConflict=OnConflictStrategy.IGNORE) suspend fun insertRelationshipSuggestion(suggestion:RelationshipSuggestion):Long
  @Insert(onConflict=OnConflictStrategy.IGNORE) suspend fun insertRelationshipSuggestionEvidence(evidence:List<RelationshipSuggestionEvidence>)
@@ -745,7 +751,7 @@ interface ArchiveDao {
   HAVING COALESCE(w.lastAnalyzedMessageId,0)<MAX(m.id)
   ORDER BY MAX(m.receivedAt) DESC LIMIT :limit""")
  suspend fun contactsNeedingPersonModelInsightAnalysis(limit:Int):List<String>
- @Query("UPDATE person_model_insight_work SET lastAnalyzedMessageId=:lastMessageId,attemptCount=0,lastAttemptAt=:analyzedAt WHERE contactId=:contactId")
+ @Query("UPDATE person_model_insight_work SET lastAnalyzedMessageId=:lastMessageId,attemptCount=0,lastAttemptAt=:analyzedAt,enqueuedAt=:analyzedAt WHERE contactId=:contactId")
  suspend fun completePersonModelInsightWork(contactId:String,lastMessageId:Long,analyzedAt:Long):Int
  @Query("UPDATE person_model_insight_work SET attemptCount=attemptCount+1,lastAttemptAt=:attemptedAt,enqueuedAt=:attemptedAt WHERE contactId=:contactId")
  suspend fun recordPersonModelInsightFailure(contactId:String,attemptedAt:Long):Int
