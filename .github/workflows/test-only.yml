@@ -30,6 +30,8 @@ on:
       - "scripts/verify-gguf-runtime-source.sh"
       - ".github/workflows/android-apk.yml"
       - "app/src/main/java/app/socialos/intelligence/LocalModelPromptBuilder.kt"
+      - "app/src/main/java/app/socialos/intelligence/ParticipantIdentityGrouping.kt"
+      - "app/src/test/java/app/socialos/intelligence/ParticipantIdentityGroupingTest.kt"
       - "app/src/test/java/app/socialos/intelligence/LocalModelPromptBuilderTest.kt"
       - "app/src/main/java/app/socialos/LocalAiHomeScreen.kt"
       - "app/src/main/java/app/socialos/intelligence/LocalMemoryEngine.kt"
