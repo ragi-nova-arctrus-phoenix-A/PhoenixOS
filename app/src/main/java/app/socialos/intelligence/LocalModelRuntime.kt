@@ -442,8 +442,8 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
         cancelGeneration()
         withContext(dispatcher) {
             mutex.withLock {
-            check(!closed.get()) { "The local model runtime is closed." }
-            releaseResources()
+                check(!closed.get()) { "The local model runtime is closed." }
+                releaseResources()
                 mutableState.value = LocalModelState()
             }
         }
