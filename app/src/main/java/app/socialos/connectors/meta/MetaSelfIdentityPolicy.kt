@@ -11,18 +11,28 @@ internal object MetaSelfIdentityPolicy {
         selectedSelfSender: String,
         savedIdentityName: String = ""
     ): Set<String> {
-        val explicitKeys = buildSet {
-            previouslyConfirmedSelfLabels.forEach { add(normalize(it)) }
-            if (selectedSelfSender.isNotBlank()) add(normalize(selectedSelfSender))
-        }.filter(String::isNotBlank).toSet()
-
-        val explicitMatches = explicitKeys.mapNotNull { key ->
+        fun uniqueMatches(keys: Set<String>): Set<String> = keys.mapNotNull { key ->
             participantLabels
                 .filter { normalize(it).isNotBlank() && normalize(it) == key }
                 .distinct()
                 .singleOrNull()
         }.toSet()
-        if (selectedSelfSender.isNotBlank() || explicitMatches.isNotEmpty()) return explicitMatches
+
+        // A current explicit choice is authoritative on its own. Never combine it
+        // with older aliases, and never fall back when the selected label is absent.
+        if (selectedSelfSender.isNotBlank()) {
+            val selectedKey = normalize(selectedSelfSender)
+            return if (selectedKey.isBlank()) emptySet() else uniqueMatches(setOf(selectedKey))
+        }
+
+        val previousKeys = previouslyConfirmedSelfLabels
+            .map(::normalize)
+            .filter(String::isNotBlank)
+            .toSet()
+        val participantKeys = participantLabels.map(::normalize).filter(String::isNotBlank).toSet()
+        // If an old alias is present but ambiguous, suppress the saved-name fallback:
+        // ambiguity is not the same as an absent alias.
+        if (previousKeys.any { it in participantKeys }) return uniqueMatches(previousKeys)
         if (savedIdentityName.isBlank()) return emptySet()
         val savedKey = normalize(savedIdentityName)
         val exactMatches = participantLabels
