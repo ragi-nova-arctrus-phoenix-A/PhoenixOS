@@ -522,7 +522,7 @@ interface ArchiveDao {
   HAVING COALESCE(i.lastIndexedMessageId,0) < MAX(m.id)
   ORDER BY MAX(m.id) DESC LIMIT :limit""")
  suspend fun conversationsNeedingMemoryIndex(limit:Int):List<String>
- @Insert(onConflict=OnConflictStrategy.REPLACE)
+ @Insert(onConflict=OnConflictStrategy.IGNORE)
  suspend fun enqueueConversationMemoryWork(work:ConversationMemoryWork)
  @Query("""SELECT DISTINCT l.contactId FROM participant_contact_links l
   INNER JOIN social_messages m ON m.conversationKey=l.conversationKey AND m.sender=l.senderLabel
