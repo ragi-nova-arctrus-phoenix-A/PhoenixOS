@@ -48,3 +48,5 @@ Focus relevance scoring counts each configured English/Hinglish/Hindi synonym fa
 - A failed item is moved to the tail of its queue when its retry is recorded. It is not eligible until its backoff expires, preventing one malformed or repeatedly failing conversation/person from occupying every bounded drain and starving unrelated work.
 - Cancellation is not recorded as a failure; the durable cursor remains unchanged and the item can resume later.
 - Retry metadata never stores exception text, imported message content, or local file paths.
+
+- Queue completion is conditional on the persisted indexing cursor reaching the newest message ID at the moment the row is deleted. If a new message arrives after the indexer's final empty read but before completion, the queue row remains for another drain instead of losing the import-triggered work.
