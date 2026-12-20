@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.NonCancellable
 
 /**
  * llama.cpp GGUF backend. Native state is process-wide in the upstream Android
@@ -186,6 +187,40 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
     }
 
     @OptIn(InternalCoroutinesApi::class)
+    /**
+     * Background People analysis must not contaminate the interactive GGUF chat.
+     * Rebuild the system-only context before and after the one-shot inference.
+     */
+    override suspend fun generateIsolated(prompt: String): String {
+        var response: String? = null
+        var failure: Throwable? = null
+        try {
+            resetConversation()
+            generate(prompt)
+            val result = mutableState.value
+            if (result.error != null) throw IllegalStateException(result.error)
+            response = result.response.takeIf { it.isNotBlank() }
+                ?: throw IllegalStateException("The GGUF model returned an empty isolated response.")
+        } catch (error: Throwable) {
+            failure = error
+        } finally {
+            withContext(NonCancellable) {
+                try {
+                    resetConversation()
+                } catch (cleanupError: Throwable) {
+                    try {
+                        unload()
+                    } catch (unloadError: Throwable) {
+                        cleanupError.addSuppressed(unloadError)
+                    }
+                    if (failure == null) failure = cleanupError else failure?.addSuppressed(cleanupError)
+                }
+            }
+        }
+        failure?.let { throw it }
+        return response ?: throw IllegalStateException("The GGUF isolated response was unavailable.")
+    }
+
     override suspend fun generate(prompt: String) {
         check(generationGuard.tryStart()) { "A local response is already being generated." }
         try {

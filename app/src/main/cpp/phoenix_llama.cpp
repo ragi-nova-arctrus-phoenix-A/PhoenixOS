@@ -112,12 +112,25 @@ static common_sampler *new_sampler(float temp) {
 extern "C"
 JNIEXPORT jint JNICALL
 Java_app_socialos_intelligence_GgufNativeRuntime_nativePrepare(JNIEnv * /*env*/, jobject /*unused*/) {
+    if (!g_model) { return 1; }
     auto *context = init_context(g_model);
     if (!context) { return 1; }
     g_context = context;
     g_batch = common_batch(context);
     g_chat_templates = common_chat_templates_init(g_model, "");
     g_sampler = new_sampler(DEFAULT_SAMPLER_TEMP);
+    if (!g_batch.get() || !g_chat_templates || !g_sampler) {
+        // A partial context/template/sampler allocation must not survive a failed prepare.
+        if (g_sampler) common_sampler_free(g_sampler);
+        g_sampler = nullptr;
+        g_chat_templates.reset();
+        g_batch = common_batch();
+        if (g_context) llama_free(g_context);
+        g_context = nullptr;
+        if (g_model) llama_model_free(g_model);
+        g_model = nullptr;
+        return 2;
+    }
     return 0;
 }
 
