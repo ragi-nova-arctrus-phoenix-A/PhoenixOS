@@ -372,7 +372,7 @@ private fun PhoenixOSHome() {
         speechTranscriptionEnabled = LocalSpeechModelManager.restoreIfEnabled(context)
         speechLanguage = LocalSpeechModelManager.selectedLanguage(context)
         speechModelStatus = when {
-            speechTranscriptionEnabled -> "Offline speech transcription is enabled."
+            speechTranscriptionEnabled -> "Audio transcription is on."
             speechModelInstalled -> "Multilingual Whisper Tiny is installed. Transcription remains off until enabled."
             else -> "No local speech model is installed. Audio remains metadata-only."
         }
@@ -1046,12 +1046,12 @@ private fun PhoenixOSHome() {
             if (section == "Chat" && pendingMedia.isNotEmpty()) item {
                 ElevatedCard {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Matched media ready for local analysis", style = MaterialTheme.typography.titleMedium)
-                        Text("PhoenixOS processes each selected file in temporary cache, saves only a short description or bounded text excerpt/transcript and source link, then deletes the temporary copy. Photos use bundled on-device image labelling; GIFs and supported videos are sampled at up to three representative frames; PDFs use on-device OCR and DOCX/text files use bounded local text extraction. Audio is prepared for offline transcription, but remains metadata-only until a compatible local speech model is installed. Videos longer than three minutes and unsupported formats remain metadata-only.", style = MaterialTheme.typography.bodySmall)
+                        Text("Media from your chats", style = MaterialTheme.typography.titleMedium)
+                        Text("PhoenixOS reads supported photos, videos, documents and audio on your phone. It keeps useful notes or text from each file and removes temporary copies afterwards. Some files may show only basic details if PhoenixOS cannot read them.", style = MaterialTheme.typography.bodySmall)
                         pendingMedia.take(20).forEach { attachment ->
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(attachment.fileName ?: "Unnamed attachment", style = MaterialTheme.typography.bodyMedium)
-                                Text("Sender label: ${attachment.senderLabel} · ${attachment.mimeType}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Shared by ${attachment.senderLabel}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Button(
                                     onClick = {
                                         scope.launch {
@@ -1738,28 +1738,28 @@ private fun PhoenixOSHome() {
                     contentPadding = PaddingValues(16.dp)
                 ) {
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Offline speech transcription", style = MaterialTheme.typography.titleMedium)
+                        Text("Transcribe audio", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            "Import a ZIP containing the extracted multilingual Whisper Tiny int8 files (about 100 MB) from on-device storage. It must contain tiny-encoder.int8.onnx, tiny-decoder.int8.onnx and tiny-tokens.txt. PhoenixOS does not download the model. Audio stays metadata-only until you enable transcription.",
+                            "Add the speech model file supplied with PhoenixOS. Once it is added, PhoenixOS can turn supported audio into text on this phone. It will not download anything.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text("Local model")
-                                Text(if (speechModelInstalled) "Whisper Tiny · multilingual · int8" else "Not installed", style = MaterialTheme.typography.bodySmall)
+                                Text("Speech model")
+                                Text(if (speechModelInstalled) "Ready" else "Not installed", style = MaterialTheme.typography.bodySmall)
                             }
                             TextButton(
                                 enabled = !speechModelBusy,
                                 onClick = {
                                     speechModelLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
                                 }
-                            ) { Text(if (speechModelInstalled) "Replace" else "Import ZIP") }
+                            ) { Text(if (speechModelInstalled) "Replace" else "Add model") }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text("Enable transcription")
-                                Text("Runs locally on the phone using CPU inference.", style = MaterialTheme.typography.bodySmall)
+                                Text("Transcribe audio automatically")
+                                Text("PhoenixOS will turn supported audio into text when you add it to a chat.", style = MaterialTheme.typography.bodySmall)
                             }
                             Switch(
                                 checked = speechTranscriptionEnabled,
@@ -1773,9 +1773,9 @@ private fun PhoenixOSHome() {
                                         if (result.isSuccess) {
                                             speechTranscriptionEnabled = result.getOrDefault(false)
                                             speechModelStatus = if (speechTranscriptionEnabled) {
-                                                "Offline speech transcription is enabled."
+                                                "Audio transcription is on."
                                             } else {
-                                                "Offline speech transcription is off. Audio remains metadata-only."
+                                                "Audio transcription is off. Audio files will be saved without a transcript."
                                             }
                                         } else {
                                             speechModelStatus = result.exceptionOrNull()?.message
@@ -1787,7 +1787,7 @@ private fun PhoenixOSHome() {
                             )
                         }
                         if (speechModelInstalled) {
-                            Text("Speech recognition: automatic multilingual detection", style = MaterialTheme.typography.bodySmall)
+                            Text("PhoenixOS automatically detects the language.", style = MaterialTheme.typography.bodySmall)
                             Text("Understands English, Hindi and Hinglish, including mixed sentences. Transcripts preserve the recognised speech; AI replies remain English-only.")
                             TextButton(
                                 enabled = !speechModelBusy,
