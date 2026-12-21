@@ -106,3 +106,8 @@ Controls:
 ## 10. Honest capability statement
 
 Strict Local-Only improves confidentiality but limits automatic acquisition. PhoenixOS cannot continuously read private conversations from other apps unless those apps expose a documented, user-authorised interface. Where no such interface exists, the feature must remain manual import or unavailable. This is a platform security boundary, not a problem to solve with scraping or permission tricks.
+
+
+## Dependency manifest enforcement
+
+The application manifest explicitly removes android.permission.INTERNET during manifest merging using the Android tools:node="remove" directive. This prevents a transitive local-runtime or bundled on-device ML dependency from silently adding network capability to the installed app. The test-only workflow checks both the source manifest and the fully merged debug manifest; the final APK verifier independently checks the packaged manifest. A dependency that needs network access is not accepted into the PhoenixOS runtime.

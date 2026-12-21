@@ -11,15 +11,17 @@ import sys
 import xml.etree.ElementTree as ET
 
 ANDROID = "{http://schemas.android.com/apk/res/android}"
+TOOLS = "{http://schemas.android.com/tools}"
 path = sys.argv[1]
 root = ET.parse(path).getroot()
-network_permissions = {
-    element.attrib.get(ANDROID + "name")
-    for element in root
+network_permissions = [
+    element for element in root
     if element.tag in {"uses-permission", "uses-permission-sdk-23"}
-}
-if "android.permission.INTERNET" in network_permissions:
-    raise SystemExit(f"Forbidden INTERNET permission found in {path}")
+    and element.attrib.get(ANDROID + "name") == "android.permission.INTERNET"
+    and element.attrib.get(TOOLS + "node") != "remove"
+]
+if network_permissions:
+    raise SystemExit(f"Forbidden INTERNET permission request found in {path}")
 
 application = root.find("application")
 if application is None:
