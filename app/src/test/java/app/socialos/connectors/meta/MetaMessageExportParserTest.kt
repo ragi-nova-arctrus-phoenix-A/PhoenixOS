@@ -121,4 +121,23 @@ class MetaMessageExportParserTest {
         assertEquals(listOf("Valid integer", "Valid exponent"), parsed.messages.map { it.body })
         assertEquals(3, parsed.skippedRecordCount)
     }
+    @Test fun detectsInstagramAndMessengerFromExportPathsWithoutUserSelection() {
+        assertEquals(
+            "Instagram",
+            inferMetaExportPlatform("your_instagram_activity/messages/inbox/alex/thread_1.json", true)
+        )
+        assertEquals(
+            "Facebook Messenger",
+            inferMetaExportPlatform("your_facebook_activity/messages/inbox/alex/message_1.json", true)
+        )
+        assertEquals(
+            "Facebook Messenger",
+            inferMetaExportPlatform("messages/inbox/alex/message_1.json", true)
+        )
+    }
+
+    @Test fun keepsAmbiguousIndividualJsonAsGenericMetaInsteadOfGuessing() {
+        assertEquals("Meta export", inferMetaExportPlatform("message_1.json", false))
+    }
+
 }

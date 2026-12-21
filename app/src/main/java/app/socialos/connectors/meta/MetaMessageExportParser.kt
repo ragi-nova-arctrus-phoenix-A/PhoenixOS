@@ -15,6 +15,22 @@ data class MetaExportParseResult(
     val skippedRecordCount: Int
 )
 
+
+/**
+ * Infer the Meta source from the export path when it carries an unambiguous platform marker.
+ * Individual JSON files without platform metadata remain labelled as a generic Meta export;
+ * the user is never asked to guess which platform produced a file.
+ */
+fun inferMetaExportPlatform(entryPath: String, isZip: Boolean): String {
+    val path = entryPath.replace('\\\\', '/').lowercase(java.util.Locale.ROOT)
+    return when {
+        "instagram" in path -> "Instagram"
+        "facebook" in path || "messenger" in path -> "Facebook Messenger"
+        isZip && Regex("(^|/)messages/inbox(/|$)").containsMatchIn(path) -> "Facebook Messenger"
+        else -> "Meta export"
+    }
+}
+
 /** Parses a single user-exported Instagram or Facebook Messenger thread JSON file. */
 object MetaMessageExportParser {
     const val MAX_JSON_CHARACTERS = 20 * 1024 * 1024

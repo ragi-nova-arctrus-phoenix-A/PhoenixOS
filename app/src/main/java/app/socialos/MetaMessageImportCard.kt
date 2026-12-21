@@ -18,10 +18,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -66,8 +64,6 @@ private data class MetaMessageSaveResult(
 internal fun MetaMessageImportCard(onConversationsImported: (Set<String>) -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var platform by remember { mutableStateOf("Instagram") }
-    var selfSender by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Import individual Instagram or Messenger thread JSON files, or a Meta export ZIP. ZIP processing extracts only inbox thread JSON in memory. Files stay on this device.") }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
@@ -132,7 +128,8 @@ internal fun MetaMessageImportCard(onConversationsImported: (Set<String>) -> Uni
                                 "$filename · ${threadFile.entryPath}"
                             } else filename
                             val threadIdentity = if (filename.endsWith(".zip", ignoreCase = true)) "meta-export-entry:${threadFile.entryPath}" else uri.toString()
-                            val saved = saveMetaMessageExport(context, platform, sourceLabel, threadIdentity, threadFile.json, parsed, selfSender.trim())
+                            val inferredPlatform = inferMetaExportPlatform(threadFile.entryPath, filename.endsWith(".zip", ignoreCase = true))
+                            val saved = saveMetaMessageExport(context, inferredPlatform, sourceLabel, threadIdentity, threadFile.json, parsed, "")
                             importedMessages += saved.insertedMessages
                             importedThreads += saved.importedThreads
                             importedConversationKeys += saved.conversationKey
@@ -177,21 +174,9 @@ internal fun MetaMessageImportCard(onConversationsImported: (Set<String>) -> Uni
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Import Instagram / Messenger exports", style = MaterialTheme.typography.titleMedium)
             Text("Select individual thread JSON files or a Meta export ZIP. ZIP imports extract only messages/inbox thread JSON files in memory; each thread is validated separately. Text only; no account connection, live sync or media import.", style = MaterialTheme.typography.bodySmall)
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Export platform", style = MaterialTheme.typography.labelMedium)
-                androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Instagram", "Facebook Messenger").forEach { choice ->
-                        FilterChip(selected = platform == choice, onClick = { platform = choice }, label = { Text(choice) })
-                    }
-                }
-            }
-            OutlinedTextField(
-                value = selfSender,
-                onValueChange = { selfSender = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Your sender name (optional)") },
-                supportingText = { Text("Used only to mark your own messages as outgoing. If blank, PhoenixOS matches your saved identity only when the exported sender label is an exact normalized name match.") },
-                singleLine = true
+            Text(
+                "PhoenixOS identifies the export type and matches your saved identity automatically when the file provides clear evidence. It will not guess when a match is uncertain.",
+                style = MaterialTheme.typography.bodySmall
             )
             Button(
                 onClick = { launcher.launch(arrayOf("application/json", "text/json", "application/zip", "application/x-zip-compressed", "application/x-zip", "application/octet-stream")) },
@@ -232,7 +217,11 @@ private suspend fun saveMetaMessageExport(
     parsed: MetaExportParseResult,
     selfSender: String
 ): MetaMessageSaveResult {
-    val sourcePlatform = if (platform == "Facebook Messenger") "Facebook Messenger" else "Instagram"
+    val sourcePlatform = when (platform) {
+        "Instagram" -> "Instagram"
+        "Facebook Messenger" -> "Facebook Messenger"
+        else -> "Meta export"
+    }
     val conversationKey = MetaConversationIdentityPolicy.createConversationKey(
         platform = sourcePlatform,
         sourceIdentity = threadIdentity,
