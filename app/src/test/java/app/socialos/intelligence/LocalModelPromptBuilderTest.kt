@@ -581,7 +581,6 @@ class LocalModelPromptBuilderTest {
             personInsights = memories,
             priorChatTurns = transcript
         )
-        println("PROMPT_BUDGET context=${contextPrompt.length} followup=${followUpPrompt.length}")
         assertTrue("Context seed was ${contextPrompt.length} characters", contextPrompt.length <= 4_500)
         assertTrue("Follow-up was ${followUpPrompt.length} characters", followUpPrompt.length <= 4_000)
         assertTrue(contextPrompt.contains("USER MESSAGE:"))
