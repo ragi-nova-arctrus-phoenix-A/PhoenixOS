@@ -207,6 +207,7 @@ jobs:
       - name: Compile instrumentation test sources
         run: gradle --no-daemon :app:compileDebugAndroidTestKotlin
       - name: Run Android instrumentation tests on an ephemeral emulator (test-only debug/test APKs; no release APK or artifact)
+        timeout-minutes: 30
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_I_WANT_MY_TCG: "yes"
