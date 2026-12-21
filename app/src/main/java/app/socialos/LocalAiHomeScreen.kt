@@ -1502,14 +1502,18 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val modelState by localModelRuntime.state.collectAsState()
-    var selectedFormatId by rememberSaveable { mutableStateOf(if (modelState.modelName?.endsWith(".gguf", ignoreCase = true) == true) "gguf" else "litertlm") }
+    var storedModel by remember(context) {
+        val savedModels = LocalModelStore.importedModels(context)
+        val activeModel = savedModels.firstOrNull { it.name == modelState.modelName }
+        mutableStateOf(activeModel ?: savedModels.firstOrNull())
+    }
+    var selectedFormatId by rememberSaveable {
+        mutableStateOf(if (storedModel?.extension.equals("gguf", ignoreCase = true)) "gguf" else "litertlm")
+    }
     val selectedFormat = if (selectedFormatId == "gguf") {
         app.socialos.intelligence.LocalModelFormat.GGUF
     } else {
         app.socialos.intelligence.LocalModelFormat.LITERT_LM
-    }
-    var storedModel by remember(context) {
-        mutableStateOf(LocalModelStore.importedModel(context, app.socialos.intelligence.LocalModelFormat.LITERT_LM))
     }
     LaunchedEffect(selectedFormatId) {
         storedModel = LocalModelStore.importedModel(context, selectedFormat)
@@ -1534,7 +1538,7 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
         if (uri != null && importJob?.isActive != true) {
             importJob = scope.launch {
                 importing = true
-                status = "Importing the selected model into private app storage…"
+                status = "Adding your AI file to this phone…"
                 importProgress = "Starting model import…"
                 try {
                     val imported = LocalModelStore.importModel(context, uri) { copiedBytes, totalBytes ->
@@ -1553,7 +1557,24 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                     selectedFormatId = if (imported.extension.equals("gguf", ignoreCase = true)) "gguf" else "litertlm"
                     storedModel = imported
                     importProgress = ""
-                    status = "Model imported and validated. Load it when you are ready."
+                    status = "Your AI file is ready. Preparing your assistant…"
+                    modelLoadJob = scope.launch {
+                        try {
+                            localModelRuntime.load(imported)
+                            status = if (localModelRuntime.state.value.ready) {
+                                "Your assistant is ready."
+                            } else {
+                                "PhoenixOS could not prepare this AI file on this phone. Try the recommended file."
+                            }
+                        } catch (cancelled: CancellationException) {
+                            status = "AI setup was paused. You can try again from Settings."
+                            throw cancelled
+                        } catch (_: Exception) {
+                            status = "PhoenixOS could not prepare this AI file on this phone. Try the recommended file."
+                        } finally {
+                            modelLoadJob = null
+                        }
+                    }
                 } catch (cancelled: CancellationException) {
                     storedModel = runCatching { LocalModelStore.importedModel(context, selectedFormat) }.getOrNull()
                     importProgress = ""
@@ -1594,32 +1615,8 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = selectedFormat == app.socialos.intelligence.LocalModelFormat.LITERT_LM,
-                    onClick = {
-                        selectedFormatId = "litertlm"
-                        status = if (LocalModelStore.importedModel(context, app.socialos.intelligence.LocalModelFormat.LITERT_LM) != null) "LiteRT-LM model selected." else "No LiteRT-LM model is stored yet."
-                    },
-                    enabled = !modelState.ready && !modelState.loading && !modelState.generating && !importing,
-                    label = { Text("Primary AI engine") }
-                )
-                FilterChip(
-                    selected = selectedFormat == app.socialos.intelligence.LocalModelFormat.GGUF,
-                    onClick = {
-                        selectedFormatId = "gguf"
-                        status = if (LocalModelStore.importedModel(context, app.socialos.intelligence.LocalModelFormat.GGUF) != null) "GGUF model selected." else "No GGUF model is stored yet."
-                    },
-                    enabled = !modelState.ready && !modelState.loading && !modelState.generating && !importing,
-                    label = { Text("Alternative AI engine") }
-                )
-            }
             Text(
-                if (selectedFormat == app.socialos.intelligence.LocalModelFormat.GGUF) {
-                    "This alternative engine is intended for compatible local AI files. PhoenixOS checks compatibility before using it."
-                } else {
-                    "The primary engine is the recommended starting point for most devices."
-                },
+                "PhoenixOS recognises the AI file automatically. You do not need to choose a format or engine.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1658,17 +1655,23 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                 ) { Text(if (storedModel == null) "Choose AI file" else "Choose another AI file") }
                 OutlinedButton(
                     onClick = {
-                        if (LocalModelStore.removeImportedModel(context, selectedFormat)) {
+                        if (modelState.ready) {
+                            scope.launch {
+                                localModelRuntime.unload()
+                                status = "Your assistant is paused. Choose another AI file when ready."
+                                picker.launch(arrayOf("*/*"))
+                            }
+                        } else if (LocalModelStore.removeImportedModel(context, selectedFormat)) {
                             storedModel = null
                             availableStorageBytes = LocalModelStore.availableStorageBytes(context)
-                            status = "The selected engine's model and staged import files were removed."
+                            status = "The saved AI file was removed from this phone."
                         } else {
-                            status = "Could not remove every stored model file."
+                            status = "PhoenixOS could not remove the saved AI file."
                         }
                     },
-                    enabled = storedModel != null && !modelState.ready && !modelState.loading && !importing,
+                    enabled = storedModel != null && !modelState.loading && !modelState.generating && !importing,
                     modifier = Modifier.weight(1f)
-                ) { Text("Remove") }
+                ) { Text(if (modelState.ready) "Switch AI file" else "Remove AI file") }
             }
 
             if (importing) {
@@ -1682,32 +1685,6 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                 ) { Text("Cancel model import") }
             }
 
-            if (storedModel != null) {
-                val info = LocalModelProviderRegistry.inspect(storedModel!!)
-                Button(
-                    onClick = {
-                        if (modelLoadJob?.isActive != true) {
-                            modelLoadJob = scope.launch {
-                                status = "Loading model locally…"
-                                try {
-                                    localModelRuntime.load(storedModel!!)
-                                    status = localModelRuntime.state.value.error
-                                        ?: if (localModelRuntime.state.value.ready) "Model is loaded and ready." else "Model could not be loaded."
-                                } catch (cancelled: CancellationException) {
-                                    status = "Model loading cancelled. You can try again when ready."
-                                    throw cancelled
-                                } catch (error: Exception) {
-                                    status = error.message ?: "Model could not be loaded."
-                                } finally {
-                                    modelLoadJob = null
-                                }
-                            }
-                        }
-                    },
-                    enabled = info.compatible && !modelState.loading && !modelState.ready && !importing && modelLoadJob?.isActive != true,
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text(if (modelState.loading) "Preparing your assistant…" else if (modelState.ready) "Your assistant is ready" else "Prepare PhoenixOS AI") }
-            }
             if (modelState.loading || modelLoadJob?.isActive == true) {
                 if (selectedFormat == app.socialos.intelligence.LocalModelFormat.GGUF) {
                     Text(
@@ -1742,8 +1719,14 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Switch AI file") }
             }
-            Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            modelState.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+            Text(status, style = MaterialTheme.typography.bodySmall, color = if (modelState.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+            modelState.error?.let {
+                Text(
+                    "PhoenixOS could not prepare the AI file. Try the recommended model or choose a smaller compatible file.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
         }
     }
 }
