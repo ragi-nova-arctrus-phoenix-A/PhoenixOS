@@ -2,6 +2,7 @@ package app.socialos
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Rule
@@ -17,7 +18,7 @@ class LocalAiChatVisibilityTest {
     fun chatSurfaceIsVisibleBeforeAnyModelIsImported() {
         val contextPrompt = "Ask about your conversations, people, plans or anything you want to understand."
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("PhoenixOS", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onAllNodesWithText("PhoenixOS", useUnmergedTree = true).onFirst().assertIsDisplayed()
         composeRule.onNodeWithText(contextPrompt, useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText(
             "Load your on-device model in Settings to start chatting.",

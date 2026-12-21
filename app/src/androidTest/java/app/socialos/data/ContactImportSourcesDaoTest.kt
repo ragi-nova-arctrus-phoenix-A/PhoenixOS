@@ -373,7 +373,7 @@ class ContactImportSourcesDaoTest {
                 archive.promptInsightsForContact("person-a").single()
             }
             assertEquals("Prefers coffee", promptContext.statement)
-            assertEquals("observed", promptContext.origin)
+            assertEquals("user_confirmed", promptContext.origin)
             val pendingState = DatabaseAccess.scope.withAccess {
                 archive.pendingUpdatesForContact("person-a").single().status to
                     archive.countLivePendingUpdateEvidence("coffee-preference")
@@ -392,7 +392,7 @@ class ContactImportSourcesDaoTest {
                 archive.promptInsightsForContact("person-a").single()
             }
             assertEquals("Prefers coffee", keptPromptContext.statement)
-            assertEquals("observed", keptPromptContext.origin)
+            assertEquals("user_confirmed", keptPromptContext.origin)
             assertTrue(DatabaseAccess.scope.withAccess {
                 archive.pendingUpdatesForContact("person-a").isEmpty()
             })

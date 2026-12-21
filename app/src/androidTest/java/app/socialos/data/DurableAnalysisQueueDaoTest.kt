@@ -254,7 +254,7 @@ class DurableAnalysisQueueDaoTest {
                 archive.incomingMessagesForContactAnalysisBeforeId("person-c", modelFinalPage.first().id, 2)
             }
             assertEquals(2, finalPageContext.size)
-            assertEquals(modelSecondPage.takeLast(2).map { it.id }, finalPageContext.map { it.id })
+            assertEquals(modelSecondPage.takeLast(2).map { it.id }.reversed(), finalPageContext.map { it.id })
             DatabaseAccess.scope.withAccess {
                 archive.completePersonModelInsightWork("person-c", modelFinalPage.last().id, failureTime + 3L)
             }

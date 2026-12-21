@@ -76,7 +76,7 @@ import net.sqlcipher.database.SupportFactory
         LocalAiChatSession::class,
         LocalAiChatTurn::class
     ],
-    version = 22,
+    version = 23,
     exportSchema = false
 )
 abstract class SocialDatabase : RoomDatabase() {
@@ -560,6 +560,65 @@ object LocalDatabase {
         }
     }
 
+
+    /** Install the same delete triggers on version-22 databases; IF NOT EXISTS is migration-safe. */
+    internal val MIGRATION_22_23 = object : Migration(22, 23) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            createConversationMemoryDeleteTriggers(database)
+        }
+    }
+
+
+    /** Keep derived memory aggregates consistent for new databases and upgrades. */
+    private fun createConversationMemoryDeleteTriggers(database: SupportSQLiteDatabase) {
+        database.execSQL("""
+            CREATE TRIGGER IF NOT EXISTS conversation_memory_before_message_delete
+            BEFORE DELETE ON social_messages
+            WHEN EXISTS (
+                SELECT 1 FROM conversation_memory_evidence
+                WHERE messageId = OLD.id AND term = '__indexed__'
+            )
+            BEGIN
+                UPDATE conversation_memory_index
+                SET indexedMessageCount = MAX(0, indexedMessageCount - 1),
+                    updatedAt = CAST(strftime('%s','now') AS INTEGER) * 1000
+                WHERE conversationKey = OLD.conversationKey;
+            END
+        """.trimIndent())
+        database.execSQL("""
+            CREATE TRIGGER IF NOT EXISTS conversation_memory_after_message_delete
+            AFTER DELETE ON social_messages
+            BEGIN
+                DELETE FROM conversation_memory_terms
+                WHERE conversationKey = OLD.conversationKey
+                  AND NOT EXISTS (
+                    SELECT 1 FROM conversation_memory_evidence e
+                    WHERE e.conversationKey = OLD.conversationKey
+                      AND e.term = conversation_memory_terms.term
+                      AND e.term != '__indexed__'
+                  );
+                UPDATE conversation_memory_terms
+                SET occurrenceCount = (
+                        SELECT COUNT(*) FROM conversation_memory_evidence e
+                        WHERE e.conversationKey = OLD.conversationKey
+                          AND e.term = conversation_memory_terms.term
+                    ),
+                    latestObservedAt = (
+                        SELECT MAX(e.observedAt) FROM conversation_memory_evidence e
+                        WHERE e.conversationKey = OLD.conversationKey
+                          AND e.term = conversation_memory_terms.term
+                    ),
+                    latestEvidenceMessageId = (
+                        SELECT e.messageId FROM conversation_memory_evidence e
+                        WHERE e.conversationKey = OLD.conversationKey
+                          AND e.term = conversation_memory_terms.term
+                        ORDER BY e.observedAt DESC, e.messageId DESC LIMIT 1
+                    )
+                WHERE conversationKey = OLD.conversationKey;
+            END
+        """.trimIndent())
+    }
+
     @Volatile private var instance: SocialDatabase? = null
     @Volatile private var instanceDatabaseName: String? = null
 
@@ -605,7 +664,12 @@ object LocalDatabase {
                 val factory = SupportFactory(passphrase)
                 Room.databaseBuilder(context.applicationContext, SocialDatabase::class.java, databaseName)
                     .openHelperFactory(factory)
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22)
+                    .addCallback(object : RoomDatabase.Callback() {
+                        override fun onCreate(db: SupportSQLiteDatabase) {
+                            createConversationMemoryDeleteTriggers(db)
+                        }
+                    })
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23)
                     .build()
                     .also {
                         instanceDatabaseName = databaseName
