@@ -1686,7 +1686,7 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                 Text(importProgress.ifBlank { "Getting everything ready…" }, style = MaterialTheme.typography.labelSmall)
                 TextButton(
                     onClick = {
-                        status = "Cancelling model import…"
+                        status = "Stopping setup safely…"
                         importJob?.cancel()
                     },
                     modifier = Modifier.fillMaxWidth()
@@ -1711,21 +1711,7 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                         modelLoadJob?.cancel()
                     },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text(if (selectedFormat == app.socialos.intelligence.LocalModelFormat.GGUF) "Request cancel" else "Cancel model load") }
-            }
-            if (modelState.ready) {
-                val activeEngine = if (modelState.modelName?.endsWith(".gguf", ignoreCase = true) == true) "GGUF · llama.cpp" else "LiteRT-LM"
-                Text("Your on-device assistant is ready to use.", style = MaterialTheme.typography.bodyMedium)
-                OutlinedButton(
-                    onClick = {
-                        scope.launch {
-                            localModelRuntime.unload()
-                            status = "Your assistant is paused. Choose another AI file whenever you are ready."
-                        }
-                    },
-                    enabled = !modelState.generating && !modelState.loading,
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("Switch AI file") }
+                ) { Text("Cancel setup") }
             }
             Text(status, style = MaterialTheme.typography.bodySmall, color = if (modelState.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
             modelState.error?.let {
