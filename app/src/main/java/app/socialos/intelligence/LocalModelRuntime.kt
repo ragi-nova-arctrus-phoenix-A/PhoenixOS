@@ -134,6 +134,9 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
      */
     private fun newConversationConfig(): ConversationConfig = ConversationConfig(
         systemInstruction = Contents.of(LocalAssistantInstruction.SYSTEM),
+        // Qwen3's template indexes messages[0] if the preface is eagerly rendered while empty.
+        // Keep LiteRT-LM's safe default explicit for this model and future runtime upgrades.
+        prefillPrefaceOnInit = false,
         samplerConfig = SamplerConfig(topK = 40, topP = 0.9, temperature = 0.65)
     )
 
