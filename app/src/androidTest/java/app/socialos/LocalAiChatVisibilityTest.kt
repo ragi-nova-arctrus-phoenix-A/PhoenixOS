@@ -18,7 +18,7 @@ class LocalAiChatVisibilityTest {
     fun chatSurfaceIsVisibleBeforeAnyModelIsImported() {
         val contextPrompt = "Ask about your conversations, people, plans or anything you want to understand."
         composeRule.waitForIdle()
-        composeRule.onAllNodesWithText("PhoenixOS", useUnmergedTree = true).onFirst().assertIsDisplayed()
+        composeRule.onAllNodesWithText("PhoenixOS", useUnmergedTree = true).get(0).assertIsDisplayed()
         composeRule.onNodeWithText(contextPrompt, useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText(
             "Load your on-device model in Settings to start chatting.",
