@@ -18,7 +18,7 @@ object LocalModelPromptBuilder {
             )
             ?.value
 
-    private const val MAX_MESSAGES = 16
+    private const val MAX_MESSAGES = 10
     private const val MAX_BODY_JSON_CHARS = 300
     private const val MAX_FOCUS_CHARS = 120
     private const val MAX_MEDIA_ITEMS = 4
@@ -189,7 +189,7 @@ object LocalModelPromptBuilder {
         val safeQuestion = userMessage.filterNot { it.isISOControl() }.takeCodePoints(500).trim()
         val safeFocus = focus.filterNot { it.isISOControl() }.takeCodePoints(MAX_FOCUS_CHARS).trim()
         val selected = selectMessagesForPrompt(messages).takeLast(MAX_MESSAGES)
-        val transcript = priorChatTurns.takeLast(6)
+        val transcript = priorChatTurns.takeLast(4)
         return buildString {
             appendLine("TASK: Answer the user's exact question directly as a capable, context-aware assistant for personal conversations. Do not substitute a generic conversation summary when a specific question was asked. Draft a message only when explicitly requested.")
             appendLine(LocalAssistantInstruction.RESPONSE_GUIDANCE)
@@ -245,7 +245,7 @@ object LocalModelPromptBuilder {
         val safeQuestion = userMessage.filterNot { it.isISOControl() }.takeCodePoints(700).trim()
         if (relevantMessages.isEmpty() && mediaContext.isEmpty() && personInsights.isEmpty() && priorChatTurns.isEmpty()) return safeQuestion
         return buildString {
-            appendLine("Continue the existing assistant conversation with the user's next question. Answer the exact question directly; do not fall back to generic advice or repeat earlier text. Be practical, concise and natural.")
+            appendLine("Continue the existing assistant conversation with the user's next question. Answer the exact question directly; do not fall back to generic advice or repeat earlier text. Never invent facts. Be practical, concise and natural.")
             appendLine("USER QUESTION: $safeQuestion")
             if (priorChatTurns.isNotEmpty()) {
                 appendLine("PRIOR ASSISTANT CONVERSATION (context only)")
