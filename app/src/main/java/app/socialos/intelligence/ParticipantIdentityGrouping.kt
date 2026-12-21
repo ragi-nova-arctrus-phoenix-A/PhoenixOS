@@ -101,7 +101,9 @@ internal fun suggestParticipantIdentityGroups(
         }
         .mapNotNull { (normalized, rows) ->
             val distinctRows = rows.distinctBy { it.conversationKey to it.senderLabel }
-            if (distinctRows.map { it.conversationKey }.distinct().size < 2) return@mapNotNull null
+            if (distinctRows.map { it.conversationKey }.distinct().size < 2 &&
+                contactByName[normalized].orEmpty().map { it.contactId }.distinct().size != 1
+            ) return@mapNotNull null
             val allRowsForLabel = usable.filter {
                 normalizeParticipantIdentityLabel(it.senderLabel) == normalized
             }

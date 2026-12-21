@@ -234,15 +234,18 @@ private fun PhoenixOSHome() {
             .apply()
     }
     LaunchedEffect(localModelState.ready, selectedSection) {
-        // The shared model runtime is also used by interactive chat. Background
-        // People extraction therefore runs only away from both chat surfaces.
-        if (!localModelState.ready || selectedSection == "Local AI" || selectedSection == "Chat") {
-            return@LaunchedEffect
-        }
-        while (localModelRuntime.state.value.ready) {
+        // Archive indexing and deterministic People analysis do not need a model.
+        // Semantic extraction uses the shared model only when neither chat surface is active.
+        if (selectedSection == "Local AI" || selectedSection == "Chat") return@LaunchedEffect
+        while (true) {
             try {
-                PersonModelInsightAnalysisQueue.reconcile(context.applicationContext)
-                PersonModelInsightAnalysisQueue.drain(context.applicationContext, localModelRuntime)
+                withContext(Dispatchers.IO) {
+                    ConversationMemoryWorkQueue.reconcileAndDrain(context.applicationContext)
+                    if (localModelRuntime.state.value.ready) {
+                        PersonModelInsightAnalysisQueue.reconcile(context.applicationContext)
+                        PersonModelInsightAnalysisQueue.drain(context.applicationContext, localModelRuntime)
+                    }
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {

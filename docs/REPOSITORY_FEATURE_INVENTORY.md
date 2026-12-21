@@ -35,7 +35,7 @@ Memory ownership and device acceptance requirements are documented in [Memory Li
 | LiteRT-LM and GGUF user-selected model import into separate app-private model slots | Present in the current branch; import and device regression tests pending | `intelligence/LocalModelStore.kt` |
 | LiteRT-LM format validation (`.litertlm`) | Present | `intelligence/LocalModelProviderRegistry.kt`, `LocalModelStore.kt` |
 | GGUF header validation and provider routing | Present; native architecture/quantisation validation occurs during load | `GgufFileHeaderValidator.kt`, `LocalModelProviderRegistry.kt` |
-| GGUF runtime / native llama.cpp integration | Partial prototype wired through JNI and provider router; shared post-load memory reserve and shutdown cancellation are implemented, but native build and device acceptance remain pending | `intelligence/GgufNativeRuntime.kt`, `app/src/main/cpp/`, `third_party/llama.cpp`, `docs/LOCAL_LLM_RUNTIME_ARCHITECTURE_REVIEW.md` |
+| GGUF runtime / native llama.cpp integration | Partial prototype wired through JNI and provider router; pinned ARM64 native build passed CI; shared post-load memory reserve and shutdown cancellation are implemented; Kotlin/unit/instrumentation and device acceptance remain pending | `intelligence/GgufNativeRuntime.kt`, `app/src/main/cpp/`, `third_party/llama.cpp`, `docs/LOCAL_LLM_RUNTIME_ARCHITECTURE_REVIEW.md` |
 | Safetensors | Recognised and rejected with an explanation; no runtime | `LocalModelProviderRegistry.kt`, `LocalModelStore.kt` |
 | Multi-turn Local AI chat UI and persisted local chat sessions | Present in source; chat visibility correction is in the current development branch and awaits build/device verification | `LocalAiHomeScreen.kt`, `data/ArchiveEntities.kt`, `data/ArchiveDao.kt` |
 | Chat context retrieval across selected/all conversations and explicitly linked people | Present | `LocalAiHomeScreen.kt`, `intelligence/LocalMemoryEngine.kt`, `intelligence/LocalContextEngine.kt` |
@@ -67,7 +67,7 @@ Memory ownership and device acceptance requirements are documented in [Memory Li
 | Capability | Status | Main source |
 | --- | --- | --- |
 | People profiles and explicit sender-label-to-person links | Present | `ContactsManagerCard.kt`, `data/ArchiveDao.kt` |
-| Conservative cross-chat grouping suggestions for identical normalised full sender names and exact phone/email matches to one unique saved address-book contact; ambiguous or malformed identifiers are suppressed; one atomic user-confirmed action links the cluster | Present in source; unit tests added, execution/build verification pending; deliberately no fuzzy auto-merge | `intelligence/ParticipantIdentityGrouping.kt`, `ContactsManagerCard.kt`, `data/ArchiveDao.kt` |
+| Automatic provisional People cards for usable imported senders; unique exact phone/email identifiers auto-link to one saved person; name-only or conflicting matches remain separate and ask one plain-language confirmation | Present in integration candidate; unit coverage added; build/device verification pending; no fuzzy auto-merge | `intelligence/ParticipantIdentityOrganizer.kt`, `intelligence/ParticipantIdentityGrouping.kt`, `ContactsManagerCard.kt`, `data/ArchiveDao.kt` |
 | People Intelligence observations with provenance, evidence, confidence and timestamps | Present; deterministic full-history analysis is now scheduled by a persistent encrypted-Room queue after imports and on startup, processes one person per pass in bounded 250-message pages, and preserves user-correction/evidence policies; local-model extraction uses a durable per-person message-ID cursor and sequential batches of at most eight incoming messages; each successful batch persists evidence before advancing, with retry/backoff and fair rotation. Build, migration and device acceptance pending | `intelligence/LocalPersonInsightAnalyzer.kt`, `ContactsManagerCard.kt`, `data/ArchiveDao.kt`, `data/PersonInsightHistorySnapshot.kt` |
 | Distinguish user-confirmed corrections, observed patterns and unverified hypotheses | Present | `data/PersonInsightReviewPolicy.kt`, `intelligence/PersonInsightUpdatePolicy.kt` |
 | Review, accept, correct, dismiss and restore insight history | Present in source; regression tests exist | `ContactsManagerCard.kt`, `data/PersonInsightHistorySnapshot.kt` |
@@ -81,11 +81,11 @@ Memory ownership and device acceptance requirements are documented in [Memory Li
 
 ## 5. Local memory and conversation intelligence
 
-The product requirement for autonomous grouping, analysis, reconciliation and publishing is documented in [Autonomous Intelligence Operating Model](AUTONOMOUS_INTELLIGENCE_OPERATING_MODEL.md). This is a target architecture, not a claim that the complete pipeline is implemented. WhatsApp, Meta (Instagram/Messenger), SMS-backup and screenshot chat imports now trigger resumable lexical/evidence indexing. Contacts-only imports do not create conversation messages. Both deterministic People analysis and a separate durable model-backed People-analysis queue are implemented in source. Both cover full linked histories through resumable bounded pages, with retry/backoff and cursor safeguards; the model queue waits for an already-loaded compatible model and must yield to active chat. Gradle/Room and device verification remain pending. Semantic long-term memory, contradiction-aware event management and richer event understanding remain in progress.
+The product requirement for autonomous grouping, analysis, reconciliation and publishing is documented in [Autonomous Intelligence Operating Model](AUTONOMOUS_INTELLIGENCE_OPERATING_MODEL.md). This is a target architecture, not a claim that the complete pipeline is implemented. WhatsApp, Meta (Instagram/Messenger), SMS-backup and screenshot chat imports now trigger resumable lexical/evidence indexing. Contacts-only imports do not create conversation messages. Both deterministic People analysis and a separate durable model-backed People-analysis queue are implemented in source. Both cover full linked histories through resumable bounded pages, with retry/backoff and cursor safeguards; the model queue processes sequential batches of at most eight messages and yields to active chat. Background drains continue without a model for archive indexing and deterministic People analysis; semantic extraction waits for a compatible loaded model. Gradle/Room and device verification remain pending. Semantic long-term memory, contradiction-aware event management and richer event understanding remain in progress.
 
 | Capability | Status | Main source |
 | --- | --- | --- |
-| Resumable full-history keyword indexing in bounded batches | Present; WhatsApp, Meta, SMS-backup and screenshot chat imports enqueue durable content-free Room work records and drain sequentially; interrupted/failed items remain queued for a later startup/import retry | `intelligence/ConversationMemoryIndexer.kt`, `MainActivity.kt`, `MetaMessageImportCard.kt`, `AndroidSmsBackupImportCard.kt` |
+| Resumable full-history keyword indexing in bounded batches | Present; WhatsApp, Meta, SMS-backup and screenshot chat imports enqueue durable content-free Room work records; bounded idle drains continue on the Local AI home and non-chat screens until queues are caught up; interrupted/failed items remain queued for retry | `intelligence/ConversationMemoryIndexer.kt`, `MainActivity.kt`, `MetaMessageImportCard.kt`, `AndroidSmsBackupImportCard.kt` |
 | Evidence pointers back to encrypted source messages | Present | `data/ArchiveEntities.kt`, `data/ArchiveDao.kt` |
 | Candidate signals for plans, commitments, decisions, dates, preferences and milestones | Present as retrieval hints only | `ConversationMemoryIndexer.kt`, `CommunicationTextSignals.kt` |
 | Query-time relevant message retrieval across selected/all chats | Present; bounded retrieval | `intelligence/LocalMemoryEngine.kt`, `LocalContextEngine.kt` |
@@ -169,8 +169,10 @@ Before implementing a feature:
 
 ### Evidence-ranked identity suggestions
 
-- Identity suggestions now expose a plain-language evidence-strength label and are ordered by exact saved identifiers, distinct-conversation repetition, and capped message-volume tie-breaks.
-- Ranking is not an identity probability and never triggers automatic linking; the user-confirmed atomic flow remains mandatory.
+- Unique exact phone/email matches are linked automatically only when one saved owner is unambiguous and there is no conflicting confirmed link.
+- A provisional People card is created for each usable sender label that is not part of an ambiguous cross-chat group.
+- Name-only and conflicting matches are never auto-merged; the app asks one plain-language confirmation and applies the chosen group atomically.
+- Ranking is not an identity probability and never turns a name-only match into an automatic merge.
 
 
 ### Identity-link conflict guard

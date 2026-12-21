@@ -53,6 +53,7 @@ import app.socialos.intelligence.CommunicationStyleProfile
 import app.socialos.intelligence.LocalModelProviderRegistry
 import app.socialos.intelligence.LocalModelStore
 import app.socialos.intelligence.PersonModelInsightAnalysisQueue
+import app.socialos.intelligence.ConversationMemoryWorkQueue
 import app.socialos.intelligence.LatestOperationGuard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.DropdownMenu
@@ -161,14 +162,12 @@ internal fun LocalAiHomeScreen(
         }
     }
 
-    // Semantic People analysis uses the same local engine as chat. It therefore
-    // works in short background batches only while the chat is idle, and always
-    // yields as soon as the user starts a response.
+    // Archive indexing and deterministic People analysis continue without a model.
+    // Semantic extraction uses the same local engine only while chat is idle.
     LaunchedEffect(localModelState.ready, chatSending, preparing, workspaceLoading) {
-        if (!localModelState.ready || chatSending || preparing || workspaceLoading) return@LaunchedEffect
+        if (chatSending || preparing || workspaceLoading) return@LaunchedEffect
         delay(30_000L)
         while (
-            localModelRuntime.state.value.ready &&
             !chatSending &&
             !preparing &&
             !workspaceLoading &&
@@ -176,8 +175,11 @@ internal fun LocalAiHomeScreen(
         ) {
             try {
                 withContext(Dispatchers.IO) {
-                    PersonModelInsightAnalysisQueue.reconcile(context.applicationContext)
-                    PersonModelInsightAnalysisQueue.drain(context.applicationContext, localModelRuntime)
+                    ConversationMemoryWorkQueue.reconcileAndDrain(context.applicationContext)
+                    if (localModelRuntime.state.value.ready) {
+                        PersonModelInsightAnalysisQueue.reconcile(context.applicationContext)
+                        PersonModelInsightAnalysisQueue.drain(context.applicationContext, localModelRuntime)
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled

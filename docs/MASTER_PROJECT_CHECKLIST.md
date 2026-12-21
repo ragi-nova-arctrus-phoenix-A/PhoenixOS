@@ -11,7 +11,7 @@
 ### Main structure
 - [x] Collapsible navigation drawer foundation
 - [x] Local AI landing screen and initial workspace
-- [~] User-first AI experience: PhoenixOS automatically imports, identifies, organises, analyses and maintains conversations; users are never expected to understand model formats, queues, tokens or manual tagging. Only genuinely ambiguous identity/relationship decisions require confirmation.
+- [~] User-first AI experience: PhoenixOS automatically imports, creates provisional People cards, performs safe exact phone/email matching, indexes and analyses histories in the background, and maintains evidence. Users are never expected to understand model formats, queues, tokens or manual tagging; only genuinely ambiguous identity/relationship decisions require confirmation.
 - [~] Model setup is non-technical: detect compatible file format automatically, prefer/load an already imported model when memory gates allow, and explain the one-time model-file selection in plain language. No auto-download or cloud inference.
 - [~] Guided Local AI setup checklist for imported history, linked people and loaded local model (PR #132 adds state-driven next steps; CI/device test-only verification passed; device verification pending)
 - [x] Tile-based navigation between major sections
@@ -63,7 +63,9 @@
 - [~] Suggest contact-to-chat matches from imported phone numbers with explicit user confirmation (PR #109; CI/device test-only verification passed; device verification pending)
 - [x] Rename people
 - [x] Unlink sender labels
-- [x] Prevent automatic identity merging
+- [x] Prevent fuzzy/name-only automatic identity merging
+- [x] Automatically create provisional People cards for usable imported senders
+- [x] Automatically attach only unique exact phone/email matches to one saved person
 - [x] Self-identity filtering foundation
 - [ ] Verify self-exclusion across every relevant screen and analysis
 - [~] Identity correction tools include rename, explicit sender linking/unlinking, profile deletion and avatar changes; broader cross-export correction audit pending
