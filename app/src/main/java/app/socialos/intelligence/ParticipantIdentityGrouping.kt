@@ -6,8 +6,8 @@ import java.text.Normalizer
 import java.util.Locale
 
 /**
- * A conservative cross-chat alias cluster. This is a suggestion, never an identity merge:
- * the user must confirm the whole cluster before any canonical links are written.
+ * A conservative cross-chat alias cluster. Name-only matches require user confirmation;
+ * only unique exact phone/email matches are eligible for automatic linking.
  */
 internal data class ParticipantIdentityGroupSuggestion(
     val normalizedLabel: String,
@@ -95,6 +95,10 @@ internal fun suggestParticipantIdentityGroups(
                 label.split(' ').count { it.isNotBlank() } >= 2
         }
         .filter { (_, rows) -> normalizeEmailIdentity(rows.first().senderLabel) == null }
+        .filter { (normalized, rows) ->
+            rows.map { it.conversationKey }.distinct().size >= 2 ||
+                contactByName[normalized].orEmpty().map { it.contactId }.distinct().size == 1
+        }
         .mapNotNull { (normalized, rows) ->
             val distinctRows = rows.distinctBy { it.conversationKey to it.senderLabel }
             if (distinctRows.map { it.conversationKey }.distinct().size < 2) return@mapNotNull null

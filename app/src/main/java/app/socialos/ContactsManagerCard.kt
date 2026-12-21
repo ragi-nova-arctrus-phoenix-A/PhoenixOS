@@ -895,15 +895,6 @@ internal fun ContactsManagerCard(
                                         suggestion.matchReason.contains("already linked") -> "One of these chats is already connected to this person."
                                         else -> "The same full name appears in more than one chat."
                                     },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    when {
-                                        suggestion.matchReason.startsWith("Exact normalised full-name") -> "The name matches a person in your saved people list."
-                                        suggestion.matchReason.contains("already linked") -> "One chat is already connected to this person."
-                                        else -> "The same full name appears in multiple chats."
-                                    },
                                     style = MaterialTheme.typography.bodySmall
                                 )
                                 TextButton(

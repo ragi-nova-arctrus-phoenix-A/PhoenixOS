@@ -373,4 +373,16 @@ class ParticipantIdentityGroupingTest {
         }
     }
 
+    @Test
+    fun oneExactSavedNameMatchIsPresentedForReviewRatherThanAutoLinked() {
+        val saved = ContactIdentity("saved-person", "Aarav Mehta", 1L, 1L)
+        val suggestions = suggestParticipantIdentityGroups(
+            listOf(candidate("wa", "Aarav Mehta")),
+            listOf(saved)
+        )
+        assertEquals(1, suggestions.size)
+        assertEquals("saved-person", suggestions.single().matchingContactId)
+        assertTrue(!canAutomaticallyLinkParticipantGroup(suggestions.single()))
+    }
+
 }
