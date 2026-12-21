@@ -225,7 +225,6 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
     }
 
     @OptIn(InternalCoroutinesApi::class)
-    @OptIn(InternalCoroutinesApi::class)
     override suspend fun generate(prompt: String) {
         check(generationGuard.tryStart()) { "A local response is already being generated." }
         try {
