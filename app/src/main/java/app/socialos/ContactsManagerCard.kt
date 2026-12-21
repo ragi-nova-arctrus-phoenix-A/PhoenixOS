@@ -45,8 +45,10 @@ import app.socialos.intelligence.CommunicationPatternSummary
 import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 internal const val PROFILE_MESSAGE_PAGE_SIZE = 20
