@@ -25,8 +25,8 @@ application = root.find("application")
 if application is None:
     raise SystemExit(f"Manifest has no application element: {path}")
 
-if application.attrib.get(ANDROID + "usesCleartextTraffic", "false").lower() == "true":
-    raise SystemExit(f"Cleartext traffic is enabled in {path}")
+if application.attrib.get(ANDROID + "usesCleartextTraffic", "true").lower() == "true":
+    raise SystemExit(f"Cleartext traffic is not explicitly disabled in {path}")
 
 if application.attrib.get(ANDROID + "allowBackup", "true").lower() != "false":
     raise SystemExit(f"Android backup is not explicitly disabled in {path}")
