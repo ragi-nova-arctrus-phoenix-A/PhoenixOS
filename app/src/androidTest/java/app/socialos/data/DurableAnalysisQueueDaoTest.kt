@@ -145,6 +145,56 @@ class DurableAnalysisQueueDaoTest {
                     archive.pendingPersonInsightAnalysisWork(1, failureTime + 120_000L).single().contactId
                 }
             )
+
+            // Model-backed People analysis must traverse every incoming message in
+            // stable, bounded pages instead of selecting a fixed-size sample.
+            DatabaseAccess.scope.withAccess {
+                archive.createContact(ContactIdentity("person-c", "Meera", 1L, 1L))
+                archive.upsertConversation("person-chat-c", "WhatsApp", "Meera chat", 1L, 1L)
+                repeat(20) { index ->
+                    messages.insert(
+                        SocialMessage(
+                            platform = "WhatsApp",
+                            sender = "Meera",
+                            body = "Message ${index + 1}",
+                            receivedAt = 1_700_000_100_000L + index,
+                            conversationKey = "person-chat-c"
+                        )
+                    )
+                }
+                archive.confirmParticipantContactLink(
+                    ParticipantContactLink("person-chat-c", "Meera", "person-c", 1L)
+                )
+                archive.insertPersonModelInsightWork(PersonModelInsightWork("person-c", failureTime))
+            }
+
+            val modelFirstPage = DatabaseAccess.scope.withAccess {
+                archive.incomingMessagesForContactAnalysisAfterId("person-c", 0L, 8)
+            }
+            assertEquals(8, modelFirstPage.size)
+            assertEquals(true, modelFirstPage.zipWithNext().all { (left, right) -> left.id < right.id })
+            DatabaseAccess.scope.withAccess {
+                archive.completePersonModelInsightWork("person-c", modelFirstPage.last().id, failureTime + 1L)
+            }
+            val modelSecondPage = DatabaseAccess.scope.withAccess {
+                archive.incomingMessagesForContactAnalysisAfterId("person-c", modelFirstPage.last().id, 8)
+            }
+            assertEquals(8, modelSecondPage.size)
+            DatabaseAccess.scope.withAccess {
+                archive.completePersonModelInsightWork("person-c", modelSecondPage.last().id, failureTime + 2L)
+            }
+            val modelFinalPage = DatabaseAccess.scope.withAccess {
+                archive.incomingMessagesForContactAnalysisAfterId("person-c", modelSecondPage.last().id, 8)
+            }
+            assertEquals(4, modelFinalPage.size)
+            assertEquals(20, DatabaseAccess.scope.withAccess {
+                archive.countIncomingMessagesForContactAnalysis("person-c")
+            })
+            val finalPageContext = DatabaseAccess.scope.withAccess {
+                archive.incomingMessagesForContactAnalysisBeforeId("person-c", modelFinalPage.first().id, 2)
+            }
+            assertEquals(2, finalPageContext.size)
+            assertEquals(modelSecondPage.takeLast(2).map { it.id }, finalPageContext.map { it.id })
         } finally {
             if (openedDatabase != null) {
                 DatabaseAccess.scope.withMaintenance { LocalDatabase.closeForMaintenance() }

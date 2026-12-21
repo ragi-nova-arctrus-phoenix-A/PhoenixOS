@@ -21,11 +21,6 @@ import kotlinx.coroutines.sync.withLock
 internal fun hasUnanalysedIncomingMessages(lastAnalyzedMessageId: Long, newestIncomingMessageId: Long): Boolean =
     newestIncomingMessageId > lastAnalyzedMessageId
 
-/**
- * Model-backed People analysis is separately persisted from deterministic analysis.
- * It runs only while an already-loaded local model is available; it never downloads
- * or loads a model itself and stores no prompt/message text in its work table.
- */
 internal fun nextPersonModelInsightCursor(
     currentCursor: Long,
     processedMessageIds: Collection<Long>,
