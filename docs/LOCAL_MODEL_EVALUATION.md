@@ -13,6 +13,21 @@ Select a model that produces noticeably better conversational and relationship-a
 
 The published bundle size is not a RAM measurement. The LiteRT Community model card reports roughly 1,009 MB CPU RSS for a 2,048-token dynamic-int4 QAT configuration on a Samsung S24 Ultra; this is a reference point only, not a forecast for the Lava or Poco. Runtime allocations, KV cache/context length, native backend, Android process pressure and model implementation affect peak memory. Do not infer safe operation from parameter count or file size. Gemma 3 weights are gated behind acceptance of Google's Gemma terms; confirm the license and distribution conditions before packaging or redistributing any model.
 
+## Exact current LiteRT-LM baseline
+
+The release candidate is pinned to the official LiteRT Community conversion, not an unversioned model filename:
+
+- Repository: https://huggingface.co/litert-community/Qwen3-0.6B
+- File: Qwen3-0.6B.litertlm
+- Revision: e6687177e00897731e7716267eebd4eba0dde7c2
+- SHA-256: c5f39b4191926786c3e6668b62af4d6eb15248dfc7a5348252a9b406f33f2108
+- Size: 613,722,264 bytes (approximately 586 MiB)
+- Quantization/context: dynamic INT8 weights, float KV cache, 4,096-token published context
+- License: Apache-2.0
+- Runtime: LiteRT-LM 0.19.1 in PhoenixOS; the model card lists 0.18.0 as the minimum compatible runtime.
+
+The model card documents a chat-template failure if prefillPrefaceOnInit is enabled while the initial message list is empty. PhoenixOS explicitly sets prefillPrefaceOnInit=false. The checksum and revision pin prove artifact identity only; they do not prove acceptable generation quality, cold-load time or memory use on either target phone. Those still require the exact file and APK to be tested on the Lava Blaze 5G and POCO C75.
+
 ## Required device matrix
 
 Run the same local-only test set on:
@@ -69,7 +84,8 @@ If the larger model improves answer quality but fails the Poco C75 memory gate, 
 
 - Google AI Edge LiteRT-LM Android guide: https://developers.google.com/edge/litert-lm/android
 - LiteRT Community Gemma 3 1B IT model card and benchmark table: https://huggingface.co/litert-community/Gemma3-1B-IT
-- Qwen3-0.6B model card: https://huggingface.co/Qwen/Qwen3-0.6B
+- Qwen3-0.6B base model card: https://huggingface.co/Qwen/Qwen3-0.6B
+- Qwen3-0.6B LiteRT-LM conversion and pinned artifact: https://huggingface.co/litert-community/Qwen3-0.6B
 - LiteRT-LM supported model overview: https://chromium.googlesource.com/external/github.com/google-ai-edge/LiteRT-LM/
 
 These references establish published format/model availability and bundle sizes, not performance on PhoenixOS's target phones. Device measurements are mandatory.
