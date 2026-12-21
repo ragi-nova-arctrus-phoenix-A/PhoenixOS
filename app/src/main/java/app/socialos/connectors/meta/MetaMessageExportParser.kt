@@ -22,7 +22,7 @@ data class MetaExportParseResult(
  * the user is never asked to guess which platform produced a file.
  */
 fun inferMetaExportPlatform(entryPath: String, isZip: Boolean): String {
-    val path = entryPath.replace('\\\\', '/').lowercase(java.util.Locale.ROOT)
+    val path = entryPath.replace('\\', '/').lowercase(java.util.Locale.ROOT)
     return when {
         "instagram" in path -> "Instagram"
         "facebook" in path || "messenger" in path -> "Facebook Messenger"
