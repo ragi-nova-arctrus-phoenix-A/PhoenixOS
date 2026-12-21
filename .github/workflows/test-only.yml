@@ -26,6 +26,7 @@ on:
       - "app/src/test/java/app/socialos/media/WhisperTinyModelPackTest.kt"
       - "app/src/androidTest/java/app/socialos/LocalAiChatVisibilityTest.kt"
       - "scripts/verify-model-delivery.sh"
+      - "scripts/build-whisper-model-pack.sh"
       - "docs/APK_MODEL_DELIVERY.md"
       - ".github/workflows/test-only.yml"
       - "app/src/main/java/app/socialos/intelligence/LocalModelPromptBuilder.kt"
@@ -221,4 +222,5 @@ jobs:
         run: |
           bash -n scripts/verify-apk.sh
           bash -n scripts/verify-model-delivery.sh
+          bash -n scripts/build-whisper-model-pack.sh
           bash scripts/verify-gguf-runtime-source.sh

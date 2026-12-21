@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if [[ $# -ne 3 ]]; then
-  echo "Usage: $0 <standalone-arm64.apk> <main-model.litertlm|main-model.gguf> <whisper-tiny-multilingual-int8.zip>" >&2
+  echo "Usage: $0 <standalone-arm64.apk> <Qwen3-0.6B.litertlm> <whisper-tiny-multilingual-int8.zip>" >&2
   exit 2
 fi
 
@@ -14,57 +14,91 @@ for file in "$APK" "$MAIN_MODEL" "$WHISPER_ZIP"; do
   [[ -s "$file" ]] || { echo "Missing or empty delivery file: $file" >&2; exit 1; }
 done
 
-[[ "$MAIN_MODEL" == *.litertlm || "$MAIN_MODEL" == *.gguf ]] || {
-  echo "Main model must be a .litertlm or .gguf file." >&2
+[[ "$(basename "$MAIN_MODEL")" == "Qwen3-0.6B.litertlm" ]] || {
+  echo "The selected release companion must be the pinned Qwen3-0.6B LiteRT-LM artifact." >&2
   exit 1
 }
-
 main_bytes="$(stat -c '%s' "$MAIN_MODEL")"
-(( main_bytes >= 1048576 && main_bytes <= 2147483648 )) || {
-  echo "Main model must be between 1 MiB and 2 GiB." >&2
+[[ "$main_bytes" == "613722264" ]] || {
+  echo "Qwen3-0.6B.litertlm size mismatch: expected 613722264 bytes, got $main_bytes." >&2
+  exit 1
+}
+main_sha="$(sha256sum "$MAIN_MODEL" | awk '{print $1}')"
+[[ "$main_sha" == "c5f39b4191926786c3e6668b62af4d6eb15248dfc7a5348252a9b406f33f2108" ]] || {
+  echo "Qwen3-0.6B.litertlm SHA-256 mismatch." >&2
   exit 1
 }
 
 command -v python3 >/dev/null
 python3 - "$WHISPER_ZIP" <<'PY'
+import hashlib
 import sys
 import zipfile
 
 archive_path = sys.argv[1]
-required = {
-    "tiny-encoder.int8.onnx": (1 * 1024 * 1024, 20 * 1024 * 1024),
-    "tiny-decoder.int8.onnx": (50 * 1024 * 1024, 95 * 1024 * 1024),
-    "tiny-tokens.txt": (100 * 1024, 2 * 1024 * 1024),
+expected = {
+    "tiny-encoder.int8.onnx": (12_937_772, "d24fb083ae3b1041fc24e97971d60e280c9342201fbb67b0ab428a8b4a51a434"),
+    "tiny-decoder.int8.onnx": (89_855_401, "d2fece8dd42771f1df975c6c0445770d0c292bf7547c2cae04a6c0cc57540925"),
+    "tiny-tokens.txt": (816_730, "b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126"),
+    "LICENSE": (1_063, "b5d65a59060e68c4ff940e1eddfa6f94b2d68fdf58ed7f4dd57721c997e35e9d"),
 }
+manifest_name = "SHA256SUMS"
+expected_entries = set(expected) | {manifest_name}
 max_total = 125 * 1024 * 1024
+
+def digest_stream(stream):
+    digest = hashlib.sha256()
+    size = 0
+    while True:
+        chunk = stream.read(1024 * 1024)
+        if not chunk:
+            break
+        size += len(chunk)
+        digest.update(chunk)
+    return size, digest.hexdigest()
 
 try:
     with zipfile.ZipFile(archive_path) as archive:
         entries = [item for item in archive.infolist() if not item.is_dir()]
-        if len(entries) > 32:
-            raise ValueError("Whisper archive contains more than 32 files.")
-        total = sum(item.file_size for item in entries)
-        if total > max_total:
-            raise ValueError("Whisper archive expands beyond 125 MiB.")
-
+        if len(entries) != len(expected_entries):
+            raise ValueError("Whisper ZIP must contain exactly three model files, LICENSE and SHA256SUMS.")
+        if sum(item.file_size for item in entries) > max_total:
+            raise ValueError("Whisper ZIP expands beyond 125 MiB.")
         found = {}
         for item in entries:
             name = item.filename.replace("\\", "/")
-            if name.startswith("/") or ".." in name.split("/") or ":" in name:
-                raise ValueError("Whisper archive contains an unsafe path.")
-            basename = name.rsplit("/", 1)[-1]
-            if basename in required:
-                if basename in found:
-                    raise ValueError(f"Duplicate Whisper model file: {basename}")
-                found[basename] = item.file_size
+            if name != name.rsplit("/", 1)[-1] or name.startswith("/") or ".." in name.split("/") or ":" in name:
+                raise ValueError("Whisper ZIP must contain safe root-level filenames only.")
+            if name not in expected_entries or name in found:
+                raise ValueError(f"Unexpected or duplicate Whisper ZIP entry: {name}")
+            found[name] = item
+        if set(found) != expected_entries:
+            raise ValueError("Whisper ZIP is missing one or more required entries.")
 
-        if set(found) != set(required):
-            missing = sorted(set(required) - set(found))
-            raise ValueError("Whisper archive is missing: " + ", ".join(missing))
-        for name, (minimum, maximum) in required.items():
-            if not minimum <= found[name] <= maximum:
-                raise ValueError(f"Whisper model file has an invalid size: {name}")
-except (OSError, zipfile.BadZipFile, ValueError) as error:
+        for name, (expected_size, expected_hash) in expected.items():
+            item = found[name]
+            if item.file_size != expected_size:
+                raise ValueError(f"Whisper file size mismatch for {name}: expected {expected_size}, got {item.file_size}.")
+            with archive.open(item) as stream:
+                actual_size, actual_hash = digest_stream(stream)
+            if actual_size != expected_size or actual_hash != expected_hash:
+                raise ValueError(f"Whisper file integrity check failed for {name}.")
+
+        manifest = archive.read(manifest_name).decode("ascii")
+        parsed = {}
+        for line in manifest.splitlines():
+            if not line.strip():
+                continue
+            pieces = line.split()
+            if len(pieces) != 2 or len(pieces[0]) != 64:
+                raise ValueError("Whisper SHA256SUMS manifest is malformed.")
+            digest, name = pieces
+            if name in parsed:
+                raise ValueError(f"Duplicate checksum entry: {name}")
+            parsed[name] = digest.lower()
+        if parsed != {name: digest for name, (_, digest) in expected.items()}:
+            raise ValueError("Whisper SHA256SUMS manifest does not match the pinned model files and license.")
+except (OSError, UnicodeError, zipfile.BadZipFile, ValueError) as error:
     print(f"Whisper model validation failed: {error}", file=sys.stderr)
     sys.exit(1)
 PY

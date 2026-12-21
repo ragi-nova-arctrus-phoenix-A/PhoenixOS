@@ -34,13 +34,13 @@ object WhisperTinyModelPack {
         ENCODER_FILE to "d24fb083ae3b1041fc24e97971d60e280c9342201fbb67b0ab428a8b4a51a434",
         DECODER_FILE to "d2fece8dd42771f1df975c6c0445770d0c292bf7547c2cae04a6c0cc57540925",
         TOKENS_FILE to "b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126",
-        LICENSE_FILE to "4cee032c257507f36fc09453706ccbb936d29a2ee5d7932141e443517c1de330"
+        LICENSE_FILE to "b5d65a59060e68c4ff940e1eddfa6f94b2d68fdf58ed7f4dd57721c997e35e9d"
     )
     private val pinnedBytes = mapOf(
         ENCODER_FILE to 12_937_772L,
         DECODER_FILE to 89_855_401L,
         TOKENS_FILE to 816_730L,
-        LICENSE_FILE to 1_062L
+        LICENSE_FILE to 1_063L
     )
 
     fun validate(directory: File): Boolean = validate(directory, pinnedSha256, pinnedBytes)

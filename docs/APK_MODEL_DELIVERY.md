@@ -1,58 +1,64 @@
 # APK and offline-model delivery contract
 
-Every user-facing PhoenixOS APK handoff must contain **three separate files**:
+Every user-facing PhoenixOS APK handoff contains three separate files:
 
 1. **Standalone ARM64 APK** — the installable app.
-2. **Main conversation AI model** — the exact, tested model file selected for the build. The current evaluation baseline is Qwen3-0.6B in LiteRT-LM `.litertlm` format. The app also supports user-imported `.gguf` files; a GGUF file must not be substituted for the LiteRT-LM baseline without a device-tested compatibility record.
-3. **Whisper speech model archive** — a ZIP containing the multilingual Whisper Tiny int8 sherpa-onnx model files accepted by `WhisperTinyModelPack`: `tiny-encoder.int8.onnx`, `tiny-decoder.int8.onnx`, and `tiny-tokens.txt`.
+2. **Main conversation AI model** — the exact tested Qwen3-0.6B LiteRT-LM artifact, Qwen3-0.6B.litertlm.
+3. **Whisper speech model archive** — the multilingual Whisper Tiny int8 ZIP accepted by WhisperTinyModelPack. It contains the three model files plus the required OpenAI MIT licence and SHA-256 manifest.
 
-The APK is not a complete AI handoff without both companion model files. List the exact filename, byte size, SHA-256 digest, model/runtime version and provenance for each companion file in the delivery message. Include the import instructions for the main model and Whisper archive.
+The APK is not a complete AI handoff without both companion model files. List exact filename, byte size, SHA-256 digest, model/runtime version and provenance for each companion file. Model weights are separate from the APK and are never downloaded automatically by PhoenixOS.
 
-## Candidate model artifacts and compatibility
+## Main AI — pinned Qwen3-0.6B LiteRT-LM
 
-### Main AI — Qwen3-0.6B
+- Repository: https://huggingface.co/litert-community/Qwen3-0.6B
+- File: Qwen3-0.6B.litertlm
+- Exact repository revision: e6687177e00897731e7716267eebd4eba0dde7c2
+- SHA-256: c5f39b4191926786c3e6668b62af4d6eb15248dfc7a5348252a9b406f33f2108
+- Exact size: **613,722,264 bytes** (about 586 MiB / 614 MB).
+- Quantization: dynamic INT8 weights, float KV cache; published context length 4,096 tokens.
+- Model repository licence: Apache-2.0.
+- Minimum published LiteRT-LM runtime: 0.18.0; PhoenixOS pins 0.19.1.
 
-- Baseline candidate: `Qwen3-0.6B.litertlm`, dynamic INT8, published at about 586 MB, Apache-2.0.
-- Official model repository: https://huggingface.co/litert-community/Qwen3-0.6B
-- The repository also publishes `Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm` at about 328 MiB. It uses dynamic INT4 weights and GPU composite operations; the model card reports higher CPU peak memory for the newer export than the earlier artifact on its benchmark device. Do not select it as the default merely because the file is smaller.
-- PhoenixOS currently uses LiteRT-LM 0.19.1. Check the exact model revision and runtime requirements before packaging. The Qwen model card's published memory figures are not measurements on the Lava Blaze 5G or POCO C75.
-- Keep the INT8 baseline until both target phones pass repeated cold-load, generation, unload and UI-responsiveness tests. If it fails the POCO memory gate, evaluate the smaller candidate on-device rather than assuming it is safer.
+The official model card documents that this INT8 artifact is the earlier CPU-friendlier option. The newer 328 MiB dynamic-INT4 export uses GPU composite operations and reports higher CPU peak memory on its benchmark device; do not select it simply because it is smaller. Those benchmark figures are not measurements on the Lava Blaze 5G or POCO C75.
 
-### Whisper — multilingual Tiny int8
+The model card documents a chat-template edge case if prefillPrefaceOnInit=true is used with an empty message list. LiteRT-LM's default is false; PhoenixOS must keep that default and always provide its system instruction. Re-check this when changing the runtime or conversation configuration.
 
-Official sherpa-onnx model documentation and release:
-- Model documentation: https://k2-fsa.github.io/sherpa/onnx/spoken-language-identification/pretrained_models.html
-- Release archive: https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models
-- Expected source archive: `sherpa-onnx-whisper-tiny.tar.bz2`.
+## Whisper — multilingual Tiny int8
 
-The published multilingual archive contains the int8 encoder (about 12 MB), int8 decoder (about 86 MB), and tokens file (about 798 KB), alongside other optional files. Build the app-importable ZIP from only the three required files:
+Sources:
+- Model files: https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny/tree/65176e2deb88badc814a94058666cadccc29b61c
+- sherpa-onnx release archive: https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models
+- Runtime AAR: sherpa-onnx 2.0.4, pinned by scripts/fetch-sherpa-onnx-runtime.sh and its SHA-256.
 
-```bash
-tar -xjf sherpa-onnx-whisper-tiny.tar.bz2
-cd sherpa-onnx-whisper-tiny
-zip -j ../whisper-tiny-multilingual-int8.zip \
-  tiny-encoder.int8.onnx \
-  tiny-decoder.int8.onnx \
-  tiny-tokens.txt
-```
+The app accepts exactly these five ZIP entries at the root:
 
-The resulting ZIP must use the exact filenames above. Confirm the archive structure and hashes before handoff; the app's installer validates file names, sizes and archive paths.
+- tiny-encoder.int8.onnx — 12,937,772 bytes
+- tiny-decoder.int8.onnx — 89,855,401 bytes
+- tiny-tokens.txt — 816,730 bytes
+- LICENSE — exact OpenAI Whisper MIT licence, 1,063 bytes
+- SHA256SUMS — four pinned SHA-256 entries for the files above (excluding the manifest itself)
+
+After extracting the official sherpa-onnx Whisper Tiny archive, build the app-importable ZIP using the repository helper. This does not download anything:
+
+    bash scripts/build-whisper-model-pack.sh /path/to/extracted/sherpa-onnx-whisper-tiny whisper-tiny-multilingual-int8.zip
+
+The helper copies the pinned OpenAI MIT licence, verifies each source file's exact size and SHA-256, writes the manifest and creates a root-level ZIP. The app installer independently checks the same four hashes, sizes, licence and manifest before activation.
 
 ## Offline and licensing rules
 
 - Do not embed large model weights into the APK.
 - Do not commit model weights to this public repository.
 - Do not add automatic model downloads, remote inference, or a network dependency.
-- Supply model files as separate handoff attachments/artifacts; import remains an explicit user action through the existing local model import flows.
-- Verify source, license and redistribution permission for each exact model artifact before sharing it. If redistribution is not permitted, do not attach an unauthorized copy; report the exact model source and provide a lawful user-obtained file path/instructions instead.
-- Never claim a model is compatible merely because its filename or extension looks correct. Run the local runtime load/generation smoke test before describing it as verified.
+- Supply the model files as separate handoff attachments; import remains an explicit user action.
+- The Qwen model is Apache-2.0; the sherpa-onnx runtime AAR is Apache-2.0; the Whisper Tiny weights are derived from OpenAI Whisper and the import ZIP carries the exact upstream MIT licence.
+- The app includes the Apache-2.0 and OpenAI Whisper MIT texts in app/src/main/assets/licenses/; retain them in binary/source distributions.
+- Never claim a model is compatible merely because its filename or extension looks correct. The exact model must pass local runtime load/generation tests on the release build.
 
 ## Device acceptance
 
-The next APK and its model companions are intended for both supported phones:
-
+The model companions are intended for:
 - Lava Blaze 5G — Android 14, 6 GB RAM.
-- POCO C75 — 4 GB RAM / 64 GB storage.
+- POCO C75 — Android 14, 4 GB RAM / 64 GB storage.
 
 The POCO C75 is the strict memory gate. Record cold-load, generation and unload process memory for the main model. Whisper has a separate memory preflight and must not be described as safe alongside a resident main model unless co-residency has been measured. Keep both models user-imported and selectable; do not load both heavyweight runtimes simultaneously by default.
 
@@ -60,13 +66,8 @@ The POCO C75 is the strict memory gate. Record cold-load, generation and unload 
 
 Before delivery, run:
 
-```bash
-bash scripts/verify-model-delivery.sh \
-  app-debug.apk \
-  Qwen3-0.6B.litertlm \
-  whisper-tiny-multilingual-int8.zip
-```
+    bash scripts/verify-model-delivery.sh app-debug.apk Qwen3-0.6B.litertlm whisper-tiny-multilingual-int8.zip
 
-The verifier checks the APK using the existing APK verifier, checks the main model's supported extension and import-size bounds, validates the required Whisper archive members and their expected size ranges, and prints SHA-256 digests for all three files. This is an artifact-integrity check, not proof of model quality or runtime compatibility.
+The verifier checks the exact Qwen file size/hash, verifies the five ZIP entries and every pinned Whisper checksum, then runs the existing APK verifier and prints SHA-256 digests. This is an artifact-integrity check, not proof of model quality or device compatibility.
 
-The exact model files must be tested against the same APK/runtime build that is being handed off. A checksum match only proves file identity, not that the model loads or performs acceptably.
+The exact model files must be tested against the same APK/runtime build being handed off. A checksum match proves file identity, not that the model loads or performs acceptably.

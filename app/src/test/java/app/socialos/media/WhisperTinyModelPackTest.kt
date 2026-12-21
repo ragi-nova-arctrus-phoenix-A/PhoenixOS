@@ -1,5 +1,6 @@
 package app.socialos.media
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -15,6 +16,18 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 class WhisperTinyModelPackTest {
+    @Test
+    fun upstreamOpenAiWhisperLicenseMatchesPinnedBytesAndDigest() {
+        val file = Files.createTempFile("phoenix-whisper-license", ".txt").toFile()
+        try {
+            file.writeText(MIT_LICENSE)
+            assertEquals(1_063L, file.length())
+            assertEquals("b5d65a59060e68c4ff940e1eddfa6f94b2d68fdf58ed7f4dd57721c997e35e9d", sha256(file))
+        } finally {
+            file.delete()
+        }
+    }
+
     @Test
     fun validatesOnlyCompletePlausibleModelPackWithPinnedChecksums() {
         val root = Files.createTempDirectory("phoenix-whisper-pack").toFile()
@@ -117,7 +130,7 @@ class WhisperTinyModelPackTest {
             WhisperTinyModelPack.ENCODER_FILE to 1L * 1024L * 1024L,
             WhisperTinyModelPack.DECODER_FILE to 50L * 1024L * 1024L,
             WhisperTinyModelPack.TOKENS_FILE to 100L * 1024L,
-            WhisperTinyModelPack.LICENSE_FILE to 1_062L
+            WhisperTinyModelPack.LICENSE_FILE to 1_063L
         )
         sizes.filterKeys { it != WhisperTinyModelPack.LICENSE_FILE }
             .forEach { (name, size) -> createSizedFile(File(directory, name), size) }
@@ -159,6 +172,7 @@ furnished to do so, subject to the following conditions:
 
 The above copyright notice and this permission notice shall be included in all
 copies or substantial portions of the Software.
+
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
