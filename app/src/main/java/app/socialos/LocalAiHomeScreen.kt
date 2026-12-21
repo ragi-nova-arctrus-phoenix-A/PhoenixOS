@@ -28,6 +28,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
@@ -51,6 +52,7 @@ import app.socialos.intelligence.LocalModelRuntimeAdapter
 import app.socialos.intelligence.CommunicationStyleProfile
 import app.socialos.intelligence.LocalModelProviderRegistry
 import app.socialos.intelligence.LocalModelStore
+import app.socialos.intelligence.PersonModelInsightAnalysisQueue
 import app.socialos.intelligence.LatestOperationGuard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.DropdownMenu
@@ -138,6 +140,53 @@ internal fun LocalAiHomeScreen(
     var showSourceDetails by rememberSaveable { mutableStateOf(false) }
     var contextControlsExpanded by rememberSaveable { mutableStateOf(false) }
     var personContextGeneration by remember { mutableIntStateOf(0) }
+
+    // The user should not have to press Load every time they open PhoenixOS.
+    // Reuse an already imported model on the chat-first home, subject to the
+    // runtime's existing memory and compatibility gates. Never download one.
+    LaunchedEffect(Unit) {
+        if (!localModelRuntime.state.value.ready && !localModelRuntime.state.value.loading) {
+            val savedModel = withContext(Dispatchers.IO) {
+                LocalModelStore.importedModels(context).firstOrNull()
+            }
+            if (savedModel != null && !localModelRuntime.state.value.ready && !localModelRuntime.state.value.loading) {
+                try {
+                    localModelRuntime.load(savedModel)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // The runtime exposes a safe, user-visible load error in its state.
+                }
+            }
+        }
+    }
+
+    // Semantic People analysis uses the same local engine as chat. It therefore
+    // works in short background batches only while the chat is idle, and always
+    // yields as soon as the user starts a response.
+    LaunchedEffect(localModelState.ready, chatSending, preparing, workspaceLoading) {
+        if (!localModelState.ready || chatSending || preparing || workspaceLoading) return@LaunchedEffect
+        delay(30_000L)
+        while (
+            localModelRuntime.state.value.ready &&
+            !chatSending &&
+            !preparing &&
+            !workspaceLoading &&
+            !localModelRuntime.state.value.generating
+        ) {
+            try {
+                withContext(Dispatchers.IO) {
+                    PersonModelInsightAnalysisQueue.reconcile(context.applicationContext)
+                    PersonModelInsightAnalysisQueue.drain(context.applicationContext, localModelRuntime)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Durable work remains queued for the next idle pass.
+            }
+            delay(60_000L)
+        }
+    }
     val chatSessionId = selectedContact?.let { "person:${it.contactId}" }
         ?: selectedConversation?.let { "conversation:${it.conversationKey}" }
         ?: "all-conversations"
@@ -1471,7 +1520,7 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
         }
     }
     var status by remember {
-        mutableStateOf(if (storedModel != null) "A local model is stored on this device." else "Choose an engine and import a compatible model.")
+        mutableStateOf(if (storedModel != null) "An AI file is already on this phone." else "Choose the AI file supplied with PhoenixOS.")
     }
     var importing by remember { mutableStateOf(false) }
     var importProgress by remember { mutableStateOf("") }
@@ -1539,9 +1588,9 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
             Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text("On-device language model", style = MaterialTheme.typography.titleMedium)
+            Text("PhoenixOS AI", style = MaterialTheme.typography.titleMedium)
             Text(
-                "PhoenixOS supports two local engines: Google LiteRT-LM for .litertlm models and llama.cpp for .gguf models. Both run on this device; no model downloads or conversation uploads are used. Only one model is active at a time.",
+                "Your assistant runs on this phone. Choose the AI file supplied with PhoenixOS once; PhoenixOS recognises it, checks it and prepares it automatically. Nothing is downloaded in the background.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1553,7 +1602,7 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                         status = if (LocalModelStore.importedModel(context, app.socialos.intelligence.LocalModelFormat.LITERT_LM) != null) "LiteRT-LM model selected." else "No LiteRT-LM model is stored yet."
                     },
                     enabled = !modelState.ready && !modelState.loading && !modelState.generating && !importing,
-                    label = { Text("LiteRT-LM") }
+                    label = { Text("Primary AI engine") }
                 )
                 FilterChip(
                     selected = selectedFormat == app.socialos.intelligence.LocalModelFormat.GGUF,
@@ -1562,14 +1611,14 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                         status = if (LocalModelStore.importedModel(context, app.socialos.intelligence.LocalModelFormat.GGUF) != null) "GGUF model selected." else "No GGUF model is stored yet."
                     },
                     enabled = !modelState.ready && !modelState.loading && !modelState.generating && !importing,
-                    label = { Text("GGUF · llama.cpp") }
+                    label = { Text("Alternative AI engine") }
                 )
             }
             Text(
                 if (selectedFormat == app.socialos.intelligence.LocalModelFormat.GGUF) {
-                    "GGUF is loaded through the bundled llama.cpp CPU engine. Start with a small quantised chat/instruct model; not every architecture or chat template is supported. Context and batch settings are deliberately conservative for 4 GB devices."
+                    "This alternative engine is intended for compatible local AI files. PhoenixOS checks compatibility before using it."
                 } else {
-                    "LiteRT-LM accepts compatible .litertlm bundles. CPU inference is used for the current baseline."
+                    "The primary engine is the recommended starting point for most devices."
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1577,13 +1626,13 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
 
             storedModel?.let { file ->
                 val info = LocalModelProviderRegistry.inspect(file)
-                Text("Stored model · ${file.length() / (1024L * 1024L)} MB", style = MaterialTheme.typography.labelMedium)
+                Text("AI file found on this phone", style = MaterialTheme.typography.labelMedium)
                 Text(
-                    info.explanation,
+                    if (info.compatible) "This file is ready to use." else "This file cannot be used by PhoenixOS. Choose a compatible AI file instead.",
                     style = MaterialTheme.typography.bodySmall,
                     color = if (info.compatible) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
                 )
-            } ?: Text("No model file stored for this engine.", style = MaterialTheme.typography.bodyMedium)
+            } ?: Text("No AI file has been added yet. Choose the file supplied with PhoenixOS and we will take care of the rest.", style = MaterialTheme.typography.bodyMedium)
 
             availableStorageBytes?.let { bytes ->
                 val freeMb = bytes / (1024L * 1024L)
@@ -1591,9 +1640,9 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                 val canImportMinimumModel = LocalModelStore.canImportAtAvailableStorage(bytes)
                 Text(
                     if (canImportMinimumModel) {
-                        "Free storage: $freeText · PhoenixOS keeps at least 64 MB available during import."
+                        "There is enough free space to add the AI file."
                     } else {
-                        "Low storage: $freeText free. Free more space before importing a model."
+                        "There is not enough free space to safely add the AI file. Free some storage and try again."
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = if (canImportMinimumModel) MaterialTheme.colorScheme.onSurfaceVariant
@@ -1606,7 +1655,7 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                     onClick = { picker.launch(arrayOf("*/*")) },
                     enabled = !importing && !modelState.loading && !modelState.ready,
                     modifier = Modifier.weight(1f)
-                ) { Text(if (storedModel == null) "Import model" else "Replace this model") }
+                ) { Text(if (storedModel == null) "Choose AI file" else "Choose another AI file") }
                 OutlinedButton(
                     onClick = {
                         if (LocalModelStore.removeImportedModel(context, selectedFormat)) {
@@ -1657,7 +1706,7 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                     },
                     enabled = info.compatible && !modelState.loading && !modelState.ready && !importing && modelLoadJob?.isActive != true,
                     modifier = Modifier.fillMaxWidth()
-                ) { Text(if (modelState.loading) "Loading…" else if (modelState.ready) "Model ready" else "Load model") }
+                ) { Text(if (modelState.loading) "Preparing your assistant…" else if (modelState.ready) "Your assistant is ready" else "Prepare PhoenixOS AI") }
             }
             if (modelState.loading || modelLoadJob?.isActive == true) {
                 if (selectedFormat == app.socialos.intelligence.LocalModelFormat.GGUF) {
@@ -1681,7 +1730,7 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
             }
             if (modelState.ready) {
                 val activeEngine = if (modelState.modelName?.endsWith(".gguf", ignoreCase = true) == true) "GGUF · llama.cpp" else "LiteRT-LM"
-                Text("Active engine: $activeEngine · ${modelState.modelName ?: "Local model"}", style = MaterialTheme.typography.bodyMedium)
+                Text("Your on-device assistant is ready to use.", style = MaterialTheme.typography.bodyMedium)
                 OutlinedButton(
                     onClick = {
                         scope.launch {
@@ -1691,7 +1740,7 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                     },
                     enabled = !modelState.generating && !modelState.loading,
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Unload model to switch engines") }
+                ) { Text("Switch AI file") }
             }
             Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             modelState.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
