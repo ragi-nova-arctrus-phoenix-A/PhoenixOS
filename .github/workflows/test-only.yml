@@ -198,6 +198,8 @@ jobs:
         run: gradle --no-daemon :app:compileDebugAndroidTestKotlin
       - name: Run Android instrumentation tests on an ephemeral emulator (test-only debug/test APKs; no release APK or artifact)
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 35
           arch: x86_64
