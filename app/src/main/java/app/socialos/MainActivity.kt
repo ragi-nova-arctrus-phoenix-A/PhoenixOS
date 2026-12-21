@@ -708,13 +708,13 @@ private fun PhoenixOSHome() {
             if (section == "Chat" && databaseRecoveryError.isBlank()) item {
                 ElevatedCard {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Import conversation history", style = MaterialTheme.typography.titleMedium)
-                        Text("Each selected export is added to your local archive. Earlier conversations are kept.")
+                        Text("Add a chat to PhoenixOS", style = MaterialTheme.typography.titleMedium)
+                        Text("Your earlier chats stay safe. PhoenixOS adds this chat and starts organising it automatically.")
                         Button(
                             onClick = { importLauncher.launch(arrayOf("text/plain", "application/octet-stream")) },
                             enabled = !importing,
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text(if (importing) "Inspecting export…" else "Choose WhatsApp export") }
+                        ) { Text(if (importing) "Inspecting export…" else "Choose a WhatsApp chat file") }
                         if (importing) LinearProgressIndicator(Modifier.fillMaxWidth())
                         Text(importStatus, style = MaterialTheme.typography.bodySmall)
                     }
@@ -745,8 +745,8 @@ private fun PhoenixOSHome() {
             if (section == "Chat") item {
                 ElevatedCard {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Import a chat screenshot", style = MaterialTheme.typography.titleMedium)
-                        Text("OCR and chat-layout detection run locally. PhoenixOS will not save the screenshot image; only the message text you review will be added to the encrypted archive.")
+                        Text("Add a chat from screenshots", style = MaterialTheme.typography.titleMedium)
+                        Text("PhoenixOS reads the conversation from your screenshots. Only the messages you confirm are saved; the screenshot images are not kept.")
                         Button(
                             onClick = { screenshotLauncher.launch(arrayOf("image/*")) },
                             enabled = !screenshotOcrBusy && !screenshotChatImportBusy,
@@ -754,7 +754,7 @@ private fun PhoenixOSHome() {
                         ) { Text(if (screenshotOcrBusy) "Reading screenshot…" else "Choose screenshot pages") }
                         if (screenshotPages.isNotEmpty()) {
                             Text("Page order · first page to last page", style = MaterialTheme.typography.titleSmall)
-                            Text("The order below is used exactly as shown. PhoenixOS will not guess chronology from filenames or image metadata.")
+                            Text("If the pages are out of order, use Up and Down to put them in reading order.")
                             screenshotPages.forEachIndexed { index, uri ->
                                 Row(
                                     Modifier.fillMaxWidth(),
@@ -802,7 +802,9 @@ private fun PhoenixOSHome() {
                                             screenshotChatTitle = extracted.parse.headerCandidate.orEmpty()
                                             screenshotChatKind = "unconfirmed"
                                             screenshotSelectedContactId = ""
-                                            screenshotNewPersonName = ""
+                                            // Use the detected chat header as the default new-person name.
+                                            // The user only edits this when the header is missing or wrong.
+                                            screenshotNewPersonName = extracted.parse.headerCandidate.orEmpty()
                                             screenshotPages = emptyList()
                                             screenshotOcrStatus = if (extracted.text.isBlank()) {
                                                 "No readable text was found. Try clearer screenshots."
@@ -822,7 +824,7 @@ private fun PhoenixOSHome() {
                             ) { Text(if (screenshotOcrBusy) "Reading pages…" else "Run local OCR in this order") }
                         }
                         if (screenshotOcrStatus.isNotBlank()) Text(screenshotOcrStatus, style = MaterialTheme.typography.bodySmall)
-                        if (screenshotOverlapRemoved > 0) Text("Removed $screenshotOverlapRemoved confirmed overlapping message row(s) between pages.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                        if (screenshotOverlapRemoved > 0) Text("Removed $screenshotOverlapRemoved repeated message line(s) that appeared on more than one page.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                         screenshotSequenceWarnings.forEach { warning -> Text(warning, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                         screenshotChatParse?.let { parsed ->
                             if (!parsed.isLikelyChat) {
@@ -830,17 +832,23 @@ private fun PhoenixOSHome() {
                             } else {
                                 OutlinedTextField(
                                     value = screenshotChatTitle,
-                                    onValueChange = { screenshotChatTitle = it },
-                                    label = { Text("Conversation title / chat header") },
+                                    onValueChange = { value ->
+                                        val previousTitle = screenshotChatTitle
+                                        screenshotChatTitle = value
+                                        if (screenshotNewPersonName.isBlank() || screenshotNewPersonName == previousTitle) {
+                                            screenshotNewPersonName = value
+                                        }
+                                    },
+                                    label = { Text("Chat name") },
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth()
                                 )
-                                Text("Confirm the conversation type. PhoenixOS does not infer group membership from names or profile pictures.")
+                                Text("Is this chat with one person or a group?")
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     FilterChip(
                                         selected = screenshotChatKind == "one_to_one",
                                         onClick = { screenshotChatKind = "one_to_one" },
-                                        label = { Text("One-to-one") }
+                                        label = { Text("One person") }
                                     )
                                     FilterChip(
                                         selected = screenshotChatKind == "group",
@@ -849,13 +857,13 @@ private fun PhoenixOSHome() {
                                     )
                                 }
                                 if (screenshotChatKind == "one_to_one") {
-                                    Text("Choose the person represented by incoming messages. A match is never applied automatically.")
+                                    Text("Who is the other person in this chat? Choose someone you already know, or keep the suggested name to create a new person.")
                                     val exactNameMatch = screenshotChatContacts.firstOrNull {
                                         normalizeParticipantLabel(it.displayName) == normalizeParticipantLabel(screenshotChatTitle)
                                     }
                                     if (exactNameMatch != null) {
                                         Text(
-                                            "Possible existing-profile match: ${exactNameMatch.displayName}. Select it below to confirm.",
+                                            "We found ${exactNameMatch.displayName} in your People list. Select them if this is the same person; otherwise keep the new name.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.primary
                                         )
@@ -864,7 +872,7 @@ private fun PhoenixOSHome() {
                                         Button(onClick = { screenshotContactMenuExpanded = true }) {
                                             Text(
                                                 screenshotChatContacts.firstOrNull { it.contactId == screenshotSelectedContactId }?.displayName
-                                                    ?: "Choose existing person"
+                                                    ?: "Use an existing person"
                                             )
                                         }
                                         DropdownMenu(
@@ -889,21 +897,21 @@ private fun PhoenixOSHome() {
                                             screenshotNewPersonName = it
                                             if (it.isNotBlank()) screenshotSelectedContactId = ""
                                         },
-                                        label = { Text("Or create a new People profile") },
+                                        label = { Text("New person name") },
                                         singleLine = true,
                                         modifier = Modifier.fillMaxWidth()
                                     )
                                 } else if (screenshotChatKind == "group") {
                                     Text(
-                                        "Group import is supported, but incoming senders remain 'Unassigned participant' unless you later link them manually. This prevents messages from different group members being attributed to one person.",
+                                        "PhoenixOS can save this group chat, but the screenshot does not clearly show which person sent each incoming message. Those messages will stay unassigned until you link the people.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.error
                                     )
                                 } else {
-                                    Text("Select One-to-one or Group before importing.", style = MaterialTheme.typography.bodySmall)
+                                    Text("Choose whether this is a chat with one person or a group.", style = MaterialTheme.typography.bodySmall)
                                 }
                                 Text(
-                                    "Review each detected message and its side. Edit text, correct sender side, and move rows up or down to fix chronology. Screenshot timestamps are not reliably imported.",
+                                    "Check the messages and fix any text or order that looks wrong. PhoenixOS uses the screenshot layout to suggest which side sent each message.",
                                     style = MaterialTheme.typography.bodySmall
                                 )
                                 screenshotReviewedMessages.forEachIndexed { index, message ->
@@ -1125,10 +1133,10 @@ private fun PhoenixOSHome() {
                     ElevatedCard {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("Confirm your identity in this chat", style = MaterialTheme.typography.titleMedium)
-                            Text("Participants below were extracted from the selected export. Choose the sender label that represents you.")
+                            Text("Participants below were extracted from the selected export. Which name in this chat is you? PhoenixOS remembers your choice for future imports.")
                             if (currentPreview.matches.isNotEmpty()) {
                                 Text("Possible existing conversation", style = MaterialTheme.typography.titleSmall)
-                                Text("PhoenixOS compares participant labels and suggests possible matches. No candidate is preselected: tap an existing archive entry to confirm the merge. If you leave the separate-conversation option selected, this export remains separate.")
+                                Text("These chats may be the same conversation. Choose the one you recognise, or keep this one separate. Your earlier chats will not be replaced.")
                                 Row(
                                     Modifier.fillMaxWidth().selectable(
                                         selected = selectedExistingConversationKey.isBlank(),
@@ -1160,7 +1168,7 @@ private fun PhoenixOSHome() {
                                         )
                                         Column(Modifier.weight(1f)) {
                                             Text(match.conversation.displayLabel)
-                                            Text("${match.matchPercent}% participant-label overlap · ${match.sharedParticipants} shared labels", style = MaterialTheme.typography.bodySmall)
+                                            Text("${match.sharedParticipants} people in common", style = MaterialTheme.typography.bodySmall)
                                             Text(if (match.selfSender != null) "Previously confirmed identity: ${match.selfSender}" else "Identity needs confirmation", style = MaterialTheme.typography.bodySmall)
                                         }
                                     }

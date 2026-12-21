@@ -98,16 +98,16 @@ internal fun TelegramContactsImportCard() {
         contentPadding = PaddingValues(16.dp)
     ) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Telegram contacts (non-AI)", style = MaterialTheme.typography.titleMedium)
+            Text("Add Telegram contacts", style = MaterialTheme.typography.titleMedium)
             Text(
-                "In Telegram Desktop, export only Contacts and choose machine-readable JSON. Select the contacts-only result.json here. Do not select a full export containing chats. PhoenixOS rejects exports with chat collections and stores only contact names and phone numbers; no Telegram account connection, message import, AI analysis, indexing or reply generation is provided.",
+                "Choose the contacts-only file exported from Telegram Desktop. PhoenixOS adds names and phone numbers to your People list. Telegram chat history is not imported.",
                 style = MaterialTheme.typography.bodySmall
             )
             Button(
                 onClick = { launcher.launch(arrayOf("application/json", "text/json", "application/octet-stream")) },
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth()
-            ) { Text(if (busy) "Importing…" else "Choose contacts-only JSON") }
+            ) { Text(if (busy) "Importing…" else "Choose contacts file") }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

@@ -173,8 +173,8 @@ internal fun MetaMessageImportCard(onConversationsImported: (Set<String>) -> Uni
         contentPadding = PaddingValues(16.dp)
     ) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Import Instagram / Messenger exports", style = MaterialTheme.typography.titleMedium)
-            Text("Select individual thread JSON files or a Meta export ZIP. ZIP imports extract only messages/inbox thread JSON files in memory; each thread is validated separately. Text only; no account connection, live sync or media import.", style = MaterialTheme.typography.bodySmall)
+            Text("Add Instagram or Messenger chats", style = MaterialTheme.typography.titleMedium)
+            Text("Choose your Instagram or Messenger data export. PhoenixOS finds the conversations inside it and adds them to your archive. No login or live connection is needed; this import adds messages only.", style = MaterialTheme.typography.bodySmall)
             Text(
                 "PhoenixOS identifies the export type and matches your saved identity automatically when the file provides clear evidence. It will not guess when a match is uncertain.",
                 style = MaterialTheme.typography.bodySmall
@@ -183,7 +183,7 @@ internal fun MetaMessageImportCard(onConversationsImported: (Set<String>) -> Uni
                 onClick = { launcher.launch(arrayOf("application/json", "text/json", "application/zip", "application/x-zip-compressed", "application/x-zip", "application/octet-stream")) },
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth()
-            ) { Text(if (busy) "Importing…" else "Choose JSON files or Meta ZIP") }
+            ) { Text(if (busy) "Importing…" else "Choose export file") }
             AnimatedVisibility(visible = busy, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),

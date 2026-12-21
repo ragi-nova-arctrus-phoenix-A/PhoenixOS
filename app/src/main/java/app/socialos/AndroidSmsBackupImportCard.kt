@@ -113,13 +113,13 @@ internal fun AndroidSmsBackupImportCard(onConversationsImported: (Set<String>) -
         contentPadding = PaddingValues(16.dp)
     ) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Import Android SMS backup", style = MaterialTheme.typography.titleMedium)
+            Text("Add your text messages", style = MaterialTheme.typography.titleMedium)
             Text(
-                "Choose an XML backup created by SMS Backup & Restore or another exporter using the same format. This is a one-time snapshot import; PhoenixOS will not become your default SMS app.",
+                "Choose the backup file made by SMS Backup & Restore. PhoenixOS adds those saved messages to your archive; it does not replace your Messages app.",
                 style = MaterialTheme.typography.bodySmall
             )
             Text(
-                "SMS only: MMS attachments, RCS, live updates and sending are not imported or enabled.",
+                "This adds saved text messages only. Photos, videos, live updates and sending messages are not included.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -127,7 +127,7 @@ internal fun AndroidSmsBackupImportCard(onConversationsImported: (Set<String>) -
                 onClick = { launcher.launch(arrayOf("application/xml", "text/xml", "application/octet-stream")) },
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth()
-            ) { Text(if (busy) "Importing…" else "Choose SMS backup XML") }
+            ) { Text(if (busy) "Importing…" else "Choose message backup") }
             AnimatedVisibility(
                 visible = busy,
                 enter = fadeIn() + expandVertically(),
