@@ -36,11 +36,9 @@ import app.socialos.data.PersonInsightHistory
 import app.socialos.data.PersonInsightReviewPolicy
 import app.socialos.data.SocialMessage
 import app.socialos.data.InsightHistoryMessagePreview
-import app.socialos.intelligence.LocalPersonInsightAnalyzer
 import app.socialos.intelligence.PersonInsightAnalysisWorkQueue
-import app.socialos.intelligence.personMemorySampleIndices
+import app.socialos.intelligence.PersonModelInsightAnalysisQueue
 import app.socialos.intelligence.suggestParticipantIdentityGroups
-import app.socialos.intelligence.LocalModelPromptBuilder
 import app.socialos.intelligence.LocalModelRuntimeAdapter
 import app.socialos.intelligence.CommunicationPatternAnalyzer
 import app.socialos.intelligence.CommunicationPatternSummary
@@ -317,7 +315,6 @@ internal fun ContactsManagerCard(
     var pendingUpdateEvidence by remember { mutableStateOf<Map<String, List<PendingPersonInsightUpdateEvidence>>>(emptyMap()) }
     var pendingUpdateMessages by remember { mutableStateOf<Map<Long, InsightHistoryMessagePreview>>(emptyMap()) }
     var analysingProfile by remember { mutableStateOf(false) }
-    var autoModelAnalysisContactId by remember { mutableStateOf<String?>(null) }
     var analysisStatus by remember { mutableStateOf("") }
     var editingInsight by remember { mutableStateOf<PersonInsight?>(null) }
     var editedInsightStatement by remember { mutableStateOf("") }
@@ -385,135 +382,20 @@ internal fun ContactsManagerCard(
     LaunchedEffect(viewingProfile?.contactId, localModelState.ready, profileInsightsLoading) {
         delay(100)
         val person = viewingProfile ?: return@LaunchedEffect
-        // Deterministic full-history maintenance now runs from the durable background queue.
-        // Opening a profile must not trigger a second full-archive scan.
-        val shouldRunDeterministic = false
-        val shouldRunModel = localModelState.ready && autoModelAnalysisContactId != person.contactId
-        if (profileInsightsLoading || analysingProfile ||
-            (!shouldRunDeterministic && !shouldRunModel)
-        ) return@LaunchedEffect
-
-        analysingProfile = true
-        analysisStatus = if (shouldRunModel) {
-            "PhoenixOS is reviewing this person's linked messages and refreshing their People card…"
-        } else {
-            "PhoenixOS is reviewing linked messages and refreshing evidence-backed topics…"
-        }
+        if (!localModelState.ready || profileInsightsLoading) return@LaunchedEffect
         try {
-            val now = System.currentTimeMillis()
-            // Deterministic analysis scans every linked incoming message. Model context,
-            // when a local model is ready, is sampled evenly across that same full history.
-            val totalIncomingMessages = DatabaseAccess.scope.withAccess {
-                LocalDatabase.get(context).archiveDao().countIncomingMessagesForContactAnalysis(person.contactId)
+            withContext(Dispatchers.IO) {
+                PersonModelInsightAnalysisQueue.enqueueContacts(
+                    context.applicationContext,
+                    listOf(person.contactId)
+                )
+                PersonModelInsightAnalysisQueue.drain(context.applicationContext, localModelRuntime)
             }
-            val sampleOffsets = if (shouldRunModel) {
-                personMemorySampleIndices(totalIncomingMessages, 24)
-            } else emptyList()
-            val modelPromptMessages = ArrayList<SocialMessage>(sampleOffsets.size)
-            var nextSampleOffset = 0
-            val accumulator = if (shouldRunDeterministic) {
-                LocalPersonInsightAnalyzer.newAccumulator(person.contactId, now)
-            } else null
-            var beforeReceivedAt: Long? = null
-            var beforeMessageId: Long? = null
-            var processedMessages = 0
-            while (true) {
-                val page = DatabaseAccess.scope.withAccess {
-                    LocalDatabase.get(context).archiveDao().incomingMessagesForContactAnalysisPage(
-                        person.contactId, 250, beforeReceivedAt, beforeMessageId
-                    )
-                }
-                if (page.isEmpty()) break
-                accumulator?.addPage(page)
-                if (shouldRunModel) {
-                    page.forEachIndexed { index, message ->
-                        val absoluteIndex = processedMessages + index
-                        if (nextSampleOffset < sampleOffsets.size &&
-                            absoluteIndex == sampleOffsets[nextSampleOffset]
-                        ) {
-                            modelPromptMessages += message
-                            nextSampleOffset += 1
-                        }
-                    }
-                }
-                processedMessages += page.size
-                analysisStatus = "Reviewed $processedMessages of $totalIncomingMessages linked messages across the full history…"
-                page.lastOrNull()?.let { last ->
-                    beforeReceivedAt = last.receivedAt
-                    beforeMessageId = last.id
-                }
-                kotlinx.coroutines.yield()
-            }
-            val deterministicDrafts = accumulator?.finish().orEmpty()
-            val messages = modelPromptMessages.toList()
-            val existingCardInsights = DatabaseAccess.scope.withAccess {
-                LocalDatabase.get(context).archiveDao().promptInsightsForContact(person.contactId)
-            }
-            var modelResponse = ""
-            if (shouldRunModel && messages.size >= 3) {
-                try {
-                    localModelRuntime.resetConversation()
-                    localModelRuntime.generate(
-                        LocalModelPromptBuilder.buildPersonMemoryPrompt(person.displayName, messages, existingCardInsights)
-                    )
-                    modelResponse = localModelRuntime.state.value.response
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    // Deterministic source-linked observations still refresh the card if inference fails.
-                } finally {
-                    try {
-                        localModelRuntime.resetConversation()
-                    } catch (_: Exception) {
-                        // Do not discard validated archive evidence if native conversation reset fails.
-                    }
-                }
-            }
-            val modelDrafts = if (shouldRunModel) {
-                LocalPersonInsightAnalyzer.parseModelObservations(person.contactId, messages, modelResponse, now)
-            } else emptyList()
-            val drafts = (deterministicDrafts + modelDrafts).distinctBy { it.insight.insightId }
-            val data = DatabaseAccess.scope.withAccess {
-                val db = LocalDatabase.get(context)
-                val archive = db.archiveDao()
-                drafts.forEach { draft ->
-                    archive.rememberObservedPersonInsight(draft.insight.copy(status = "active", origin = "observed"), draft.evidence)
-                }
-                val saved = archive.activePersonInsights(person.contactId)
-                val evidence = saved.associate { it.insightId to archive.evidenceForInsight(it.insightId) }
-                val evidenceIds = evidence.values.flatten().map { it.messageId }.distinct()
-                val evidenceMessages = if (evidenceIds.isEmpty()) emptyList() else db.messageDao().historyMessagePreviewsByIds(evidenceIds)
-                val updates = archive.pendingUpdatesForContact(person.contactId)
-                val updateEvidence = updates.associate { it.insightId to archive.pendingUpdateEvidence(it.insightId) }
-                val updateIds = updateEvidence.values.flatten().map { it.messageId }.distinct()
-                val updateMessages = if (updateIds.isEmpty()) emptyList() else db.messageDao().historyMessagePreviewsByIds(updateIds)
-                Triple(saved, evidence, Triple(evidenceMessages.associateBy { it.id }, updates, updateEvidence to updateMessages.associateBy { it.id }))
-            }
-            profileInsights = data.first
-            profileEvidence = data.second
-            profileEvidenceMessages = data.third.first
-            pendingProfileUpdates = data.third.second
-            pendingUpdateEvidence = data.third.third.first
-            pendingUpdateMessages = data.third.third.second
-            if (shouldRunModel) autoModelAnalysisContactId = person.contactId
-            val evidenceCount = data.second.values.sumOf { it.size }
-            analysisStatus = when {
-                data.first.isEmpty() && !shouldRunModel ->
-                    "Evidence-backed topics refreshed. Load a local model to add deeper semantic observations."
-                data.first.isEmpty() ->
-                    "No supported observations yet. PhoenixOS needs repeated source-message evidence before adding a People card memory."
-                else ->
-                    "People card refreshed · ${data.first.size} observation(s), ${evidenceCount} supporting message(s), " +
-                        (if (shouldRunModel) "${modelDrafts.size} local-AI candidate(s)." else "local-model extraction deferred until a model is loaded.") +
-                        if (data.third.second.isNotEmpty()) " ${data.third.second.size} changed/new-evidence update(s) await your review." else ""
-            }
+            analysisStatus = "PhoenixOS is updating this card automatically as it reviews the linked chat history."
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (error: Exception) {
-            analysisStatus = error.message ?: "PhoenixOS could not refresh this People card."
-            if (shouldRunModel) autoModelAnalysisContactId = null
-        } finally {
-            analysingProfile = false
+        } catch (_: Exception) {
+            analysisStatus = "PhoenixOS will retry this update automatically."
         }
     }
 
@@ -1465,108 +1347,11 @@ internal fun ContactsManagerCard(
                         ProfileStat("Evidence", profileEvidence.values.sumOf { it.size }.toString(), Modifier.weight(1f))
                         ProfileStat("Pending review", pendingProfileUpdates.size.toString(), Modifier.weight(1f))
                     }
-                    Text("Deterministic observations scan the complete linked incoming history while retaining bounded recent evidence previews. Evidence is kept separate from your corrections; review source messages before relying on an observation.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Button(
-                        onClick = {
-                            scope.launch {
-                                analysingProfile = true
-                                analysisStatus = "Analysing linked messages on this device…"
-                                val result = runCatching {
-                                    val now = System.currentTimeMillis()
-                                    // Keep a bounded recent sample for optional local-model proposals.
-                                    val messages = DatabaseAccess.scope.withAccess {
-                                        LocalDatabase.get(context).archiveDao()
-                                            .incomingMessagesForContactAnalysis(person.contactId, 500)
-                                    }
-                                    // Deterministic recurring-topic analysis traverses the complete linked
-                                    // incoming history in stable keyset pages, retaining only bounded evidence.
-                                    val accumulator = LocalPersonInsightAnalyzer.newAccumulator(person.contactId, now)
-                                    var beforeReceivedAt: Long? = null
-                                    var beforeMessageId: Long? = null
-                                    var processedMessages = 0
-                                    while (true) {
-                                        val page = DatabaseAccess.scope.withAccess {
-                                            LocalDatabase.get(context).archiveDao()
-                                                .incomingMessagesForContactAnalysisPage(
-                                                    person.contactId, 250, beforeReceivedAt, beforeMessageId
-                                                )
-                                        }
-                                        if (page.isEmpty()) break
-                                        accumulator.addPage(page)
-                                        processedMessages += page.size
-                                        val oldest = page.last()
-                                        beforeReceivedAt = oldest.receivedAt
-                                        beforeMessageId = oldest.id
-                                        analysisStatus = "Analysed " + processedMessages + " linked incoming messages…"
-                                        if (page.size < 250) break
-                                    }
-                                    // CPU-bound aggregation runs after releasing every database lease.
-                                    val deterministicDrafts = accumulator.finish()
-                                    val existingCardInsights = DatabaseAccess.scope.withAccess {
-                                        LocalDatabase.get(context).archiveDao().promptInsightsForContact(person.contactId)
-                                    }
-                                    val modelDrafts = if (localModelState.ready) {
-                                        var modelResponse = ""
-                                        try {
-                                            localModelRuntime.resetConversation()
-                                            localModelRuntime.generate(
-                                                LocalModelPromptBuilder.buildPersonMemoryPrompt(person.displayName, messages, existingCardInsights)
-                                            )
-                                            modelResponse = localModelRuntime.state.value.response
-                                        } catch (cancelled: CancellationException) {
-                                            throw cancelled
-                                        } catch (_: Exception) {
-                                            // Keep deterministic evidence-backed analysis available if inference fails.
-                                        } finally {
-                                            try {
-                                                localModelRuntime.resetConversation()
-                                            } catch (_: Exception) {
-                                                // A failed reset must not discard already validated archive evidence.
-                                            }
-                                        }
-                                        LocalPersonInsightAnalyzer.parseModelObservations(
-                                            person.contactId, messages, modelResponse, now
-                                        )
-                                    } else emptyList()
-                                    val drafts = (deterministicDrafts + modelDrafts).distinctBy { it.insight.insightId }
-                                    DatabaseAccess.scope.withAccess {
-                                        val db = LocalDatabase.get(context)
-                                        val archive = db.archiveDao()
-                                        drafts.forEach { draft ->
-                                            archive.rememberObservedPersonInsight(
-                                                draft.insight.copy(status = "active", origin = "observed"),
-                                                draft.evidence
-                                            )
-                                        }
-                                        val saved = archive.activePersonInsights(person.contactId)
-                                        val evidence = saved.associate { it.insightId to archive.evidenceForInsight(it.insightId) }
-                                        val ids = evidence.values.flatten().map { it.messageId }.distinct()
-                                        val evidenceMessages = if (ids.isEmpty()) emptyList() else db.messageDao().historyMessagePreviewsByIds(ids)
-                                        val updates = archive.pendingUpdatesForContact(person.contactId)
-                                        val updateEvidence = updates.associate { update -> update.insightId to archive.pendingUpdateEvidence(update.insightId) }
-                                        val updateIds = updateEvidence.values.flatten().map { it.messageId }.distinct()
-                                        val updateMessages = if (updateIds.isEmpty()) emptyList() else db.messageDao().historyMessagePreviewsByIds(updateIds)
-                                        Triple(saved, evidence, Triple(evidenceMessages.associateBy { it.id }, updates, updateEvidence to updateMessages.associateBy { it.id }))
-                                    }
-                                }
-                                result.onSuccess { data ->
-                                    profileInsights = data.first
-                                    profileEvidence = data.second
-                                    profileEvidenceMessages = data.third.first
-                                    pendingProfileUpdates = data.third.second
-                                    pendingUpdateEvidence = data.third.third.first
-                                    pendingUpdateMessages = data.third.third.second
-                                    val evidenceCount = data.second.values.sumOf { it.size }
-                                    analysisStatus = if (data.first.isEmpty()) "No recurring topics met the minimum evidence threshold yet. At least three separate matching messages are required." else "Updated " + data.first.size + " observation(s) from " + evidenceCount + " supporting message(s)." + (if (localModelState.ready) " Local AI candidates were checked against source messages." else " Load your local model to enable language-model observations.") + (if (data.third.second.isNotEmpty()) " · ${data.third.second.size} update(s) await your review." else "")
-                                }.onFailure { error ->
-                                    analysisStatus = error.message ?: "Could not analyse linked messages."
-                                }
-                                analysingProfile = false
-                            }
-                        },
-                        enabled = !analysingProfile && !profileInsightsLoading && linked.isNotEmpty(),
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text(if (analysingProfile) "Analysing…" else if (localModelState.ready) "Update People card with local AI" else "Update People card from linked messages") }
+                    Text(
+                        "PhoenixOS updates these notes automatically as it reviews your imported chats. You can correct anything that does not look right.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     if (analysisStatus.isNotBlank()) Text(analysisStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (insightReviewStatus.isNotBlank()) Text(insightReviewStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     when {
