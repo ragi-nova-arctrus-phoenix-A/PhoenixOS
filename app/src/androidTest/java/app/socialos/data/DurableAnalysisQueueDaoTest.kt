@@ -255,6 +255,9 @@ class DurableAnalysisQueueDaoTest {
             }
             assertEquals(2, finalPageContext.size)
             assertEquals(modelSecondPage.takeLast(2).map { it.id }, finalPageContext.map { it.id })
+            DatabaseAccess.scope.withAccess {
+                archive.completePersonModelInsightWork("person-c", modelFinalPage.last().id, failureTime + 3L)
+            }
         } finally {
             if (openedDatabase != null) {
                 DatabaseAccess.scope.withMaintenance { LocalDatabase.closeForMaintenance() }
