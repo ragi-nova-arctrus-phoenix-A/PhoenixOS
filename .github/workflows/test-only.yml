@@ -52,6 +52,7 @@ on:
       - "app/build.gradle.kts"
       - "app/src/main/cpp/CMakeLists.txt"
       - "app/src/main/cpp/phoenix_llama.cpp"
+      - "app/src/main/cpp/CMakeLists.txt"
       - "app/src/main/cpp/logging.h"
       - "app/src/main/java/app/socialos/intelligence/RelationshipSuggestionAnalysis.kt"
       - "app/src/main/java/app/socialos/data/RelationshipSuggestionEntities.kt"
