@@ -233,6 +233,13 @@ object LocalModelStore {
         }
     }
 
+    /** Removes both supported local model slots and their interrupted-import recovery files. */
+    fun removeAllImportedModels(context: Context): Boolean {
+        val liteRtRemoved = removeImportedModel(context, LocalModelFormat.LITERT_LM)
+        val ggufRemoved = removeImportedModel(context, LocalModelFormat.GGUF)
+        return liteRtRemoved && ggufRemoved
+    }
+
     private fun modelFileName(format: LocalModelFormat): String? = when (format) {
         LocalModelFormat.LITERT_LM -> LITERT_MODEL_FILE_NAME
         LocalModelFormat.GGUF -> GGUF_MODEL_FILE_NAME

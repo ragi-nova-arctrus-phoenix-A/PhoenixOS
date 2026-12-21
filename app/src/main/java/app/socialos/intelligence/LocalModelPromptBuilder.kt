@@ -246,7 +246,6 @@ object LocalModelPromptBuilder {
         if (relevantMessages.isEmpty() && mediaContext.isEmpty() && personInsights.isEmpty() && priorChatTurns.isEmpty()) return safeQuestion
         return buildString {
             appendLine("Continue the existing assistant conversation with the user's next question. Answer the exact question directly; do not fall back to generic advice or repeat earlier text. Be practical, concise and natural.")
-            appendLine(LocalAssistantInstruction.RESPONSE_GUIDANCE)
             appendLine("Never invent facts, dates, commitments, motives or emotions. Distinguish USER-CONFIRMED notes from OBSERVED machine findings; observations are fallible. Use clear English by default and write Hinglish only when explicitly requested.")
             appendLine("USER QUESTION: $safeQuestion")
             if (priorChatTurns.isNotEmpty()) {
