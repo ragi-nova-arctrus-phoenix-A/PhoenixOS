@@ -111,3 +111,11 @@ Strict Local-Only improves confidentiality but limits automatic acquisition. Pho
 ## Dependency manifest enforcement
 
 The application manifest explicitly removes android.permission.INTERNET during manifest merging using the Android tools:node="remove" directive. This prevents a transitive local-runtime or bundled on-device ML dependency from silently adding network capability to the installed app. The test-only workflow checks both the source manifest and the fully merged debug manifest; the final APK verifier independently checks the packaged manifest. A dependency that needs network access is not accepted into the PhoenixOS runtime.
+
+
+## Why the merged INTERNET permission is unnecessary
+
+- PhoenixOS uses the bundled ML Kit artifacts (com.google.mlkit:text-recognition, text-recognition-devanagari and image-labeling), not the Google Play Services unbundled variants. Google documents that bundled models are statically linked into the app and are available immediately without a model download: https://developers.google.com/ml-kit/tips/installation-paths
+- The LiteRT-LM engine loads a user-imported .litertlm file from a local path. Google's Android guidance says INTERNET is needed when the app downloads the model, not for local inference: https://developers.google.com/edge/litert-lm/android
+- sherpa-onnx receives a user-imported local ONNX model directory and performs local inference. PhoenixOS has no remote speech endpoint.
+- The source manifest removes transitive INTERNET declarations with tools:node=remove; CI verifies the merged manifest and the final APK verifier checks the packaged manifest.
