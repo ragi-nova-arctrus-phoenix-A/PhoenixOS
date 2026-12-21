@@ -28,7 +28,7 @@ if application is None:
 if application.attrib.get(ANDROID + "usesCleartextTraffic", "false").lower() == "true":
     raise SystemExit(f"Cleartext traffic is enabled in {path}")
 
-if application.attrib.get(ANDROID + "allowBackup", "false").lower() != "false":
+if application.attrib.get(ANDROID + "allowBackup", "true").lower() != "false":
     raise SystemExit(f"Android backup is not explicitly disabled in {path}")
 
 print(f"Local-only manifest policy passed: {path}")
