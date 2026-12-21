@@ -373,8 +373,8 @@ private fun PhoenixOSHome() {
         speechLanguage = LocalSpeechModelManager.selectedLanguage(context)
         speechModelStatus = when {
             speechTranscriptionEnabled -> "Audio transcription is on."
-            speechModelInstalled -> "Multilingual Whisper Tiny is installed. Transcription remains off until enabled."
-            else -> "No local speech model is installed. Audio remains metadata-only."
+            speechModelInstalled -> "Speech model is ready. Turn on automatic transcription whenever you need it."
+            else -> "Add the speech model to turn audio into text."
         }
     }
 
@@ -435,7 +435,7 @@ private fun PhoenixOSHome() {
             screenshotReviewedMessages = emptyList()
             screenshotSequenceWarnings = emptyList()
             screenshotOverlapRemoved = 0
-            screenshotOcrStatus = "Arrange the selected pages in chronological order, then start local OCR."
+            screenshotOcrStatus = "Put the pages in reading order, then let PhoenixOS read the screenshots."
         }
     }
 
@@ -821,7 +821,7 @@ private fun PhoenixOSHome() {
                                 },
                                 enabled = !screenshotOcrBusy && screenshotPages.isNotEmpty(),
                                 modifier = Modifier.fillMaxWidth()
-                            ) { Text(if (screenshotOcrBusy) "Reading pages…" else "Run local OCR in this order") }
+                            ) { Text(if (screenshotOcrBusy) "Reading pages…" else "Read screenshots in this order") }
                         }
                         if (screenshotOcrStatus.isNotBlank()) Text(screenshotOcrStatus, style = MaterialTheme.typography.bodySmall)
                         if (screenshotOverlapRemoved > 0) Text("Removed $screenshotOverlapRemoved repeated message line(s) that appeared on more than one page.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
@@ -1481,7 +1481,7 @@ private fun PhoenixOSHome() {
                         ) { Text(if (styleScanning) "Checking…" else "Check selected conversation") }
                         HorizontalDivider()
                         Text("Check a screenshot", style = MaterialTheme.typography.titleSmall)
-                        Text("OCR runs on this device. Screenshots can contain both sides of a chat, so edit the extracted text and leave only messages you wrote. Each non-empty line is treated as one message.", style = MaterialTheme.typography.bodySmall)
+                        Text("PhoenixOS reads the text in your screenshots. Keep only the messages you wrote so your writing-style profile learns from your own words.", style = MaterialTheme.typography.bodySmall)
                         OutlinedButton(
                             onClick = { screenshotLauncher.launch(arrayOf("image/*")) },
                             enabled = !screenshotOcrBusy,
@@ -1544,7 +1544,7 @@ private fun PhoenixOSHome() {
                                             }
                                             val sample = WritingStyleSampleParser.parseLines(
                                                 screenshotSampleText,
-                                                sourceLabel = "Screenshot OCR"
+                                                sourceLabel = "Screenshot"
                                             )
                                             withContext(Dispatchers.Default) {
                                                 WritingStyleDeviationAnalyzer.compare(baseline, sample)
@@ -1798,7 +1798,7 @@ private fun PhoenixOSHome() {
                                         if (result.isSuccess) {
                                             speechModelInstalled = false
                                             speechTranscriptionEnabled = false
-                                            speechModelStatus = "Local speech model removed. Audio remains metadata-only."
+                                            speechModelStatus = "Speech model removed. Audio will be saved without a transcript."
                                         } else {
                                             speechModelStatus = result.exceptionOrNull()?.message ?: "Could not remove the model."
                                         }
