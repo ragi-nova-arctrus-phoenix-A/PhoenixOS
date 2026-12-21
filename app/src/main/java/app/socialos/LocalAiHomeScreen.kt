@@ -1231,7 +1231,7 @@ internal fun LocalAiHomeScreen(
                             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                             Text(
                                 when {
-                                    workspaceLoading -> "Opening your private workspace…"
+                                    workspaceLoading -> "Opening your workspace…"
                                     preparing -> "Preparing your conversations and People memories…"
                                     else -> "Restoring your conversation…"
                                 },
