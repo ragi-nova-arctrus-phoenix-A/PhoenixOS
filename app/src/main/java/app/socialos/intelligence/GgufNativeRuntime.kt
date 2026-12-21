@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.coroutines.InternalCoroutinesApi::class)
+
 package app.socialos.intelligence
 
 import android.app.ActivityManager
@@ -8,7 +10,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -224,7 +225,6 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
         return response ?: throw IllegalStateException("The GGUF isolated response was unavailable.")
     }
 
-    @OptIn(InternalCoroutinesApi::class)
     override suspend fun generate(prompt: String) {
         check(generationGuard.tryStart()) { "A local response is already being generated." }
         try {
