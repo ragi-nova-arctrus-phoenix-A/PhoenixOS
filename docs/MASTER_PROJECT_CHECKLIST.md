@@ -11,6 +11,8 @@
 ### Main structure
 - [x] Collapsible navigation drawer foundation
 - [x] Local AI landing screen and initial workspace
+- [~] User-first AI experience: PhoenixOS automatically imports, identifies, organises, analyses and maintains conversations; users are never expected to understand model formats, queues, tokens or manual tagging. Only genuinely ambiguous identity/relationship decisions require confirmation.
+- [~] Model setup is non-technical: detect compatible file format automatically, prefer/load an already imported model when memory gates allow, and explain the one-time model-file selection in plain language. No auto-download or cloud inference.
 - [~] Guided Local AI setup checklist for imported history, linked people and loaded local model (PR #132 adds state-driven next steps; CI/device test-only verification passed; device verification pending)
 - [x] Tile-based navigation between major sections
 - [x] Appearance settings foundation
@@ -191,6 +193,7 @@ This is separate from ordinary reply generation.
 - [x] Recent conversation continuity
 - [x] Cross-conversation context foundation
 - [~] Persistent local archive memory index (PR #197 incrementally indexes all imported conversations with source-linked keyword evidence and plan/commitment/decision/date/preference/milestone/reminder markers; test-only CI passed on commit 79898f3 (unit tests + instrumentation source compilation))
+- [~] Model-backed People analysis processes the complete linked history through resumable sequential batches of at most eight messages; no fixed 24-message sample. Cursor advancement follows successful evidence persistence; retries and fair rotation are covered by tests (CI/device verification pending).
 - [~] Evidence-backed people memory builder (PR #197 automatically refreshes existing People cards when opened with the local model loaded; model sees existing confirmed/observed memories, validates every candidate against at least three linked incoming messages, and queues changed claims for review; test-only CI passed on commit 79898f3 (unit tests + instrumentation source compilation))
 - [~] Query-time memory retrieval for every assistant turn (PR #197 retrieves relevant evidence across linked conversations using lexical/synonym and event-signal matching; test-only CI passed on commit 79898f3 (unit tests + instrumentation source compilation))
 - [~] Linked-person context in the assistant prompt (the assistant uses existing People-card memories, user-confirmed relationship-map links and linked cross-chat history; selecting a person automatically prepares context and can generate a plain-English briefing; quality evaluation pending)
