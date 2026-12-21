@@ -680,7 +680,7 @@ internal fun LocalAiHomeScreen(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text("LOCAL AI", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                     Text(
-                        if (localModelState.ready) "Model ready" else if (localModelState.loading) "Loading model…" else "Set up your on-device model",
+                        if (localModelState.ready) "Your assistant is ready" else if (localModelState.loading) "Getting your assistant ready…" else "Add your AI file once to get started",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -690,8 +690,13 @@ internal fun LocalAiHomeScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Button(onClick = onImportHistory, shape = RoundedCornerShape(12.dp)) {
-                    Text("Open Chat")
+                Button(
+                    onClick = {
+                        if (localModelState.ready) onImportHistory() else onNavigate("Settings")
+                    },
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(if (localModelState.ready) "Import chats" else "Set up AI")
                 }
             }
         }
@@ -702,7 +707,7 @@ internal fun LocalAiHomeScreen(
                     if (workspaceLoading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                     Column(Modifier.weight(1f)) {
                         Text(if (workspaceLoading) "Loading local workspace…" else "Workspace unavailable", style = MaterialTheme.typography.labelLarge)
-                        if (workspaceLoadError != null) Text(workspaceLoadError.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        if (workspaceLoadError != null) Text("Your conversations could not be loaded. Please try again.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     }
                     if (!workspaceLoading) TextButton(onClick = { workspaceLoadAttempt += 1 }) { Text("Retry") }
                 }
@@ -1536,21 +1541,21 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null && importJob?.isActive != true) {
+            val previousModel = storedModel
             importJob = scope.launch {
                 importing = true
                 status = "Adding your AI file to this phone…"
-                importProgress = "Starting model import…"
+                importProgress = "Getting everything ready…"
                 try {
+                    if (localModelRuntime.state.value.ready) localModelRuntime.unload()
                     val imported = LocalModelStore.importModel(context, uri) { copiedBytes, totalBytes ->
                         withContext(Dispatchers.Main.immediate) {
-                            val copiedMb = copiedBytes / (1024L * 1024L)
                             availableStorageBytes = LocalModelStore.availableStorageBytes(context)
                             importProgress = if (totalBytes != null && totalBytes > 0L) {
-                                val totalMb = totalBytes / (1024L * 1024L)
                                 val percent = (copiedBytes * 100L / totalBytes).coerceIn(0L, 100L)
-                                "Copied $copiedMb MB of $totalMb MB ($percent%)"
+                                "Preparing your assistant… $percent%"
                             } else {
-                                "Copied $copiedMb MB"
+                                "Preparing your assistant…"
                             }
                         }
                     }
@@ -1576,20 +1581,32 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                         }
                     }
                 } catch (cancelled: CancellationException) {
-                    storedModel = runCatching { LocalModelStore.importedModel(context, selectedFormat) }.getOrNull()
+                    storedModel = previousModel?.takeIf { it.isFile }
+                        ?: runCatching { LocalModelStore.importedModel(context, selectedFormat) }.getOrNull()
+                    if (storedModel != null && !localModelRuntime.state.value.ready) {
+                        runCatching { localModelRuntime.load(storedModel!!) }
+                    }
                     importProgress = ""
                     status = if (storedModel != null) {
-                        "Import cancelled. The previous complete model remains available."
+                        "Setup was cancelled. Your previous assistant is ready again."
                     } else {
-                        "Import cancelled. No complete model is currently stored for this engine."
+                        "Setup was cancelled. Choose the AI file again whenever you are ready."
                     }
                     throw cancelled
                 } catch (memoryError: OutOfMemoryError) {
-                    storedModel = runCatching { LocalModelStore.importedModel(context, selectedFormat) }.getOrNull()
+                    storedModel = previousModel?.takeIf { it.isFile }
+                        ?: runCatching { LocalModelStore.importedModel(context, selectedFormat) }.getOrNull()
+                    if (storedModel != null && !localModelRuntime.state.value.ready) {
+                        runCatching { localModelRuntime.load(storedModel!!) }
+                    }
                     importProgress = ""
-                    status = "The device ran out of memory during model import. The staged file was discarded; free memory and try again."
+                    status = "This AI file could not be added safely. Close other apps, free some space and try again."
                 } catch (error: Exception) {
-                    storedModel = runCatching { LocalModelStore.importedModel(context, selectedFormat) }.getOrNull()
+                    storedModel = previousModel?.takeIf { it.isFile }
+                        ?: runCatching { LocalModelStore.importedModel(context, selectedFormat) }.getOrNull()
+                    if (storedModel != null && !localModelRuntime.state.value.ready) {
+                        runCatching { localModelRuntime.load(storedModel!!) }
+                    }
                     importProgress = ""
                     status = "PhoenixOS could not add that file. Choose the AI file supplied with PhoenixOS and try again."
                 } finally {
@@ -1612,11 +1629,6 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
             Text("PhoenixOS AI", style = MaterialTheme.typography.titleMedium)
             Text(
                 "Your assistant runs on this phone. Choose the AI file supplied with PhoenixOS once; PhoenixOS recognises it, checks it and prepares it automatically. Nothing is downloaded in the background.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                "PhoenixOS recognises the AI file automatically. You do not need to choose a format or engine.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1656,11 +1668,7 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                 OutlinedButton(
                     onClick = {
                         if (modelState.ready) {
-                            scope.launch {
-                                localModelRuntime.unload()
-                                status = "Your assistant is paused. Choose another AI file when ready."
-                                picker.launch(arrayOf("*/*"))
-                            }
+                            picker.launch(arrayOf("*/*"))
                         } else if (LocalModelStore.removeImportedModel(context, selectedFormat)) {
                             storedModel = null
                             availableStorageBytes = LocalModelStore.availableStorageBytes(context)
@@ -1675,14 +1683,14 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
             }
 
             if (importing) {
-                Text(importProgress.ifBlank { "Importing model…" }, style = MaterialTheme.typography.labelSmall)
+                Text(importProgress.ifBlank { "Getting everything ready…" }, style = MaterialTheme.typography.labelSmall)
                 TextButton(
                     onClick = {
                         status = "Cancelling model import…"
                         importJob?.cancel()
                     },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Cancel model import") }
+                ) { Text("Cancel setup") }
             }
 
             if (modelState.loading || modelLoadJob?.isActive == true) {

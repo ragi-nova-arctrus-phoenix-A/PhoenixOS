@@ -18,12 +18,12 @@ object LocalModelPromptBuilder {
             )
             ?.value
 
-    private const val MAX_MESSAGES = 12
-    private const val MAX_BODY_JSON_CHARS = 160
+    private const val MAX_MESSAGES = 16
+    private const val MAX_BODY_JSON_CHARS = 300
     private const val MAX_FOCUS_CHARS = 120
-    private const val MAX_MEDIA_ITEMS = 1
-    private const val MAX_MEDIA_DESCRIPTION_CHARS = 120
-    private const val MAX_MEDIA_TRANSCRIPT_CHARS = 200
+    private const val MAX_MEDIA_ITEMS = 4
+    private const val MAX_MEDIA_DESCRIPTION_CHARS = 280
+    private const val MAX_MEDIA_TRANSCRIPT_CHARS = 800
 
     fun buildReplyPrompt(
         messages: List<SocialMessage>,
@@ -189,7 +189,7 @@ object LocalModelPromptBuilder {
         val safeQuestion = userMessage.filterNot { it.isISOControl() }.takeCodePoints(500).trim()
         val safeFocus = focus.filterNot { it.isISOControl() }.takeCodePoints(MAX_FOCUS_CHARS).trim()
         val selected = selectMessagesForPrompt(messages).takeLast(MAX_MESSAGES)
-        val transcript = priorChatTurns.takeLast(4)
+        val transcript = priorChatTurns.takeLast(6)
         return buildString {
             appendLine("TASK: Answer the user's exact question directly as a capable, context-aware assistant for personal conversations. Do not substitute a generic conversation summary when a specific question was asked. Draft a message only when explicitly requested.")
             appendLine(LocalAssistantInstruction.RESPONSE_GUIDANCE)
@@ -203,7 +203,7 @@ object LocalModelPromptBuilder {
             if (transcript.isNotEmpty()) {
                 appendLine("PRIOR ASSISTANT CONVERSATION (context only)")
                 transcript.forEach { (isUser, text) ->
-                    appendLine(jsonQuote((if (isUser) "USER: " else "ASSISTANT: ") + text.filterNot { it.isISOControl() }.takeCodePoints(64), 84))
+                    appendLine(jsonQuote((if (isUser) "USER: " else "ASSISTANT: ") + text.filterNot { it.isISOControl() }.takeCodePoints(80), 100))
                 }
             }
             if (selected.isNotEmpty()) {
