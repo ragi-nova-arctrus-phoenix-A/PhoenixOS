@@ -1133,7 +1133,7 @@ private fun PhoenixOSHome() {
                     ElevatedCard {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("Confirm your identity in this chat", style = MaterialTheme.typography.titleMedium)
-                            Text("Participants below were extracted from the selected export. Which name in this chat is you? PhoenixOS remembers your choice for future imports.")
+                            Text("Participants below were extracted from the selected export. Which name in this chat is yours? PhoenixOS remembers this for future imports.")
                             if (currentPreview.matches.isNotEmpty()) {
                                 Text("Possible existing conversation", style = MaterialTheme.typography.titleSmall)
                                 Text("These chats may be the same conversation. Choose the one you recognise, or keep this one separate. Your earlier chats will not be replaced.")
