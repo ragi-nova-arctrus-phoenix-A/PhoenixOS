@@ -1,6 +1,6 @@
 # PhoenixOS Repository Feature Inventory
 
-Last reviewed: 2026-12-19
+Last reviewed: 2026-12-21
 Scope: inventory of code and design documents currently present in the repository. This is a reusable source map, not the private master roadmap and not a claim that every feature has passed device verification.
 
 Status meanings:
@@ -19,9 +19,9 @@ The agreed Aurora Dark × Glassmorphism direction and approved secondary-screen 
 | Kotlin Android application with Jetpack Compose | Present | `app/src/main/java/app/socialos/MainActivity.kt` |
 | ChatGPT-style side drawer with Local AI, Chat, People, Relationship Map, Communication Profile and Settings destinations | Present | `MainActivity.kt` |
 | Aurora Dark / violet-cyan-plum theme, light/dark/follow-device appearance choice, rounded translucent surfaces and animated destination transitions | Present; device polish pending | `MainActivity.kt`, `PhoenixSectionHeader.kt` |
-| PhoenixOS launcher, splash and brand artwork | Present; verify installed icon on device | `app/src/main/res/`, `docs/BRANDING.md` |
-| Compact Local AI landing/chat experience | Partial; chat panel was accidentally hidden inside an `if (false)` block and has been moved outside that guard in the current development branch. APK/device verification is still required. | `LocalAiHomeScreen.kt` |
-| Chat-first home with a non-technical setup path | The old multi-step setup hero is intentionally disabled to preserve the agreed chat-first home; model setup still needs simplification and automatic format detection/loading in Settings | `LocalAiHomeScreen.kt`, `MainActivity.kt` |
+| PhoenixOS launcher, splash and brand artwork | Partial; exact user-supplied purple icon artwork still needs to be recovered/re-uploaded, then verified as an installed adaptive icon | `app/src/main/res/`, `docs/BRANDING.md` |
+| Compact Local AI landing/chat experience | Chat panel is visible in source and has a dedicated instrumentation visibility test; real-device verification remains pending | `LocalAiHomeScreen.kt`, `LocalAiChatVisibilityTest.kt` |
+| Chat-first home with a non-technical setup path | Present; onboarding asks only for a chat export and one-time AI-file selection, while PhoenixOS handles source recognition, import, People organisation and background analysis; ambiguous matches alone require confirmation | `LocalAiHomeScreen.kt`, `MainActivity.kt`, `docs/AUTONOMOUS_INTELLIGENCE_OPERATING_MODEL.md` |
 | Animated card expansion, status changes and destination transitions | Present in several screens; full accessibility/motion review pending | Compose screen files |
 
 ## 2. Local AI, model runtime and chat
@@ -110,7 +110,8 @@ The product requirement for autonomous grouping, analysis, reconciliation and pu
 | SQLCipher-encrypted Room archive | Present | `security/LocalDatabase.kt` |
 | Android Keystore-wrapped database key | Present | `security/DatabaseKeyStore.kt` |
 | Scoped database access and maintenance gates | Present | `security/DatabaseAccessScope.kt`, `DatabaseMaintenanceGate.kt` |
-| Password-gated full local-data wipe | Present in source; physical-device flow needs release verification | `security/LocalDataWiper.kt`, `security/WipePassword.kt` |
+| Device-credential-protected conversation-data wipe | Settings flow added with typed ERASE + Android screen-lock confirmation; removes encrypted archive, SQLite sidecars, wrapped key and owned temporary media while preserving AI/speech models and appearance preferences; emulator/device verification pending | `DatabaseWipeCard.kt`, `security/LocalDataWipe.kt`, `security/DatabaseKeyStore.kt`, `media/TemporaryMediaCacheCleanup.kt` |
+| Legacy all-app-data cleanup helper | Dormant and not exposed in Settings; it also removes imported models and app preferences, so it is not the active conversation-data wipe | `security/LocalDataWiper.kt`, `security/WipePassword.kt` |
 | Stale PhoenixOS temporary-cache cleanup | Present; does not target imported archive or models | `StorageMaintenanceCard.kt`, `media/TemporaryMediaCacheCleanup.kt` |
 | No INTERNET permission, cleartext traffic disabled, Android backup disabled | Present in manifest | `app/src/main/AndroidManifest.xml` |
 | No message content in logs | Present as a product invariant; the GGUF JNI bridge removes prompt/message/token logging and compiles native logs at error-only threshold | `app/src/main/cpp/phoenix_llama.cpp`, `app/src/main/cpp/CMakeLists.txt`, `docs/STRICT_LOCAL_ONLY_ARCHITECTURE.md` |
@@ -119,7 +120,7 @@ The product requirement for autonomous grouping, analysis, reconciliation and pu
 
 ## 8. Tests and validation assets
 
-The repository has unit tests for connector parsing, self-identity matching, import deduplication, conversation memory, model/provider policies, response parsing, reply language, People insights, relationship map rules, media staging/transcription helpers, database access gates and wipe-password logic. Instrumentation tests cover selected Room query, migration, deletion and Keystore lifecycle behaviours.
+The repository has unit tests for connector parsing, self-identity matching, import deduplication, conversation memory, model/provider policies, response parsing, reply language, People insights, relationship map rules, media staging/transcription helpers, database access gates, owned-cache deletion and wipe confirmation. Instrumentation tests cover selected Room query, migration, deletion and Keystore lifecycle behaviours, including refusal to destroy the database key while any database file or SQLite sidecar remains.
 
 Useful validation documents/scripts:
 - `docs/ARM64_DEVICE_VALIDATION.md`
