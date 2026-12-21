@@ -66,6 +66,8 @@ try:
             raise ValueError("Whisper ZIP expands beyond 125 MiB.")
         found = {}
         for item in entries:
+            if item.file_size > 0 and (item.compress_size <= 0 or item.file_size > item.compress_size * 500):
+                raise ValueError(f"Unsafe compression ratio for {item.filename}")
             name = item.filename.replace("\\", "/")
             if name != name.rsplit("/", 1)[-1] or name.startswith("/") or ".." in name.split("/") or ":" in name:
                 raise ValueError("Whisper ZIP must contain safe root-level filenames only.")
@@ -84,6 +86,8 @@ try:
             if actual_size != expected_size or actual_hash != expected_hash:
                 raise ValueError(f"Whisper file integrity check failed for {name}.")
 
+        if found[manifest_name].file_size > 16_384:
+            raise ValueError("Whisper SHA256SUMS manifest is too large.")
         manifest = archive.read(manifest_name).decode("ascii")
         parsed = {}
         for line in manifest.splitlines():
