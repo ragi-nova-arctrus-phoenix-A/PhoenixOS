@@ -196,7 +196,7 @@ jobs:
           profile: pixel_2
           emulator-boot-timeout: 600
           disable-animations: true
-          script: gradle --no-daemon -Pphoenixos.testAbi=x86_64 -Pandroid.testInstrumentationRunnerArguments.class=app.socialos.data.RelationshipSuggestionReconciliationDaoTest,app.socialos.security.LocalDatabaseMigrationTest,app.socialos.data.ContactImportSourcesDaoTest,app.socialos.data.DurableAnalysisQueueDaoTest,app.socialos.data.ConversationDeletionTest,app.socialos.data.LocalDatabaseMaintenanceLifecycleTest,app.socialos.LocalAiChatVisibilityTest :app:connectedDebugAndroidTest
+          script: gradle --no-daemon -Pphoenixos.testAbi=x86_64 -Pandroid.testInstrumentationRunnerArguments.class=app.socialos.data.RelationshipSuggestionReconciliationDaoTest,app.socialos.security.LocalDatabaseMigrationTest,app.socialos.data.ContactImportSourcesDaoTest,app.socialos.data.DurableAnalysisQueueDaoTest,app.socialos.data.ConversationDeletionTest,app.socialos.security.LocalDatabaseMaintenanceLifecycleTest,app.socialos.LocalAiChatVisibilityTest :app:connectedDebugAndroidTest
       - name: Validate release and model-delivery checker syntax without building a release APK
         run: |
           bash -n scripts/verify-apk.sh
