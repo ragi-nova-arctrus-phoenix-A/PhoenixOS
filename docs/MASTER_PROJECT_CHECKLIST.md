@@ -36,8 +36,8 @@
 - [x] Settings — appearance, local model, integrations and data controls
 
 ### Branding and appearance
-- [x] Use supplied phoenix artwork correctly (verified in drawer, app bar, legacy launcher icon and adaptive icon foreground)
-- [x] Verify launcher icon (legacy 512×512 phoenix artwork preview checked)
+- [~] Current repository phoenix artwork is an earlier concept placeholder, not the exact purple icon later supplied on 2026-12-17; re-upload and commit the exact original before the final icon pass
+- [~] Launcher resource names, adaptive and round variants exist; exact artwork and installed-icon verification on a target device remain pending
 - [x] Adaptive icon variants
 - [x] Round icon variant
 - [x] Branded Android 12+ splash theme and pre-Android 12 launch background added

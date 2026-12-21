@@ -504,7 +504,7 @@ internal fun LocalAiHomeScreen(
             preparing = false
             indexingProgress = ""
             contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
-            contextStatus = "Loading this person’s linked conversations and People memory automatically…"
+            contextStatus = "Getting this person’s conversations ready…"
             onInitialContactConsumed()
         }
     }
@@ -515,8 +515,8 @@ internal fun LocalAiHomeScreen(
         contextPreparationJob = scope.launch {
             preparing = true
             contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
-            contextStatus = "Preparing ${person.displayName}'s linked conversations and People memory…"
-            indexingProgress = "Loading linked message history…"
+            contextStatus = "Getting ${person.displayName}'s conversations ready…"
+            indexingProgress = "Loading this person’s conversations…"
             try {
                 val sourceData = DatabaseAccess.scope.withAccess {
                     val db = LocalDatabase.get(context)
@@ -586,7 +586,7 @@ internal fun LocalAiHomeScreen(
                     },
                     personInsights = personInsights
                 )
-                contextStatus = "Ready · ${selected.messages.size} messages across ${keys.size} linked chats · ${personInsights.size} People card memories attached."
+                contextStatus = "Ready · ${selected.messages.size} messages from ${keys.size} chats and ${personInsights.size} saved details about this person."
                 showSourceDetails = false
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -645,7 +645,7 @@ internal fun LocalAiHomeScreen(
                             title = "2. Add your AI file once",
                             detail = "Choose the AI file supplied with PhoenixOS. We will recognise it and set it up on this phone.",
                             complete = localModelState.ready,
-                            actionLabel = "Set up",
+                            actionLabel = "Choose file",
                             onClick = { onNavigate("Settings") }
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -772,7 +772,7 @@ internal fun LocalAiHomeScreen(
                                         maxLines = 1
                                     )
                                     Text(
-                                        if (selectedContact != null) "Uses only sender labels you have explicitly linked."
+                                        if (selectedContact != null) "Only messages matched to this person are included. Other group participants stay separate until PhoenixOS can identify them confidently."
                                         else "Reply context will be prepared from this imported conversation.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -902,7 +902,7 @@ internal fun LocalAiHomeScreen(
                         }
                     }
                     Text(
-                        "Person threads use only sender labels you have manually linked. Other group participants are excluded; your own outgoing messages are retained.",
+                        "Only messages matched to this person are included. Other group participants stay separate until PhoenixOS can identify them confidently; your own messages remain available as context.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -963,7 +963,7 @@ internal fun LocalAiHomeScreen(
                         onClick = { personContextGeneration += 1 },
                         enabled = selectedContact != null && !preparing,
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text(if (preparing) "Updating…" else "Refresh linked context") }
+                    ) { Text(if (preparing) "Updating…" else "Refresh this person’s context") }
                     Button(
                         onClick = {
                             val chosen = selectedConversation ?: return@Button
@@ -1110,7 +1110,7 @@ internal fun LocalAiHomeScreen(
                     OutlinedButton(
                         onClick = { showSourceDetails = !showSourceDetails },
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text(if (showSourceDetails) "Hide imported source details" else "View imported messages and People memory") }
+                    ) { Text(if (showSourceDetails) "Hide imported source details" else "View imported messages and saved details") }
                     AnimatedVisibility(visible = showSourceDetails) {
                         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (bundle.topicHints.isNotEmpty()) {

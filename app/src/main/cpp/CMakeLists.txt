@@ -5,9 +5,7 @@ set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 17)
 
 if(ANDROID_ABI STREQUAL "arm64-v8a")
-    set(GGML_SYSTEM_ARCH ARM CACHE STRING "" FORCE)
-    set(GGML_CPU_KLEIDIAI ON CACHE BOOL "" FORCE)
-elseif(ANDROID_ABI STREQUAL "x86_64")
+        elseif(ANDROID_ABI STREQUAL "x86_64")
     # x86_64 is a test-only emulator target; release packaging defaults to ARM64.
     set(GGML_SYSTEM_ARCH X86 CACHE STRING "" FORCE)
     set(GGML_CPU_KLEIDIAI OFF CACHE BOOL "" FORCE)
