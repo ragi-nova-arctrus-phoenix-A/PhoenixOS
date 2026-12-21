@@ -1,3 +1,29 @@
+# Current consolidated status — 2026-12-22
+
+> The detailed PR-by-PR notes below are historical implementation records. They are not a live statement that every listed PR is still unmerged or that every old test result applies to the current tree. Use this section and the current integration PR for release status.
+
+## Current integration and verification
+- Consolidated candidate: PR #247, based on the latest mainline, with the older feature stack reconciled against main rather than merged wholesale. The legacy feature snapshot was integrated into main through PR #157 and later refined; the current candidate carries the newer mainline implementations plus the current feature cycles.
+- The current candidate is still draft and unmerged. Older PRs remain open until the candidate is green and merged; branch refs will be retained when superseded PRs are closed.
+- The 2026-12-22 emulator run executed 28 instrumentation tests: 24 passed and 4 failed. The current fix batch corrects stale provenance/order/UI assertions and installs memory-deletion triggers on fresh databases as well as version-22 upgrades. A new full test-only run is required before merge.
+- ARM64 llama.cpp native compilation, the pinned sherpa-onnx runtime checksum check, Kotlin unit tests and instrumentation-source compilation passed on the previous candidate head. Physical-device testing on the Lava Blaze 5G and POCO C75 remains outstanding.
+- No release APK has been assembled or uploaded. The existing one-time APK workflow requires the explicit [phoenixos-one-time-apk] commit marker; that marker will not be used without the user's explicit request. Test-only emulator APKs are not release artifacts.
+
+## Product behaviour and user effort
+- PhoenixOS is intended to do the analysis and organisation automatically. A user-selected import should trigger archive indexing, People matching, evidence-backed observations and relationship suggestions without requiring manual analysis commands.
+- The app should use plain language and sensible defaults. Technical model formats and runtime names belong in advanced Settings, not normal onboarding. Model preparation is automatic after a user imports a compatible model; no model weights are downloaded automatically.
+- Ask the user only when identity or relationship evidence is genuinely ambiguous. Do not ask them to manually build profiles, label every participant or choose technical processing options when the import provides enough evidence.
+- Model-backed People analysis covers the full linked incoming history through bounded, durable message-ID pages; it is not a fixed last-12 or last-24-message sample. The queue reconciles up to 256 people, preserves retry state and rotates fairly between people.
+
+## Current release gates
+- Database schema version 23 installs conversation-memory deletion triggers on fresh creation and version-22 upgrades. Source deletion must keep indexed counts and evidence aligned.
+- Qwen3-0.6B LiteRT-LM is pinned to an exact repository revision, byte size and SHA-256. Whisper Tiny's accepted ZIP contains the three int8 model files, the exact OpenAI MIT licence and a SHA-256 manifest.
+- Both companion model files remain separate from the APK and are imported explicitly by the user. No automatic model download or cloud inference.
+- Telegram contacts-only import remains non-AI. Telegram Desktop history export exists, but exportability does not resolve Telegram's content-licensing restrictions; archive-only import/search and AI/ML use remain separately gated pending compliance review.
+- Backup/restore remains suspended indefinitely. App lock remains paused. Discord remains out of scope.
+
+---
+
 # PhoenixOS Master Project Checklist
 
 > **Source of truth:** This is the canonical, version-controlled project checklist. Progress reports and future chat handoffs must use this file rather than abbreviated or reconstructed lists.
@@ -195,7 +221,7 @@ This is separate from ordinary reply generation.
 - [x] Recent conversation continuity
 - [x] Cross-conversation context foundation
 - [~] Persistent local archive memory index (PR #197 incrementally indexes all imported conversations with source-linked keyword evidence and plan/commitment/decision/date/preference/milestone/reminder markers; test-only CI passed on commit 79898f3 (unit tests + instrumentation source compilation))
-- [~] Model-backed People analysis processes the complete linked history through resumable sequential batches of at most eight messages; no fixed 24-message sample. Cursor advancement follows successful evidence persistence; retries and fair rotation are covered by tests (CI/device verification pending).
+- [~] Model-backed People analysis processes the complete linked history through resumable sequential batches of at most eight messages; no fixed 24-message sample. Reconciliation covers up to 256 eligible people per pass; duplicate enqueue preserves retry state and queue position; successful pages rotate fairly. DAO instrumentation regression added; latest emulator run had 4 failures under correction, so current-head verification is pending.
 - [~] Evidence-backed people memory builder (PR #197 automatically refreshes existing People cards when opened with the local model loaded; model sees existing confirmed/observed memories, validates every candidate against at least three linked incoming messages, and queues changed claims for review; test-only CI passed on commit 79898f3 (unit tests + instrumentation source compilation))
 - [~] Query-time memory retrieval for every assistant turn (PR #197 retrieves relevant evidence across linked conversations using lexical/synonym and event-signal matching; test-only CI passed on commit 79898f3 (unit tests + instrumentation source compilation))
 - [~] Linked-person context in the assistant prompt (the assistant uses existing People-card memories, user-confirmed relationship-map links and linked cross-chat history; selecting a person automatically prepares context and can generate a plain-English briefing; quality evaluation pending)
@@ -262,7 +288,7 @@ This is separate from ordinary reply generation.
 ## 6. Messaging platform integrations
 
 ### Telegram
-- [~] Telegram policy investigation: contacts-only import is implemented; any message-history archive or AI/ML use must satisfy the narrow published content-licensing exception, including explicit, informed, affirmative and continuing consent from every relevant participant for the specific chat/context.
+- [~] Telegram policy investigation: contacts-only import is implemented. Telegram Desktop can export cloud chat history as JSON/HTML, but that technical export route does not grant rights to import or process it. Message-history archive/search and AI/ML use remain separately gated pending review of Telegram's content-licensing terms and the explicit, informed, affirmative and continuing consent exception for every relevant participant in the specific chat/context.
 - [~] Direct Telegram account connection is not implemented. A user's own export is not sufficient consent for other participants; any future route requires a compliant, participant-consented design.
 - [~] Telegram message history, live updates, attachments and sending are not implemented; any future message-history route remains subject to the specific participant-consent gate.
 

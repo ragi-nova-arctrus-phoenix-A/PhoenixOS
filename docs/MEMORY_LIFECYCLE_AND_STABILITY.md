@@ -52,3 +52,11 @@ A successful unit test or successful APK build alone is not proof of leak-free b
 - Deterministic conversation indexing and deterministic People analysis use capped exponential retry windows (two minutes initially, six hours maximum).
 - Failed work is rotated to the queue tail and is temporarily ineligible, so one bad item cannot monopolise each bounded drain.
 - Cancellation leaves the current cursor unadvanced and is not treated as a processing failure. The next startup/import reconciliation can safely resume from the last committed batch.
+
+
+## Model-backed People analysis fairness and database cleanup
+- The model-backed People queue is separate from deterministic archive indexing. Reconciliation discovers up to 256 eligible contacts per pass; duplicate enqueue is INSERT-OR-IGNORE and preserves an existing cursor, retry backoff and queue position.
+- One bounded page of up to eight incoming messages is processed for one person per drain. Successful evidence persistence advances the message-ID cursor and rotates that person to the back of the queue. Failed work retains capped exponential backoff. This prevents the most recently active person from monopolising reconciliation.
+- The model queue waits for an already-imported and loaded compatible model. It does not download weights. It yields while the user is actively generating a chat response and resumes automatically when idle.
+- Conversation-memory deletion triggers must exist for both fresh and upgraded databases. Schema version 23 installs them on Room onCreate and migration 22→23; older migration paths retain the same IF-NOT-EXISTS trigger definitions.
+- Source-removal tests cover both fresh-database trigger installation and version-22 upgrade behaviour. Physical-device memory and deletion stress tests remain release gates.

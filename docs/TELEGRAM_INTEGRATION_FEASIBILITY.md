@@ -1,6 +1,6 @@
 # Telegram integration feasibility and compliance gate
 
-**Status: Telegram contacts-only JSON import is implemented for names and phone numbers as a non-AI feature. Telegram message history is not currently imported, searched or processed by PhoenixOS. Any future archive or AI/ML use remains separately gated by the published content-licensing terms, including the narrow requirement for explicit, informed, affirmative and continuing consent from every relevant participant for the specific chat/context. No TDLib account connection or message connector is included.**
+**Status: Telegram contacts-only JSON import is implemented for names and phone numbers as a non-AI feature. Telegram Desktop does provide an official JSON/HTML chat-history export, but PhoenixOS does not currently import, search or process that history. Exportability is not a compliance exemption: archive-only storage/search and AI/ML use remain separately gated by the published content-licensing terms, including the narrow requirement for explicit, informed, affirmative and continuing consent from every relevant participant for the specific chat/context. No TDLib account connection or message connector is included.**
 
 ## Executive decision
 
