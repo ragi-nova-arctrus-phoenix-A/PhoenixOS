@@ -177,6 +177,7 @@ object PersonInsightAnalysisWorkQueue {
     suspend fun enqueueConversation(context: Context, conversationKey: String) {
         if (conversationKey.isBlank()) return
         val appContext = context.applicationContext
+        ParticipantIdentityOrganizer.organizeConversation(appContext, conversationKey)
         val contactIds = DatabaseAccess.scope.withAccess {
             LocalDatabase.get(appContext).archiveDao()
                 .linkedContactsWithIncomingMessages(conversationKey)

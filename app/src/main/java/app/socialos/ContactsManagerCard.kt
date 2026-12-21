@@ -330,7 +330,7 @@ internal fun ContactsManagerCard(
     var insightHistoryLoadGeneration by remember { mutableStateOf(0) }
     var insightReviewBusyId by remember { mutableStateOf<String?>(null) }
     var insightReviewStatus by remember { mutableStateOf("") }
-    var status by remember { mutableStateOf("People are linked only when you confirm the match.") }
+    var status by remember { mutableStateOf("PhoenixOS organises people from your chats and only asks when a match is unclear.") }
     var groupingBusyLabel by remember { mutableStateOf<String?>(null) }
 
     suspend fun refresh() {
@@ -857,9 +857,9 @@ internal fun ContactsManagerCard(
                             )
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text("Your people list starts here", style = MaterialTheme.typography.titleSmall)
+                            Text("PhoenixOS will organise your people", style = MaterialTheme.typography.titleSmall)
                             Text(
-                                "Add a person above, then explicitly link matching sender labels from imported chats.",
+                                "Import a chat and PhoenixOS will create people cards automatically. If two chats might belong to the same person, it will ask before combining them.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -875,9 +875,9 @@ internal fun ContactsManagerCard(
             if (identityGroupSuggestions.isNotEmpty()) {
                 ElevatedCard(modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Suggested cross-chat grouping", style = MaterialTheme.typography.titleSmall)
+                        Text("A quick question about these chats", style = MaterialTheme.typography.titleSmall)
                         Text(
-                            "PhoenixOS found repeated full sender names or exact address-book phone matches. Review each suggestion once to group those chat identities; nothing is linked until you confirm.",
+                            "These chats may be with the same person. PhoenixOS has already handled clear phone and email matches. Please confirm only when a name could belong to more than one person.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -885,17 +885,25 @@ internal fun ContactsManagerCard(
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(suggestion.senderLabel, style = MaterialTheme.typography.bodyMedium)
                                 Text(
-                                    "${suggestion.conversationCount} conversations · ${suggestion.messageCount} messages",
+                                    "${suggestion.conversationCount} ${if (suggestion.conversationCount == 1) "chat" else "chats"} · ${suggestion.messageCount} messages",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
-                                    suggestion.evidenceStrength,
+                                    when {
+                                        suggestion.matchReason.startsWith("Exact normalised full-name") -> "This name matches one person already saved."
+                                        suggestion.matchReason.contains("already linked") -> "One of these chats is already connected to this person."
+                                        else -> "The same full name appears in more than one chat."
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                                 Text(
-                                    suggestion.matchReason,
+                                    when {
+                                        suggestion.matchReason.startsWith("Exact normalised full-name") -> "The name matches a person in your saved people list."
+                                        suggestion.matchReason.contains("already linked") -> "One chat is already connected to this person."
+                                        else -> "The same full name appears in multiple chats."
+                                    },
                                     style = MaterialTheme.typography.bodySmall
                                 )
                                 TextButton(
@@ -951,8 +959,8 @@ internal fun ContactsManagerCard(
                                     Text(
                                         when {
                                             groupingBusyLabel == suggestion.normalizedLabel -> "Grouping…"
-                                            suggestion.matchingContactId != null -> "Confirm group"
-                                            else -> "Create person & group"
+                                            suggestion.matchingContactId != null -> "Yes, this is the same person"
+                                            else -> "Group these chats"
                                         }
                                     )
                                 }
@@ -964,13 +972,13 @@ internal fun ContactsManagerCard(
             }
 
             HorizontalDivider()
-            Text("Sender labels from imported chats", style = MaterialTheme.typography.titleSmall)
+            Text("People in your imported chats", style = MaterialTheme.typography.titleSmall)
             if (candidates.isEmpty()) Text("Import a conversation to see its participant labels here.", style = MaterialTheme.typography.bodySmall)
             else {
                 OutlinedTextField(
                     value = participantSearchQuery,
                     onValueChange = { participantSearchQuery = it },
-                    label = { Text("Search sender or conversation") },
+                    label = { Text("Search a person or chat") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1184,7 +1192,7 @@ internal fun ContactsManagerCard(
                                         status = "Confirmed ${match.senderLabel} as ${person.displayName}."
                                         refresh()
                                     }
-                                }) { Text("Confirm link") }
+                                }) { Text("Yes, this is the same person") }
                             }
                         }
                         HorizontalDivider()

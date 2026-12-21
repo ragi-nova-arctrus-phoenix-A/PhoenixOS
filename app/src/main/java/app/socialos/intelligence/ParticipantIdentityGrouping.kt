@@ -210,3 +210,55 @@ internal fun normalizeEmailIdentity(value: String): String? {
         Regex("""^[^\s@]+@[^\s@]+\.[^\s@]+$""").matches(normalized)
     return normalized.takeIf { valid }
 }
+
+
+/** Exact phone/email ownership is deterministic enough to link automatically; names alone are not. */
+internal fun canAutomaticallyLinkParticipantGroup(
+    suggestion: ParticipantIdentityGroupSuggestion
+): Boolean {
+    if (suggestion.matchingContactId.isNullOrBlank()) return false
+    val reason = suggestion.matchReason.lowercase(Locale.ROOT)
+    return reason.contains("exact phone-number") ||
+        reason.contains("exact phone number") ||
+        reason.contains("exact email-address") ||
+        reason.contains("exact email address")
+}
+
+internal fun isUsableProvisionalPersonLabel(senderLabel: String): Boolean {
+    val normalized = normalizeParticipantIdentityLabel(senderLabel)
+    return normalized.isNotBlank() && normalized !in setOf(
+        "you", "me", "self", "unknown", "admin", "administrator",
+        "member", "participant", "deleted account", "unknown sender"
+    )
+}
+
+internal data class ParticipantIdentityOrganizationPlan(
+    val automaticGroups: List<ParticipantIdentityGroupSuggestion>,
+    val reviewGroups: List<ParticipantIdentityGroupSuggestion>,
+    val provisionalCandidates: List<ParticipantCandidate>
+)
+
+/**
+ * Plan import-time People organisation without fuzzy merging:
+ * exact phone/email matches can attach to one saved person; ambiguous name groups
+ * wait for one simple confirmation; otherwise create a separate provisional person card.
+ */
+internal fun planParticipantIdentityOrganization(
+    conversationKey: String,
+    candidates: List<ParticipantCandidate>,
+    contacts: List<ContactIdentity>
+): ParticipantIdentityOrganizationPlan {
+    val suggestions = suggestParticipantIdentityGroups(candidates, contacts)
+    val automatic = suggestions.filter(::canAutomaticallyLinkParticipantGroup)
+    val review = suggestions.filterNot(::canAutomaticallyLinkParticipantGroup)
+    val protectedRows = suggestions.flatMap { it.candidates }
+        .map { it.conversationKey to it.senderLabel }
+        .toSet()
+    val provisional = candidates.asSequence()
+        .filter { it.conversationKey == conversationKey && it.linkedContactId == null }
+        .filter { (it.conversationKey to it.senderLabel) !in protectedRows }
+        .filter { isUsableProvisionalPersonLabel(it.senderLabel) }
+        .distinctBy { it.conversationKey to it.senderLabel }
+        .toList()
+    return ParticipantIdentityOrganizationPlan(automatic, review, provisional)
+}

@@ -31,7 +31,7 @@ PhoenixOS is for an ordinary person, not a model operator or archive administrat
 - Optional speech/media model setup must remain optional and out of the main path. Do not make users install Whisper to use chat or People intelligence.
 - The Local AI home remains a chat-first workspace. Background work must yield while the user is actively chatting and resume when idle or when the app is on another surface.
 
-The only routine user responsibilities are choosing which source exports to import, answering genuinely ambiguous identity questions, and confirming or correcting important claims. Everything else should be handled by PhoenixOS.
+The only routine user responsibilities are choosing which source exports to import and answering the occasional genuinely ambiguous identity question or important claim. PhoenixOS creates People cards and performs safe exact matching automatically. Everything else should be handled by PhoenixOS.
 
 The interface should show the result and let the user correct it. It should not expose the internal workflow as a long list of chores.
 

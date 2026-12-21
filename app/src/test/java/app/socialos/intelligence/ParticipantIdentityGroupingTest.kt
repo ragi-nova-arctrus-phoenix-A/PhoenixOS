@@ -329,4 +329,48 @@ class ParticipantIdentityGroupingTest {
         // Formatting is removed, but country codes are preserved; no suffix/country guessing.
         assertEquals("919876543210", normalizePhoneIdentity("+91 98765 43210"))
     }
+    @Test
+    fun onlyUniqueExactPhoneAndEmailMatchesAreEligibleForAutomaticLinking() {
+        val phone = ContactIdentity("phone-person", "Aarav Mehta", 1L, 1L, phoneNumbers = "9876543210")
+        val email = ContactIdentity("email-person", "Rohan Mehta", 1L, 1L, emailAddresses = "rohan@example.com")
+        val suggestions = suggestParticipantIdentityGroups(
+            listOf(candidate("wa", "9876543210"), candidate("meta", "rohan@example.com")),
+            listOf(phone, email)
+        )
+        assertEquals(2, suggestions.size)
+        assertTrue(suggestions.all(::canAutomaticallyLinkParticipantGroup))
+    }
+
+    @Test
+    fun nameOnlyIdentityMatchesAlwaysWaitForUserConfirmation() {
+        val saved = ContactIdentity("saved-person", "Aarav Mehta", 1L, 1L)
+        val suggestions = suggestParticipantIdentityGroups(
+            listOf(candidate("wa", "Aarav Mehta"), candidate("meta", "Aarav Mehta")),
+            listOf(saved)
+        )
+        assertEquals(1, suggestions.size)
+        assertTrue(!canAutomaticallyLinkParticipantGroup(suggestions.single()))
+        assertEquals("saved-person", suggestions.single().matchingContactId)
+    }
+
+    @Test
+    fun uniqueSendersBecomeProvisionalPeopleWhileAmbiguousNamesStayForReview() {
+        val candidates = listOf(
+            candidate("wa", "Aarav Mehta"),
+            candidate("meta", "Aarav Mehta"),
+            candidate("wa", "Mom")
+        )
+        val plan = planParticipantIdentityOrganization("wa", candidates, emptyList())
+        assertEquals(1, plan.reviewGroups.size)
+        assertEquals(1, plan.provisionalCandidates.size)
+        assertEquals("Mom", plan.provisionalCandidates.single().senderLabel)
+    }
+
+    @Test
+    fun genericSelfAndUnknownLabelsNeverBecomeProvisionalPeople() {
+        listOf("You", "Admin", "Unknown sender", "Deleted Account", "Participant").forEach { label ->
+            assertTrue(!isUsableProvisionalPersonLabel(label))
+        }
+    }
+
 }
