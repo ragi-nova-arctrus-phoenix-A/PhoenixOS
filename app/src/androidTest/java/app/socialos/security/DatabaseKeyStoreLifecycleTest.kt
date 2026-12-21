@@ -86,6 +86,52 @@ class DatabaseKeyStoreLifecycleTest {
     }
 
     @Test
+    fun fullWipeRetainsKeyUntilDatabaseAndEverySidecarAreGone() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val suffix = UUID.randomUUID().toString()
+        val preferencesName = "phoenix-key-wipe-guard-$suffix"
+        val alias = "phoenix-key-wipe-guard-$suffix"
+        val databaseName = "phoenix-key-wipe-guard-$suffix.db"
+        val preferences = context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
+        val backend = DatabaseKeyStoreBackend(preferencesName, alias, databaseName)
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val database = context.getDatabasePath(databaseName)
+        val wal = java.io.File(database.path + "-wal")
+
+        try {
+            backend.getOrCreatePassphrase(context).fill(0)
+            database.parentFile?.mkdirs()
+            database.writeText("database placeholder")
+            val databaseFailure = runCatching { backend.destroyForFullWipe(context) }.exceptionOrNull()
+            assertTrue(databaseFailure is IllegalStateException)
+            keyStore.load(null)
+            assertTrue(keyStore.containsAlias(alias))
+            assertTrue(preferences.contains("wrapped_db_key"))
+
+            database.delete()
+            wal.writeText("sidecar placeholder")
+            val sidecarFailure = runCatching { backend.destroyForFullWipe(context) }.exceptionOrNull()
+            assertTrue(sidecarFailure is IllegalStateException)
+            keyStore.load(null)
+            assertTrue(keyStore.containsAlias(alias))
+            assertTrue(preferences.contains("wrapped_db_key"))
+
+            wal.delete()
+            backend.destroyForFullWipe(context)
+            keyStore.load(null)
+            assertFalse(keyStore.containsAlias(alias))
+            assertTrue(preferences.all.isEmpty())
+        } finally {
+            database.delete()
+            wal.delete()
+            preferences.edit().clear().commit()
+            keyStore.load(null)
+            if (keyStore.containsAlias(alias)) keyStore.deleteEntry(alias)
+            context.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
     fun corruptedWrappedKeyFailsClosedInsteadOfGeneratingAReplacement() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val suffix = UUID.randomUUID().toString()

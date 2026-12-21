@@ -124,7 +124,7 @@ internal fun LocalAiHomeScreen(
     var showAllContextMessages by rememberSaveable { mutableStateOf(false) }
     var contextMessageQuery by rememberSaveable { mutableStateOf("") }
     var contextMessageDirection by rememberSaveable { mutableStateOf(ContextMessageDirection.ALL) }
-    var contextStatus by remember { mutableStateOf("Choose an archived conversation to prepare local context.") }
+    var contextStatus by remember { mutableStateOf("Choose a conversation only if you want to focus on one. Otherwise, PhoenixOS uses your available chats automatically.") }
     var preparing by remember { mutableStateOf(false) }
     val contextPreparationGuard = remember { LatestOperationGuard() }
     var contextPreparationJob by remember { mutableStateOf<Job?>(null) }
@@ -223,7 +223,7 @@ internal fun LocalAiHomeScreen(
         preparing = false
         indexingProgress = ""
         contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
-        contextStatus = "Choose an archived conversation to prepare local context."
+        contextStatus = "Choose a conversation only if you want to focus on one. Otherwise, PhoenixOS uses your available chats automatically."
         focus = ""
     }
 
@@ -527,7 +527,7 @@ internal fun LocalAiHomeScreen(
                 val links = sourceData.first
                 val recent = sourceData.second
                 if (links.isEmpty() || recent.isEmpty()) {
-                    contextStatus = "No linked messages are available for this person yet. Check their sender links in People."
+                    contextStatus = "I have not found enough evidence to match messages to this person yet. I will keep checking as you add chats and ask if I need your help."
                     return@launch
                 }
                 val keys = links.map { it.conversationKey }.distinct()
@@ -629,32 +629,33 @@ internal fun LocalAiHomeScreen(
                     Text("WELCOME TO PHOENIXOS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                     Text("Your conversations, understood.", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "Start by importing the chat history you choose, then load a compatible on-device model. PhoenixOS organises the context and helps you explore it in natural conversation.",
+                        "Choose a chat export and the AI file supplied with PhoenixOS once. PhoenixOS recognises the files, imports your chats, organises people and builds useful context automatically. You will not need to sort messages or create People cards.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         LocalAiSetupStepRow(
                             title = "1. Import your chat history",
-                            detail = "Choose WhatsApp, Meta exports or supported chat files.",
+                            detail = "Choose a chat export. PhoenixOS recognises the source and handles the import automatically.",
                             complete = conversations.isNotEmpty(),
                             actionLabel = "Import",
                             onClick = onImportHistory
                         )
                         LocalAiSetupStepRow(
-                            title = "2. Load your local AI model",
-                            detail = "Import a compatible .litertlm or .gguf model from Settings.",
+                            title = "2. Add your AI file once",
+                            detail = "Choose the AI file supplied with PhoenixOS. We will recognise it and set it up on this phone.",
                             complete = localModelState.ready,
                             actionLabel = "Set up",
                             onClick = { onNavigate("Settings") }
                         )
-                        LocalAiSetupStepRow(
-                            title = "3. Explore your people",
-                            detail = "Review linked identities and confirmed relationships.",
-                            complete = contacts.isNotEmpty(),
-                            actionLabel = "Explore",
-                            onClick = { onNavigate("People") }
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("PhoenixOS handles the rest", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "People, recurring topics, plans and useful context are organised in the background. You will only be asked about genuinely unclear matches.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         TextButton(
@@ -682,7 +683,7 @@ internal fun LocalAiHomeScreen(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text("LOCAL AI", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                     Text(
-                        if (localModelState.ready) "Your assistant is ready" else if (localModelState.loading) "Getting your assistant ready…" else "Add your AI file once to get started",
+                        if (localModelState.ready) "Your assistant is ready" else if (localModelState.loading) "Getting your assistant ready…" else "Choose your AI file once to get started",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -698,7 +699,7 @@ internal fun LocalAiHomeScreen(
                     },
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text(if (localModelState.ready) "Import chats" else "Set up AI")
+                    Text(if (localModelState.ready) "Import chats" else "Add AI file")
                 }
             }
         }
@@ -833,7 +834,7 @@ internal fun LocalAiHomeScreen(
                                         contextPreparationGuard.invalidate()
                                         preparing = false
                                         indexingProgress = ""
-                                        contextStatus = "Choose an archived conversation to prepare local context."
+                                        contextStatus = "Choose a conversation only if you want to focus on one. Otherwise, PhoenixOS uses your available chats automatically."
                                         contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
                                         conversationMenuOpen = false
                                     }
@@ -841,10 +842,10 @@ internal fun LocalAiHomeScreen(
                             }
                         }
                     }
-                    Text("OR BUILD A PERSON THREAD", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                    Text("FOCUS ON A PERSON", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                     Box {
                         OutlinedButton(onClick = { contactSearch = ""; contactMenuOpen = true }, modifier = Modifier.fillMaxWidth(), enabled = contacts.isNotEmpty()) {
-                            Text(selectedContact?.displayName ?: if (contacts.isEmpty()) "No manually linked people yet" else "Choose a person across chats")
+                            Text(selectedContact?.displayName ?: if (contacts.isEmpty()) "Your people will appear here as PhoenixOS organises your imported chats." else "Choose a person across chats")
                         }
                         DropdownMenu(expanded = contactMenuOpen, onDismissRequest = { contactMenuOpen = false }) {
                             if (selectedContact != null) {
@@ -892,7 +893,7 @@ internal fun LocalAiHomeScreen(
                                         contextPreparationGuard.invalidate()
                                         preparing = false
                                         indexingProgress = ""
-                                        contextStatus = "Choose an archived conversation to prepare local context."
+                                        contextStatus = "Choose a conversation only if you want to focus on one. Otherwise, PhoenixOS uses your available chats automatically."
                                         contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
                                         contactMenuOpen = false
                                     }
@@ -1241,7 +1242,7 @@ internal fun LocalAiHomeScreen(
                     }
                     Column(Modifier.fillMaxWidth().heightIn(min = 100.dp, max = 360.dp).verticalScroll(chatScrollState), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (chatMessages.isEmpty()) {
-                            Text(if (localModelState.ready) "What would you like to understand?" else "Load your on-device model in Settings to start chatting.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(if (localModelState.ready) "What would you like to understand?" else "Add the AI file supplied with PhoenixOS to start chatting.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         chatMessages.forEach { message ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.isUser) Arrangement.End else Arrangement.Start) {

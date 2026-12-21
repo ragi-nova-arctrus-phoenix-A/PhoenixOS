@@ -1675,6 +1675,9 @@ private fun PhoenixOSHome() {
                 StorageMaintenanceCard(localModelRuntime)
             }
             if (section == "Settings") item {
+                DatabaseWipeCard(onWiped = { selectedSection = "Local AI" })
+            }
+            if (section == "Settings") item {
                 PersonContextSettingsCard()
             }
             if (section == "Settings") item {
