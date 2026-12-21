@@ -591,7 +591,7 @@ internal fun LocalAiHomeScreen(
             } catch (error: Exception) {
                 if (contextPreparationGuard.isCurrent(operationToken)) {
                     contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
-                    contextStatus = error.message ?: "Couldn't prepare this person's linked context."
+                    contextStatus = "I couldn't prepare this person's conversations just now. Please try again."
                 }
             } finally {
                 if (contextPreparationGuard.isCurrent(operationToken)) {
@@ -1444,7 +1444,7 @@ internal fun LocalAiHomeScreen(
                                         throw cancelled
                                     } catch (error: Exception) {
                                         chatContextRevision = -1
-                                        chatMessages = chatMessages + LocalAiChatMessage(isUser = false, text = "I couldn't complete that response: " + (error.message ?: "local generation failed"))
+                                        chatMessages = chatMessages + LocalAiChatMessage(isUser = false, text = "I couldn't complete that response just now. Please try again.")
                                     } finally {
                                         chatSending = false
                                     }
@@ -1452,7 +1452,7 @@ internal fun LocalAiHomeScreen(
                             }
                         }, enabled = chatInput.isNotBlank() && localModelState.ready && !localModelState.generating && !chatSending && !workspaceLoading && !preparing && loadedChatSessionId == chatSessionId) { Text("Send") }
                     }
-                    localModelState.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                    localModelState.error?.let { Text("Your AI file could not be prepared. Try the recommended PhoenixOS file or choose a smaller one.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                 }
             }
 
@@ -1591,7 +1591,7 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                 } catch (error: Exception) {
                     storedModel = runCatching { LocalModelStore.importedModel(context, selectedFormat) }.getOrNull()
                     importProgress = ""
-                    status = error.message ?: "Model import failed."
+                    status = "PhoenixOS could not add that file. Choose the AI file supplied with PhoenixOS and try again."
                 } finally {
                     availableStorageBytes = LocalModelStore.availableStorageBytes(context)
                     importing = false
@@ -1712,7 +1712,7 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
                     onClick = {
                         scope.launch {
                             localModelRuntime.unload()
-                            status = "Model unloaded and memory released. You can now switch engines or remove a model."
+                            status = "Your assistant is paused. Choose another AI file whenever you are ready."
                         }
                     },
                     enabled = !modelState.generating && !modelState.loading,
