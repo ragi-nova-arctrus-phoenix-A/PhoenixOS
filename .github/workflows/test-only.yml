@@ -48,6 +48,8 @@ on:
       - "app/src/main/java/app/socialos/intelligence/GgufNativeRuntime.kt"
       - "scripts/verify-apk.sh"
       - "app/src/main/java/app/socialos/MainActivity.kt"
+      - "app/src/main/java/app/socialos/NavigationMotion.kt"
+      - "app/src/test/java/app/socialos/NavigationMotionTest.kt"
       - "app/src/main/java/app/socialos/LocalAiSetupProgress.kt"
       - "app/src/main/java/app/socialos/PersonPlatformCoverage.kt"
       - "app/src/main/java/app/socialos/ContactsManagerCard.kt"

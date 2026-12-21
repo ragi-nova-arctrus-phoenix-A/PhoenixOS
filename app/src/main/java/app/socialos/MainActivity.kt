@@ -1,11 +1,16 @@
 package app.socialos
 
+import android.animation.ValueAnimator
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -45,6 +50,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -619,8 +625,23 @@ private fun PhoenixOSHome() {
                         "Communication Profile" -> "◈"
                         else -> "⚙"
                     }
+                    val animationsEnabled = ValueAnimator.areAnimatorsEnabled()
+                    val iconScale by animateFloatAsState(
+                        targetValue = NavigationMotion.navigationIconScale(selectedSection == destination, animationsEnabled),
+                        animationSpec = if (animationsEnabled) tween(durationMillis = 180) else snap(),
+                        label = "navigation-icon-selection-scale"
+                    )
                     NavigationDrawerItem(
-                        icon = { Text(glyph, style = MaterialTheme.typography.titleMedium) },
+                        icon = {
+                            Text(
+                                glyph,
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.graphicsLayer {
+                                    scaleX = iconScale
+                                    scaleY = iconScale
+                                }
+                            )
+                        },
                         label = { Text(destination, fontWeight = if (selectedSection == destination) FontWeight.SemiBold else FontWeight.Normal) },
                         selected = selectedSection == destination,
                         onClick = { selectedSection = destination; scope.launch { drawerState.close() } },
