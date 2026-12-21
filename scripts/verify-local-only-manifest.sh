@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $# -ne 1 || ! -s "$1" ]]; then
+  echo "Usage: $0 <AndroidManifest.xml>" >&2
+  exit 2
+fi
+
+python3 - "$1" <<'PY'
+import sys
+import xml.etree.ElementTree as ET
+
+ANDROID = "{http://schemas.android.com/apk/res/android}"
+path = sys.argv[1]
+root = ET.parse(path).getroot()
+network_permissions = {
+    element.attrib.get(ANDROID + "name")
+    for element in root
+    if element.tag in {"uses-permission", "uses-permission-sdk-23"}
+}
+if "android.permission.INTERNET" in network_permissions:
+    raise SystemExit(f"Forbidden INTERNET permission found in {path}")
+
+application = root.find("application")
+if application is None:
+    raise SystemExit(f"Manifest has no application element: {path}")
+
+if application.attrib.get(ANDROID + "usesCleartextTraffic", "false").lower() == "true":
+    raise SystemExit(f"Cleartext traffic is enabled in {path}")
+
+if application.attrib.get(ANDROID + "allowBackup", "false").lower() != "false":
+    raise SystemExit(f"Android backup is not explicitly disabled in {path}")
+
+print(f"Local-only manifest policy passed: {path}")
+PY

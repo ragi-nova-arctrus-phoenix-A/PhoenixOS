@@ -27,6 +27,8 @@ on:
       - "app/src/androidTest/java/app/socialos/LocalAiChatVisibilityTest.kt"
       - "scripts/verify-model-delivery.sh"
       - "scripts/build-whisper-model-pack.sh"
+      - "scripts/verify-local-only-manifest.sh"
+      - "app/src/main/AndroidManifest.xml"
       - "docs/APK_MODEL_DELIVERY.md"
       - ".github/workflows/test-only.yml"
       - "app/src/main/java/app/socialos/intelligence/LocalModelPromptBuilder.kt"
@@ -202,6 +204,12 @@ jobs:
         run: gradle --no-daemon :app:externalNativeBuildDebug
       - name: Fetch checksum-verified official sherpa-onnx runtime
         run: bash scripts/fetch-sherpa-onnx-runtime.sh
+      - name: Process merged debug manifest without assembling an APK
+        run: gradle --no-daemon :app:processDebugMainManifest
+      - name: Verify strict local-only manifest policy
+        run: |
+          bash scripts/verify-local-only-manifest.sh app/src/main/AndroidManifest.xml
+          bash scripts/verify-local-only-manifest.sh app/build/intermediates/merged_manifest/debug/processDebugMainManifest/AndroidManifest.xml
       - name: Compile and run unit tests (no APK task)
         run: gradle --no-daemon :app:testDebugUnitTest
       - name: Compile instrumentation test sources
@@ -224,4 +232,5 @@ jobs:
           bash -n scripts/verify-apk.sh
           bash -n scripts/verify-model-delivery.sh
           bash -n scripts/build-whisper-model-pack.sh
+          bash -n scripts/verify-local-only-manifest.sh
           bash scripts/verify-gguf-runtime-source.sh
