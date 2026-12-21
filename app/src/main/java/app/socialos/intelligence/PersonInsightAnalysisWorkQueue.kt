@@ -34,6 +34,7 @@ internal fun nextPersonModelInsightCursor(
  */
 object PersonModelInsightAnalysisQueue {
     private const val MAX_CONTACTS_PER_DRAIN = 1
+    private const val MAX_CONTACTS_PER_RECONCILE = 256
     private const val MODEL_BATCH_SIZE = 8
     private val drainMutex = Mutex()
 
@@ -44,8 +45,9 @@ object PersonModelInsightAnalysisQueue {
         DatabaseAccess.scope.withAccess {
             val dao = LocalDatabase.get(appContext).archiveDao()
             contactIds.filter(String::isNotBlank).distinct().forEach { contactId ->
+                // INSERT OR IGNORE preserves an existing cursor, retry window and queue position.
+                // New messages remain discoverable because pending work compares the cursor with MAX(message.id).
                 dao.insertPersonModelInsightWork(PersonModelInsightWork(contactId, now))
-                dao.refreshPersonModelInsightEnqueueTime(contactId, now)
             }
         }
     }
@@ -54,7 +56,7 @@ object PersonModelInsightAnalysisQueue {
     suspend fun reconcile(context: Context) {
         val appContext = context.applicationContext
         val ids = DatabaseAccess.scope.withAccess {
-            LocalDatabase.get(appContext).archiveDao().contactsNeedingPersonModelInsightAnalysis(1)
+            LocalDatabase.get(appContext).archiveDao().contactsNeedingPersonModelInsightAnalysis(MAX_CONTACTS_PER_RECONCILE)
         }
         enqueueContacts(appContext, ids)
     }

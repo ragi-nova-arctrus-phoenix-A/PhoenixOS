@@ -7,6 +7,7 @@ import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.UUID
@@ -190,6 +191,65 @@ class DurableAnalysisQueueDaoTest {
             assertEquals(20, DatabaseAccess.scope.withAccess {
                 archive.countIncomingMessagesForContactAnalysis("person-c")
             })
+            // Reconciliation must discover multiple people in one pass; it must not
+            // repeatedly enqueue only the single most recently active person.
+            DatabaseAccess.scope.withAccess {
+                listOf("person-d" to "Nisha", "person-e" to "Kabir").forEachIndexed { index, (id, name) ->
+                    archive.createContact(ContactIdentity(id, name, 1L, 1L))
+                    val conversationKey = "person-chat-$id"
+                    archive.upsertConversation(conversationKey, "WhatsApp", "$name chat", 1L, 1L)
+                    repeat(3) { messageIndex ->
+                        messages.insert(
+                            SocialMessage(
+                                platform = "WhatsApp",
+                                sender = name,
+                                body = "$name message $messageIndex",
+                                receivedAt = 1_700_000_200_000L + (index * 10L) + messageIndex,
+                                conversationKey = conversationKey
+                            )
+                        )
+                    }
+                    archive.confirmParticipantContactLink(
+                        ParticipantContactLink(conversationKey, name, id, 1L)
+                    )
+                }
+                archive.insertPersonModelInsightWork(PersonModelInsightWork("person-d", failureTime + 10L))
+                archive.insertPersonModelInsightWork(PersonModelInsightWork("person-e", failureTime + 20L))
+            }
+            val discoveredModelContacts = DatabaseAccess.scope.withAccess {
+                archive.contactsNeedingPersonModelInsightAnalysis(256)
+            }
+            assertTrue(discoveredModelContacts.contains("person-d"))
+            assertTrue(discoveredModelContacts.contains("person-e"))
+
+            // Completing one page rotates that person behind the other queued person.
+            val personDPage = DatabaseAccess.scope.withAccess {
+                archive.incomingMessagesForContactAnalysisAfterId("person-d", 0L, 8)
+            }
+            assertEquals(3, personDPage.size)
+            DatabaseAccess.scope.withAccess {
+                archive.completePersonModelInsightWork("person-d", personDPage.last().id, failureTime + 30L)
+            }
+            assertEquals(
+                "person-e",
+                DatabaseAccess.scope.withAccess {
+                    archive.pendingPersonModelInsightWork(1, failureTime + 31L).single().contactId
+                }
+            )
+
+            // Re-enqueueing an existing model work row must not reset retry metadata
+            // or move a failed person to the front of the queue.
+            DatabaseAccess.scope.withAccess {
+                archive.recordPersonModelInsightFailure("person-d", failureTime + 40L)
+                archive.insertPersonModelInsightWork(PersonModelInsightWork("person-d", failureTime + 41L))
+            }
+            assertEquals(
+                "person-e",
+                DatabaseAccess.scope.withAccess {
+                    archive.pendingPersonModelInsightWork(1, failureTime + 40L).single().contactId
+                }
+            )
+
             val finalPageContext = DatabaseAccess.scope.withAccess {
                 archive.incomingMessagesForContactAnalysisBeforeId("person-c", modelFinalPage.first().id, 2)
             }
