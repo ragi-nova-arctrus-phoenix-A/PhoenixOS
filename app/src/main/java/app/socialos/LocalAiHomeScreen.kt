@@ -260,7 +260,6 @@ internal fun LocalAiHomeScreen(
                         mediaContext = briefingMedia,
                         personInsights = bundle.personInsights,
                         styleProfile = styleProfile,
-                        replyLanguage = replyLanguage
                     )
                 )
                 val answer = localModelRuntime.state.value.response.trim()
@@ -322,7 +321,6 @@ internal fun LocalAiHomeScreen(
                         focus = "overall conversation analysis and practical follow-ups",
                         personInsights = bundle.personInsights,
                         styleProfile = styleProfile,
-                        replyLanguage = replyLanguage
                     )
                 )
                 val answer = localModelRuntime.state.value.response.trim()

@@ -451,7 +451,7 @@ This is separate from ordinary reply generation.
 ## Consolidated cleanup cycle — 24 Dec 2026
 
 - [~] Remove unreachable onboarding/setup, manual context-selection and Explore UI from the Local AI home; keep the multi-turn chat as the primary surface. Source cleanup is committed; current-head emulator verification pending.
-- [~] Remove the reply-suggestion UI, parser, formatter and deterministic offline fallback implementation; current-head unit/emulator verification pending.
+- [~] Retire the reply-suggestion UI, parser, formatter, three-option prompt builder and deterministic offline fallback implementation; all associated source/test files are removed, current-head unit/emulator verification pending.
 - [~] Simplify chat context scope after removing manual selectors; default context uses all imported conversations and retains programmatic person-profile handoff.
 - [~] Correct the JUnit 4 return type of the durable analysis queue instrumentation test; current-head emulator verification pending.
 - [ ] Full test-only CI pass on the current integration head.
