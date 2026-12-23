@@ -21,7 +21,7 @@ class LocalAiChatVisibilityTest {
         composeRule.onAllNodesWithText("PhoenixOS", useUnmergedTree = true).get(0).assertIsDisplayed()
         composeRule.onNodeWithText(contextPrompt, useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText(
-            "Load your on-device model in Settings to start chatting.",
+            "Add the AI file supplied with PhoenixOS to start chatting.",
             useUnmergedTree = true
         ).assertIsDisplayed()
     }
