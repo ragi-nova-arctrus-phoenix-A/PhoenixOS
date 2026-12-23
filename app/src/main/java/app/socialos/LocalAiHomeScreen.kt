@@ -45,9 +45,7 @@ import app.socialos.intelligence.ContextMessageDirection
 import app.socialos.intelligence.ConversationMemoryIndexer
 import app.socialos.intelligence.MediaContextExcerpt
 import app.socialos.intelligence.LocalModelPromptBuilder
-import app.socialos.intelligence.ReplyLanguagePreference
 import app.socialos.intelligence.PersonContextPreference
-import app.socialos.intelligence.ReplyLanguagePreferenceCodec
 import app.socialos.intelligence.LocalModelRuntimeAdapter
 import app.socialos.intelligence.CommunicationStyleProfile
 import app.socialos.intelligence.LocalModelProviderRegistry
@@ -96,16 +94,6 @@ internal fun LocalAiHomeScreen(
     var workspaceLoadAttempt by remember { mutableIntStateOf(0) }
     var selectedContact by remember { mutableStateOf<ContactIdentity?>(null) }
     var focus by remember { mutableStateOf("") }
-    val languagePreferences = remember(context) {
-        context.getSharedPreferences("phoenixos_ai", Context.MODE_PRIVATE)
-    }
-    var replyLanguage by rememberSaveable {
-        mutableStateOf(
-            ReplyLanguagePreferenceCodec.decode(
-                languagePreferences.getString(ReplyLanguagePreferenceCodec.STORAGE_KEY, null)
-            )
-        )
-    }
     var contextBundle by remember { mutableStateOf<LocalContextBundle?>(LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)) }
     var contextStatus by remember { mutableStateOf("Choose a conversation only if you want to focus on one. Otherwise, PhoenixOS uses your available chats automatically.") }
     var preparing by remember { mutableStateOf(false) }
@@ -200,15 +188,6 @@ internal fun LocalAiHomeScreen(
         focus = ""
     }
 
-    fun selectReplyLanguage(preference: ReplyLanguagePreference) {
-        if (replyLanguage != preference) {
-            replyLanguage = preference
-            languagePreferences.edit()
-                .putString(ReplyLanguagePreferenceCodec.STORAGE_KEY, ReplyLanguagePreferenceCodec.encode(preference))
-                .apply()
-            invalidateReplyContext()
-        }
-    }
 
 
     LaunchedEffect(chatSessionId, chatScopeType, chatScopeLabel) {
@@ -769,7 +748,6 @@ internal fun LocalAiHomeScreen(
                                             mediaContext = queryMedia,
                                             personInsights = queryPeopleInsights,
                                             styleProfile = styleProfile,
-                                            replyLanguage = replyLanguage,
                                             priorChatTurns = priorChatTurns
                                         ))
                                         var generationState = localModelRuntime.state.value

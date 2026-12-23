@@ -40,8 +40,7 @@ Memory ownership and device acceptance requirements are documented in [Memory Li
 | Multi-turn Local AI chat UI and persisted local chat sessions | Present in source; primary chat no longer includes reply-suggestion UI. Visibility test now scrolls to the first-run prompt and checks the absence of reply suggestions; current-head emulator/device verification pending | `LocalAiHomeScreen.kt`, `data/ArchiveEntities.kt`, `data/ArchiveDao.kt`, `LocalAiChatVisibilityTest.kt` |
 | Chat context retrieval across selected/all conversations and explicitly linked people | Present | `LocalAiHomeScreen.kt`, `intelligence/LocalMemoryEngine.kt`, `intelligence/LocalContextEngine.kt` |
 | Recent turns, context-window fallback, response formatting and bounded generation | Present; quality/device testing pending | `LocalAiHomeScreen.kt`, `LocalModelPromptBuilder.kt`, `LocalModelRuntime.kt` |
-| Editable reply alternatives and copy formatting | Present as a separate reply-drafting workflow | `intelligence/OfflineReplyDraftEngine.kt`, `intelligence/ReplyDraftCopyFormatter.kt` |
-| English default with Hindi/Hinglish understanding and explicit reply-language preference | Present | `intelligence/ReplyLanguagePreferenceCodec.kt`, `docs/LOCAL_AI_REPLY_LANGUAGE.md` |
+| English default with Hindi/Hinglish understanding and explicit Hinglish requests | Present in assistant prompt policy; normal chat drafts a single message only when explicitly requested | `intelligence/LocalModelPromptBuilder.kt`, `docs/LOCAL_AI_REPLY_LANGUAGE.md` |
 | Local model switching in Settings | Partial dual-engine selector and independent per-format model slots are now in the branch; native compilation and model-switch tests pending | `LocalAiHomeScreen.kt`, `LocalModelStore.kt`, `LocalModelProviderRegistry.kt` |
 | Model downloads or cloud inference | Blocked / excluded by product privacy rules | `docs/STRICT_LOCAL_ONLY_ARCHITECTURE.md` |
 
@@ -120,7 +119,7 @@ The product requirement for autonomous grouping, analysis, reconciliation and pu
 
 ## 8. Tests and validation assets
 
-The repository has unit tests for connector parsing, self-identity matching, import deduplication, conversation memory, model/provider policies, response parsing, reply language, People insights, relationship map rules, media staging/transcription helpers, database access gates, owned-cache deletion and wipe confirmation. Instrumentation tests cover selected Room query, migration, deletion and Keystore lifecycle behaviours, including refusal to destroy the database key while any database file or SQLite sidecar remains.
+The repository has unit tests for connector parsing, self-identity matching, import deduplication, conversation memory, model/provider policies, assistant prompt construction, response language, People insights, relationship map rules, media staging/transcription helpers, database access gates, owned-cache deletion and wipe confirmation. Instrumentation tests cover selected Room query, migration, deletion and Keystore lifecycle behaviours, including refusal to destroy the database key while any database file or SQLite sidecar remains.
 
 Useful validation documents/scripts:
 - `docs/ARM64_DEVICE_VALIDATION.md`

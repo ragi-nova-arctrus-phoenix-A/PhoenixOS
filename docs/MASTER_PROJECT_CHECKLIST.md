@@ -245,14 +245,12 @@ This is separate from ordinary reply generation.
 
 ### Reply generation
 - [D] Canned/offline starter reply interface removed by product direction; local model conversation is the primary interaction
-- [x] Natural reply style
-- [x] Friendly reply style
-- [x] Thoughtful reply style
+- [D] Three-style Natural/Friendly/Thoughtful reply controls retired; the assistant drafts one message only when explicitly requested
 - [D] Three-alternative reply workflow removed by product direction; reply drafts remain available only when explicitly requested inside the assistant conversation
-- [~] Guarantee the latest incoming turn survives bounded prompt sampling, resolve it by timestamp even when caller rows are unsorted, and reject reply prompts when no incoming message exists (regression tests added; test-only verification passed; device verification pending)
+- [D] Three-reply prompt sampling and labelled-option parsing retired with the reply-suggestion workflow; normal chat context uses the assistant-context and follow-up prompt paths
 - [~] Natural multi-turn local assistant conversation seeded with imported history and query-specific memory retrieval (PR #197; encrypted per-context transcript persistence and model rehydration added; test-only CI passed on commit befaec8 (unit tests + instrumentation source compilation))
 - [~] Persist assistant turns and restore active chat sessions (encrypted Room storage, per-context restoration and model rehydration implemented; bounded retention and source-deletion cleanup covered by regression tests; device verification pending)
-- [~] Improve response quality (shared compact system instruction now applies consistently after model load and conversation reset; assistant prompts prioritise direct, natural, specific answers, cross-chat evidence, confirmed-vs-observed distinctions and genuinely distinct reply alternatives; test-only verification pending)
+- [~] Improve response quality (shared compact system instruction now applies consistently after model load and conversation reset; assistant prompts prioritise direct, natural, specific answers, cross-chat evidence, confirmed-vs-observed distinctions and a single requested draft in the normal assistant conversation; test-only verification pending)
 - [ ] Benchmark Qwen3-0.6B against Gemma 3 1B 4-bit (published LiteRT-LM bundle about 557 MB) on both target devices for answer quality, peak RAM, load time, latency and sustained stability; bundle size is not a RAM measurement and no model switch is approved until both phones pass (see `docs/LOCAL_MODEL_EVALUATION.md`)
 - [~] The approved-message writing-style profile is supplied to Local AI context prompts; realistic model-quality evaluation pending
 - [~] Use relationship context appropriately (assistant receives saved People memories and explicitly confirmed relationship-map links; no unconfirmed relationship is asserted)
@@ -453,7 +451,7 @@ This is separate from ordinary reply generation.
 ## Consolidated cleanup cycle — 24 Dec 2026
 
 - [~] Remove unreachable onboarding/setup, manual context-selection and Explore UI from the Local AI home; keep the multi-turn chat as the primary surface. Source cleanup is committed; current-head emulator verification pending.
-- [~] Remove reply suggestions from the primary chat UI to preserve the requested ChatGPT-style conversation experience. The standalone component file is retained pending a repository-wide reference check.
+- [~] Remove the reply-suggestion UI, parser, formatter and deterministic offline fallback implementation; current-head unit/emulator verification pending.
 - [~] Simplify chat context scope after removing manual selectors; default context uses all imported conversations and retains programmatic person-profile handoff.
 - [~] Correct the JUnit 4 return type of the durable analysis queue instrumentation test; current-head emulator verification pending.
 - [ ] Full test-only CI pass on the current integration head.
