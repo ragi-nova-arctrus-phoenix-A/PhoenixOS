@@ -82,8 +82,6 @@ private data class LocalAiChatMessage(val isUser: Boolean, val text: String)
 internal fun LocalAiHomeScreen(
     localModelRuntime: LocalModelRuntimeAdapter,
     styleProfile: CommunicationStyleProfile? = null,
-    onImportHistory: () -> Unit,
-    onNavigate: (String) -> Unit,
     initialContactId: String? = null,
     onInitialContactConsumed: () -> Unit = {}
 ) {
@@ -176,9 +174,7 @@ internal fun LocalAiHomeScreen(
         selectedContact != null -> "person"
         else -> "all"
     }
-    val chatScopeLabel = selectedContact?.displayName
-        ?: selectedConversation?.displayLabel
-        ?: "All imported conversations"
+    val chatScopeLabel = selectedContact?.displayName ?: "All imported conversations"
 
 
     // Keep the newest user/assistant turn visible as the conversation grows.
