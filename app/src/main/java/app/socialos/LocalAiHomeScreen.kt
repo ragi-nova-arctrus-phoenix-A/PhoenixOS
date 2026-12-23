@@ -421,10 +421,6 @@ internal fun LocalAiHomeScreen(
                 )
             }
             contextBundle = preparedContext
-                "No usable messages were found in the imported archive yet. Background indexing will continue separately."
-            } else {
-                "Archive ready · ${loaded.first.size} chats · ${preparedContext.messages.size} relevant/recent messages prepared. Full-history indexing continues in the background."
-            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -790,7 +786,7 @@ internal fun LocalAiHomeScreen(
                                     }
                                 }
                             }
-                        }, enabled = chatInput.isNotBlank() && localModelState.ready && !localModelState.generating && !chatSending && !workspaceLoading && !preparing && loadedChatSessionId == chatSessionId) { Text("Send") }
+                        }, enabled = chatInput.isNotBlank() && localModelState.ready && !localModelState.generating && !chatSending && !workspaceLoading && workspaceLoadError == null && !preparing && loadedChatSessionId == chatSessionId) { Text("Send") }
                     }
                     localModelState.error?.let { Text("Your AI file could not be prepared. Try the recommended PhoenixOS file or choose a smaller one.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                 }
