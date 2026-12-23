@@ -97,11 +97,7 @@ internal fun LocalAiHomeScreen(
     var workspaceLoadError by remember { mutableStateOf<String?>(null) }
     var workspaceLoadAttempt by remember { mutableIntStateOf(0) }
     var selectedContact by remember { mutableStateOf<ContactIdentity?>(null) }
-    var contactMenuOpen by remember { mutableStateOf(false) }
     var selectedConversation by remember { mutableStateOf<ArchivedConversation?>(null) }
-    var conversationMenuOpen by remember { mutableStateOf(false) }
-    var conversationSearch by rememberSaveable { mutableStateOf("") }
-    var contactSearch by rememberSaveable { mutableStateOf("") }
     var focus by remember { mutableStateOf("") }
     val languagePreferences = remember(context) {
         context.getSharedPreferences("phoenixos_ai", Context.MODE_PRIVATE)
@@ -115,9 +111,6 @@ internal fun LocalAiHomeScreen(
     }
     var replyLanguageMenuOpen by remember { mutableStateOf(false) }
     var contextBundle by remember { mutableStateOf<LocalContextBundle?>(LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)) }
-    var showAllContextMessages by rememberSaveable { mutableStateOf(false) }
-    var contextMessageQuery by rememberSaveable { mutableStateOf("") }
-    var contextMessageDirection by rememberSaveable { mutableStateOf(ContextMessageDirection.ALL) }
     var contextStatus by remember { mutableStateOf("Choose a conversation only if you want to focus on one. Otherwise, PhoenixOS uses your available chats automatically.") }
     var preparing by remember { mutableStateOf(false) }
     val contextPreparationGuard = remember { LatestOperationGuard() }
@@ -133,7 +126,6 @@ internal fun LocalAiHomeScreen(
     var loadedChatSessionId by remember { mutableStateOf<String?>(null) }
     var autoBriefedSessionId by remember { mutableStateOf<String?>(null) }
     var showSourceDetails by rememberSaveable { mutableStateOf(false) }
-    var contextControlsExpanded by rememberSaveable { mutableStateOf(false) }
     var personContextGeneration by remember { mutableIntStateOf(0) }
 
     // The user should not have to press Load every time they open PhoenixOS.
@@ -602,9 +594,6 @@ internal fun LocalAiHomeScreen(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Keep the landing screen chat-first; legacy setup hero content stays hidden.
-        
-
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(22.dp),
@@ -612,8 +601,6 @@ internal fun LocalAiHomeScreen(
             tonalElevation = 1.dp
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                // Legacy manual context selectors are hidden; the chat panel below remains visible.
-                
                     Text("PhoenixOS", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Text("Ask about your conversations, people, plans or anything you want to understand.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (workspaceLoading || preparing || loadedChatSessionId != chatSessionId) {
@@ -1084,75 +1071,4 @@ internal fun LocalModelSettingsCard(localModelRuntime: LocalModelRuntimeAdapter)
     }
 }
 
-@Composable
-private fun LocalAiSetupStepRow(
-    title: String,
-    detail: String,
-    complete: Boolean,
-    actionLabel: String,
-    onClick: () -> Unit
-) {
-    Row(
-        Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Text(
-            if (complete) "✓" else "○",
-            style = MaterialTheme.typography.titleMedium,
-            color = if (complete) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        TextButton(onClick = onClick, enabled = !complete) {
-            Text(if (complete) "Ready" else actionLabel)
-        }
-    }
-}
 
-@Composable
-private fun WorkspaceTile(
-    icon: String,
-    title: String,
-    detail: String,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier.heightIn(min = 124.dp).animateContentSize(),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.62f),
-        tonalElevation = 1.dp
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(15.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.82f)
-                ) {
-                    Text(
-                        icon,
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                Text("↗", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
-}
