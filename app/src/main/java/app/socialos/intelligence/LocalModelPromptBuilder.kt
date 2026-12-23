@@ -6,12 +6,7 @@ import app.socialos.data.PersonInsightPromptContext
 
 object LocalModelPromptBuilder {
     private const val MAX_MESSAGES = 16
-    private const val MAX_BODY_JSON_CHARS = 300
     private const val MAX_FOCUS_CHARS = 120
-    private const val MAX_MEDIA_ITEMS = 4
-    private const val MAX_MEDIA_DESCRIPTION_CHARS = 280
-    private const val MAX_MEDIA_TRANSCRIPT_CHARS = 800
-
 
     /**
      * Requests conservative, source-attributed memory candidates for an existing People card.
