@@ -264,5 +264,7 @@ class DurableAnalysisQueueDaoTest {
             }
             context.deleteDatabase(databaseName)
         }
+        // JUnit 4 test methods must return Unit; DAO completion methods return row counts.
+        Unit
     }
 }
