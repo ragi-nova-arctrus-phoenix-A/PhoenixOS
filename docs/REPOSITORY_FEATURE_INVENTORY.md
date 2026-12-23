@@ -1,6 +1,6 @@
 # PhoenixOS Repository Feature Inventory
 
-Last reviewed: 2026-12-21
+Last reviewed: 2026-12-24
 Scope: inventory of code and design documents currently present in the repository. This is a reusable source map, not the private master roadmap and not a claim that every feature has passed device verification.
 
 Status meanings:
@@ -21,7 +21,7 @@ The agreed Aurora Dark × Glassmorphism direction and approved secondary-screen 
 | Aurora Dark / violet-cyan-plum theme, light/dark/follow-device appearance choice, rounded translucent surfaces and animated destination transitions | Present; device polish pending | `MainActivity.kt`, `PhoenixSectionHeader.kt` |
 | PhoenixOS launcher, splash and brand artwork | Partial; exact user-supplied purple icon artwork still needs to be recovered/re-uploaded, then verified as an installed adaptive icon | `app/src/main/res/`, `docs/BRANDING.md` |
 | Compact Local AI landing/chat experience | Chat panel is visible in source and has a dedicated instrumentation visibility test; real-device verification remains pending | `LocalAiHomeScreen.kt`, `LocalAiChatVisibilityTest.kt` |
-| Chat-first home with a non-technical setup path | Present; onboarding asks only for a chat export and one-time AI-file selection, while PhoenixOS handles source recognition, import, People organisation and background analysis; ambiguous matches alone require confirmation | `LocalAiHomeScreen.kt`, `MainActivity.kt`, `docs/AUTONOMOUS_INTELLIGENCE_OPERATING_MODEL.md` |
+| Chat-first home with low-friction setup | Present in source; the home is a multi-turn chat without a setup hero, manual context selectors or reply-suggestion panel. Chat import is in Chat; model import is in Settings. Automatic organisation and background analysis remain the intended default. Current-head emulator/device verification pending | `LocalAiHomeScreen.kt`, `MainActivity.kt`, `docs/AUTONOMOUS_INTELLIGENCE_OPERATING_MODEL.md` |
 | Animated card expansion, status changes and destination transitions | Present in several screens; full accessibility/motion review pending | Compose screen files |
 
 ## 2. Local AI, model runtime and chat
@@ -37,7 +37,7 @@ Memory ownership and device acceptance requirements are documented in [Memory Li
 | GGUF header validation and provider routing | Present; native architecture/quantisation validation occurs during load | `GgufFileHeaderValidator.kt`, `LocalModelProviderRegistry.kt` |
 | GGUF runtime / native llama.cpp integration | Partial prototype wired through JNI and provider router; pinned ARM64 native build passed CI; shared post-load memory reserve and shutdown cancellation are implemented; Kotlin/unit/instrumentation and device acceptance remain pending | `intelligence/GgufNativeRuntime.kt`, `app/src/main/cpp/`, `third_party/llama.cpp`, `docs/LOCAL_LLM_RUNTIME_ARCHITECTURE_REVIEW.md` |
 | Safetensors | Recognised and rejected with an explanation; no runtime | `LocalModelProviderRegistry.kt`, `LocalModelStore.kt` |
-| Multi-turn Local AI chat UI and persisted local chat sessions | Present in source; chat visibility correction is in the current development branch and awaits build/device verification | `LocalAiHomeScreen.kt`, `data/ArchiveEntities.kt`, `data/ArchiveDao.kt` |
+| Multi-turn Local AI chat UI and persisted local chat sessions | Present in source; primary chat no longer includes reply-suggestion UI. Visibility test now scrolls to the first-run prompt and checks the absence of reply suggestions; current-head emulator/device verification pending | `LocalAiHomeScreen.kt`, `data/ArchiveEntities.kt`, `data/ArchiveDao.kt`, `LocalAiChatVisibilityTest.kt` |
 | Chat context retrieval across selected/all conversations and explicitly linked people | Present | `LocalAiHomeScreen.kt`, `intelligence/LocalMemoryEngine.kt`, `intelligence/LocalContextEngine.kt` |
 | Recent turns, context-window fallback, response formatting and bounded generation | Present; quality/device testing pending | `LocalAiHomeScreen.kt`, `LocalModelPromptBuilder.kt`, `LocalModelRuntime.kt` |
 | Editable reply alternatives and copy formatting | Present as a separate reply-drafting workflow | `intelligence/OfflineReplyDraftEngine.kt`, `intelligence/ReplyDraftCopyFormatter.kt` |
@@ -152,41 +152,3 @@ Before implementing a feature:
 3. Extend the existing implementation instead of creating a duplicate.
 4. Update this inventory when a feature is added, removed, or changes status.
 5. Keep this file as a public-safe source map only; do not copy private roadmap details or approval notes into it. The legacy repository checklist is a separate file and its public visibility/history needs a separate decision before release.
-
-
-### Identity-change evidence maintenance
-- Unlinking a sender or moving it to another person now prunes active and pending insight evidence that is no longer supported by that person's remaining sender links.
-- Machine observations with no remaining linked evidence are marked `evidence_unavailable`; pending proposals with no live evidence are dismissed. User-confirmed insight wording is preserved.
-- The affected person's durable analysis cursor is invalidated so any remaining linked history can be reprocessed. This is a source-level implementation and still needs Room/Gradle regression tests.
-
-
-### Durable model-backed People analysis
-- Added a separate content-free encrypted-Room work queue and cursor for local-model observations, independent from deterministic topic maintenance.
-- Imports and explicit identity changes enqueue affected people; startup reconciliation recovers missed enqueue events.
-- Work runs only with an already-loaded compatible local model. Reconciliation discovers up to 256 eligible people per pass; duplicate enqueue preserves cursor, retry state and queue position. It processes one person/page at a time in batches of at most eight messages, with a durable message-ID cursor over the complete linked incoming history. Successful persistence rotates a person to the back of the queue; failed work keeps capped retry backoff. The scheduler yields during active chat generation and resumes when chat is idle or the user is on another screen. No fixed-size history sample is treated as complete.
-- The queue never downloads or loads models, stores prompts/message bodies, or sends data off-device. Inference failures remain queued with capped exponential backoff and queue rotation to prevent starvation; cursor advancement follows evidence validation/persistence.
-- Schema version 20 adds migration 19→20. Gradle/Room/device verification remains pending.
-
-
-### Evidence-ranked identity suggestions
-
-- Unique exact phone/email matches are linked automatically only when one saved owner is unambiguous and there is no conflicting confirmed link.
-- A provisional People card is created for each usable sender label that is not part of an ambiguous cross-chat group.
-- Name-only and conflicting matches are never auto-merged; the app asks one plain-language confirmation and applies the chosen group atomically.
-- Ranking is not an identity probability and never turns a name-only match into an automatic merge.
-
-
-### Identity-link conflict guard
-
-- Existing confirmed sender links are now checked across all occurrences of the same exact normalized name, phone number or email.
-- Conflicting canonical owners suppress suggestions; a single consistent owner can be reused for unlinked occurrences.
-- Contradictions between a saved address-book identifier and an existing confirmed link suppress the suggestion instead of silently overriding either source.
-- Added regression tests for conflicting owners, consistent-owner reuse and address-book/confirmed-link disagreement.
-
-
-### Identity evidence label precision
-
-- Refined evidence labels to distinguish phone/email matches, saved-name matches, existing confirmed links and name-only repetition.
-- Exact phone/email evidence now ranks above saved-name-only matches. Ordering is deterministic and not a confidence percentage.
-
-- Added regression coverage for saved-name and email-owner conflicts against confirmed links, plus reuse of a single consistent confirmed email owner.
