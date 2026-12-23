@@ -97,7 +97,6 @@ internal fun LocalAiHomeScreen(
     var workspaceLoadError by remember { mutableStateOf<String?>(null) }
     var workspaceLoadAttempt by remember { mutableIntStateOf(0) }
     var selectedContact by remember { mutableStateOf<ContactIdentity?>(null) }
-    var selectedConversation by remember { mutableStateOf<ArchivedConversation?>(null) }
     var focus by remember { mutableStateOf("") }
     val languagePreferences = remember(context) {
         context.getSharedPreferences("phoenixos_ai", Context.MODE_PRIVATE)
@@ -109,13 +108,11 @@ internal fun LocalAiHomeScreen(
             )
         )
     }
-    var replyLanguageMenuOpen by remember { mutableStateOf(false) }
     var contextBundle by remember { mutableStateOf<LocalContextBundle?>(LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)) }
     var contextStatus by remember { mutableStateOf("Choose a conversation only if you want to focus on one. Otherwise, PhoenixOS uses your available chats automatically.") }
     var preparing by remember { mutableStateOf(false) }
     val contextPreparationGuard = remember { LatestOperationGuard() }
     var contextPreparationJob by remember { mutableStateOf<Job?>(null) }
-    var indexingProgress by remember { mutableStateOf("") }
     var replyContextRevision by remember { mutableStateOf(0) }
     var chatMessages by remember { mutableStateOf<List<LocalAiChatMessage>>(emptyList()) }
     val chatScrollState = rememberScrollState()
@@ -125,7 +122,6 @@ internal fun LocalAiHomeScreen(
     var chatGenerationJob by remember { mutableStateOf<Job?>(null) }
     var loadedChatSessionId by remember { mutableStateOf<String?>(null) }
     var autoBriefedSessionId by remember { mutableStateOf<String?>(null) }
-    var showSourceDetails by rememberSaveable { mutableStateOf(false) }
     var personContextGeneration by remember { mutableIntStateOf(0) }
 
     // The user should not have to press Load every time they open PhoenixOS.
@@ -175,12 +171,9 @@ internal fun LocalAiHomeScreen(
             delay(60_000L)
         }
     }
-    val chatSessionId = selectedContact?.let { "person:${it.contactId}" }
-        ?: selectedConversation?.let { "conversation:${it.conversationKey}" }
-        ?: "all-conversations"
+    val chatSessionId = selectedContact?.let { "person:${it.contactId}" } ?: "all-conversations"
     val chatScopeType = when {
         selectedContact != null -> "person"
-        selectedConversation != null -> "conversation"
         else -> "all"
     }
     val chatScopeLabel = selectedContact?.displayName
@@ -200,14 +193,12 @@ internal fun LocalAiHomeScreen(
     }
 
     fun clearContextSelection() {
-        selectedConversation = null
         selectedContact = null
         invalidateReplyContext()
         contextPreparationJob?.cancel()
         contextPreparationJob = null
         contextPreparationGuard.invalidate()
         preparing = false
-        indexingProgress = ""
         contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
         contextStatus = "Choose a conversation only if you want to focus on one. Otherwise, PhoenixOS uses your available chats automatically."
         focus = ""
@@ -221,7 +212,6 @@ internal fun LocalAiHomeScreen(
                 .apply()
             invalidateReplyContext()
         }
-        replyLanguageMenuOpen = false
     }
 
 
@@ -482,13 +472,11 @@ internal fun LocalAiHomeScreen(
         val target = initialContactId?.let { id -> contacts.firstOrNull { it.contactId == id } }
         if (target != null) {
             selectedContact = target
-            selectedConversation = null
             invalidateReplyContext()
             contextPreparationJob?.cancel()
             contextPreparationJob = null
             contextPreparationGuard.invalidate()
             preparing = false
-            indexingProgress = ""
             contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
             contextStatus = "Getting this person’s conversations ready…"
             onInitialContactConsumed()
@@ -502,7 +490,6 @@ internal fun LocalAiHomeScreen(
             preparing = true
             contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
             contextStatus = "Getting ${person.displayName}'s conversations ready…"
-            indexingProgress = "Loading this person’s conversations…"
             try {
                 val sourceData = DatabaseAccess.scope.withAccess {
                     val db = LocalDatabase.get(context)
@@ -517,7 +504,6 @@ internal fun LocalAiHomeScreen(
                     return@launch
                 }
                 val keys = links.map { it.conversationKey }.distinct()
-                indexingProgress = "Retrieving older matching messages from the saved archive index…"
                 val retrievalFocus = focus.ifBlank { recent.firstOrNull { !it.isOutgoing }?.body.orEmpty() }
                 val terms = ConversationMemoryIndexer.expandQueryTerms(retrievalFocus).take(24)
                 val signals = ConversationMemoryIndexer.signalTypesForQuery(retrievalFocus)
@@ -573,7 +559,6 @@ internal fun LocalAiHomeScreen(
                     personInsights = personInsights
                 )
                 contextStatus = "Ready · ${selected.messages.size} messages from ${keys.size} chats and ${personInsights.size} saved details about this person."
-                showSourceDetails = false
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -694,8 +679,7 @@ internal fun LocalAiHomeScreen(
                                                     participantLinks.filter { it.contactId == selectedContact?.contactId }
                                                         .map { it.conversationKey }
                                             } else {
-                                                listOfNotNull(selectedConversation?.conversationKey) +
-                                                    conversations.map { it.conversationKey }
+                                                conversations.map { it.conversationKey }
                                             }
                                             // A named second person must contribute their own linked
                                             // conversations even when the chat is currently scoped to
