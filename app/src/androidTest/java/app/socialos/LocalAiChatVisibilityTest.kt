@@ -26,6 +26,9 @@ class LocalAiChatVisibilityTest {
             "Add the AI file supplied with PhoenixOS to start chatting.",
             useUnmergedTree = true
         ).performScrollTo().assertIsDisplayed()
-        assertTrue(\n            composeRule.onAllNodesWithText("Reply suggestions", useUnmergedTree = true)\n                .fetchSemanticsNodes().isEmpty()\n        )
+        assertTrue(
+            composeRule.onAllNodesWithText("Reply suggestions", useUnmergedTree = true)
+                .fetchSemanticsNodes().isEmpty()
+        )
     }
 }
