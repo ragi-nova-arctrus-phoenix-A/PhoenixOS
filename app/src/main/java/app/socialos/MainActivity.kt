@@ -1288,8 +1288,6 @@ private fun PhoenixOSHome() {
                 LocalAiHomeScreen(
                     localModelRuntime = localModelRuntime,
                     styleProfile = styleProfile,
-                    onImportHistory = { selectedSection = "Chat" },
-                    onNavigate = { destination -> selectedSection = destination },
                     initialContactId = requestedAiContactId,
                     onInitialContactConsumed = { requestedAiContactId = null }
                 )
