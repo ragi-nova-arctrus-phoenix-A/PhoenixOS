@@ -102,22 +102,33 @@ class WhisperTinyModelPackTest {
     }
 
     @Test
-    fun rejectsDuplicateRequiredFiles() {
-        val root = Files.createTempDirectory("phoenix-whisper-duplicates").toFile()
-        val archive = ByteArrayOutputStream().also { bytes ->
-            ZipOutputStream(bytes).use { zip ->
-                repeat(2) {
-                    zip.putNextEntry(ZipEntry("${if (it == 0) "model" else "alternate"}/${WhisperTinyModelPack.ENCODER_FILE}"))
+    fun rejectsNestedRequiredFilesAndUnexpectedArchiveEntries() {
+        val root = Files.createTempDirectory("phoenix-whisper-entry-policy").toFile()
+        val archives = listOf(
+            ByteArrayOutputStream().also { bytes ->
+                ZipOutputStream(bytes).use { zip ->
+                    zip.putNextEntry(ZipEntry("nested/${WhisperTinyModelPack.ENCODER_FILE}"))
                     zip.write(byteArrayOf(1))
                     zip.closeEntry()
                 }
-            }
-        }.toByteArray()
+            }.toByteArray(),
+            ByteArrayOutputStream().also { bytes ->
+                ZipOutputStream(bytes).use { zip ->
+                    zip.putNextEntry(ZipEntry("unexpected.txt"))
+                    zip.write(byteArrayOf(1))
+                    zip.closeEntry()
+                }
+            }.toByteArray()
+        )
         try {
-            val error = runCatching {
-                WhisperTinyModelPack.install(ByteArrayInputStream(archive), root)
-            }.exceptionOrNull()
-            assertNotNull(error)
+            archives.forEach { archive ->
+                val error = runCatching {
+                    WhisperTinyModelPack.install(ByteArrayInputStream(archive), root)
+                }.exceptionOrNull()
+                assertNotNull(error)
+                assertFalse(File(root, WhisperTinyModelPack.MODEL_ID).exists())
+                assertTrue(root.listFiles().orEmpty().none { it.name.endsWith(".staging") })
+            }
         } finally {
             root.deleteRecursively()
         }

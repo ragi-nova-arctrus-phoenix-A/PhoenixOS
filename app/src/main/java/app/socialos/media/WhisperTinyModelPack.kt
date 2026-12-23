@@ -16,7 +16,7 @@ object WhisperTinyModelPack {
     const val CHECKSUMS_FILE = "SHA256SUMS"
     const val LICENSE_FILE = "LICENSE"
 
-    private const val MAX_ENTRIES = 32
+    private const val MAX_ENTRIES = 5
     private const val MAX_TOTAL_BYTES = 125L * 1024L * 1024L
     private const val MAX_ENCODER_BYTES = 20L * 1024L * 1024L
     private const val MAX_DECODER_BYTES = 95L * 1024L * 1024L
@@ -139,57 +139,41 @@ object WhisperTinyModelPack {
                     require(entries <= MAX_ENTRIES) { "Model archive contains too many entries." }
                     val normalized = entry.name.replace('\\', '/')
                     require(
-                        normalized.isNotBlank() &&
-                            !normalized.startsWith("/") &&
-                            !normalized.split('/').any { it == ".." } &&
-                            !normalized.contains(':')
-                    ) { "Model archive contains an unsafe path." }
-
-                    if (!entry.isDirectory) {
-                        val name = normalized.substringAfterLast('/')
-                        if (name in requiredFiles) {
-                            require(seen.add(name)) { "Model archive contains duplicate required files." }
-                            val maxBytes = when (name) {
-                                ENCODER_FILE -> MAX_ENCODER_BYTES
-                                DECODER_FILE -> MAX_DECODER_BYTES
-                                TOKENS_FILE -> MAX_TOKENS_BYTES
-                                CHECKSUMS_FILE -> MAX_CHECKSUMS_BYTES
-                                LICENSE_FILE -> MAX_LICENSE_BYTES
-                                else -> error("Unexpected model file.")
+                        !entry.isDirectory &&
+                            normalized.isNotBlank() &&
+                            normalized == entry.name &&
+                            '/' !in normalized &&
+                            ':' !in normalized &&
+                            normalized in requiredFiles
+                    ) { "Model archive must contain only the five required root-level files." }
+                    require(seen.add(normalized)) { "Model archive contains duplicate required files." }
+                    val maxBytes = when (normalized) {
+                        ENCODER_FILE -> MAX_ENCODER_BYTES
+                        DECODER_FILE -> MAX_DECODER_BYTES
+                        TOKENS_FILE -> MAX_TOKENS_BYTES
+                        CHECKSUMS_FILE -> MAX_CHECKSUMS_BYTES
+                        LICENSE_FILE -> MAX_LICENSE_BYTES
+                        else -> error("Unexpected model file.")
+                    }
+                    val destination = File(staging, normalized)
+                    require(destination.canonicalFile.parentFile == staging.canonicalFile) {
+                        "Model file escaped its staging directory."
+                    }
+                    FileOutputStream(destination).use { output ->
+                        val buffer = ByteArray(32 * 1024)
+                        while (true) {
+                            val count = zip.read(buffer)
+                            if (count < 0) break
+                            totalBytes += count
+                            require(totalBytes <= MAX_TOTAL_BYTES) {
+                                "Expanded model archive exceeds the local storage limit."
                             }
-                            val destination = File(staging, name)
-                            require(destination.canonicalFile.parentFile == staging.canonicalFile) {
-                                "Model file escaped its staging directory."
+                            require(destination.length() + count <= maxBytes) {
+                                "A model file exceeds its allowed size."
                             }
-                            FileOutputStream(destination).use { output ->
-                                val buffer = ByteArray(32 * 1024)
-                                while (true) {
-                                    val count = zip.read(buffer)
-                                    if (count < 0) break
-                                    totalBytes += count
-                                    require(totalBytes <= MAX_TOTAL_BYTES) {
-                                        "Expanded model archive exceeds the local storage limit."
-                                    }
-                                    require(destination.length() + count <= maxBytes) {
-                                        "A model file exceeds its allowed size."
-                                    }
-                                    output.write(buffer, 0, count)
-                                }
-                                output.fd.sync()
-                            }
-                        } else {
-                            var ignoredBytes = 0L
-                            val buffer = ByteArray(8 * 1024)
-                            while (true) {
-                                val count = zip.read(buffer)
-                                if (count < 0) break
-                                ignoredBytes += count
-                                totalBytes += count
-                                require(totalBytes <= MAX_TOTAL_BYTES && ignoredBytes <= 2L * 1024L * 1024L) {
-                                    "Model archive contains excessive unrelated data."
-                                }
-                            }
+                            output.write(buffer, 0, count)
                         }
+                        output.fd.sync()
                     }
                     zip.closeEntry()
                 }
