@@ -4,12 +4,12 @@
 
 ## Current integration and verification
 
-- Consolidated candidate: [PR #247](https://github.com/ragi-nova-arctrus-phoenix-A/PhoenixOS/pull/247), branch `integration/phoenixos-safe-union-2026-12-21`, based on current `main`. The current branch head at this review is `7181d09a08fe4441454e44bd85087c4f5a0adbfb`. PR #247 remains draft and unmerged; `main` has not been changed.
+- Consolidated candidate: [PR #247](https://github.com/ragi-nova-arctrus-phoenix-A/PhoenixOS/pull/247), branch `integration/phoenixos-safe-union-2026-12-21`, based on current `main`. The current branch head at this review is `2ad93b0fcf41f14deeb27312dc6e9baf59423ca2`. PR #247 remains draft and unmerged; `main` has not been changed.
 - This cycle removed three permanently disabled UI branches from `LocalAiHomeScreen.kt`, including the redundant onboarding/setup hero, manual context-selection UI and redundant Explore tiles. It also removed the reply-suggestion card from the primary chat surface so the home screen is a normal multi-turn chat, not a three-suggestion workflow.
 - The chat screen now uses the full linked conversation set by default; an explicitly requested person context remains supported. The main screen no longer contains obsolete setup/navigation callbacks or unused helper/state declarations from the removed UI.
 - The Local AI visibility instrumentation test now scrolls to the chat prompt, checks the no-model first-run prompt and asserts that reply suggestions are absent.
 - The durable analysis queue instrumentation test now explicitly returns `Unit`. Its final DAO operation returns an affected-row count, which made the previous JUnit 4 test method non-void and caused the runner-initialization failure.
-- The previous full emulator run (head `7d043a3f41df43e83ff782a792753f3d52917d65`) passed 679 Kotlin unit tests, ARM64 native compilation and instrumentation-source compilation, but failed 2 of 29 emulator instrumentation tests. Run #874 on the current cleanup head failed at instrumentation-source compilation because `assertDoesNotExist` is unavailable in the project's Compose test dependency. The unit-test and earlier native/manifest stages passed; emulator execution was skipped. Replace the unsupported assertion and rerun the complete test-only workflow.
+- The previous full emulator run (head `7d043a3f41df43e83ff782a792753f3d52917d65`) passed 679 Kotlin unit tests, ARM64 native compilation and instrumentation-source compilation, but failed 2 of 29 emulator instrumentation tests. Run #874 on the prior head failed at instrumentation-source compilation because `assertDoesNotExist` is unavailable in the project's Compose test dependency. The assertion has been replaced with a supported semantics-node count check. The current head also restores the workspace-load error/retry surface and gates chat input/send while the workspace is in an error state. A new full test-only run is pending.
 - No release APK has been built or uploaded. The one-time release workflow remains gated by the explicit `[phoenixos-one-time-apk]` marker and is not to be triggered as part of ordinary test cycles.
 
 ## Product behaviour and user effort
@@ -22,7 +22,7 @@
 
 ## Current release gates
 
-- Fix the unsupported Compose assertion in `LocalAiChatVisibilityTest`, then rerun the full test-only suite on the current branch head. Do not count cancelled or superseded runs.
+- Verify the supported Compose assertion and workspace-load error/retry regression in the full test-only suite on the current branch head. Do not count cancelled or superseded runs.
 - Verify fresh database creation and migrations, source deletion, evidence cleanup, durable queue retry/fairness and startup recovery on the current head.
 - Stress-test GGUF and LiteRT-LM load, generate, cancel, unload, switch and low-memory behaviour. Profile repeated use for leaks and stale native/runtime resources.
 - Complete real import and UI checks on Lava Blaze 5G (Android 14 / 6 GB RAM) and POCO C75 (4 GB RAM).
