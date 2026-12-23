@@ -95,7 +95,6 @@ internal fun LocalAiHomeScreen(
     var selectedContact by remember { mutableStateOf<ContactIdentity?>(null) }
     var focus by remember { mutableStateOf("") }
     var contextBundle by remember { mutableStateOf<LocalContextBundle?>(LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)) }
-    var contextStatus by remember { mutableStateOf("Choose a conversation only if you want to focus on one. Otherwise, PhoenixOS uses your available chats automatically.") }
     var preparing by remember { mutableStateOf(false) }
     val contextPreparationGuard = remember { LatestOperationGuard() }
     var contextPreparationJob by remember { mutableStateOf<Job?>(null) }
@@ -108,7 +107,6 @@ internal fun LocalAiHomeScreen(
     var chatGenerationJob by remember { mutableStateOf<Job?>(null) }
     var loadedChatSessionId by remember { mutableStateOf<String?>(null) }
     var autoBriefedSessionId by remember { mutableStateOf<String?>(null) }
-    var personContextGeneration by remember { mutableIntStateOf(0) }
 
     // The user should not have to press Load every time they open PhoenixOS.
     // Reuse an already imported model on the chat-first home, subject to the
@@ -184,7 +182,6 @@ internal fun LocalAiHomeScreen(
         contextPreparationGuard.invalidate()
         preparing = false
         contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
-        contextStatus = "Choose a conversation only if you want to focus on one. Otherwise, PhoenixOS uses your available chats automatically."
         focus = ""
     }
 
@@ -366,10 +363,8 @@ internal fun LocalAiHomeScreen(
             contacts = loaded.second
             workspaceLoading = false
             if (loaded.first.isEmpty()) {
-                contextStatus = "No imported conversations yet. Import a chat to build local context."
                 return@LaunchedEffect
             }
-            contextStatus = "Preparing relevant conversation context…"
             val preparedContext = withContext(Dispatchers.IO) {
                 val allConversationKeys = loaded.first.map { it.conversationKey }.distinct()
                 val recent = DatabaseAccess.scope.withAccess {
@@ -426,7 +421,6 @@ internal fun LocalAiHomeScreen(
                 )
             }
             contextBundle = preparedContext
-            contextStatus = if (preparedContext.messages.isEmpty()) {
                 "No usable messages were found in the imported archive yet. Background indexing will continue separately."
             } else {
                 "Archive ready · ${loaded.first.size} chats · ${preparedContext.messages.size} relevant/recent messages prepared. Full-history indexing continues in the background."
@@ -451,18 +445,16 @@ internal fun LocalAiHomeScreen(
             contextPreparationGuard.invalidate()
             preparing = false
             contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
-            contextStatus = "Getting this person’s conversations ready…"
             onInitialContactConsumed()
         }
     }
-    LaunchedEffect(selectedContact?.contactId, personContextGeneration) {
+    LaunchedEffect(selectedContact?.contactId) {
         val person = selectedContact ?: return@LaunchedEffect
         contextPreparationJob?.cancel()
         val operationToken = contextPreparationGuard.begin()
         contextPreparationJob = scope.launch {
             preparing = true
             contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
-            contextStatus = "Getting ${person.displayName}'s conversations ready…"
             try {
                 val sourceData = DatabaseAccess.scope.withAccess {
                     val db = LocalDatabase.get(context)
@@ -473,7 +465,6 @@ internal fun LocalAiHomeScreen(
                 val links = sourceData.first
                 val recent = sourceData.second
                 if (links.isEmpty() || recent.isEmpty()) {
-                    contextStatus = "I have not found enough evidence to match messages to this person yet. I will keep checking as you add chats and ask if I need your help."
                     return@launch
                 }
                 val keys = links.map { it.conversationKey }.distinct()
@@ -531,13 +522,11 @@ internal fun LocalAiHomeScreen(
                     },
                     personInsights = personInsights
                 )
-                contextStatus = "Ready · ${selected.messages.size} messages from ${keys.size} chats and ${personInsights.size} saved details about this person."
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 if (contextPreparationGuard.isCurrent(operationToken)) {
                     contextBundle = LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
-                    contextStatus = "I couldn't prepare this person's conversations just now. Please try again."
                 }
             } finally {
                 if (contextPreparationGuard.isCurrent(operationToken)) {
@@ -561,7 +550,17 @@ internal fun LocalAiHomeScreen(
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("PhoenixOS", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Text("Ask about your conversations, people, plans or anything you want to understand.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (workspaceLoading || preparing || loadedChatSessionId != chatSessionId) {
+                    if (workspaceLoadError != null) {
+                        Text(
+                            "Your conversations couldn’t be loaded. Your saved data has not been changed.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        TextButton(
+                            onClick = { workspaceLoadAttempt++ },
+                            enabled = !workspaceLoading && !preparing
+                        ) { Text("Try again") }
+                    } else if (workspaceLoading || preparing || loadedChatSessionId != chatSessionId) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                             Text(
@@ -597,7 +596,7 @@ internal fun LocalAiHomeScreen(
                             }
                         }
                     }
-                    OutlinedTextField(value = chatInput, onValueChange = { chatInput = it.take(2_000) }, modifier = Modifier.fillMaxWidth(), label = { Text("Message PhoenixOS") }, placeholder = { Text("Ask anything…") }, minLines = 1, maxLines = 3, enabled = localModelState.ready && !localModelState.generating && !chatSending && !workspaceLoading && !preparing && loadedChatSessionId == chatSessionId)
+                    OutlinedTextField(value = chatInput, onValueChange = { chatInput = it.take(2_000) }, modifier = Modifier.fillMaxWidth(), label = { Text("Message PhoenixOS") }, placeholder = { Text("Ask anything…") }, minLines = 1, maxLines = 3, enabled = localModelState.ready && !localModelState.generating && !chatSending && !workspaceLoading && workspaceLoadError == null && !preparing && loadedChatSessionId == chatSessionId)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = {
                             chatGenerationJob?.cancel()
@@ -622,7 +621,7 @@ internal fun LocalAiHomeScreen(
                         Button(onClick = {
                             val bundle = contextBundle ?: LocalContextBundle(emptyList(), 0, 0, emptyList(), 0)
                             val question = chatInput.trim().take(2_000)
-                            if (question.isNotBlank() && localModelState.ready && !chatSending && !localModelState.generating) {
+                            if (question.isNotBlank() && localModelState.ready && !chatSending && !localModelState.generating && workspaceLoadError == null) {
                                 val sessionIdForTurn = chatSessionId
                                 val priorChatTurns = chatMessages.takeLast(6).map { it.isUser to it.text }
                                 chatInput = ""
