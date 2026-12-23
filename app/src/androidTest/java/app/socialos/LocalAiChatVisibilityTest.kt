@@ -1,9 +1,11 @@
 package app.socialos
 
+import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Rule
 import org.junit.Test
@@ -19,10 +21,11 @@ class LocalAiChatVisibilityTest {
         val contextPrompt = "Ask about your conversations, people, plans or anything you want to understand."
         composeRule.waitForIdle()
         composeRule.onAllNodesWithText("PhoenixOS", useUnmergedTree = true).get(0).assertIsDisplayed()
-        composeRule.onNodeWithText(contextPrompt, useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText(contextPrompt, useUnmergedTree = true).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText(
             "Add the AI file supplied with PhoenixOS to start chatting.",
             useUnmergedTree = true
-        ).assertIsDisplayed()
+        ).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Reply suggestions", useUnmergedTree = true).assertDoesNotExist()
     }
 }
