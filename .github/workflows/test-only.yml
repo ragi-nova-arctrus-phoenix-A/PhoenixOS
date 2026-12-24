@@ -25,6 +25,7 @@ on:
       - "app/src/main/java/app/socialos/media/WhisperTinyModelPack.kt"
       - "app/src/test/java/app/socialos/media/WhisperTinyModelPackTest.kt"
       - "app/src/androidTest/java/app/socialos/LocalAiChatVisibilityTest.kt"
+      - "app/src/androidTest/java/app/socialos/data/DurableAnalysisQueueDaoTest.kt"
       - "scripts/verify-model-delivery.sh"
       - "scripts/build-whisper-model-pack.sh"
       - "scripts/verify-local-only-manifest.sh"
