@@ -193,6 +193,14 @@ class DurableAnalysisQueueDaoTest {
             })
             // Finish the earlier person before testing queue rotation for newly discovered
             // people; pending work is correctly ordered by its enqueue time.
+            val finalPageContext = DatabaseAccess.scope.withAccess {
+                archive.incomingMessagesForContactAnalysisBeforeId("person-c", modelFinalPage.first().id, 2)
+            }
+            assertEquals(2, finalPageContext.size)
+            assertEquals(modelSecondPage.takeLast(2).map { it.id }.reversed(), finalPageContext.map { it.id })
+            DatabaseAccess.scope.withAccess {
+                archive.completePersonModelInsightWork("person-c", modelFinalPage.last().id, failureTime + 3L)
+            }
 
             // Reconciliation must discover multiple people in one pass; it must not
             // repeatedly enqueue only the single most recently active person.
