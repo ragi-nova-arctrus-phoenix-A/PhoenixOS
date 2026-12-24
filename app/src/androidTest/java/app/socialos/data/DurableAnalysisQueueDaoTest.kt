@@ -191,6 +191,9 @@ class DurableAnalysisQueueDaoTest {
             assertEquals(20, DatabaseAccess.scope.withAccess {
                 archive.countIncomingMessagesForContactAnalysis("person-c")
             })
+            // Finish the earlier person before testing queue rotation for newly discovered
+            // people; pending work is correctly ordered by its enqueue time.
+
             // Reconciliation must discover multiple people in one pass; it must not
             // repeatedly enqueue only the single most recently active person.
             DatabaseAccess.scope.withAccess {
