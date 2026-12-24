@@ -1,16 +1,25 @@
 # Current consolidated status — 2026-12-24
 
-> This is the live release-status section. Historical PR-by-PR logs have been condensed below; old workflow results are not evidence that the current integration head is green.
+> Live status is updated with each implementation batch. The full historical project record below is retained; old workflow results are not evidence that the current integration head is green.
 
 ## Current integration and verification
 
-- Consolidated candidate: [PR #247](https://github.com/ragi-nova-arctrus-phoenix-A/PhoenixOS/pull/247), branch `integration/phoenixos-safe-union-2026-12-21`, based on current `main`. The current branch head at this review is `2ad93b0fcf41f14deeb27312dc6e9baf59423ca2`. PR #247 remains draft and unmerged; `main` has not been changed.
-- This cycle removed three permanently disabled UI branches from `LocalAiHomeScreen.kt`, including the redundant onboarding/setup hero, manual context-selection UI and redundant Explore tiles. It also removed the reply-suggestion card from the primary chat surface so the home screen is a normal multi-turn chat, not a three-suggestion workflow.
-- The chat screen now uses the full linked conversation set by default; an explicitly requested person context remains supported. The main screen no longer contains obsolete setup/navigation callbacks or unused helper/state declarations from the removed UI.
-- The Local AI visibility instrumentation test now scrolls to the chat prompt, checks the no-model first-run prompt and asserts that reply suggestions are absent.
-- The durable analysis queue instrumentation test now explicitly returns `Unit`. Its final DAO operation returns an affected-row count, which made the previous JUnit 4 test method non-void and caused the runner-initialization failure.
-- The previous full emulator run (head `7d043a3f41df43e83ff782a792753f3d52917d65`) passed 679 Kotlin unit tests, ARM64 native compilation and instrumentation-source compilation, but failed 2 of 29 emulator instrumentation tests. Run #874 on the prior head failed at instrumentation-source compilation because `assertDoesNotExist` is unavailable in the project's Compose test dependency. The assertion has been replaced with a supported semantics-node count check. The current head also restores the workspace-load error/retry surface and gates chat input/send while the workspace is in an error state. A new full test-only run is pending.
-- No release APK has been built or uploaded. The one-time release workflow remains gated by the explicit `[phoenixos-one-time-apk]` marker and is not to be triggered as part of ordinary test cycles.
+- Consolidated candidate: [PR #247](https://github.com/ragi-nova-arctrus-phoenix-A/PhoenixOS/pull/247), branch `integration/phoenixos-safe-union-2026-12-21`, based on `main`. Latest recorded branch head: `3ac87b9aae6779b2c2e9a05dbe8abd308b1eaf79`. PR #247 is open as a draft; it is not merged. PR management is now authorised without separate approval; merge only when the validation and integration gates justify it.
+- Chat-first cleanup: removed three permanently disabled UI branches (redundant setup hero, manual context selector and Explore tiles), removed reply-suggestion UI and obsolete callbacks/state/helpers. The main screen is a normal multi-turn chat, defaults to all linked conversations, and offers a visible focused-person scope with a “Use all chats” reset.
+- Chat visibility instrumentation scrolls to the prompt, checks the no-model first-run state and asserts that reply suggestions are absent. Workspace loading has an explicit error/retry surface and disables chat input/send after a load failure; blank exception messages receive a safe fallback.
+- Whisper Tiny ZIP installer now enforces exactly five approved root-level entries, rejects nested/unexpected/duplicate entries and excessive entry counts, and has regression tests for malformed archives.
+- Latest completed full test-only run #882 on commit `682f889ecfba89ea342ad9500b490d801ad5b659`: ARM64 GGUF native compilation, sherpa-onnx checksum verification, merged-manifest local-only enforcement, all Kotlin unit tests and instrumentation-source compilation passed. Emulator instrumentation ran 29 tests: 28 passed and one queue test failed. The failure was `expected person-e but was person-c`; investigation found the test's earlier person-c completion assertion had been accidentally removed while rearranging the test. Commit `f147aeb` attempted the test reorder but omitted that block; commit `3ac87b9` restores the complete final-page assertion and completion before the queue fairness assertions. This corrected test has not yet been rerun.
+- CI gap found during this pass: `.github/workflows/test-only.yml` path filters did not include `DurableAnalysisQueueDaoTest.kt`, so test-only changes to that instrumentation file alone would not trigger the workflow. The filter is being corrected and the next run will verify the corrected queue test on the new head.
+- No release APK has been built or uploaded. Test-only instrumentation creates ephemeral debug/test APKs on the emulator; it does not build a release APK or publish artifacts. The one-time release workflow remains separately gated by `[phoenixos-one-time-apk]`.
+
+## Work log — 2026-12-24
+
+1. Rechecked PR #247 metadata and CI run #882 rather than relying on the stale PR description. Confirmed PR open/draft, 105 commits, 129 changed files; no merge has been performed.
+2. Retrieved the completed emulator job log. Confirmed 28/29 instrumentation tests passed; only `DurableAnalysisQueueDaoTest.failedWorkBacksOffAndDoesNotStarveOtherConversationsOrPeople` failed. All preceding native, checksum, manifest, Kotlin unit and instrumentation compile steps passed.
+3. Inspected `ArchiveDao.kt` queue ordering. The observed `person-c` item was older queued work, so the test must finish that item's full 20-message paging before asserting that newly queued person-d work rotates behind person-e.
+4. Commit `f147aeb369330c4838f9d798a804a6ead169cffb` made an incomplete test reorder: it removed the person-c final-page completion block while leaving only its comment. The subsequent emulator failure exposed the mistake; no production DAO behavior was changed.
+5. Commit `3ac87b9aae6779b2c2e9a05dbe8abd308b1eaf79` restores the person-c final-page context assertions and calls `completePersonModelInsightWork` before creating/checking the person-d/person-e fairness scenario. Fresh emulator verification is pending.
+6. Found that the test-only workflow path filter omitted the durable queue instrumentation test. Correcting the filter is part of this batch so future test-only edits reliably run CI.
 
 ## Product behaviour and user effort
 
