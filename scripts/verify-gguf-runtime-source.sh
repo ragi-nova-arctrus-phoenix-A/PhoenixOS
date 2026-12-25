@@ -12,6 +12,7 @@ VENDOR_NOTICES="$ROOT/app/src/main/assets/licenses/llama.cpp-third-party-notices
 python3 - "$KOTLIN" "$CPP" "$CMAKE" "$MANIFEST" "$LICENSE" "$VENDOR_NOTICES" <<'PY'
 import re
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 kotlin_path, cpp_path, cmake_path, manifest_path, license_path, vendor_path = map(Path, sys.argv[1:])
@@ -57,8 +58,28 @@ for flag in required_flags:
     if flag not in cmake:
         raise SystemExit(f"Required local-only/native build setting is missing: {flag}")
 
-if "android.permission.INTERNET" in manifest:
-    raise SystemExit("AndroidManifest.xml requests INTERNET permission.")
+# The app manifest intentionally contains tools:node="remove" directives
+# for INTERNET declarations contributed by transitive Android libraries.
+# A literal substring check incorrectly treated those removal directives as
+# an active permission request. Parse declarations and honor the merger rule.
+ANDROID = "{http://schemas.android.com/apk/res/android}"
+TOOLS = "{http://schemas.android.com/tools}"
+manifest_root = ET.fromstring(manifest)
+active_network_permissions = [
+    node for node in manifest_root
+    if node.tag in {"uses-permission", "uses-permission-sdk-23"}
+    and node.attrib.get(ANDROID + "name") == "android.permission.INTERNET"
+    and node.attrib.get(TOOLS + "node") != "remove"
+]
+if active_network_permissions:
+    raise SystemExit("AndroidManifest.xml actively requests INTERNET permission.")
+if not any(
+    node.attrib.get(ANDROID + "name") == "android.permission.INTERNET"
+    and node.attrib.get(TOOLS + "node") == "remove"
+    for node in manifest_root
+    if node.tag in {"uses-permission", "uses-permission-sdk-23"}
+):
+    raise SystemExit("AndroidManifest.xml is missing INTERNET permission-removal directives.")
 if not license_path.is_file() or not vendor_path.is_file():
     raise SystemExit("Required llama.cpp license notices are missing from app assets.")
 
