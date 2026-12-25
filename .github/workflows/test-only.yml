@@ -29,6 +29,7 @@ on:
       - "scripts/verify-model-delivery.sh"
       - "scripts/build-whisper-model-pack.sh"
       - "scripts/verify-local-only-manifest.sh"
+      - "scripts/verify-gguf-runtime-source.sh"
       - "app/src/main/AndroidManifest.xml"
       - "docs/APK_MODEL_DELIVERY.md"
       - ".github/workflows/test-only.yml"
