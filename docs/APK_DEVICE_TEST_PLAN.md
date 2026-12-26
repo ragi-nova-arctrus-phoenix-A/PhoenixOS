@@ -1,76 +1,85 @@
-# PhoenixOS APK device validation plan
+# PhoenixOS physical-device validation plan
 
-This plan is for the first standalone ARM64 debug APK built from the Cycle 18 integration branch. Automated CI can validate compilation, tests, APK integrity and package metadata; it cannot replace physical-device checks.
+This plan covers the consolidated PhoenixOS integration candidate. Automated CI validates compilation and selected regression tests; it does not replace installation, real-import, model-runtime, UI or memory testing on physical devices.
 
 ## Target devices
 
-| Device | Known configuration | Primary risk to watch |
+| Device | Known configuration | Primary risk |
 |---|---|---|
-| Lava Blaze 5G | Android 14, 6 GB RAM, 128 GB storage | Existing-install upgrade/signature compatibility, model load and archive responsiveness |
-| Poco C75 | 4 GB RAM, 64 GB storage | Peak memory, background process survival, storage pressure and long-import responsiveness |
+| Lava Blaze 5G | Android 14, 6 GB RAM, 128 GB storage | Existing-install upgrade/signature compatibility, long analysis and model lifecycle |
+| Poco C75 | Android 14, 4 GB RAM, 64 GB storage | Peak memory, storage pressure, background process survival and thermal throttling |
 
-## Before installation
+## Before testing
 
-- [ ] Confirm the APK is a single standalone `arm64-v8a` package, signed, ZIP-valid, aligned, and reports application ID `app.socialos`, min SDK 26, target SDK 35, version 0.2.0 (2).
-- [ ] Record the APK SHA-256 and file size.
-- [ ] This CI workflow uses Android's generated debug signing key and does not persist a private signing keystore between runs; an APK from this run may not be accepted as an in-place update over an APK signed elsewhere or by an earlier ephemeral runner.
-- [ ] On the Lava, do not uninstall an existing PhoenixOS installation merely to get around an update-signature error. Stop and report the exact Android installer error first; uninstalling would remove local app data. Test a clean install on the Poco first if it has no PhoenixOS data to preserve.
-- [ ] Install on the Poco as a clean install if no PhoenixOS data needs preserving there.
-- [ ] Keep the Qwen3 0.6B model file available locally for the model-load checks. Do not download conversation data or model content through PhoenixOS.
+- [ ] Use only a specifically approved test build. Do not generate or distribute a release APK as part of this plan without explicit release-handoff approval.
+- [ ] Confirm package ID, min/target SDK, ABI, version, signing identity, ZIP integrity and alignment; record SHA-256 and file size.
+- [ ] A CI debug APK may use an ephemeral debug signing key. Do not uninstall an existing PhoenixOS installation to work around a signature mismatch; preserve its local data and report the exact installer error.
+- [ ] Prefer a clean install on a device with no PhoenixOS data. Test upgrade behavior separately on a disposable install.
+- [ ] Keep test archives and model files locally available. Do not use personal conversation exports as public test fixtures.
+- [ ] Prepare separately imported, license-verified model files: a compatible LiteRT-LM `.litertlm` model and a compatible GGUF model. Also prepare the multilingual Whisper Tiny int8 ZIP accepted by `WhisperTinyModelPack`. Record source, license, file size and SHA-256 for each.
 
 ## First launch and navigation
 
-- [ ] App installs and opens without a parsing or package error.
-- [ ] Installed launcher icon is the PhoenixOS artwork.
-- [ ] Splash artwork does not bleed, stretch, or remain over the home screen.
-- [ ] Home opens directly into the Local AI chat; other destinations remain in the side navigation.
-- [ ] Text, controls and People cards remain compact, readable and understandable at default display size.
-- [ ] App remains usable after force-stop and relaunch.
+- [ ] App installs and opens without parsing, package or migration errors.
+- [ ] Home opens directly into the Local AI chat; no model is required merely to see the chat surface.
+- [ ] Launcher icon uses the approved PhoenixOS artwork.
+- [ ] Splash artwork does not bleed, stretch or remain over the home screen.
+- [ ] Chat controls, People cards and navigation remain compact and readable at default display size.
+- [ ] Dark mode is the default; the Settings appearance switch changes the theme consistently.
+- [ ] Force-stop and relaunch; verify the app returns to a usable state without losing the archive.
 
-## Local-only and model checks
+## Local-only and model runtime
 
-- [ ] Load the imported Qwen3 0.6B `.litertlm` model from local storage.
-- [ ] Verify the model can be selected in Settings and the selected model remains selected after restart.
-- [ ] Ask a normal English question and check that the answer is relevant, direct and not blindly agreeable.
-- [ ] Use Hindi and Hinglish chat text as input; verify comprehension while the default response remains English.
-- [ ] Request a Hinglish reply explicitly and verify that only that requested reply switches to Hinglish.
-- [ ] Repeat a basic chat test in airplane mode after model setup. No cloud account or network connection should be required for local inference.
-- [ ] Observe memory use, heat, responsiveness and whether Android kills the app during model load or longer analysis. Record peak memory if Android tooling is available.
+- [ ] Import the LiteRT-LM model from local storage; verify no bundled weights or automatic model download is required.
+- [ ] Select LiteRT-LM in Settings, run a normal English prompt, restart, and verify the selection persists.
+- [ ] Import a compatible GGUF model locally, switch runtime in Settings, run the same prompt, and verify the selected engine is actually used.
+- [ ] Switch between engines repeatedly; verify the previous engine releases resources before the next engine starts.
+- [ ] Test generation cancellation, app background/foreground, screen-off, force-stop and runtime shutdown during generation.
+- [ ] Repeat chat in airplane mode after model setup. No cloud account or network connection should be required for local inference.
+- [ ] Use Hindi and Hinglish as input; verify comprehension while the default answer remains English. Request Hinglish output explicitly and verify only that requested response uses Hinglish.
+- [ ] Observe memory, heat, responsiveness and Android process survival during model load, chat and long archive analysis. Record peak memory where tooling permits.
+- [ ] On the 4 GB device, repeat load/unload and inference cycles under storage and memory pressure; look for crashes, ANRs, stale native allocations and steadily increasing memory use.
+- [ ] Verify model replacement/import rejects invalid or incompatible files without deleting the previously working model.
+- [ ] Verify temporary media/model staging files are cleaned after success, cancellation and failure.
 
 ## Import and archive checks
 
-Use a small, non-sensitive sample export first; do not start with the entire personal archive.
+Use small, synthetic or properly redacted sample exports first.
 
-- [ ] Import a WhatsApp export and verify messages are identified and attributed to the correct sender.
-- [ ] Import a Telegram export and verify sender attribution.
-- [ ] Import an Instagram data export when a suitable sample is available.
-- [ ] Import a second file and verify it adds to the existing archive rather than replacing prior imports.
-- [ ] Link the user's own sender identity once; verify it is not shown as another person.
-- [ ] Restart the app and verify imported messages and links persist.
-- [ ] Confirm screenshots are parsed as conversations only when sender/bubble attribution is sufficiently clear.
-- [ ] Confirm unsupported or ambiguous records are reported honestly rather than silently invented.
+- [ ] Import a WhatsApp export and verify messages and sender attribution.
+- [ ] Import an Instagram/Meta export and verify supported threads and sender attribution.
+- [ ] Import a second export and verify it adds to the cumulative archive rather than replacing previous imports.
+- [ ] Verify the user's own sender identity can be selected once and is not shown as a separate contact after linking.
+- [ ] Verify duplicate messages across overlapping imports do not inflate conversation counts or create duplicate people.
+- [ ] Restart the app and verify messages, source provenance and identity links persist.
+- [ ] Verify screenshot parsing only attributes sender/bubble when layout evidence is clear; ambiguous content must not be silently invented.
+- [ ] Verify unsupported or malformed records produce an understandable error without corrupting prior imports.
+- [ ] Verify Telegram remains contacts-only/non-AI and is not fed into AI analysis.
 
-## People Intelligence and relationship review
+## People intelligence and relationship review
 
-- [ ] Trigger post-import analysis with the local model ready.
-- [ ] Confirm analysis continues across imports and older archive messages, not only the latest handful of messages.
-- [ ] Confirm People cards use simple language and do not overwhelm the first view.
-- [ ] Confirm relationship suggestions show as unconfirmed and never appear as confirmed map links automatically.
-- [ ] Open evidence and verify each cited message belongs to the named sender and the exact linked conversation.
-- [ ] Confirm a user-approved relationship appears on the map only after explicit confirmation.
-- [ ] Confirm a dismissed suggestion does not appear as pending.
-- [ ] Import newer contradictory evidence and verify a stale hypothesis is withdrawn or updated without creating a duplicate.
-- [ ] Correct a sender-to-person mapping and verify old suggestions based on that mapping are invalidated and analysis cursors restart safely.
-- [ ] Check that uncertain or insufficient evidence produces no invented relationship.
+- [ ] After import, verify indexing and analysis start without requiring the user to manually configure queues or press a separate analysis command.
+- [ ] Verify analysis progresses through old and new linked history in bounded, resumable pages, not only the latest handful of messages.
+- [ ] Force-stop during analysis, relaunch, and verify work resumes without losing or double-counting completed pages.
+- [ ] Verify People cards use simple language and distinguish established facts, AI observations, user corrections and pending suggestions.
+- [ ] Open evidence and confirm each excerpt belongs to the named sender and exact linked conversation.
+- [ ] Verify uncertain relationship suggestions remain unconfirmed until the user explicitly accepts them.
+- [ ] Confirmed relationships should appear on the map only after explicit confirmation.
+- [ ] Dismiss a suggestion and verify it does not remain pending or reappear without new evidence.
+- [ ] Import contradictory evidence and verify stale hypotheses are withdrawn or updated without creating duplicate people.
+- [ ] Correct a sender-to-person mapping and verify stale derived evidence is invalidated and analysis resumes safely.
+- [ ] Verify insufficient evidence results in no invented relationship or unsupported certainty.
 
 ## Storage, lifecycle and safety
 
-- [ ] Check app storage before and after importing a small archive; confirm cache cleanup does not delete the archive.
-- [ ] Force-stop during a non-destructive analysis and relaunch; verify the archive remains intact and work can resume.
-- [ ] Verify the app does not need unrestricted background operation to remain usable.
-- [ ] Do not test full database wipe on the primary device with personal data. If wipe validation is needed, use a disposable test install and test-only data.
-- [ ] Do not enable backup/restore as part of this test; that work remains suspended.
+- [ ] Check app storage before and after importing a small archive; cache cleanup must not delete source archives, messages or imported model files.
+- [ ] Verify temporary media is cleaned after analysis and that large media is not unnecessarily retained.
+- [ ] Background the app during inference and analysis; verify lifecycle cancellation and resume behavior remain stable.
+- [ ] Verify no unexpected network access is required for chat, archive analysis or model use.
+- [ ] Do not test full database wipe on a primary device containing personal data. Use a disposable test install and test-only data.
+- [ ] Confirm wipe requires the intended explicit confirmation and device authentication.
+- [ ] Backup/restore and app lock remain out of scope while suspended.
 
-## Results to report
+## Results to record
 
-For each device, record: Android version, install result, whether it upgraded an existing install, APK size, first-launch result, model-load result/time, memory/heat observations, import counts, relationship-review results, crash/ANR details, and screenshots of any UI defect. Redact phone numbers, message contents and other personal information from any diagnostic material shared publicly.
+For each device, record Android version, install/upgrade result, build identity and SHA-256, first-launch result, model file identities and import outcomes, runtime switching, model-load time, peak memory/heat observations, import counts, analysis-resume behavior, relationship-review results, crashes/ANRs and UI defects. Redact phone numbers, message content, usernames and other personal data from diagnostics shared publicly.
