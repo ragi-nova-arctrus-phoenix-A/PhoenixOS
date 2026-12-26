@@ -6,6 +6,29 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LocalAssistantResponseFormatterTest {
+
+    @Test fun hidesThinkingContentUntilTheFinalAnswerArrives() {
+        assertEquals("", LocalAssistantResponseFormatter.visibleAnswer("<think>Let me compare the evidence"))
+        assertEquals(
+            "The older message confirms the plan.",
+            LocalAssistantResponseFormatter.format("<think>private reasoning</think>The older message confirms the plan.")
+        )
+    }
+
+    @Test fun hidesThoughtBlocksEvenWhenTheStreamIsCollectedInSeparateChunks() {
+        val streamed = StringBuilder()
+        streamed.append("<thi")
+        assertEquals("<thi", LocalAssistantResponseFormatter.visibleAnswer(streamed.toString()))
+        streamed.append("nk>private analysis")
+        assertEquals("", LocalAssistantResponseFormatter.visibleAnswer(streamed.toString()))
+        streamed.append("</think>Final answer.")
+        assertEquals("Final answer.", LocalAssistantResponseFormatter.format(streamed.toString()))
+    }
+
+    @Test fun doesNotExposeAnUnclosedThoughtBlockAtEndOfGeneration() {
+        assertEquals("Visible preface", LocalAssistantResponseFormatter.format("Visible preface<think>unfinished private reasoning"))
+    }
+
     @Test fun normalizesLineEndingsAndExcessiveWhitespaceWithoutJoiningWords() {
         val formatted = LocalAssistantResponseFormatter.format(
             "assistant: Hello   there.  \r\n\r\n\r\n- First item\r\n- Second item"
