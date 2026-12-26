@@ -16,7 +16,15 @@ internal object LocalAssistantResponseFormatter {
     fun visibleAnswer(raw: String): String {
         val withoutCompleteThoughts = Regex("(?is)<think>.*?</think>").replace(raw, "")
         val openThought = Regex("(?i)<think(?:\\s[^>]*)?>").find(withoutCompleteThoughts)
-        val answerOnly = if (openThought != null) withoutCompleteThoughts.substring(0, openThought.range.first) else withoutCompleteThoughts
+        var answerOnly = if (openThought != null) withoutCompleteThoughts.substring(0, openThought.range.first) else withoutCompleteThoughts
+        if (openThought == null) {
+            val marker = "<think>"
+            val lower = answerOnly.lowercase()
+            val partialMarkerLength = (1 until marker.length).lastOrNull { length ->
+                lower.endsWith(marker.take(length))
+            } ?: 0
+            if (partialMarkerLength > 0) answerOnly = answerOnly.dropLast(partialMarkerLength)
+        }
         return Regex("(?i)</?think>").replace(answerOnly, "")
     }
 
