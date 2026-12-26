@@ -8,21 +8,15 @@ Every approved PhoenixOS APK handoff contains three separate files:
 
 The APK is not a complete AI handoff without both companion model files. List exact filename, byte size, SHA-256 digest, model/runtime version and provenance for each companion file. Model weights are separate from the APK and are never downloaded automatically by PhoenixOS.
 
-## Main AI — selected Qwen3 0.6B INT4 No-Think
+## Main AI — reasoning-enabled model required; exact artifact pending validation
 
-- Repository: https://huggingface.co/litert-community/Qwen3-0.6B-int4
-- Pinned repository revision: `6aa2daf8aba4aa456797fb8040b36a3948bcfda7`
-- File: `qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm`
-- Exact size: **347,251,840 bytes** (about 331.2 MiB).
-- SHA-256: `2df6821ec12702dafd33915e7a1a1adc7c4b053f3672fd9555dfaf3a114c4139`
-- Quantization: dynamic INT4, block size 32, FP32 activations.
-- Maximum KV cache length: 1,280 tokens; prefill signatures: 8, 64, 128, 256, 512 and 1,024.
-- Runtime: LiteRT-LM; PhoenixOS currently pins `com.google.ai.edge.litertlm:litertlm-android:0.19.1` and uses the CPU backend.
-- Licence: Apache-2.0, as declared by the conversion repository and inherited from Qwen/Qwen3-0.6B.
+The main assistant must use a **thinking-enabled** model. The previously pinned Qwen3 0.6B INT4 No-Think file is no longer an acceptable sole main-model companion. It may be retained as a separately labelled optional fast mode only if the user later chooses to offer that trade-off.
 
-This is the user-selected lower-footprint No-Think variant. Its prompt format is baked into the artifact and closes an empty `<think>` block before generation. The model card documents it as suited to fast, direct responses and notes that it is less suitable for complex multi-step reasoning or mathematics than the thinking-enabled file. Do not silently replace it with the standard INT8 or thinking-enabled model. Evaluate actual People-analysis quality on representative, non-sensitive test archives before release.
+Current candidates:
+- Qwen3 0.6B INT4 Thinking-ON: [litert-community/Qwen3-0.6B-int4](https://huggingface.co/litert-community/Qwen3-0.6B-int4), `qwen3_0.6b_q4_block32_ekv1280.litertlm`, approximately 347 MB, Apache-2.0. Known embedded-template incompatibility with LiteRT-LM 0.18.0+ must be resolved and tested before acceptance.
+- Qwen3 0.6B dynamic INT8 Thinking-ON: [litert-community/Qwen3-0.6B](https://huggingface.co/litert-community/Qwen3-0.6B), `Qwen3-0.6B.litertlm`, approximately 586 MB, Apache-2.0. Official Qwen3 template enables thinking by default; memory suitability on the Poco C75 is unverified.
 
-The model card's reported on-device measurements are from a Galaxy S26, not either PhoenixOS target phone; they are not evidence of performance or memory safety on the Lava Blaze 5G or Poco C75. The app's Kotlin configuration uses the same LiteRT-LM Engine/Conversation API shape shown in the model card and keeps `prefillPrefaceOnInit=false`. Exact load and generation still must be tested with runtime 0.19.1 on the target devices.
+**Release gate:** do not publish a main-model filename, digest or download handoff until one thinking-enabled candidate has passed exact-file verification, real LiteRT-LM prompt-delivery and generation tests, thought-channel/answer parsing tests, quality fixtures, and physical-device memory/stability tests on both supported phones. Do not silently fall back to No-Think. No model is bundled in the APK or downloaded automatically.
 
 ## Whisper — multilingual Tiny int8
 
