@@ -1,10 +1,24 @@
-# Current consolidated status — 2026-12-24
+# Current consolidated status — 2026-12-26
 
 > Live status is updated with each implementation batch. The full historical project record below is retained; old workflow results are not evidence that the current integration head is green.
 
 ## Current integration and verification
 
-- Consolidated candidate: [PR #247](https://github.com/ragi-nova-arctrus-phoenix-A/PhoenixOS/pull/247), branch `integration/phoenixos-safe-union-2026-12-21`, based on `main`. Latest recorded branch head: `7ff85af20ddf4c750184c535bae5507cb5d13df2` plus workflow-trigger follow-up. PR #247 remains open as a draft and is not merged. PR management is authorised without separate approval; merge only after all required verification gates pass.
+- Consolidated candidate: [PR #247](https://github.com/ragi-nova-arctrus-phoenix-A/PhoenixOS/pull/247), branch `integration/phoenixos-safe-union-2026-12-21`, based on `main`. Current head: `b1329a1233e9c132d7fc3726ceea1a4648e60532`; 112 commits ahead, zero behind, 129 changed files. PR #247 remains open; run #887 passed all workflow steps. Merge state is blocked despite GitHub reporting the branch mergeable; branch-protection details are not exposed to the connected integration.
+- Latest run: [#887](https://github.com/ragi-nova-arctrus-phoenix-A/PhoenixOS/actions/runs/51814428186) passed ARM64 GGUF native compilation, sherpa-onnx checksum verification, merged-manifest processing, strict local-only manifest enforcement, Kotlin unit tests, instrumentation compilation, emulator instrumentation and delivery-checker syntax validation.
+- Previous emulator run #885 completed 29/29 instrumentation tests successfully. Latest run #887 also completed the emulator step successfully.
+- Manifest checker false positive fixed: XML parsing now distinguishes active INTERNET permission declarations from the app manifest's intentional `tools:node="remove"` directives.
+- Product/implementation status: chat-first home, no reply templates/drafting, cumulative full-history People analysis, durable bounded queues, evidence-backed relationship suggestions, dual LiteRT-LM/GGUF runtime, Telegram contacts-only, protected local-data wipe, Aurora UI and compact People/map screens are present in the integration tree.
+- Remaining gates: resolve PR merge block; audit/close superseded PRs; real-device install/import/UI/model/memory testing on Lava Blaze 5G and Poco C75; verify exact separate `.litertlm` and Whisper Tiny int8 ZIP compatibility/licensing/integrity/offline import; obtain the exact purple icon image again. No release APK/model bundle has been generated.
+
+## Work log — 2026-12-26
+
+1. Re-polled run #887 and inspected every job step; all passed. No release APK or artifact was generated.
+2. Confirmed PR #247 head `b1329a1`, 112 commits ahead/zero behind, 129 changed files. GitHub reports mergeable=true but mergeable_state=blocked. PR has no submitted reviews; branch protection endpoint returned an access-denied response, so the exact blocker remains to be identified through available GitHub UI/API signals.
+3. Rewrote the PR description to remove stale contradictory CI claims and record the current implementation, validation, product decisions and remaining release gates.
+4. Updated the current status at the top of this master checklist. All older historical records remain below unchanged.
+
+- Consolidated candidate: [PR #247](https://github.com/ragi-nova-arctrus-phoenix-A/PhoenixOS/pull/247), branch `integration/phoenixos-safe-union-2026-12-21`, based on `main`. Current head: `b1329a1233e9c132d7fc3726ceea1a4648e60532`; 112 commits ahead of `main`, zero behind, 129 changed files. Latest test-only run #887 passed all workflow steps. PR remains open pending merge-state/branch-protection resolution and final integration review.
 - Chat-first cleanup: removed three permanently disabled UI branches (redundant setup hero, manual context selector and Explore tiles), removed reply-suggestion UI and obsolete callbacks/state/helpers. The main screen is a normal multi-turn chat, defaults to all linked conversations, and offers a visible focused-person scope with a “Use all chats” reset.
 - Chat visibility instrumentation scrolls to the prompt, checks the no-model first-run state and asserts that reply suggestions are absent. Workspace loading has an explicit error/retry surface and disables chat input/send after a load failure; blank exception messages receive a safe fallback.
 - Whisper Tiny ZIP installer now enforces exactly five approved root-level entries, rejects nested/unexpected/duplicate entries and excessive entry counts, and has regression tests for malformed archives.
