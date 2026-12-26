@@ -8,6 +8,7 @@ fi
 
 APK="$1"
 MAIN_MODEL="$2"
+# Pinned to litert-community/Qwen3-0.6B-int4@6aa2daf8aba4aa456797fb8040b36a3948bcfda7.
 WHISPER_ZIP="$3"
 
 for file in "$APK" "$MAIN_MODEL" "$WHISPER_ZIP"; do
