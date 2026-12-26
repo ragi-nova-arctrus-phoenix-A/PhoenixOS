@@ -4,8 +4,8 @@
 
 ## Current integration and verification
 
-- Consolidated candidate: [PR #247](https://github.com/ragi-nova-arctrus-phoenix-A/PhoenixOS/pull/247), branch `integration/phoenixos-safe-union-2026-12-21`, based on `main`. Current head is the latest integration-branch commit; 114 commits and 130 changed files were present immediately before this batch. This batch updates the delivery verifier, model contract, device plan and CI path filters.
-- Run [#888](https://github.com/ragi-nova-arctrus-phoenix-A/PhoenixOS/actions/runs/51924311211) was still in progress on the prior code-identical head at the start of this batch; emulator instrumentation had not completed. The delivery-verifier change and workflow update trigger a fresh test-only verification on the updated code. Do not claim the new head is green until that run completes.
+- Consolidated candidate: [PR #247](https://github.com/ragi-nova-arctrus-phoenix-A/PhoenixOS/pull/247), branch `integration/phoenixos-safe-union-2026-12-21`, based on `main`. Current head: `732fad6f178ff3cf395f10af75a386f6190114a2`; 116 commits, zero behind, 130 changed files.
+- Latest run [#890](https://github.com/ragi-nova-arctrus-phoenix-A/PhoenixOS/actions/runs/51926311658) is in progress on the current head. Runs #888 and #889 were cancelled by subsequent pushes before their emulator steps completed. Do not claim the current head is green until #890 completes.
 - Latest completed full test-only run [#887](https://github.com/ragi-nova-arctrus-phoenix-A/PhoenixOS/actions/runs/51814428186) passed all workflow steps, including native ARM64 GGUF compilation, checksum verification, merged-manifest/local-only checks, Kotlin unit tests, instrumentation compilation, emulator instrumentation and delivery-checker syntax.
 - Manifest checker false positive fixed: XML parsing now distinguishes active INTERNET permission declarations from the app manifest's intentional `tools:node="remove"` directives.
 - Product/implementation status: chat-first home, no reply templates/drafting, cumulative full-history People analysis, durable bounded queues, evidence-backed relationship suggestions, dual LiteRT-LM/GGUF runtime, Telegram contacts-only, protected local-data wipe, Aurora UI and compact People/map screens are present in the integration tree.
@@ -22,6 +22,7 @@
 - Compared changed-path sets for PRs #189, #201, #202 and #224–#246 against the consolidated candidate. No unique paths remain except `ReplySuggestionsCard.kt` in #245/#246, which is intentionally excluded.
 - Recovered the latest explicit model decision from prior project work: Qwen3 0.6B INT4 No-Think. Found the existing delivery script and documentation incorrectly pinned to standard INT8 Qwen3; updated the delivery contract, verifier and physical-device plan to the exact INT4 artifact, revision, size and SHA-256.
 - Removed documentation-only paths from the test-only workflow filter so checklist, README, feature inventory, device-plan and model-contract edits do not consume another full Android CI run. Code, tests, native runtime, model-verifier script and workflow changes still trigger verification.
+- Commit `8c67fd3bfaf86d2b7cd30b6b39c2d888ca4d8969` updated the delivery verifier, model contract, device plan, master checklist and CI path filters. Follow-up commit `732fad6f178ff3cf395f10af75a386f6190114a2` records the exact model source revision in the verifier and triggered run #890.
 - No release APK, model weights or downloadable artifact was generated.
 
 
