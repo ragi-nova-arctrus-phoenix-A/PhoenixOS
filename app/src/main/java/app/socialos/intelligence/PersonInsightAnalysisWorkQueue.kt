@@ -21,6 +21,14 @@ import kotlinx.coroutines.sync.withLock
 internal fun hasUnanalysedIncomingMessages(lastAnalyzedMessageId: Long, newestIncomingMessageId: Long): Boolean =
     newestIncomingMessageId > lastAnalyzedMessageId
 
+internal fun personModelInsightPromptMessages(
+    precedingMessagesNewestFirst: List<app.socialos.data.SocialMessage>,
+    pageMessages: List<app.socialos.data.SocialMessage>
+): List<app.socialos.data.SocialMessage> =
+    (precedingMessagesNewestFirst.asReversed() + pageMessages)
+        .distinctBy { it.id }
+        .sortedBy { it.id }
+
 internal fun nextPersonModelInsightCursor(
     currentCursor: Long,
     processedMessageIds: Collection<Long>,
@@ -118,17 +126,14 @@ object PersonModelInsightAnalysisQueue {
         }
         if (!runtime.state.value.ready) return
 
-        // A final page may contain only one or two new messages. Include up to two
-        // preceding messages as evidence context, but advance the durable cursor only
-        // through the newly processed page.
-        val promptMessages = if (page.size >= 3) {
-            page
-        } else {
-            val earlier = DatabaseAccess.scope.withAccess {
-                dao.incomingMessagesForContactAnalysisBeforeId(contactId, page.first().id, 2)
-            }
-            (earlier.asReversed() + page).distinctBy { it.id }.sortedBy { it.id }
+        // Keep a bounded rolling evidence window: up to 16 preceding linked messages
+        // plus this page's 8 new messages. The overlap lets adjacent inferences retain
+        // local continuity without claiming whole-archive reasoning. The durable cursor
+        // still advances only through the newly processed page.
+        val earlier = DatabaseAccess.scope.withAccess {
+            dao.incomingMessagesForContactAnalysisBeforeId(contactId, page.first().id, 16)
         }
+        val promptMessages = personModelInsightPromptMessages(earlier, page)
         if (promptMessages.size < 3) {
             DatabaseAccess.scope.withAccess {
                 dao.completePersonModelInsightWork(
