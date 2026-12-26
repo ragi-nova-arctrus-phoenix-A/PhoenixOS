@@ -7,6 +7,16 @@ import org.junit.Test
 
 class LocalAssistantResponseFormatterTest {
 
+    @Test fun neverRendersLiteRtThoughtChannel() {
+        assertEquals(
+            "The evidence supports this conclusion.",
+            LocalAssistantResponseFormatter.visibleMessage(
+                contentText = "The evidence supports this conclusion.",
+                channels = mapOf("thought" to "Private multi-step reasoning must remain hidden.")
+            )
+        )
+    }
+
     @Test fun hidesThinkingContentUntilTheFinalAnswerArrives() {
         assertEquals("", LocalAssistantResponseFormatter.visibleAnswer("<think>Let me compare the evidence"))
         assertEquals(
