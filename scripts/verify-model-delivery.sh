@@ -2,33 +2,34 @@
 set -euo pipefail
 
 if [[ $# -ne 3 ]]; then
-  echo "Usage: $0 <standalone-arm64.apk> <qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm> <whisper-tiny-multilingual-int8.zip>" >&2
+  echo "Usage: $0 <standalone-arm64.apk> <thinking-enabled-litertlm-model> <whisper-tiny-multilingual-int8.zip>" >&2
   exit 2
 fi
 
 APK="$1"
 MAIN_MODEL="$2"
-# Pinned to litert-community/Qwen3-0.6B-int4@6aa2daf8aba4aa456797fb8040b36a3948bcfda7.
+# The previous No-Think pin is disabled until a reasoning-capable artifact passes release gates.
 WHISPER_ZIP="$3"
 
 for file in "$APK" "$MAIN_MODEL" "$WHISPER_ZIP"; do
   [[ -s "$file" ]] || { echo "Missing or empty delivery file: $file" >&2; exit 1; }
 done
 
-[[ "$(basename "$MAIN_MODEL")" == "qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm" ]] || {
-  echo "The selected release companion must be the pinned Qwen3 0.6B INT4 No-Think LiteRT-LM artifact." >&2
-  exit 1
-}
-main_bytes="$(stat -c '%s' "$MAIN_MODEL")"
-[[ "$main_bytes" == "347251840" ]] || {
-  echo "Qwen3 0.6B INT4 No-Think size mismatch: expected 347251840 bytes, got $main_bytes." >&2
-  exit 1
-}
-main_sha="$(sha256sum "$MAIN_MODEL" | awk '{print $1}')"
-[[ "$main_sha" == "2df6821ec12702dafd33915e7a1a1adc7c4b053f3672fd9555dfaf3a114c4139" ]] || {
-  echo "Qwen3 0.6B INT4 No-Think LiteRT-LM SHA-256 mismatch." >&2
-  exit 1
-}
+main_name="$(basename "$MAIN_MODEL")"
+case "$main_name" in
+  qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm)
+    echo "Rejected: the No-Think Qwen3 artifact cannot be the PhoenixOS main assistant; reasoning is required." >&2
+    exit 1
+    ;;
+  qwen3_0.6b_q4_block32_ekv1280.litertlm|Qwen3-0.6B.litertlm)
+    echo "Rejected: this thinking-enabled candidate is not yet release-approved. Resolve prompt/template compatibility, pin exact revision/size/SHA-256, and pass reasoning plus target-device memory tests first." >&2
+    exit 1
+    ;;
+  *)
+    echo "Rejected: no reasoning-enabled model artifact is currently pinned and approved for PhoenixOS release delivery." >&2
+    exit 1
+    ;;
+esac
 
 command -v python3 >/dev/null
 python3 - "$WHISPER_ZIP" <<'PY'
