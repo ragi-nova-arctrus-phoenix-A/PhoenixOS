@@ -42,7 +42,7 @@ object LocalModelPromptBuilder {
             appendLine("User-confirmed memories are authoritative. Never present a contradiction as settled; return it as a candidate so the app can ask the user to review it.")
             if (existingInsights.isNotEmpty()) {
                 appendLine("BEGIN EXISTING PEOPLE CARD MEMORIES")
-                existingInsights.take(3).forEach { insight ->
+                existingInsights.take(6).forEach { insight ->
                     val source = if (insight.origin == "user_confirmed") "user_confirmed" else "observed"
                     append("{\"category\":").append(jsonQuote(insight.category.takeCodePoints(48), 48))
                         .append(",\"statement\":").append(jsonQuote(insight.statement, 80))
