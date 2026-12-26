@@ -370,7 +370,10 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
                     try {
                         suspend fun collectResponse(request: String) {
                             active.sendMessageAsync(request).collect { chunk ->
-                                val text = chunk.toString()
+                                val text = LocalAssistantResponseFormatter.visibleMessage(
+                                    contentText = chunk.toString(),
+                                    channels = chunk.channels
+                                )
                                 if (responseBuffer.length + text.length > maxResponseChars) {
                                     responseBuffer.setLength(0)
                                     ignoreOrdinaryCleanupFailure { active.cancelProcess() }
@@ -384,7 +387,7 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
                                 }
                                 responseBuffer.append(text)
                                 mutableState.value = mutableState.value.copy(
-                                    response = LocalAssistantResponseFormatter.visibleAnswer(responseBuffer.toString())
+                                    response = responseBuffer.toString()
                                 )
                             }
                         }
