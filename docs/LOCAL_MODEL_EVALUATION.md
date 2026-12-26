@@ -4,34 +4,30 @@
 
 Select a model that produces useful conversational and relationship-assistant answers without making the 4 GB Poco C75 unstable or consuming an unreasonable share of memory on the 6 GB Lava Blaze 5G. PhoenixOS accepts user-imported local model files only. Model files remain local; the app must not download models or send conversation content to a provider.
 
-## Current selected baseline
+## Reasoning requirement and current decision
 
-The user-selected LiteRT-LM baseline is Qwen3 0.6B INT4 No-Think:
+**A thinking-enabled model is mandatory for the main PhoenixOS assistant.** The assistant must perform multi-step reasoning over retrieved evidence, compare older and newer messages, reconcile contradictions, understand cross-chat context and produce careful People-analysis proposals. A model that only generates fluent direct answers is not an acceptable release default.
+
+The previously pinned Qwen3 0.6B INT4 No-Think artifact is retained as a fast comparison/fallback candidate only. It is explicitly not eligible as the sole main assistant model because its baked prompt closes an empty `<think>` block and its model card warns that it is not intended for complex multi-step reasoning or mathematics.
+
+### Thinking-enabled candidates to benchmark
+
+1. **Qwen3 0.6B INT4 Thinking-ON** — repository [litert-community/Qwen3-0.6B-int4](https://huggingface.co/litert-community/Qwen3-0.6B-int4), file `qwen3_0.6b_q4_block32_ekv1280.litertlm`, approximately 347 MB, Apache-2.0. The model card identifies this as the reasoning-enabled sibling of the No-Think artifact. However, its embedded template is documented to render an empty user turn with LiteRT-LM 0.18.0+ because it expects message content as a string while the runtime supplies typed parts. Do not ship this artifact with the current runtime until that incompatibility is resolved and a real Android generation test proves the user's prompt reaches the model.
+2. **Qwen3 0.6B dynamic INT8 Thinking-ON** — repository [litert-community/Qwen3-0.6B](https://huggingface.co/litert-community/Qwen3-0.6B), file `Qwen3-0.6B.litertlm`, approximately 586 MB, Apache-2.0. Its official LiteRT-LM Qwen3 template enables thinking by default, supports the `enable_thinking` toggle and emits reasoning on the thought channel. The model card reports compatibility with LiteRT-LM 0.18.0 or newer. This is the leading correctness/template candidate, but its memory use may be too high for the 4 GB Poco C75 and must be measured before selection.
+3. **Qwen3 0.6B INT4 No-Think** — existing pinned artifact, approximately 331.2 MiB, Apache-2.0. Keep only as a speed/memory comparison; it cannot satisfy the reasoning requirement by itself.
+
+Do not silently select a candidate based on size, model-card claims or checksum alone. The main model decision remains **open pending template correctness, reasoning quality and physical-device memory measurements**. If none of the 0.6B options passes, evaluate a stronger GGUF model supported by the existing llama.cpp runtime and report the memory/quality trade-off rather than quietly weakening the product requirement.
+
+### Previous No-Think artifact identity (comparison only)
 
 - Repository: https://huggingface.co/litert-community/Qwen3-0.6B-int4
 - Pinned revision: `6aa2daf8aba4aa456797fb8040b36a3948bcfda7`
 - File: `qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm`
 - SHA-256: `2df6821ec12702dafd33915e7a1a1adc7c4b053f3672fd9555dfaf3a114c4139`
-- Exact size: 347,251,840 bytes (about 331.2 MiB)
-- Quantization: dynamic INT4, block size 32, FP32 activations.
-- Context/cache: maximum KV cache length 1,280 tokens; prefill signatures 8, 64, 128, 256, 512 and 1,024.
+- Exact size: 347,251,840 bytes.
+- Quantization: dynamic INT4, block size 32, FP32 activations; maximum KV cache 1,280 tokens.
 - Licence: Apache-2.0.
-- Runtime: LiteRT-LM 0.19.1 in PhoenixOS, CPU backend.
-
-This is the explicitly selected lower-footprint, direct-answer variant. Its prompt format is baked into the artifact and closes an empty `<think>` block. The model card notes that it is faster and shorter-answer oriented but less suitable for complex multi-step reasoning or mathematics than the thinking-enabled Qwen3 file. This limitation is important for People analysis: evaluate older-history retrieval, cross-chat synthesis, evidence discipline and uncertain-relationship handling with realistic non-sensitive fixtures. Do not silently switch to another artifact if the No-Think model is weak on a task.
-
-The model card shows a CPU peak RSS around 1.03 GB for this file on a Samsung Galaxy S26. That is a reference measurement only, not a forecast for the Lava Blaze 5G or Poco C75. Published bundle size is not a substitute for device memory measurements.
-
-## Other candidates and trade-offs
-
-| Candidate | Published bundle | Status |
-|---|---:|---|
-| Qwen3 0.6B INT4 No-Think | 347,251,840 bytes | Selected baseline; must pass real-device and People-analysis quality tests |
-| Qwen3 0.6B INT4 thinking-enabled | about 347 MB | Comparison candidate only; different baked prompt behaviour and greater reasoning potential |
-| Qwen3 0.6B standard dynamic INT8 | 613,722,264 bytes | Earlier alternative, not the selected release companion |
-| Gemma 3 1B IT, 4-bit QAT | about 584 MB for the `.litertlm` bundle | Possible quality challenger only after confirming exact runtime support, device memory and Google's Gemma terms |
-
-Do not infer safe operation from parameter count or file size. Runtime allocations, KV cache/context length, native backend, Android process pressure and model implementation affect peak memory. Gemma weights are gated behind Google's Gemma terms; confirm the licence and distribution conditions before packaging or redistributing any model.
+- Status: comparison/fallback only; **not the reasoning-capable release default**.
 
 ## Runtime compatibility notes
 
@@ -94,7 +90,7 @@ The selected baseline is eligible only if it:
 - Preserves English-by-default output while understanding Hindi and Hinglish.
 - Keeps the app fully offline and does not require a new permission or network dependency.
 
-If the No-Think baseline is not capable enough for People analysis, benchmark the thinking-enabled or larger candidate separately and report the memory/quality trade-off. Do not silently substitute it or remove the working baseline.
+A No-Think model cannot pass the main-assistant acceptance gate even if it is faster. A thinking-enabled candidate must pass prompt/template correctness, multi-step reasoning, answer extraction, memory, stability and device tests before it becomes the selected release companion.
 
 ## References
 
