@@ -376,7 +376,7 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
                                 }
                                 responseBuffer.append(text)
                                 mutableState.value = mutableState.value.copy(
-                                    response = responseBuffer.toString()
+                                    response = LocalAssistantResponseFormatter.visibleAnswer(responseBuffer.toString())
                                 )
                             }
                         }
