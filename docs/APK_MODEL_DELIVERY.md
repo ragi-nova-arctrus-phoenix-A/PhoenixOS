@@ -3,20 +3,22 @@
 Every approved PhoenixOS APK handoff contains three separate files:
 
 1. **Standalone ARM64 APK** — the installable app.
-2. **Main conversation AI model** — the exact selected Qwen3 0.6B INT4 No-Think LiteRT-LM artifact.
+2. **Main conversation AI model** — one exact, validated reasoning-capable LiteRT-LM or GGUF artifact; final selection is pending model-quality and physical-device memory tests.
 3. **Whisper speech model archive** — the multilingual Whisper Tiny int8 ZIP accepted by `WhisperTinyModelPack`.
 
 The APK is not a complete AI handoff without both companion model files. List exact filename, byte size, SHA-256 digest, model/runtime version and provenance for each companion file. Model weights are separate from the APK and are never downloaded automatically by PhoenixOS.
 
 ## Main AI — reasoning-enabled model required; exact artifact pending validation
 
-The main assistant must use a **thinking-enabled** model. The previously pinned Qwen3 0.6B INT4 No-Think file is no longer an acceptable sole main-model companion. It may be retained as a separately labelled optional fast mode only if the user later chooses to offer that trade-off.
+The main assistant must use a **thinking-enabled** model. The previously pinned Qwen3 0.6B INT4 No-Think file is comparison-only and is not an acceptable main-model companion. No model is approved yet.
 
-Current candidates:
-- Qwen3 0.6B INT4 Thinking-ON: [litert-community/Qwen3-0.6B-int4](https://huggingface.co/litert-community/Qwen3-0.6B-int4), `qwen3_0.6b_q4_block32_ekv1280.litertlm`, approximately 347 MB, Apache-2.0. Known embedded-template incompatibility with LiteRT-LM 0.18.0+ must be resolved and tested before acceptance.
-- Qwen3 0.6B dynamic INT8 Thinking-ON: [litert-community/Qwen3-0.6B](https://huggingface.co/litert-community/Qwen3-0.6B), `Qwen3-0.6B.litertlm`, approximately 586 MB, Apache-2.0. Official Qwen3 template enables thinking by default; memory suitability on the Poco C75 is unverified.
+Current candidates to benchmark:
+- **LFM2.5 1.2B Thinking INT4**: [litert-community/LFM2.5-1.2B-Thinking](https://huggingface.co/litert-community/LFM2.5-1.2B-Thinking), `LFM2.5-1.2B-Thinking_int4.litertlm`, approximately 736 MB, 4,096-token context, dedicated `thought` channel. Published GSM8K score is 72% on n=100. Licence is LFM Open License v1.0, not Apache-2.0; it includes a commercial-use limitation for organisations above US$10M annual revenue. Measure peak memory on both target phones before approval.
+- **Qwen3 0.6B dynamic INT8 Thinking-ON**: [litert-community/Qwen3-0.6B](https://huggingface.co/litert-community/Qwen3-0.6B), `Qwen3-0.6B.litertlm`, approximately 586 MB, Apache-2.0, 4,096-token context. Official template enables thinking by default and emits reasoning on the dedicated thought channel. Published Pixel 8a peak RSS measurements are not proof of Poco C75 suitability.
+- **Qwen3 0.6B INT4 Thinking-ON**: [litert-community/Qwen3-0.6B-int4](https://huggingface.co/litert-community/Qwen3-0.6B-int4), `qwen3_0.6b_q4_block32_ekv1280.litertlm`, approximately 347 MB, Apache-2.0. Its embedded template has a documented typed-content incompatibility with LiteRT-LM 0.18.0+ unless overridden; it must not be selected until prompt delivery is proven.
+- **Qwen3 0.6B INT4 No-Think**: comparison-only; cannot satisfy the reasoning requirement.
 
-**Release gate:** do not publish a main-model filename, digest or download handoff until one thinking-enabled candidate has passed exact-file verification, real LiteRT-LM prompt-delivery and generation tests, thought-channel/answer parsing tests, quality fixtures, and physical-device memory/stability tests on both supported phones. Do not silently fall back to No-Think. No model is bundled in the APK or downloaded automatically.
+PhoenixOS sets `ThinkingConfig(enableThinking=true, thinkingTokenBudget=768)` and `maxOutputToken=2048` for compatible models. LiteRT-LM sends internal reasoning in `Message.channels["thought"]`; PhoenixOS only displays the separate final message content. The exact selected model must pass prompt/template correctness, multi-step evidence-reasoning fixtures, answer-channel parsing, cold-load and inference peak-memory tests, cancellation/unload recovery, and repeated-turn stability on both Lava Blaze 5G (6 GB) and Poco C75 (4 GB). Do not silently fall back to No-Think. No model is bundled in the APK or downloaded automatically.
 
 ## Whisper — multilingual Tiny int8
 
@@ -49,7 +51,7 @@ The helper copies the pinned OpenAI MIT licence, verifies each source file's exa
 - Do not commit model weights to this public repository.
 - Do not add automatic model downloads, remote inference or a network dependency.
 - Supply model files as separate handoff attachments; importing remains an explicit user action.
-- The Qwen3 conversion/model is Apache-2.0; the sherpa-onnx runtime is distributed under its upstream licence; the Whisper weights carry the OpenAI MIT licence.
+- The exact main-model licence depends on the selected candidate: Apache-2.0 for the Qwen3 candidates; LFM Open License v1.0 for LFM2.5 Thinking. Review redistribution/commercial-use terms before delivery. The sherpa-onnx runtime is distributed under its upstream licence; the Whisper weights carry the OpenAI MIT licence.
 - Retain the Apache-2.0 and OpenAI Whisper MIT texts in source and binary distributions.
 - A filename or extension is not proof of compatibility. The exact model must pass local runtime load and generation tests with the APK/runtime build being handed off.
 
@@ -65,8 +67,8 @@ The Poco C75 is the strict memory gate. Record cold-load, generation and unload 
 
 Before delivery, run:
 
-    bash scripts/verify-model-delivery.sh app-debug.apk qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm whisper-tiny-multilingual-int8.zip
+    bash scripts/verify-model-delivery.sh app-debug.apk <approved-thinking-model.litertlm> whisper-tiny-multilingual-int8.zip
 
-The verifier checks the exact Qwen3 INT4 No-Think filename, size and SHA-256, verifies the five ZIP entries and every pinned Whisper checksum, then runs the existing APK verifier and prints SHA-256 digests. This is an artifact-integrity check, not proof of model quality or device compatibility.
+The verifier currently fails closed for the main model until a reasoning-capable artifact has passed release approval. It still validates the Whisper ZIP and APK structure. After a main model is approved, pin its exact repository revision, filename, byte size and SHA-256 in this contract and verifier, then test the exact file with the release runtime. This is an artifact-integrity check, not proof of model quality or device compatibility.
 
 The exact model files must be tested against the same APK/runtime build being handed off. A checksum match proves file identity, not that the model loads or performs acceptably.
