@@ -16,7 +16,7 @@ This plan covers the consolidated PhoenixOS integration candidate. Automated CI 
 - [ ] A CI debug APK may use an ephemeral debug signing key. Do not uninstall an existing PhoenixOS installation to work around a signature mismatch; preserve its local data and report the exact installer error.
 - [ ] Prefer a clean install on a device with no PhoenixOS data. Test upgrade behavior separately on a disposable install.
 - [ ] Keep test archives and model files locally available. Do not use personal conversation exports as public test fixtures.
-- [ ] Prepare separately imported, license-verified model files: a compatible LiteRT-LM `.litertlm` model and a compatible GGUF model. Also prepare the multilingual Whisper Tiny int8 ZIP accepted by `WhisperTinyModelPack`. Record source, license, file size and SHA-256 for each.
+- [ ] Prepare the selected LiteRT-LM file `qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm` from revision `6aa2daf8aba4aa456797fb8040b36a3948bcfda7` (347,251,840 bytes; SHA-256 `2df6821ec12702dafd33915e7a1a1adc7c4b053f3672fd9555dfaf3a114c4139`; Apache-2.0), a compatible GGUF model for the alternate runtime, and the multilingual Whisper Tiny int8 ZIP accepted by `WhisperTinyModelPack`. Record source, license, file size and SHA-256 for each.
 
 ## First launch and navigation
 
@@ -30,13 +30,14 @@ This plan covers the consolidated PhoenixOS integration candidate. Automated CI 
 
 ## Local-only and model runtime
 
-- [ ] Import the LiteRT-LM model from local storage; verify no bundled weights or automatic model download is required.
+- [ ] Import the exact selected Qwen3 INT4 No-Think `qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm` from local storage; verify no bundled weights or automatic model download is required.
 - [ ] Select LiteRT-LM in Settings, run a normal English prompt, restart, and verify the selection persists.
 - [ ] Import a compatible GGUF model locally, switch runtime in Settings, run the same prompt, and verify the selected engine is actually used.
 - [ ] Switch between engines repeatedly; verify the previous engine releases resources before the next engine starts.
 - [ ] Test generation cancellation, app background/foreground, screen-off, force-stop and runtime shutdown during generation.
 - [ ] Repeat chat in airplane mode after model setup. No cloud account or network connection should be required for local inference.
 - [ ] Use Hindi and Hinglish as input; verify comprehension while the default answer remains English. Request Hinglish output explicitly and verify only that requested response uses Hinglish.
+- [ ] Evaluate the No-Think model on multi-step People-analysis prompts; record limitations and verify it does not invent relationships when its reasoning capacity is insufficient.
 - [ ] Observe memory, heat, responsiveness and Android process survival during model load, chat and long archive analysis. Record peak memory where tooling permits.
 - [ ] On the 4 GB device, repeat load/unload and inference cycles under storage and memory pressure; look for crashes, ANRs, stale native allocations and steadily increasing memory use.
 - [ ] Verify model replacement/import rejects invalid or incompatible files without deleting the previously working model.

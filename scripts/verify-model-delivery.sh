@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if [[ $# -ne 3 ]]; then
-  echo "Usage: $0 <standalone-arm64.apk> <Qwen3-0.6B.litertlm> <whisper-tiny-multilingual-int8.zip>" >&2
+  echo "Usage: $0 <standalone-arm64.apk> <qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm> <whisper-tiny-multilingual-int8.zip>" >&2
   exit 2
 fi
 
@@ -14,18 +14,18 @@ for file in "$APK" "$MAIN_MODEL" "$WHISPER_ZIP"; do
   [[ -s "$file" ]] || { echo "Missing or empty delivery file: $file" >&2; exit 1; }
 done
 
-[[ "$(basename "$MAIN_MODEL")" == "Qwen3-0.6B.litertlm" ]] || {
+[[ "$(basename "$MAIN_MODEL")" == "qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm" ]] || {
   echo "The selected release companion must be the pinned Qwen3-0.6B LiteRT-LM artifact." >&2
   exit 1
 }
 main_bytes="$(stat -c '%s' "$MAIN_MODEL")"
-[[ "$main_bytes" == "613722264" ]] || {
-  echo "Qwen3-0.6B.litertlm size mismatch: expected 613722264 bytes, got $main_bytes." >&2
+[[ "$main_bytes" == "347251840" ]] || {
+  echo "Qwen3-0.6B.litertlm size mismatch: expected 347251840 bytes, got $main_bytes." >&2
   exit 1
 }
 main_sha="$(sha256sum "$MAIN_MODEL" | awk '{print $1}')"
-[[ "$main_sha" == "c5f39b4191926786c3e6668b62af4d6eb15248dfc7a5348252a9b406f33f2108" ]] || {
-  echo "Qwen3-0.6B.litertlm SHA-256 mismatch." >&2
+[[ "$main_sha" == "2df6821ec12702dafd33915e7a1a1adc7c4b053f3672fd9555dfaf3a114c4139" ]] || {
+  echo "Qwen3 0.6B INT4 No-Think LiteRT-LM SHA-256 mismatch." >&2
   exit 1
 }
 
