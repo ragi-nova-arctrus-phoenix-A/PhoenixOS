@@ -18,7 +18,7 @@ class LocalAssistantResponseFormatterTest {
     @Test fun hidesThoughtBlocksEvenWhenTheStreamIsCollectedInSeparateChunks() {
         val streamed = StringBuilder()
         streamed.append("<thi")
-        assertEquals("<thi", LocalAssistantResponseFormatter.visibleAnswer(streamed.toString()))
+        assertEquals("", LocalAssistantResponseFormatter.visibleAnswer(streamed.toString()))
         streamed.append("nk>private analysis")
         assertEquals("", LocalAssistantResponseFormatter.visibleAnswer(streamed.toString()))
         streamed.append("</think>Final answer.")
