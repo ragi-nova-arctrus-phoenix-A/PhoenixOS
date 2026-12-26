@@ -12,6 +12,15 @@ internal object LocalAssistantResponseFormatter {
     private val repeatedBlankLines = Regex("\\n{3,}")
     private val bulletPrefix = Regex("(?m)^[ \\t]*[-*][ \\t]+")
 
+    /**
+     * LiteRT-LM emits reasoning in Message.channels["thought"], separately from the
+     * user-facing Message content. Deliberately accept but never render that channel.
+     */
+    fun visibleMessage(contentText: String, channels: Map<String, String>): String {
+        // Do not log, append, or display channels["thought"]. Only model content is the answer.
+        return visibleAnswer(contentText)
+    }
+
     /** Keeps Qwen3 private reasoning blocks out of the user-visible streaming transcript. */
     fun visibleAnswer(raw: String): String {
         val withoutCompleteThoughts = Regex("(?is)<think>.*?</think>").replace(raw, "")
