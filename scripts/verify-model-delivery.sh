@@ -16,12 +16,12 @@ for file in "$APK" "$MAIN_MODEL" "$WHISPER_ZIP"; do
 done
 
 [[ "$(basename "$MAIN_MODEL")" == "qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm" ]] || {
-  echo "The selected release companion must be the pinned Qwen3-0.6B LiteRT-LM artifact." >&2
+  echo "The selected release companion must be the pinned Qwen3 0.6B INT4 No-Think LiteRT-LM artifact." >&2
   exit 1
 }
 main_bytes="$(stat -c '%s' "$MAIN_MODEL")"
 [[ "$main_bytes" == "347251840" ]] || {
-  echo "Qwen3-0.6B.litertlm size mismatch: expected 347251840 bytes, got $main_bytes." >&2
+  echo "Qwen3 0.6B INT4 No-Think size mismatch: expected 347251840 bytes, got $main_bytes." >&2
   exit 1
 }
 main_sha="$(sha256sum "$MAIN_MODEL" | awk '{print $1}')"
