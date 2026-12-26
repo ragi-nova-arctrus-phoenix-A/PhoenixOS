@@ -130,8 +130,8 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
     private var loadedModelFile: File? = null
 
     /**
-     * Conservative sampling favours coherent, readable answers on the small Qwen baseline.
-     * These values are intentionally shared by initial load and conversation resets.
+     * Conservative sampling and bounded reasoning apply consistently to interactive chat
+     * and isolated People analysis, including initial load and conversation resets.
      */
     private fun newConversationConfig(
         systemInstruction: String = LocalAssistantInstruction.SYSTEM
