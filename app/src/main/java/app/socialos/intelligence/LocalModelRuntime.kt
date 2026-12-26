@@ -9,6 +9,7 @@ import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.SamplerConfig
+import com.google.ai.edge.litertlm.ThinkingConfig
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -137,7 +138,14 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
         // Qwen3's template indexes messages[0] if the preface is eagerly rendered while empty.
         // Keep LiteRT-LM's safe default explicit for this model and future runtime upgrades.
         prefillPrefaceOnInit = false,
-        samplerConfig = SamplerConfig(topK = 40, topP = 0.9, temperature = 0.65)
+        samplerConfig = SamplerConfig(topK = 40, topP = 0.9, temperature = 0.65),
+        // Request actual reasoning on models whose metadata/template supports it.
+        // A model with a baked No-Think template cannot be upgraded by this flag;
+        // release delivery therefore separately rejects No-Think-only companions.
+        thinkingConfig = ThinkingConfig(enableThinking = true, thinkingTokenBudget = 768),
+        // Thinking tokens count against this shared output cap. Keep a bounded budget
+        // so a slow or small-device model still has room to produce its final answer.
+        maxOutputToken = 2048
     )
 
     /**
