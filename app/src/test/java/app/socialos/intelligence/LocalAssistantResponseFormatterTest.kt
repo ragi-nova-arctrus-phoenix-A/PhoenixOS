@@ -17,6 +17,16 @@ class LocalAssistantResponseFormatterTest {
         )
     }
 
+    @Test fun cumulativeContentHidesThoughtMarkersSplitAcrossChunks() {
+        val streamed = StringBuilder()
+        streamed.append("<thi")
+        assertEquals("", LocalAssistantResponseFormatter.visibleMessage(streamed.toString(), emptyMap()))
+        streamed.append("nk>private analysis")
+        assertEquals("", LocalAssistantResponseFormatter.visibleMessage(streamed.toString(), emptyMap()))
+        streamed.append("</think>Final answer.")
+        assertEquals("Final answer.", LocalAssistantResponseFormatter.visibleMessage(streamed.toString(), emptyMap()))
+    }
+
     @Test fun hidesThinkingContentUntilTheFinalAnswerArrives() {
         assertEquals("", LocalAssistantResponseFormatter.visibleAnswer("<think>Let me compare the evidence"))
         assertEquals(
