@@ -172,6 +172,35 @@ class LocalModelPromptBuilderTest {
         assertTrue(prompt.contains("Continue the existing assistant conversation"))
     }
 
+
+    @Test fun laterPeopleAnalysisPageRetainsPreviouslyPersistedMemories() {
+        val previousPageMemories = (1..6).map { index ->
+            PersonInsightPromptContext(
+                "Preference",
+                "Previously verified page-$index detail remains available",
+                0.8f,
+                if (index == 1) "user_confirmed" else "observed"
+            )
+        }
+        val laterPageMessages = listOf(
+            message(101, "I prefer phone calls"),
+            message(102, "Please call me"),
+            message(103, "Calls are easier for me")
+        )
+
+        val prompt = LocalModelPromptBuilder.buildPersonMemoryPrompt(
+            "Asha",
+            laterPageMessages,
+            existingInsights = previousPageMemories
+        )
+
+        (1..6).forEach { index ->
+            assertTrue("Prior memory $index should survive into the next page", prompt.contains("page-$index detail"))
+        }
+        assertTrue(prompt.contains("User-confirmed memories are authoritative"))
+        assertTrue(prompt.contains("BEGIN EXISTING PEOPLE CARD MEMORIES"))
+    }
+
     @Test fun peopleMemoryPromptCapturesOnlyExplicitCommunicationPreferences() {
         val prompt = LocalModelPromptBuilder.buildPersonMemoryPrompt(
             "Asha",
