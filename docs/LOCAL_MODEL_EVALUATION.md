@@ -34,6 +34,7 @@ Do not silently select a candidate based on size, model-card claims or checksum 
 
 - PhoenixOS pins `com.google.ai.edge.litertlm:litertlm-android:0.19.1`.
 - The app uses the LiteRT-LM `Engine`, `Conversation`, `ConversationConfig` and `sendMessageAsync` API shape shown in the selected model card's Kotlin example.
+- In LiteRT-LM, each streamed `Message` exposes user-facing content separately from `channels`; the `thought` channel carries internal reasoning. PhoenixOS now deliberately streams only `Message.toString()` content and never appends or renders `Message.channels["thought"]`. This is verified by a formatter regression test. The `<think>` filter remains a defensive fallback for models that place markers in ordinary text instead of declaring a dedicated channel.
 - PhoenixOS uses the CPU backend and explicitly keeps `prefillPrefaceOnInit=false`.
 - The published chat-template issue for LiteRT-LM 0.18.0+ concerns the standard thinking-enabled file's Jinja template; the selected No-Think file uses a baked prompt prefix. Nevertheless, exact load and generation must be tested with 0.19.1.
 - The checksum and source revision prove artifact identity only; they do not prove acceptable generation quality, cold-load time or memory use on either target phone.
