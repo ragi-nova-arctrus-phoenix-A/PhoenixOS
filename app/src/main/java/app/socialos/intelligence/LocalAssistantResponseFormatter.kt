@@ -12,8 +12,16 @@ internal object LocalAssistantResponseFormatter {
     private val repeatedBlankLines = Regex("\\n{3,}")
     private val bulletPrefix = Regex("(?m)^[ \\t]*[-*][ \\t]+")
 
+    /** Keeps Qwen3 private reasoning blocks out of the user-visible streaming transcript. */
+    fun visibleAnswer(raw: String): String {
+        val withoutCompleteThoughts = Regex("(?is)<think>.*?</think>").replace(raw, "")
+        val openThought = Regex("(?i)<think(?:\\s[^>]*)?>").find(withoutCompleteThoughts)
+        val answerOnly = if (openThought != null) withoutCompleteThoughts.substring(0, openThought.range.first) else withoutCompleteThoughts
+        return Regex("(?i)</?think>").replace(answerOnly, "")
+    }
+
     fun format(raw: String): String {
-        var text = raw
+        var text = visibleAnswer(raw)
             .replace("\r\n", "\n")
             .replace('\r', '\n')
             .replace('\u00a0', ' ')
@@ -28,7 +36,7 @@ internal object LocalAssistantResponseFormatter {
     }
 
     fun needsSpacingRepair(raw: String): Boolean {
-        val text = raw.replace(Regex("https?://\\S+"), " ")
+        val text = visibleAnswer(raw).replace(Regex("https?://\\S+"), " ")
         if (text.contains("```")) return false
         val words = Regex("[\\p{L}\\p{N}]+").findAll(text).map { it.value }.toList()
         val letterCount = words.sumOf { word -> word.count { it.isLetter() } }
