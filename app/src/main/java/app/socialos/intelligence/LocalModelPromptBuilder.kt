@@ -32,7 +32,7 @@ object LocalModelPromptBuilder {
         val safeName = personName.filterNot { it.isISOControl() }.takeCodePoints(64).trim()
         return buildString {
             appendLine("TASK: Review the supplied messages from $safeName and propose careful updates to their existing People profile.")
-            appendLine("This is one bounded page of a larger archive; analyse only the supplied page and existing memories, not an imagined complete conversation.")
+            appendLine("This is one bounded rolling window from a larger archive; adjacent windows may overlap. Analyse only the supplied messages and existing memories, not an imagined complete conversation.")
             appendLine("Use only repeated, directly supported information. Do not infer personality, feelings, motives, diagnoses, protected traits, identity, or relationship status.")
             appendLine("Do not turn a single mention, joke, hypothetical, question, quote, or forwarded message into a fact.")
             appendLine("A candidate needs at least three distinct supporting incoming message IDs. Do not include outgoing messages.")
