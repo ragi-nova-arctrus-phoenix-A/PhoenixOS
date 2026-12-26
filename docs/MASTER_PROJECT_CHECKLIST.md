@@ -4,7 +4,7 @@
 
 ## Current integration and verification
 
-- Consolidated candidate: [PR #247](https://github.com/ragi-nova-arctrus-phoenix-A/PhoenixOS/pull/247), branch `integration/phoenixos-safe-union-2026-12-21`, based on `main`. Current head: `d30c09e0e90e9674b249d8ffa211ce1034e74a07`; 122 commits, zero behind, 130 changed files.
+- Consolidated candidate: [PR #247](https://github.com/ragi-nova-arctrus-phoenix-A/PhoenixOS/pull/247), branch `integration/phoenixos-safe-union-2026-12-21`, based on `main`. Current head: `e96411349d977036a20eed1a00c91d111ff52da6`; 124 commits, zero behind, 130 changed files.
 - Latest run [#890](https://github.com/ragi-nova-arctrus-phoenix-A/PhoenixOS/actions/runs/51926311658) is in progress on the immediately preceding head `732fad6`; the current head adds only a more precise verifier error message. Runs #888 and #889 were cancelled by subsequent pushes before their emulator steps completed. Do not claim the current head is green until the current verification finishes.
 - Latest completed full test-only run [#887](https://github.com/ragi-nova-arctrus-phoenix-A/PhoenixOS/actions/runs/51814428186) passed all workflow steps, including native ARM64 GGUF compilation, checksum verification, merged-manifest/local-only checks, Kotlin unit tests, instrumentation compilation, emulator instrumentation and delivery-checker syntax.
 - Manifest checker false positive fixed: XML parsing now distinguishes active INTERNET permission declarations from the app manifest's intentional `tools:node="remove"` directives.
