@@ -184,14 +184,6 @@ class RelationshipMapSearchTest {
     }
 
     @Test
-    fun relationshipMapNodeInitialsAreReadableAndSafeForBlankNames() {
-        assertEquals("AM", relationshipMapInitials("Aarav Mehta"))
-        assertEquals("A", relationshipMapInitials("  Aarav  "))
-        assertEquals("ÉM", relationshipMapInitials("Élodie Martin"))
-        assertEquals("?", relationshipMapInitials("   "))
-    }
-
-    @Test
     fun accessibilityDescriptionExplainsVisibleNetworkAndSelection() {
         val people = listOf(person("a", "Aarav"), person("b", "Mira"), person("c", "Kabir"))
         val links = listOf(link("a", "b"), link("b", "a"), link("b", "c"), link("c", "c"))

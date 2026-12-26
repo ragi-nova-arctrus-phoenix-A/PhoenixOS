@@ -53,3 +53,23 @@ object LocalModelMemoryPolicy {
         if (bytes >= 1024L * 1024L * 1024L) "${"%.1f".format(java.util.Locale.ROOT, bytes / (1024.0 * 1024.0 * 1024.0))} GB"
         else "${"%.0f".format(java.util.Locale.ROOT, bytes / (1024.0 * 1024.0))} MB"
 }
+
+
+/**
+ * Inference preflight after a GGUF model is already resident. Requiring the
+ * full model allocation a second time would incorrectly reject phones whose
+ * remaining free memory is lower than the model's disk size.
+ */
+internal object GgufInferenceMemoryPolicy {
+    const val MINIMUM_FREE_BYTES = LocalInferenceMemoryPolicy.MINIMUM_FREE_BYTES
+
+    fun evaluate(
+        availableBytes: Long,
+        lowMemory: Boolean,
+        totalMemoryBytes: Long
+    ): ModelMemoryDecision = LocalInferenceMemoryPolicy.evaluate(
+        availableBytes = availableBytes,
+        lowMemory = lowMemory,
+        totalMemoryBytes = totalMemoryBytes
+    )
+}

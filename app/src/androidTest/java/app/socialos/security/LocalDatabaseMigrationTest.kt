@@ -34,6 +34,44 @@ class LocalDatabaseMigrationTest {
     }
 
     @Test
+    fun messageOccurrenceMigrationPreservesExistingRowsAndAllowsLegitimateRepeats() {
+        val dbHelper = helper(20) { db ->
+            db.execSQL("""
+                CREATE TABLE social_messages (
+                    id INTEGER NOT NULL PRIMARY KEY,
+                    platform TEXT NOT NULL,
+                    sender TEXT NOT NULL,
+                    body TEXT NOT NULL,
+                    receivedAt INTEGER NOT NULL,
+                    conversationKey TEXT NOT NULL,
+                    isOutgoing INTEGER NOT NULL DEFAULT 0
+                )
+            """.trimIndent())
+            db.execSQL("CREATE UNIQUE INDEX index_social_messages_conversationKey_receivedAt_sender_body ON social_messages(conversationKey, receivedAt, sender, body)")
+            db.execSQL("INSERT INTO social_messages VALUES (1,'WhatsApp','Alex','OK',1000,'chat',0)")
+        }
+        try {
+            val db = dbHelper.writableDatabase
+            LocalDatabase.MIGRATION_20_21.migrate(db)
+            db.query("SELECT occurrenceIndex FROM social_messages WHERE id=1").use {
+                assertTrue(it.moveToFirst())
+                assertEquals(0, it.getInt(0))
+            }
+            db.execSQL("INSERT INTO social_messages (id,platform,sender,body,receivedAt,conversationKey,isOutgoing,occurrenceIndex) VALUES (2,'WhatsApp','Alex','OK',1000,'chat',0,1)")
+            db.query("SELECT COUNT(*) FROM social_messages WHERE conversationKey='chat' AND receivedAt=1000 AND sender='Alex' AND body='OK'").use {
+                assertTrue(it.moveToFirst())
+                assertEquals(2, it.getInt(0))
+            }
+            val duplicateOccurrenceRejected = runCatching {
+                db.execSQL("INSERT INTO social_messages (id,platform,sender,body,receivedAt,conversationKey,isOutgoing,occurrenceIndex) VALUES (3,'WhatsApp','Alex','OK',1000,'chat',0,1)")
+            }.isFailure
+            assertTrue(duplicateOccurrenceRejected)
+        } finally {
+            dbHelper.close()
+        }
+    }
+
+    @Test
     fun deletingMessagesKeepsMemoryAggregatesConsistentAfterMigration() {
         val dbHelper = helper(10) { db ->
             db.execSQL("CREATE TABLE social_messages (id INTEGER NOT NULL PRIMARY KEY, conversationKey TEXT NOT NULL)")
@@ -74,6 +112,42 @@ class LocalDatabaseMigrationTest {
             db.query("SELECT COUNT(*) FROM conversation_memory_terms WHERE conversationKey='chat' AND term='meeting'").use {
                 assertTrue(it.moveToFirst())
                 assertEquals(0, it.getInt(0))
+            }
+        } finally {
+            dbHelper.close()
+        }
+    }
+
+    @Test
+    fun latestMigrationInstallsMemoryDeleteTriggersForExistingVersion22Databases() {
+        val dbHelper = helper(22) { db ->
+            db.execSQL("CREATE TABLE social_messages (id INTEGER NOT NULL PRIMARY KEY, conversationKey TEXT NOT NULL)")
+            db.execSQL("CREATE TABLE conversation_memory_index (conversationKey TEXT NOT NULL PRIMARY KEY, lastIndexedMessageId INTEGER NOT NULL, indexedMessageCount INTEGER NOT NULL, updatedAt INTEGER NOT NULL)")
+            db.execSQL("CREATE TABLE conversation_memory_evidence (conversationKey TEXT NOT NULL, term TEXT NOT NULL, messageId INTEGER NOT NULL, observedAt INTEGER NOT NULL, PRIMARY KEY(conversationKey,term,messageId), FOREIGN KEY(messageId) REFERENCES social_messages(id) ON DELETE CASCADE)")
+            db.execSQL("CREATE TABLE conversation_memory_terms (conversationKey TEXT NOT NULL, term TEXT NOT NULL, occurrenceCount INTEGER NOT NULL, latestObservedAt INTEGER NOT NULL, latestEvidenceMessageId INTEGER NOT NULL, PRIMARY KEY(conversationKey,term))")
+        }
+        try {
+            val db = dbHelper.writableDatabase
+            db.execSQL("INSERT INTO social_messages VALUES (1,'chat')")
+            db.execSQL("INSERT INTO social_messages VALUES (2,'chat')")
+            db.execSQL("INSERT INTO conversation_memory_index VALUES ('chat',2,2,100)")
+            db.execSQL("INSERT INTO conversation_memory_evidence VALUES ('chat','__indexed__',1,100)")
+            db.execSQL("INSERT INTO conversation_memory_evidence VALUES ('chat','__indexed__',2,200)")
+            db.execSQL("INSERT INTO conversation_memory_evidence VALUES ('chat','meeting',1,100)")
+            db.execSQL("INSERT INTO conversation_memory_evidence VALUES ('chat','meeting',2,200)")
+            db.execSQL("INSERT INTO conversation_memory_terms VALUES ('chat','meeting',2,200,2)")
+
+            LocalDatabase.MIGRATION_22_23.migrate(db)
+            db.execSQL("DELETE FROM social_messages WHERE id=2")
+            db.query("SELECT indexedMessageCount FROM conversation_memory_index WHERE conversationKey='chat'").use {
+                assertTrue(it.moveToFirst())
+                assertEquals(1, it.getInt(0))
+            }
+            db.query("SELECT occurrenceCount,latestObservedAt,latestEvidenceMessageId FROM conversation_memory_terms WHERE conversationKey='chat' AND term='meeting'").use {
+                assertTrue(it.moveToFirst())
+                assertEquals(1, it.getInt(0))
+                assertEquals(100L, it.getLong(1))
+                assertEquals(1L, it.getLong(2))
             }
         } finally {
             dbHelper.close()
@@ -217,6 +291,50 @@ class LocalDatabaseMigrationTest {
             dbHelper.close()
         }
     }
+
+    @Test
+    fun relationshipSuggestionMigrationCreatesEvidenceTablesAndIndexes() {
+        val dbHelper = helper(21) { db ->
+            db.execSQL("CREATE TABLE contact_identities (contactId TEXT NOT NULL PRIMARY KEY)")
+            db.execSQL("CREATE TABLE social_messages (id INTEGER NOT NULL PRIMARY KEY)")
+        }
+        try {
+            val db = dbHelper.writableDatabase
+            LocalDatabase.MIGRATION_21_22.migrate(db)
+            db.execSQL("INSERT INTO contact_identities VALUES ('person-a')")
+            db.execSQL("INSERT INTO contact_identities VALUES ('person-b')")
+            db.execSQL("INSERT INTO social_messages VALUES (7)")
+            db.execSQL("""INSERT INTO relationship_suggestions
+                (suggestionId,personAId,personBId,relationshipLabel,rationale,status,createdAt,reviewedAt)
+                VALUES ('suggestion-1','person-a','person-b','Friend','Evidence from both people','pending',100,NULL)""")
+            db.execSQL("""INSERT INTO relationship_suggestion_evidence
+                (suggestionId,messageId,conversationKey,authorContactId,senderLabel,observedAt)
+                VALUES ('suggestion-1',7,'chat','person-a','Alex',100)""")
+            db.execSQL("DELETE FROM social_messages WHERE id=7")
+            db.query("SELECT COUNT(*) FROM relationship_suggestion_evidence").use {
+                assertTrue(it.moveToFirst())
+                assertEquals(0, it.getInt(0))
+            }
+            db.query("SELECT COUNT(*) FROM relationship_suggestions").use {
+                assertTrue(it.moveToFirst())
+                assertEquals(1, it.getInt(0))
+            }
+            db.query("PRAGMA index_list(relationship_suggestions)").use { cursor ->
+                val names = mutableSetOf<String>()
+                while (cursor.moveToNext()) names += cursor.getString(1)
+                assertTrue(names.contains("index_relationship_suggestions_personBId"))
+            }
+            db.query("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='relationship_analysis_state'").use {
+                assertTrue(it.moveToFirst())
+                assertEquals(1, it.getInt(0))
+            }
+            // The migration is safe to re-run for databases that already carried the mainline tables.
+            LocalDatabase.MIGRATION_21_22.migrate(db)
+        } finally {
+            dbHelper.close()
+        }
+    }
+
     @Test
     fun fullWipeDestroysOnlyItsOwnWrappedDatabaseKey() {
         val context = ApplicationProvider.getApplicationContext<Context>()

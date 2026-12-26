@@ -22,9 +22,16 @@ interface MessageDao {
           AND receivedAt = :receivedAt
           AND sender = :sender
           AND body = :body
+          AND occurrenceIndex = :occurrenceIndex
         LIMIT 1
     """)
-    suspend fun findId(conversationKey: String, receivedAt: Long, sender: String, body: String): Long?
+    suspend fun findId(
+        conversationKey: String,
+        receivedAt: Long,
+        sender: String,
+        body: String,
+        occurrenceIndex: Int
+    ): Long?
 
     @Query("SELECT sender AS senderLabel, COUNT(*) AS messageCount FROM social_messages WHERE conversationKey = :key GROUP BY sender")
     suspend fun senderCounts(key: String): List<SenderMessageCount>

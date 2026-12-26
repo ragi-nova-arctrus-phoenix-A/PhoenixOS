@@ -1,86 +1,24 @@
 package app.socialos.intelligence
 
 import android.content.Context
-import app.socialos.security.DatabaseAccess
-import app.socialos.security.LocalDatabase
 import app.socialos.data.RelationshipAnalysisState
 import app.socialos.data.RelationshipSuggestion
 import app.socialos.data.RelationshipSuggestionEvidence
+import app.socialos.data.LinkedParticipant
+import app.socialos.data.SocialMessage
+import app.socialos.security.DatabaseAccess
+import app.socialos.security.LocalDatabase
 import java.util.UUID
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.CancellationException
 
-private val postImportAnalysisMutex = Mutex()
-
-/**
- * Starts evidence-backed People memory construction immediately after an import
- * has an explicit sender-to-person link. It never guesses identities and remains
- * safe to call for conversations that currently have no linked people.
- */
-internal suspend fun analyseLinkedPeopleAfterImport(
-    context: Context,
-    conversationKey: String,
-    runtime: LocalModelRuntimeAdapter
-): List<LocalMemoryBuildResult> {
-    if (conversationKey.isBlank()) return emptyList()
-    return postImportAnalysisMutex.withLock {
-        // Keep the database lease short: never hold maintenance admission while
-        // the local model is generating over a batch of imported messages.
-        val linkedContactIds = DatabaseAccess.scope.withAccess {
-            LocalDatabase.get(context).archiveDao()
-                .linkedContactIdsForConversation(conversationKey)
-        }
-        val results = linkedContactIds.map { contactId ->
-            val modelReady = runtime.state.value.ready
-            LocalMemoryEngine.buildPersonMemoryFromArchive(
-                contactId = contactId,
-                pageSize = 250,
-                now = System.currentTimeMillis(),
-                generateModelResponse = if (!modelReady) null else { prompt ->
-                    runtime.generateIsolated(prompt)
-                },
-                loadPage = { beforeTime, beforeId ->
-                    DatabaseAccess.scope.withAccess {
-                        LocalDatabase.get(context).archiveDao()
-                            .incomingMessagesForContactAnalysisPage(
-                                contactId, 250, beforeTime, beforeId
-                            )
-                    }
-                },
-                persistDraft = { draft, historyId ->
-                    DatabaseAccess.scope.withAccess {
-                        LocalDatabase.get(context).archiveDao()
-                            .rememberObservedPersonInsightAutomatically(
-                                draft.insight, draft.evidence, historyId
-                            )
-                    }
-                },
-                loadExistingInsights = {
-                    DatabaseAccess.scope.withAccess {
-                        LocalDatabase.get(context).archiveDao().activePersonInsights(contactId)
-                    }
-                },
-                persistLongitudinalDraft = { draft, _ ->
-                    DatabaseAccess.scope.withAccess {
-                        LocalDatabase.get(context).archiveDao()
-                            .rememberObservedPersonInsight(draft.insight, draft.evidence)
-                    }
-                }
-            )
-        }
-        if (runtime.state.value.ready) {
-            analyseRelationshipSuggestionsAfterImport(context, conversationKey, runtime)
-        }
-        results
-    }
-}
-
-private suspend fun analyseRelationshipSuggestionsAfterImport(
+internal suspend fun analyseRelationshipSuggestionsAfterImport(
     context: Context,
     conversationKey: String,
     runtime: LocalModelRuntimeAdapter
 ): Int {
     if (conversationKey.isBlank() || !runtime.state.value.ready) return 0
+    // GGUF currently has no separate-context inference path; never pollute or reset interactive chat to run background analysis.
+    if (runtime.state.value.modelName?.endsWith(".gguf", ignoreCase = true) == true) return 0
     val dao = { LocalDatabase.get(context).archiveDao() }
     // Use every explicitly linked sender mapping, not only participants from the just-imported chat.
     val linkedPeople = DatabaseAccess.scope.withAccess {

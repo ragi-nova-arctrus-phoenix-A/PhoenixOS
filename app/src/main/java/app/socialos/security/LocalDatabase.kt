@@ -16,10 +16,12 @@ import app.socialos.data.MessageSource
 import app.socialos.data.ParticipantAlias
 import app.socialos.data.ParticipantContactLink
 import app.socialos.data.RelationshipLink
+import app.socialos.data.RelationshipAnalysisState
 import app.socialos.data.RelationshipSuggestion
 import app.socialos.data.RelationshipSuggestionEvidence
-import app.socialos.data.RelationshipAnalysisState
 import app.socialos.data.PersonInsight
+import app.socialos.data.PersonInsightAnalysisWork
+import app.socialos.data.PersonModelInsightWork
 import app.socialos.data.PersonInsightEvidence
 import app.socialos.data.PendingPersonInsightUpdate
 import app.socialos.data.PendingPersonInsightUpdateEvidence
@@ -27,6 +29,7 @@ import app.socialos.data.PersonInsightHistory
 import app.socialos.data.ArchivedAttachment
 import app.socialos.data.MediaObservation
 import app.socialos.data.ConversationMemoryIndex
+import app.socialos.data.ConversationMemoryWork
 import app.socialos.data.ConversationMemoryTerm
 import app.socialos.data.ConversationMemoryEvidence
 import app.socialos.data.ConversationMemorySignal
@@ -51,10 +54,12 @@ import net.sqlcipher.database.SupportFactory
         ContactIdentity::class,
         ParticipantContactLink::class,
         RelationshipLink::class,
+        RelationshipAnalysisState::class,
         RelationshipSuggestion::class,
         RelationshipSuggestionEvidence::class,
-        RelationshipAnalysisState::class,
         PersonInsight::class,
+        PersonInsightAnalysisWork::class,
+        PersonModelInsightWork::class,
         PersonInsightEvidence::class,
         PendingPersonInsightUpdate::class,
         PendingPersonInsightUpdateEvidence::class,
@@ -62,6 +67,7 @@ import net.sqlcipher.database.SupportFactory
         ArchivedAttachment::class,
         MediaObservation::class,
         ConversationMemoryIndex::class,
+        ConversationMemoryWork::class,
         ConversationMemoryTerm::class,
         ConversationMemoryEvidence::class,
         ConversationMemorySignal::class,
@@ -70,7 +76,7 @@ import net.sqlcipher.database.SupportFactory
         LocalAiChatSession::class,
         LocalAiChatTurn::class
     ],
-    version = 19,
+    version = 23,
     exportSchema = false
 )
 abstract class SocialDatabase : RoomDatabase() {
@@ -432,6 +438,53 @@ object LocalDatabase {
         }
     }
 
+    /** Adds a separate resumable queue for local-model-backed People observations. */
+    internal val MIGRATION_19_20 = object : Migration(19, 20) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            database.execSQL("""
+                CREATE TABLE IF NOT EXISTS person_model_insight_work (
+                    contactId TEXT NOT NULL PRIMARY KEY,
+                    enqueuedAt INTEGER NOT NULL,
+                    lastAnalyzedMessageId INTEGER NOT NULL,
+                    attemptCount INTEGER NOT NULL,
+                    lastAttemptAt INTEGER NOT NULL
+                )
+            """.trimIndent())
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_person_model_insight_work_enqueuedAt ON person_model_insight_work(enqueuedAt)")
+        }
+    }
+
+    /** Adds a durable, content-free queue for autonomous People-card analysis. */
+    internal val MIGRATION_18_19 = object : Migration(18, 19) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            database.execSQL("""
+                CREATE TABLE IF NOT EXISTS person_insight_analysis_work (
+                    contactId TEXT NOT NULL PRIMARY KEY,
+                    enqueuedAt INTEGER NOT NULL,
+                    lastAnalyzedMessageId INTEGER NOT NULL,
+                    attemptCount INTEGER NOT NULL,
+                    lastAttemptAt INTEGER NOT NULL
+                )
+            """.trimIndent())
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_person_insight_analysis_work_enqueuedAt ON person_insight_analysis_work(enqueuedAt)")
+        }
+    }
+
+    /** Adds a durable, content-free queue for resumable post-import archive indexing. */
+    internal val MIGRATION_17_18 = object : Migration(17, 18) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            database.execSQL("""
+                CREATE TABLE IF NOT EXISTS conversation_memory_work (
+                    conversationKey TEXT NOT NULL PRIMARY KEY,
+                    enqueuedAt INTEGER NOT NULL,
+                    attemptCount INTEGER NOT NULL,
+                    lastAttemptAt INTEGER NOT NULL
+                )
+            """.trimIndent())
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_conversation_memory_work_enqueuedAt ON conversation_memory_work(enqueuedAt)")
+        }
+    }
+
     /** Persists assistant turns locally so the user can return to an unfinished conversation. */
     internal val MIGRATION_16_17 = object : Migration(16, 17) {
         override fun migrate(database: SupportSQLiteDatabase) {
@@ -456,8 +509,18 @@ object LocalDatabase {
         }
     }
 
-    /** Stores AI relationship candidates separately; only explicit review creates map links. */
-    internal val MIGRATION_17_18 = object : Migration(17, 18) {
+    /** Allows repeated same-minute messages while retaining per-occurrence import deduplication. */
+    internal val MIGRATION_20_21 = object : Migration(20, 21) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            database.execSQL("DROP INDEX IF EXISTS index_social_messages_conversationKey_receivedAt_sender_body")
+            database.execSQL("ALTER TABLE social_messages ADD COLUMN occurrenceIndex INTEGER NOT NULL DEFAULT 0")
+            database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_social_messages_conversationKey_receivedAt_sender_body_occurrenceIndex ON social_messages(conversationKey, receivedAt, sender, body, occurrenceIndex)")
+        }
+    }
+
+
+    /** Restores evidence-backed relationship suggestions on top of the durable People queue schema. */
+    internal val MIGRATION_21_22 = object : Migration(21, 22) {
         override fun migrate(database: SupportSQLiteDatabase) {
             database.execSQL("""CREATE TABLE IF NOT EXISTS relationship_suggestions (
                 suggestionId TEXT NOT NULL PRIMARY KEY,
@@ -473,6 +536,7 @@ object LocalDatabase {
             )""".trimIndent())
             database.execSQL("CREATE INDEX IF NOT EXISTS index_relationship_suggestions_status_createdAt ON relationship_suggestions(status, createdAt)")
             database.execSQL("CREATE INDEX IF NOT EXISTS index_relationship_suggestions_personAId_personBId_status ON relationship_suggestions(personAId, personBId, status)")
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_relationship_suggestions_personBId ON relationship_suggestions(personBId)")
             database.execSQL("""CREATE TABLE IF NOT EXISTS relationship_suggestion_evidence (
                 suggestionId TEXT NOT NULL,
                 messageId INTEGER NOT NULL,
@@ -488,18 +552,71 @@ object LocalDatabase {
             database.execSQL("CREATE INDEX IF NOT EXISTS index_relationship_suggestion_evidence_messageId ON relationship_suggestion_evidence(messageId)")
             database.execSQL("CREATE INDEX IF NOT EXISTS index_relationship_suggestion_evidence_suggestionId ON relationship_suggestion_evidence(suggestionId)")
             database.execSQL("CREATE INDEX IF NOT EXISTS index_relationship_suggestion_evidence_authorContactId ON relationship_suggestion_evidence(authorContactId)")
-        }
-    }
-
-    /** Adds the incremental relationship-analysis cursor without rewriting existing records. */
-    internal val MIGRATION_18_19 = object : Migration(18, 19) {
-        override fun migrate(database: SupportSQLiteDatabase) {
             database.execSQL("""CREATE TABLE IF NOT EXISTS relationship_analysis_state (
                 conversationKey TEXT NOT NULL PRIMARY KEY,
                 lastMessageId INTEGER NOT NULL,
                 updatedAt INTEGER NOT NULL
             )""".trimIndent())
         }
+    }
+
+
+    /** Install the same delete triggers on version-22 databases; IF NOT EXISTS is migration-safe. */
+    internal val MIGRATION_22_23 = object : Migration(22, 23) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            createConversationMemoryDeleteTriggers(database)
+        }
+    }
+
+
+    /** Keep derived memory aggregates consistent for new databases and upgrades. */
+    private fun createConversationMemoryDeleteTriggers(database: SupportSQLiteDatabase) {
+        database.execSQL("""
+            CREATE TRIGGER IF NOT EXISTS conversation_memory_before_message_delete
+            BEFORE DELETE ON social_messages
+            WHEN EXISTS (
+                SELECT 1 FROM conversation_memory_evidence
+                WHERE messageId = OLD.id AND term = '__indexed__'
+            )
+            BEGIN
+                UPDATE conversation_memory_index
+                SET indexedMessageCount = MAX(0, indexedMessageCount - 1),
+                    updatedAt = CAST(strftime('%s','now') AS INTEGER) * 1000
+                WHERE conversationKey = OLD.conversationKey;
+            END
+        """.trimIndent())
+        database.execSQL("""
+            CREATE TRIGGER IF NOT EXISTS conversation_memory_after_message_delete
+            AFTER DELETE ON social_messages
+            BEGIN
+                DELETE FROM conversation_memory_terms
+                WHERE conversationKey = OLD.conversationKey
+                  AND NOT EXISTS (
+                    SELECT 1 FROM conversation_memory_evidence e
+                    WHERE e.conversationKey = OLD.conversationKey
+                      AND e.term = conversation_memory_terms.term
+                      AND e.term != '__indexed__'
+                  );
+                UPDATE conversation_memory_terms
+                SET occurrenceCount = (
+                        SELECT COUNT(*) FROM conversation_memory_evidence e
+                        WHERE e.conversationKey = OLD.conversationKey
+                          AND e.term = conversation_memory_terms.term
+                    ),
+                    latestObservedAt = (
+                        SELECT MAX(e.observedAt) FROM conversation_memory_evidence e
+                        WHERE e.conversationKey = OLD.conversationKey
+                          AND e.term = conversation_memory_terms.term
+                    ),
+                    latestEvidenceMessageId = (
+                        SELECT e.messageId FROM conversation_memory_evidence e
+                        WHERE e.conversationKey = OLD.conversationKey
+                          AND e.term = conversation_memory_terms.term
+                        ORDER BY e.observedAt DESC, e.messageId DESC LIMIT 1
+                    )
+                WHERE conversationKey = OLD.conversationKey;
+            END
+        """.trimIndent())
     }
 
     @Volatile private var instance: SocialDatabase? = null
@@ -547,7 +664,12 @@ object LocalDatabase {
                 val factory = SupportFactory(passphrase)
                 Room.databaseBuilder(context.applicationContext, SocialDatabase::class.java, databaseName)
                     .openHelperFactory(factory)
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19)
+                    .addCallback(object : RoomDatabase.Callback() {
+                        override fun onCreate(db: SupportSQLiteDatabase) {
+                            createConversationMemoryDeleteTriggers(db)
+                        }
+                    })
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23)
                     .build()
                     .also {
                         instanceDatabaseName = databaseName

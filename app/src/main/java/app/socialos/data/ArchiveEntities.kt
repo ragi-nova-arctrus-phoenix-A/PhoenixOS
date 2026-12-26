@@ -2,7 +2,6 @@ package app.socialos.data
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
-import androidx.room.Embedded
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
@@ -134,68 +133,6 @@ data class RelationshipLink(
     val createdAt: Long
 )
 
-
-/** Incremental local-only cursor prevents re-analysing the entire conversation after every import. */
-@Entity(tableName = "relationship_analysis_state")
-data class RelationshipAnalysisState(
-    @PrimaryKey val conversationKey: String,
-    val lastMessageId: Long,
-    val updatedAt: Long
-)
-
-/** An AI-proposed relationship kept separate from confirmed map links until user approval. */
-@Entity(
-    tableName = "relationship_suggestions",
-    foreignKeys = [
-        androidx.room.ForeignKey(entity = ContactIdentity::class, parentColumns = ["contactId"], childColumns = ["personAId"], onDelete = androidx.room.ForeignKey.CASCADE),
-        androidx.room.ForeignKey(entity = ContactIdentity::class, parentColumns = ["contactId"], childColumns = ["personBId"], onDelete = androidx.room.ForeignKey.CASCADE)
-    ],
-    indices = [Index(value = ["status", "createdAt"]), Index(value = ["personAId", "personBId", "status"])]
-)
-data class RelationshipSuggestion(
-    @PrimaryKey val suggestionId: String,
-    val personAId: String,
-    val personBId: String,
-    val relationshipLabel: String,
-    val rationale: String,
-    val status: String,
-    val createdAt: Long,
-    val reviewedAt: Long?
-)
-
-/** Exact archived-message evidence for a possible relationship; message deletion cascades. */
-@Entity(
-    tableName = "relationship_suggestion_evidence",
-    primaryKeys = ["suggestionId", "messageId"],
-    foreignKeys = [
-        androidx.room.ForeignKey(entity = RelationshipSuggestion::class, parentColumns = ["suggestionId"], childColumns = ["suggestionId"], onDelete = androidx.room.ForeignKey.CASCADE),
-        androidx.room.ForeignKey(entity = SocialMessage::class, parentColumns = ["id"], childColumns = ["messageId"], onDelete = androidx.room.ForeignKey.CASCADE),
-        androidx.room.ForeignKey(entity = ContactIdentity::class, parentColumns = ["contactId"], childColumns = ["authorContactId"], onDelete = androidx.room.ForeignKey.CASCADE)
-    ],
-    indices = [Index(value = ["messageId"]), Index(value = ["suggestionId"]), Index(value = ["authorContactId"])]
-)
-data class RelationshipSuggestionEvidence(
-    val suggestionId: String,
-    val messageId: Long,
-    val conversationKey: String,
-    val authorContactId: String,
-    val senderLabel: String,
-    val observedAt: Long
-)
-
-data class RelationshipSuggestionWithPeople(
-    @Embedded val suggestion: RelationshipSuggestion,
-    val personAName: String,
-    val personBName: String,
-    val evidenceCount: Int
-)
-
-data class RelationshipSuggestionEvidencePreview(
-    val messageId: Long,
-    val senderLabel: String,
-    val observedAt: Long,
-    val body: String
-)
 
 /** Locally generated or user-confirmed person statement with reviewable provenance. */
 @Entity(
@@ -341,6 +278,35 @@ data class MediaObservation(
 )
 
 
+/** Durable, content-free cursor for autonomous deterministic People-card maintenance. */
+@Entity(tableName = "person_insight_analysis_work", indices = [Index(value = ["enqueuedAt"])])
+data class PersonInsightAnalysisWork(
+    @PrimaryKey val contactId: String,
+    val enqueuedAt: Long,
+    val lastAnalyzedMessageId: Long = 0,
+    val attemptCount: Int = 0,
+    val lastAttemptAt: Long = 0
+)
+
+/** Separate durable cursor for model-backed People observations; never stores prompts or message text. */
+@Entity(tableName = "person_model_insight_work", indices = [Index(value = ["enqueuedAt"])])
+data class PersonModelInsightWork(
+    @PrimaryKey val contactId: String,
+    val enqueuedAt: Long,
+    val lastAnalyzedMessageId: Long = 0,
+    val attemptCount: Int = 0,
+    val lastAttemptAt: Long = 0
+)
+
+/** Durable retry record for post-import conversation indexing. Contains no message content. */
+@Entity(tableName = "conversation_memory_work", indices = [Index(value = ["enqueuedAt"])])
+data class ConversationMemoryWork(
+    @PrimaryKey val conversationKey: String,
+    val enqueuedAt: Long,
+    val attemptCount: Int = 0,
+    val lastAttemptAt: Long = 0
+)
+
 /** Progress marker for incremental, resumable indexing of every imported message in a conversation. */
 @Entity(tableName = "conversation_memory_index")
 data class ConversationMemoryIndex(
@@ -484,10 +450,7 @@ data class PersonInsightPromptContext(
     val category: String,
     val statement: String,
     val confidence: Float,
-    val origin: String,
-    val pendingStatement: String? = null,
-    val pendingObservedAt: Long? = null,
-    val pendingEvidenceCount: Int = 0
+    val origin: String
 )
 
 

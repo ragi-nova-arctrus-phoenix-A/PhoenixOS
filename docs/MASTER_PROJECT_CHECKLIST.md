@@ -1,3 +1,82 @@
+# Current consolidated status — 2026-12-26
+
+> Live status is updated with each implementation batch. The full historical project record below is retained; old workflow results are not evidence that the current integration head is green.
+
+## Current integration and verification
+
+- Consolidated candidate: [PR #247](https://github.com/ragi-nova-arctrus-phoenix-A/PhoenixOS/pull/247), branch `integration/phoenixos-safe-union-2026-12-21`, based on `main`. Current head: `e96411349d977036a20eed1a00c91d111ff52da6`; 124 commits, zero behind, 130 changed files.
+- Latest run [#890](https://github.com/ragi-nova-arctrus-phoenix-A/PhoenixOS/actions/runs/51926311658) is in progress on the immediately preceding head `732fad6`; the current head adds only a more precise verifier error message. Runs #888 and #889 were cancelled by subsequent pushes before their emulator steps completed. Do not claim the current head is green until the current verification finishes.
+- Latest completed full test-only run [#887](https://github.com/ragi-nova-arctrus-phoenix-A/PhoenixOS/actions/runs/51814428186) passed all workflow steps, including native ARM64 GGUF compilation, checksum verification, merged-manifest/local-only checks, Kotlin unit tests, instrumentation compilation, emulator instrumentation and delivery-checker syntax.
+- Manifest checker false positive fixed: XML parsing now distinguishes active INTERNET permission declarations from the app manifest's intentional `tools:node="remove"` directives.
+- Product/implementation status: chat-first home, no reply templates/drafting, cumulative full-history People analysis, durable bounded queues, evidence-backed relationship suggestions, dual LiteRT-LM/GGUF runtime, Telegram contacts-only, protected local-data wipe, Aurora UI and compact People/map screens are present in the integration tree.
+- Model delivery now follows the user's confirmed choice: Qwen3 0.6B INT4 No-Think, `qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm`, pinned to Hugging Face revision `6aa2daf8aba4aa456797fb8040b36a3948bcfda7`, 347,251,840 bytes, SHA-256 `2df6821ec12702dafd33915e7a1a1adc7c4b053f3672fd9555dfaf3a114c4139`, Apache-2.0. The old verifier incorrectly expected the standard INT8 `Qwen3-0.6B.litertlm`; it is being corrected to the selected INT4 No-Think artifact.
+- Whisper Tiny int8 pack is pinned to upstream `csukuangfj/sherpa-onnx-whisper-tiny` revision `65176e2deb88badc814a94058666cadccc29b61c`; installer and builder agree on the three model files, MIT notice, checksum manifest, sizes and hashes.
+- PR #247 merge is blocked by active ruleset `PhoenixOS - Protect main`: one approving review is required, stale approvals are dismissed on push, the last push must be approved, and review threads must be resolved. PR currently has no submitted reviews. Allowed methods are squash and rebase. Do not bypass the review requirement.
+- Audit: PRs #189, #201, #202 and #224–#246 have no changed file paths absent from the consolidated candidate. #245/#246 have one path unique to those branches, `ReplySuggestionsCard.kt`, which is intentionally excluded because the reply-suggestion workflow was removed. Close superseded PRs only after PR #247 lands; preserve branches/history.
+- Remaining gates: fresh CI on the corrected delivery verifier; independent approving review and resolved review threads; physical-device install/import/UI/model/memory tests on Lava Blaze 5G and Poco C75; exact offline model import and runtime compatibility tests; final icon re-upload. No release APK or model bundle has been generated.
+
+## Work log — 2026-12-26
+
+- Updated the physical-device plan for both LiteRT-LM and GGUF, repeated load/unload, cancellation, memory pressure, offline import, cumulative archive analysis and evidence-confirmed relationships.
+- Inspected the active main ruleset and identified the precise review requirements blocking PR #247. Branch-protection details are not available through the integration, but the active repository ruleset is readable.
+- Compared changed-path sets for PRs #189, #201, #202 and #224–#246 against the consolidated candidate. No unique paths remain except `ReplySuggestionsCard.kt` in #245/#246, which is intentionally excluded.
+- Inspected the UI work described in PR #246 against the candidate: compact People profiles with expandable “More about” details, evidence-backed empty states and unconfirmed suggestions, Aurora glass surfaces, Map/List relationship presentation and confirmed-only map links are present in the candidate. The Aurora surface deliberately avoids blur, shaders and continuous animation.
+- Recovered the latest explicit model decision from prior project work: Qwen3 0.6B INT4 No-Think. Found the existing delivery script and documentation incorrectly pinned to standard INT8 Qwen3; updated the delivery contract, verifier and physical-device plan to the exact INT4 artifact, revision, size and SHA-256.
+- Removed documentation-only paths from the test-only workflow filter so checklist, README, feature inventory, device-plan and model-contract edits do not consume another full Android CI run. Code, tests, native runtime, model-verifier script and workflow changes still trigger verification.
+- Commit `8c67fd3bfaf86d2b7cd30b6b39c2d888ca4d8969` updated the delivery verifier, model contract, device plan, master checklist and CI path filters. Follow-up commit `732fad6f178ff3cf395f10af75a386f6190114a2` records the exact model source revision in the verifier and triggered run #890.
+- No release APK, model weights or downloadable artifact was generated.
+
+
+1. Re-polled run #887 and inspected every job step; all passed. No release APK or artifact was generated.
+2. Confirmed PR #247 head `b1329a1`, 112 commits ahead/zero behind, 129 changed files. GitHub reports mergeable=true but mergeable_state=blocked. PR has no submitted reviews; branch protection endpoint returned an access-denied response, so the exact blocker remains to be identified through available GitHub UI/API signals.
+3. Rewrote the PR description to remove stale contradictory CI claims and record the current implementation, validation, product decisions and remaining release gates.
+4. Updated the current status at the top of this master checklist. All older historical records remain below unchanged.
+
+- Consolidated candidate: [PR #247](https://github.com/ragi-nova-arctrus-phoenix-A/PhoenixOS/pull/247), branch `integration/phoenixos-safe-union-2026-12-21`, based on `main`. Current head: `b1329a1233e9c132d7fc3726ceea1a4648e60532`; 112 commits ahead of `main`, zero behind, 129 changed files. Latest test-only run #887 passed all workflow steps. PR remains open pending merge-state/branch-protection resolution and final integration review.
+- Chat-first cleanup: removed three permanently disabled UI branches (redundant setup hero, manual context selector and Explore tiles), removed reply-suggestion UI and obsolete callbacks/state/helpers. The main screen is a normal multi-turn chat, defaults to all linked conversations, and offers a visible focused-person scope with a “Use all chats” reset.
+- Chat visibility instrumentation scrolls to the prompt, checks the no-model first-run state and asserts that reply suggestions are absent. Workspace loading has an explicit error/retry surface and disables chat input/send after a load failure; blank exception messages receive a safe fallback.
+- Whisper Tiny ZIP installer now enforces exactly five approved root-level entries, rejects nested/unexpected/duplicate entries and excessive entry counts, and has regression tests for malformed archives.
+- Latest full test-only run #885 on commit `3c3d3efdef48eb71bcd4738684141fa9d63450ab`: ARM64 GGUF native compilation, sherpa-onnx checksum verification, merged-manifest local-only enforcement, all Kotlin unit tests, instrumentation-source compilation and all 29 emulator instrumentation tests passed (29/29). The workflow still concluded failure because `scripts/verify-gguf-runtime-source.sh` used a literal substring check that treated the app manifest's intentional `tools:node="remove"` INTERNET permission-removal directives as an active INTERNET request. This is a checker false positive, not evidence that the manifest grants network access. Commit `7ff85af20ddf4c750184c535bae5507cb5d13df2` changes the checker to parse XML and honor the removal directive; the workflow path filter is being updated to rerun this policy check whenever that checker changes.
+- CI gap found during this pass: `.github/workflows/test-only.yml` path filters did not include `DurableAnalysisQueueDaoTest.kt`, so test-only changes to that instrumentation file alone would not trigger the workflow. The filter is being corrected and the next run will verify the corrected queue test on the new head.
+- No release APK has been built or uploaded. Test-only instrumentation creates ephemeral debug/test APKs on the emulator; it does not build a release APK or publish artifacts. The one-time release workflow remains separately gated by `[phoenixos-one-time-apk]`.
+
+## Work log — 2026-12-25
+
+1. Re-polled test-only run #885 (`51643537558`) on head `3c3d3ef`. Native ARM64 compilation, checksum verification, strict manifest check, Kotlin unit tests, instrumentation compilation and the emulator suite all passed. The emulator executed 29 tests with zero failures.
+2. Retrieved the failing unit-tests job log and isolated the sole failure to the final static source-policy script, not Android compilation or tests. `verify-gguf-runtime-source.sh` searched for the literal INTERNET permission string, which is also present in the app manifest's `tools:node="remove"` directives. The script therefore rejected the intended removal rule.
+3. Commit `7ff85af20ddf4c750184c535bae5507cb5d13df2` updates the source checker to parse XML, reject only active INTERNET declarations, and require the explicit removal directive. This preserves the local-only guard while avoiding the false positive.
+4. Updated the test-only workflow path filter so edits to `scripts/verify-gguf-runtime-source.sh` trigger verification. A fresh run on the corrected head is required before PR #247 can be marked ready or merged.
+5. No release APK, model weights, or downloadable artifact was generated. Physical-device testing and exact external model-package verification remain outstanding.
+
+## Work log — 2026-12-24
+
+1. Rechecked PR #247 metadata and CI run #882 rather than relying on the stale PR description. Confirmed PR open/draft, 105 commits, 129 changed files; no merge has been performed.
+2. Retrieved the completed emulator job log. Confirmed 28/29 instrumentation tests passed; only `DurableAnalysisQueueDaoTest.failedWorkBacksOffAndDoesNotStarveOtherConversationsOrPeople` failed. All preceding native, checksum, manifest, Kotlin unit and instrumentation compile steps passed.
+3. Inspected `ArchiveDao.kt` queue ordering. The observed `person-c` item was older queued work, so the test must finish that item's full 20-message paging before asserting that newly queued person-d work rotates behind person-e.
+4. Commit `f147aeb369330c4838f9d798a804a6ead169cffb` made an incomplete test reorder: it removed the person-c final-page completion block while leaving only its comment. The subsequent emulator failure exposed the mistake; no production DAO behavior was changed.
+5. Commit `3ac87b9aae6779b2c2e9a05dbe8abd308b1eaf79` restores the person-c final-page context assertions and calls `completePersonModelInsightWork` before creating/checking the person-d/person-e fairness scenario. Fresh emulator verification is pending.
+6. Found that the test-only workflow path filter omitted the durable queue instrumentation test. Correcting the filter is part of this batch so future test-only edits reliably run CI.
+
+## Product behaviour and user effort
+
+- The home destination is a chat-first assistant. Importing is available from Chat; model selection/import is available in Settings. The user should not have to configure manual context selectors, build People cards, run analysis commands or understand model internals.
+- Imports trigger cumulative archive indexing, identity organisation and evidence-backed People analysis in the background. Full linked incoming histories are processed through durable bounded message-ID pages, not a fixed last-12/last-24 sample.
+- Exact unambiguous phone/email matches may be linked automatically. Name-only or conflicting identity/relationship claims remain reviewable and require confirmation.
+- GGUF and LiteRT-LM remain supported as separate user-imported model formats. Only one heavy runtime should be resident at a time; shutdown, cancellation and post-load memory reserve protections remain release gates.
+- Model weights are not bundled into the APK and are never downloaded automatically. AI processing stays on-device; no conversation content is sent to cloud services.
+
+## Current release gates
+
+- Verify the supported Compose assertion and workspace-load error/retry regression in the full test-only suite on the current branch head. Do not count cancelled or superseded runs.
+- Verify fresh database creation and migrations, source deletion, evidence cleanup, durable queue retry/fairness and startup recovery on the current head.
+- Stress-test GGUF and LiteRT-LM load, generate, cancel, unload, switch and low-memory behaviour. Profile repeated use for leaks and stale native/runtime resources.
+- Complete real import and UI checks on Lava Blaze 5G (Android 14 / 6 GB RAM) and POCO C75 (4 GB RAM).
+- Verify the separate Qwen3-0.6B LiteRT-LM file and multilingual Whisper Tiny int8 ZIP for exact compatibility, licence, hashes, integrity and offline import. Keep both outside the APK.
+- Re-upload and verify the exact user-supplied purple phoenix icon artwork; the currently tracked art is an earlier placeholder.
+- Telegram remains contacts-only and excluded from AI analysis. Backup/restore remains suspended indefinitely; app lock remains paused; Discord remains out of scope.
+
+---
+
 # PhoenixOS Master Project Checklist
 
 > **Source of truth:** This is the canonical, version-controlled project checklist. Progress reports and future chat handoffs must use this file rather than abbreviated or reconstructed lists.
@@ -11,6 +90,8 @@
 ### Main structure
 - [x] Collapsible navigation drawer foundation
 - [x] Local AI landing screen and initial workspace
+- [~] User-first AI experience: PhoenixOS automatically imports, creates provisional People cards, performs safe exact phone/email matching, indexes and analyses histories in the background, and maintains evidence. Users are never expected to understand model formats, queues, tokens or manual tagging; only genuinely ambiguous identity/relationship decisions require confirmation.
+- [~] Model setup is non-technical: detect compatible file format automatically, prefer/load an already imported model when memory gates allow, and explain the one-time model-file selection in plain language. No auto-download or cloud inference.
 - [~] Guided Local AI setup checklist for imported history, linked people and loaded local model (PR #132 adds state-driven next steps; CI/device test-only verification passed; device verification pending)
 - [x] Tile-based navigation between major sections
 - [x] Appearance settings foundation
@@ -34,8 +115,8 @@
 - [x] Settings — appearance, local model, integrations and data controls
 
 ### Branding and appearance
-- [x] Use supplied phoenix artwork correctly (verified in drawer, app bar, legacy launcher icon and adaptive icon foreground)
-- [x] Verify launcher icon (legacy 512×512 phoenix artwork preview checked)
+- [~] Current repository phoenix artwork is an earlier concept placeholder, not the exact purple icon later supplied on 2026-12-17; re-upload and commit the exact original before the final icon pass
+- [~] Launcher resource names, adaptive and round variants exist; exact artwork and installed-icon verification on a target device remain pending
 - [x] Adaptive icon variants
 - [x] Round icon variant
 - [x] Branded Android 12+ splash theme and pre-Android 12 launch background added
@@ -61,7 +142,9 @@
 - [~] Suggest contact-to-chat matches from imported phone numbers with explicit user confirmation (PR #109; CI/device test-only verification passed; device verification pending)
 - [x] Rename people
 - [x] Unlink sender labels
-- [x] Prevent automatic identity merging
+- [x] Prevent fuzzy/name-only automatic identity merging
+- [x] Automatically create provisional People cards for usable imported senders
+- [x] Automatically attach only unique exact phone/email matches to one saved person
 - [x] Self-identity filtering foundation
 - [ ] Verify self-exclusion across every relevant screen and analysis
 - [~] Identity correction tools include rename, explicit sender linking/unlinking, profile deletion and avatar changes; broader cross-export correction audit pending
@@ -85,8 +168,6 @@
 - [~] Local AI automatically prepares a cross-chat person briefing with recurring topics and evidence-backed plans; a separate persistent activity-summary panel remains future work
 
 ### Relationship intelligence
-- [~] Truthful, non-sycophantic Local AI responses: all assistant prompt paths require independent evidence assessment, respectful correction, counter-evidence and explicit uncertainty; these rules remain active even without retrieved archive context. Regression tests added; execution and model-quality verification pending.
-- [~] Evidence-backed relationship hypotheses: Local AI may suggest a possible connection only with multiple direct supporting messages, must label it as unconfirmed and ask the user before any save; confirmed map remains user-approved only. Prompt coverage added; candidate review UI, persistence and end-to-end tests remain pending
 - [x] Manual relationship creation
 - [x] Confirmed relationship storage
 - [x] Relationship Map foundation
@@ -96,9 +177,7 @@
 - [~] Confirmed links store a relationship label and optional note; no unvalidated numeric relationship-strength score is presented
 - [x] Distinguish confirmed relationships from inferred possibilities (only manually confirmed person-to-person links are drawn; no inferred link is presented as fact)
 - [~] Confirmed relationships are distinguished from suggestions and source-linked People insights show evidence; broader relationship-confidence presentation remains pending
-- [~] Relationship hypothesis parser now requires exactly five unique fields and rejects malformed/duplicate/non-positive/excessive message-ID citations, blank evidence, unlinked senders, third-party evidence and outgoing messages; regression tests are written but execution and Android verification remain pending.
-- [~] Relationship discovery and Local AI prompts now explicitly reject coincidental topic overlap (two people discussing the same event, school, work, hobby or third person independently); separate-chat evidence must explicitly refer to the other person and describe shared interaction. Prompt tests are written; actual model-output quality still needs adversarial evaluation.
-- [~] Evidence-backed AI relationship suggestions: Cycle 10 adds separate pending-suggestion/evidence tables, cascading source cleanup, two-distinct-message and two-linked-author validation, and transactional confirm/dismiss operations; Cycle 11 adds conservative local-model discovery after imports, strict identity/message-ID parsing, bounded batches across linked conversations and a global cursor reset after any sender-link correction; Cycle 12 adds a simple Relationship Map review panel with collapsed evidence and Confirm / Not correct / Not now actions. Migration, DAO, model-quality and device verification remain pending.
+- [~] Evidence-backed relationship hypotheses may be proposed from explicitly linked people and separate message evidence; they remain unconfirmed until the user reviews them. Only confirmed links are drawn as map facts. Background isolated inference currently requires LiteRT-LM; GGUF chat is supported but its separate-context background inference remains pending.
 - [~] Zoom and drag (PR #111 adds pinch/drag pan, zoom controls, reset and transformed hit-testing; CI/device test-only verification passed; device verification pending)
 - [~] Screen-reader access to relationship map (summary and zoom labels implemented; confirmed-connection counts now exclude duplicate, malformed and missing-person records, with regression coverage; full app-wide accessibility and device test-only verification passed; device verification pending)
 - [~] Search people on map (name search and direct-neighbour expansion already present; test-only verification passed; device verification pending)
@@ -109,7 +188,7 @@
 - [~] Navigate larger networks in bounded 18-person pages (PR #130 adds paged map projections and Previous/Next controls; test-only CI passed; physical-device test-only verification passed; device verification pending)
 - [~] Indicate confirmed links that continue across map pages (PR #135 adds a deduplicated off-page connection notice; CI/device test-only verification passed; device verification pending)
 - [~] Larger-network layout uses bounded 18-person pages, stable ordering and off-page link notices; target-device performance pending
-- [~] Conservative AI relationship-hypothesis discovery is in scope, but automatic relationship creation is prohibited. Candidate generation, evidence display, user review actions and persistence remain pending
+- [~] Relationship inference is restricted to evidence-backed, reviewable suggestions and never presented as fact before user confirmation; broader longitudinal inference and GGUF isolated analysis remain pending.
 
 ### Conversation archive
 - [x] Persistent conversation archive
@@ -195,8 +274,8 @@ This is separate from ordinary reply generation.
 - [x] Recent conversation continuity
 - [x] Cross-conversation context foundation
 - [~] Persistent local archive memory index (PR #197 incrementally indexes all imported conversations with source-linked keyword evidence and plan/commitment/decision/date/preference/milestone/reminder markers; test-only CI passed on commit 79898f3 (unit tests + instrumentation source compilation))
+- [~] Model-backed People analysis processes the complete linked history through resumable sequential batches of at most eight messages; no fixed 24-message sample. Reconciliation covers up to 256 eligible people per pass; duplicate enqueue preserves retry state and queue position; successful pages rotate fairly. DAO instrumentation regression added; latest emulator run had 4 failures under correction, so current-head verification is pending.
 - [~] Evidence-backed people memory builder (PR #197 automatically refreshes existing People cards when opened with the local model loaded; model sees existing confirmed/observed memories, validates every candidate against at least three linked incoming messages, and queues changed claims for review; test-only CI passed on commit 79898f3 (unit tests + instrumentation source compilation))
-- [~] Preserve multiple distinct observations within the same People-memory category and merge supporting evidence across bounded model-analysis batches; regression tests cover stable claim identity and cross-batch evidence accumulation; test-only verification pending
 - [~] Query-time memory retrieval for every assistant turn (PR #197 retrieves relevant evidence across linked conversations using lexical/synonym and event-signal matching; test-only CI passed on commit 79898f3 (unit tests + instrumentation source compilation))
 - [~] Linked-person context in the assistant prompt (the assistant uses existing People-card memories, user-confirmed relationship-map links and linked cross-chat history; selecting a person automatically prepares context and can generate a plain-English briefing; quality evaluation pending)
 - [D] Vector embeddings are excluded from the first-release low-memory target profile; explainable lexical/synonym/event retrieval is used, while People-card insights and selected-person briefings provide local summaries
@@ -211,14 +290,13 @@ This is separate from ordinary reply generation.
 
 ### Reply generation
 - [D] Canned/offline starter reply interface removed by product direction; local model conversation is the primary interaction
-- [x] Natural reply style
-- [x] Friendly reply style
-- [x] Thoughtful reply style
+- [D] Three-style Natural/Friendly/Thoughtful reply controls retired; the assistant drafts one message only when explicitly requested
 - [D] Three-alternative reply workflow removed by product direction; reply drafts remain available only when explicitly requested inside the assistant conversation
-- [~] Guarantee the latest incoming turn survives bounded prompt sampling, resolve it by timestamp even when caller rows are unsorted, and reject reply prompts when no incoming message exists (regression tests added; test-only verification passed; device verification pending)
+- [D] Three-reply prompt sampling and labelled-option parsing retired with the reply-suggestion workflow; normal chat context uses the assistant-context and follow-up prompt paths
 - [~] Natural multi-turn local assistant conversation seeded with imported history and query-specific memory retrieval (PR #197; encrypted per-context transcript persistence and model rehydration added; test-only CI passed on commit befaec8 (unit tests + instrumentation source compilation))
 - [~] Persist assistant turns and restore active chat sessions (encrypted Room storage, per-context restoration and model rehydration implemented; bounded retention and source-deletion cleanup covered by regression tests; device verification pending)
-- [~] Improve response quality (system role now assumes a novice user, explains in simple everyday English, proactively organises People context and suggests practical next steps without guessing feelings; realistic-model evaluation pending)
+- [~] Improve response quality (shared compact system instruction now applies consistently after model load and conversation reset; assistant prompts prioritise direct, natural, specific answers, cross-chat evidence, confirmed-vs-observed distinctions and a single requested draft in the normal assistant conversation; test-only verification pending)
+- [ ] Benchmark Qwen3-0.6B against Gemma 3 1B 4-bit (published LiteRT-LM bundle about 557 MB) on both target devices for answer quality, peak RAM, load time, latency and sustained stability; bundle size is not a RAM measurement and no model switch is approved until both phones pass (see `docs/LOCAL_MODEL_EVALUATION.md`)
 - [~] The approved-message writing-style profile is supplied to Local AI context prompts; realistic model-quality evaluation pending
 - [~] Use relationship context appropriately (assistant receives saved People memories and explicitly confirmed relationship-map links; no unconfirmed relationship is asserted)
 - [~] Clear no-model, loading and runtime-error states exist; generative fallback without a loaded local model is intentionally not claimed
@@ -246,10 +324,10 @@ This is separate from ordinary reply generation.
 - [ ] Verify real model loading on target devices
 - [ ] Speed and memory benchmarks
 - [ ] Reply-quality evaluation
-- [x] Settings supports importing, replacing, loading, unloading and removing the selected LiteRT-LM model
-- [D] LiteRT-LM is the supported first-release runtime; additional inference backends are excluded from the release scope
-- [D] Model conversion is excluded; PhoenixOS accepts supported user-selected LiteRT-LM model files and rejects unsupported formats
-- [~] LiteRT-LM format and device/storage preflight checks exist; per-model quality/performance profiles await target-device measurements
+- [~] Settings supports importing, replacing, loading, unloading and removing user-selected LiteRT-LM and GGUF models; native/provider/device validation remains pending
+- [~] LiteRT-LM and GGUF providers are implemented in source; GGUF native compilation, real-model load/generate/cancel/unload and provider-switch validation remain release gates
+- [D] Model conversion is excluded; PhoenixOS accepts supported user-selected .litertlm and .gguf files and rejects unsupported formats
+- [~] LiteRT-LM and GGUF format/device/storage preflight checks exist; per-model quality/performance profiles await target-device measurements
 - [~] Runtime failures are surfaced without cloud fallback or fabricated responses; model retry/quality acceptance remains pending device testing
 
 ### Media context
@@ -261,9 +339,9 @@ This is separate from ordinary reply generation.
 ## 6. Messaging platform integrations
 
 ### Telegram
-- [~] TDLib integration investigation (technical feasibility confirmed; Telegram API Terms section 1.5 blocks feeding Telegram data into PhoenixOS AI pending written clarification/permission)
-- [D] Direct Telegram account connection excluded: Telegram AI data-use terms require written clarification/permission before feeding Telegram content into local AI
-- [D] Telegram history/live updates/sending excluded until a compliant, explicitly authorised integration is established
+- [~] Telegram policy investigation: contacts-only import is implemented. Telegram Desktop can export cloud chat history as JSON/HTML, but that technical export route does not grant rights to import or process it. Message-history archive/search and AI/ML use remain separately gated pending review of Telegram's content-licensing terms and the explicit, informed, affirmative and continuing consent exception for every relevant participant in the specific chat/context.
+- [~] Direct Telegram account connection is not implemented. A user's own export is not sufficient consent for other participants; any future route requires a compliant, participant-consented design.
+- [~] Telegram message history, live updates, attachments and sending are not implemented; any future message-history route remains subject to the specific participant-consent gate.
 
 ### WhatsApp
 - [~] Reconcile incremental WhatsApp re-imports: preserve the archive's actual message time range, deduplicate messages across changed exports, and replace stale per-message media filename pointers when a later export changes attachment names (regression tests added; test-only verification passed; device verification pending)
@@ -305,7 +383,7 @@ This is separate from ordinary reply generation.
 - [x] Import provenance foundation
 - [x] Temporary media safeguards
 - [~] Android Keystore-backed database key lifecycle fails closed on missing/corrupt keys; full-wipe key destruction and isolated instrumentation coverage added; run `50090972295` passed unit tests and instrumentation-source compilation; emulator execution pending
-- [~] Password-gated full local-data wipe added (160,000-round PBKDF2-HMAC-SHA256, separate password, explicit ERASE confirmation, non-cancellable Settings operation, exclusive Room close/delete, model/cache cleanup and Keystore key destruction); run `50090972295` passed unit tests and instrumentation-source compilation; emulator/device execution pending
+- [~] Settings full conversation-data wipe uses Android device-credential re-authentication plus an exact ERASE confirmation; it removes the encrypted Room database, SQLite sidecars, wrapped key/Keystore alias and PhoenixOS-owned temporary media while preserving installed AI/speech models, original export files and appearance preferences. Key destruction is blocked while any database file remains; unit/instrumentation coverage is added, with emulator/device execution pending. The older custom-password/model-removal helper remains dormant and is not exposed in the UI.
 - [x] Sources are imported only through user-selected file pickers with explicit import confirmation; source-level revocation is supported
 - [~] Per-source revocation (PR #117 adds transactional deletion with shared-message retention, message-derived evidence cleanup, sender projection refresh and explicit confirmation; PR #118 adds a pre-confirmation unique/shared-message impact preview with atomic recheck; test-only run `49815098420` passed; device test-only verification passed; device verification pending)
 - [~] Per-conversation deletion (implementation added in PR #102; latest test-only CI passed on commit 79898f3 (unit tests + instrumentation source compilation))
@@ -373,6 +451,67 @@ This is separate from ordinary reply generation.
 - [ ] Final release validation
 
 ## Current implementation / verification notes
+
+- Google Messages / Android Messages feasibility: Android exposes SMS/MMS through the Telephony provider, but Google Play generally requires an app to be the default SMS handler for sensitive SMS access unless a documented exception applies. RCS access is restricted to privileged/system or authorized OEM/carrier integrations; ordinary third-party apps must not claim RCS history or sending. PhoenixOS remains an archive/intelligence companion and has not requested the SMS role or added SMS/RCS permissions. See `docs/GOOGLE_MESSAGES_INTEGRATION_FEASIBILITY.md` and the official Android default-handler, Telephony and AOSP IMS single-registration documentation.
+
+- Telegram/TDLib feasibility review: TDLib supports Android and Java/JNI, asynchronous updates, encrypted local storage, and paginated chat history. However, Telegram API Terms of Service section 1.5 prohibits using, accessing, or aggregating Telegram platform data for AI/ML model development, enhancement, or deployment. Because PhoenixOS uses local AI on conversation content, do not add a connector that sends Telegram data into prompts, summaries, indexes, writing-style analysis, or other intelligence features until written clarification/permission or a reviewed compliant architecture is obtained. No TDLib dependency or connector code has been added. See `docs/TELEGRAM_INTEGRATION_FEASIBILITY.md` and the official terms at https://core.telegram.org/api/terms.
+
+- PR #3 is merged into `main`; its pre-merge CI passed. Post-merge `main` run `49229189560` passed on retry. An earlier instrumentation attempt failed while installing the split APK, before tests began.
+- PRs #4–#14 remain part of the stacked, unmerged feature chain (except PR #3). Their latest recorded CI runs passed; PR #14's corrected syntax commit was validated successfully.
+- PR #15 contains the distinct ACCESS / MAINTENANCE lease marker and accessor guard. Its earlier instrumentation attempt failed before tests began because the emulator could not install the ABI split APK. The CI packaging fix now builds one universal APK for emulator runs; latest-head CI is being rerun after process-gate identity enforcement; previous unit tests passed before the later identity hardening.
+- PR #16 moves People analysis outside DB access leases. Its branch now includes the updated PR #15 base through a history-preserving merge commit; latest-head CI is being rerun after process-gate identity enforcement.
+- PR #17 adds this canonical checklist and links it from the repository README. Its branch has been synchronized with the updated PR #16 base.
+- PR #18 moves bounded WhatsApp TXT reading/parsing to `Dispatchers.IO`; moves communication-style and writing-style comparisons to `Dispatchers.Default`; and changes conversation-memory indexing to use short per-batch database leases, keeping token extraction, signal classification and context ranking outside the lease. Latest-head run `49237311169` passed unit tests but failed before instrumentation tests ran: UTP/ddmlib could not install the APK and reported a contradictory split-installer/API-level error. Treat instrumentation coverage as unverified.
+- PR #19 adds a maintenance-only `LocalDatabase.closeForMaintenance()` hook, records the open database name to prevent singleton file switching, and adds an isolated Android instrumentation test for close/reopen. It also carries PR #18's short-batch indexing and CPU lease-boundary fixes. Its latest branch head is `bc328ec897d8e30251908eb1dd40d0c360f558a9`; run `49237390596` passed unit tests but failed before instrumentation tests ran because UTP could not install the APK. Do not mark the lifecycle verified until the close/reopen test runs successfully.
+- PR #20 was closed without merging because its `fix/**` branch did not match the repository's push-triggered CI branch filter. PR #21 supersedes it on a `feature/**` branch; it adds fail-fast guards against nested lease requests that would deadlock on the caller's own lease, with three bounded-time regression tests. Run `49239061641` passed unit tests but failed before instrumentation tests ran due to the same UTP/ddmlib APK-installation failure. The implementation is not fully verified until instrumentation tests pass.
+- PR #22 (`fix/reliable-emulator-instrumentation-install`) adds a deterministic emulator test path: build both APKs, install each with `adb install`, then invoke `AndroidJUnitRunner` directly. First CI run `49245963663` booted the emulator and built both APKs, but the runner action executes script lines in separate shell invocations; a multi-line boot-wait loop therefore failed before installation. The script was corrected in commit `163b3ca47dabce1cbbc2aa8b1f6c2f8438914ac5`. Follow-up CI run `49249242499` passed unit tests and built both APKs, but direct ADB installation failed with Android Package Manager `Broken pipe (32)` before instrumentation ran. The next adjustment moved instrumentation APK assembly into the earlier Gradle build step and added device boot-completion and Package Manager readiness checks. Run `49253015505` then passed unit tests, installed both APKs, and completed the database migration instrumentation test step successfully. The overall job failed only when `actions/upload-artifact@v4` attempted to upload the 313,824,445-byte debug APK: GitHub returned `Artifact storage quota has been hit`. This is a storage-quota failure, not a test failure. To prevent further automatic usage while billing is addressed, commit `1899f6ba7dcaae3d718590a420d8e99cba377f0c` changed the workflow on this branch to manual-only and removed APK artifact uploads. This PR remains CI-only and does not change app runtime code.
+- The CI packaging correction disables ABI split APKs only for emulator CI builds and uses a single universal APK there. Ordinary builds remain ARM64-focused. This correction is present in PR #15 and its stacked descendants. The later UTP failure is separate: UTP/ddmlib still failed while trying to install the single APK, so PR #22 tests a direct ADB installation path. The first direct-ADB attempt also failed with a package-manager broken pipe; the next attempt builds both APKs before emulator startup and checks device/package-manager readiness. `main` has not been changed.
+- Do not mark startup recovery, restore coordination, backup/restore UI, fault-injection coverage, or physical-device testing complete until their explicit implementation and verification exist.
+
+- PR #24 follow-up commit `a2594224f27a5eca8b86bdd5a40e21dc31ccdf74` applies the same 2,000-message bound to screenshot OCR samples, shows the detected count, and labels OCR samples distinctly. This follow-up is not yet covered by CI; the next scheduled batched test-only checkpoint must validate it. New commit author/committer metadata was verified to use the GitHub noreply address.
+- PR #24 (`work/writing-style-identity-check`) implements the first verified Writing-Style Identity Check pass: 16 measurable style signals, explicit approved-message baseline, selected-conversation exclusion, explainable differences, local screenshot/TXT/pasted-sample paths, and no author-probability claim. Test-only run `49306482130` passed `:app:testDebugUnitTest` and `:app:compileDebugAndroidTestKotlin`; it did not assemble/install an APK and uploaded no artifacts. Persistent style-profile lifecycle, dedicated tone analysis, calibrated likelihood/confidence, and further format support remain pending. PR #24 is open and stacked on PR #23; it has not been merged.
+- PR #23 (`work/database-lease-child-coroutine-audit`) adds a shared, revocable lease marker. A detached child coroutine can inherit a `ThreadContextElement` after the parent lease exits; without revocation it could retain stale Room authorization. The marker is now deactivated before the underlying ACCESS or MAINTENANCE lease is released, expired inherited markers no longer authorize access or block fresh acquisitions, and a regression test covers the detached-child case. Static review only; unit and instrumentation verification is pending. PR #23 is stacked on the CI-paused PR #22 branch and must not be merged until a billing-safe test path validates it.
+- GitHub Actions artifact storage was exhausted by the retained APK artifact backlog. The user has since explicitly authorized batched test-only verification on the current feature branch: unit tests plus instrumentation-source compilation only, with no APK assembly/install and no artifact upload. Run `49306482130` completed successfully and produced zero artifacts. This exception does not authorize running the APK-producing workflow, uploading artifacts, or changing the workflow on `main`; continue to avoid those actions until storage/billing controls are resolved. No merge to `main` is authorized.
+- Backup/restore is suspended indefinitely by explicit product direction (2026-12-15). Do not implement, extend, test, schedule, or expose backup/restore, startup recovery coordination, or restore fault-injection work unless the user explicitly reinstates it. No restore UI, startup recovery barrier, or restore coordinator is enabled. Existing journal/key/fingerprint primitives are inert groundwork only and must not be presented as a working backup/restore system.
+
+- A repository-wide scan of all 55 production Kotlin files under `app/src/main/java` on PR #23's stacked head found database access only in the already-migrated caller set (Contacts Manager, Conversation Archive, Local AI, MainActivity, Relationship Map and ConversationMemoryIndexer). Every discovered `LocalDatabase.get` call was inside a `DatabaseAccess.scope.withAccess` block; the accessor itself still enforces the process-wide lease. This is a static call-site audit, not a proof that DAO references never escape their scope; the caller contract still forbids retaining DAOs or launching detached work that outlives the lease.
+
+## Working rules
+
+1. This file is the master checklist; progress summaries must preserve all eight sections and their subheadings.
+2. Keep the checklist broad. Do not replace it with a short summary checklist.
+3. Update statuses only from repository evidence and completed verification.
+4. Record important newly discovered work in the appropriate section instead of silently dropping it.
+5. Keep PRs isolated and validate each PR's latest head SHA. A superseded or cancelled workflow does not count as a pass.
+6. Do not merge PRs or push directly to `main` without explicit user authorization.
+7. Preserve the approved phoenix artwork and privacy-first, on-device product direction.
+
+## Implementation history (condensed)
+
+- The earlier PR-by-PR implementation log was removed from this checklist on 2026-12-24 because it duplicated the current feature inventory and contained stale queued/in-progress CI statuses. Full source history remains available in the GitHub pull requests and Actions records.
+- PR #157 is the historical baseline integration into `main`; PR #247 is the current consolidated candidate. Do not use old PR CI results as proof for the current candidate.
+- PRs #224–#225 contain the recent model lifecycle and shared inference-memory work. Their current integrated behaviour still requires current-head tests and physical-device profiling.
+- Preserve branch history and review records. Do not delete or close superseded PRs until the consolidated candidate is green and the relationship-intelligence changes have been confirmed present.
+
+## Consolidated cleanup cycle — 24 Dec 2026
+
+- [~] Remove unreachable onboarding/setup, manual context-selection and Explore UI from the Local AI home; keep the multi-turn chat as the primary surface. Source cleanup is committed; current-head emulator verification pending.
+- [~] Retire the reply-suggestion UI, parser, formatter, three-option prompt builder and deterministic offline fallback implementation; all associated source/test files are removed, current-head unit/emulator verification pending.
+- [~] Simplify chat context scope after removing manual selectors; default context uses all imported conversations and retains programmatic person-profile handoff.
+- [~] Correct the JUnit 4 return type of the durable analysis queue instrumentation test; current-head emulator verification pending.
+- [ ] Full test-only CI pass on the current integration head.
+- [ ] Real install, upgrade, import, model-load, generation, cancellation and memory checks on both target phones.
+- [ ] Final separate model-package validation and release review. APK generation remains gated.
+
+
+
+---
+
+## Archived implementation and CI record
+
+> Restored from the previous master-checklist revision after the 2026-12-24 compression. These notes preserve historical PR decisions, CI failures, corrections, storage/billing safeguards and implementation provenance. They are not current verification claims; use the live status at the top for current release readiness.
+
+## Historical implementation / verification notes (snapshot through 2026-12-22)
 
 - Google Messages / Android Messages feasibility: Android exposes SMS/MMS through the Telephony provider, but Google Play generally requires an app to be the default SMS handler for sensitive SMS access unless a documented exception applies. RCS access is restricted to privileged/system or authorized OEM/carrier integrations; ordinary third-party apps must not claim RCS history or sending. PhoenixOS remains an archive/intelligence companion and has not requested the SMS role or added SMS/RCS permissions. See `docs/GOOGLE_MESSAGES_INTEGRATION_FEASIBILITY.md` and the official Android default-handler, Telephony and AOSP IMS single-registration documentation.
 
@@ -739,122 +878,3 @@ This is separate from ordinary reply generation.
 
 
 - PR #197 current release-readiness cycle: corrected the app-wide Aurora Dark × Glassmorphism theme and ChatGPT-style side drawer; added destination transitions, one-time onboarding, Android splash branding, hexagonal honeycomb nodes, password-gated full local-data wipe, per-conversation AI transcript reset, and a standalone ARM64 APK verification script. APK packaging is configured as one non-split ARM64 APK for the Lava Blaze 5G and Poco C75. No APK was built in this cycle. Latest test-only CI is pending; physical installation, parsing, model inference and visual acceptance on both phones remain unverified.
-
-
-## Final consolidated implementation cycle — 17 Dec 2026
-
-The four requested implementation areas have been consolidated on the active PR #197 branch. This section records implementation state separately from device/release acceptance.
-
-- [~] WhatsApp import hardening: cumulative re-import reconciliation remains in place; parser input/message limits, attachment-reference caps, Unicode and Windows ZIP basename matching, confirmed self-alias reuse and explicit merge selection are integrated. Regression coverage added; consolidated CI and target-device import checks pending.
-- [~] Writing-style intelligence: persistent trusted baseline remains the approved-source-of-truth; persisted duplicate message IDs are normalized deterministically before comparison. Regression coverage added; consolidated CI pending.
-- [~] People Intelligence: recurring-topic analysis and communication-pattern statistics now traverse complete linked history in bounded keyset pages; only bounded evidence/examples are retained. Confirmed corrections remain distinct from reviewable observations. Regression coverage added; consolidated CI and device checks pending.
-- [~] Relationship map: deterministic axial honeycomb layout, bounded two-ring node geometry, summary metrics and locale-independent neighbour ordering integrated. Visual, accessibility and touch-target acceptance on both target phones pending.
-- [~] Option 4 UI: Aurora Dark × Glassmorphism, ChatGPT-style drawer, theme controls, animated section/card transitions and People/Map polish integrated. Full visual acceptance on Lava Blaze 5G and Poco C75 pending.
-- [~] Instagram/Messenger import safeguards: strict JSON field types, exact integral timestamps, source-path-based thread identity and persisted confirmed self-sender corrections integrated. Regression coverage added; real-export/device checks pending.
-- [~] Telegram: optional contacts-only Desktop JSON import stores contact names and phone numbers only; chat-bearing exports are rejected and no Telegram message enters AI/intelligence. Compliance caveat and real-export/device verification remain.
-- [ ] Final test-only CI pass on the consolidated head.
-- [ ] Real install, upgrade and import validation on Lava Blaze 5G (Android 14, 6 GB RAM) and Poco C75 (4 GB RAM).
-- [ ] Verify standalone ARM64 APK package/signature/ZIP integrity and confirm parsing/installation on both devices.
-- [ ] Only after all preceding gates pass: run the one-time APK workflow. No APK build or artifact is authorised by this checklist update.
-
-
-## Autonomous People Intelligence — next implementation cycle (18 Dec 2026)
-
-- [~] Replace the profile's 500-message model sample with complete linked incoming-history analysis using stable 250-message keyset pages and 12-message local-model batches. Each batch resets the local model conversation so old chat context does not leak between batches; model claims and evidence are merged across batches. Compile/unit verification pending.
-- [~] Persist validated machine observations through the automatic-observation DAO path. Machine-observed statements can evolve with a bounded history snapshot; user-confirmed wording and dismissed records remain protected by DAO policy. Supporting source-message evidence remains attached. Regression/DAO verification pending.
-- [~] A newly confirmed sender-to-person link invalidates the previous analysis marker and requests a fresh complete-history pass, including when the profile is already open. Verification pending.
-- [ ] Verify the complete-history analysis path with more than 500 linked incoming messages, multiple conversations, duplicate page boundaries, model batch failures/cancellation, and existing user-confirmed corrections.
-- [ ] Run the planned test-only CI checkpoint after the next implementation batch window; no APK build or artifact is authorised by this checklist entry.
-
-
-### Post-import analysis wiring
-
-- [~] Add a shared coordinator that finds only explicitly linked people for an imported conversation and runs the full-history local memory engine. When the local model is not ready, deterministic evidence-backed topic analysis still runs; when ready, model batches are isolated with conversation resets.
-- [~] Invoke the coordinator after successful WhatsApp, reviewed screenshot, Meta/Instagram/Messenger, and Android SMS backup imports. Unlinked conversations are not guessed or auto-associated; they remain eligible for analysis after the user explicitly links a sender label.
-- [~] Schedule analysis in a separate coroutine so imports complete without waiting for inference; serialize analysis to protect low-memory devices. The coordinator now acquires short database leases per page and per write rather than holding a lease during model generation. Cancellation, failure, duplicate-import and device behavior still need runtime verification.
-- [~] Add an Android DAO regression test proving post-import lookup returns only distinct, explicitly linked contact IDs and excludes unrelated/unlinked conversations, plus a unit test for callback-based traversal over 750 messages with bounded evidence. Import callback integration and compilation still need verification.
-
-
-## Longitudinal People Intelligence — cycle 3 (18 Dec 2026)
-
-- [~] Exclude sender labels explicitly marked as the user's own identity from post-import linked-person discovery; an Android DAO regression fixture now includes a linked self alias to guard this boundary.
-- [~] Compare new evidence-backed model observations with existing active observations by category, shared subject terms and explicit change/temporal language. Only conservative same-subject changes are routed to the existing review-proposal path; unrelated preferences/plans remain separate.
-- [~] Preserve the current observation as the active record while a longitudinal update is pending. New supporting evidence is attached to the proposal; the previous wording and evidence are not silently overwritten.
-- [ ] Verify preference polarity changes, plan rescheduling/cancellation, unrelated preferences, user-confirmed protections, proposal deduplication, and history restoration with unit and DAO tests.
-- [~] Add isolated one-shot inference to the local runtime contract. People analysis uses a temporary LiteRT conversation under the runtime mutex, leaving the interactive conversation and response state untouched. Shared-engine serialization and temporary-conversation memory headroom still need both-device verification.
-- [ ] Compile and run unit/Android DAO tests at the next controlled test-only checkpoint. No APK build/artifact and no PR merge are authorised by this cycle.
-
-
-- [~] Feed live pending-update context into normal Local AI prompts. The current confirmed/active statement remains primary; a newer observation is included only when at least three live supporting messages remain and is explicitly labelled pending review. Unit prompt coverage and an Android DAO test for live-versus-kept proposals are added; Room query compilation and prompt-size verification remain pending.
-
-- [~] Include the current bounded People profile claims in each local-model archive batch so the model can distinguish a same-subject preference/plan change from a genuinely separate observation. Explicitly preserve confirmed claims and phrase a supported change as a candidate; prompt size and batch-level detection still need tests.
-- [~] Supply bounded current profile claims to each post-import model batch so the model can express same-subject preference/plan changes explicitly. Existing confirmed claims remain authoritative; candidate changes are still reviewed before persistence. Batch prompt-size and real archive behaviour remain pending.
-
-
-## Plain-language UI and relationship-map cycle
-
-- [~] Simplify the People card's first view into an at-a-glance summary with linked-chat, message and confirmed-connection counts; show no more than two highlights and keep the detailed evidence browser behind a plain-language disclosure control. Pending review count is surfaced in that control. UI test and accessibility verification remain pending.
-- [~] Polish the relationship map with initials inside person nodes, clearer selected-node emphasis, a simple legend, a short usage guide, and progressively disclosed relationship filters.
-- [~] Add a local-data retry state to relationship-map loading. Confirm that refresh failures remain visible and recoverable without crashing the map screen.
-- [ ] Apply the same plain-language and progressive-disclosure pattern to the remaining People list, import, settings, and Local AI screens. Preserve the agreed Local AI-first home screen and side-menu navigation.
-- [ ] Review Compose state ownership, lifecycle cancellation, database access leases, and error messages across the app; replace fragile UI-side state and broad exception handling where safe.
-- [ ] Run compilation, unit tests, Android DAO tests, Compose UI/accessibility checks and performance tests at the planned Actions checkpoint. Verify on Lava Blaze 5G (6 GB) and Poco C75 (4 GB) before considering UI/runtime work device-ready.
-
-- [~] Make People list ordering deterministic across device locales. Extract sorting from Compose into a pure helper and cover name/link-count ordering under English and Turkish locales. Unit test added; execution remains pending.
-
-## Settings simplification cycle
-
-- [~] Keep core settings visible (local model, storage maintenance, People context and appearance) while placing optional offline speech setup and detailed platform capability/limitation listings behind clear expand controls. State is screen-local and does not alter installed models, permissions or connector settings when sections are collapsed. Compose compilation and navigation tests remain pending.
-- [ ] Continue reducing technical language in Local AI, import and communication-profile screens without hiding important privacy, storage, or model readiness warnings.
-
-## Optional speech model operation stability
-
-- [~] Guarantee the offline speech model import, enable/disable, and remove actions always clear their busy state in a `finally` block. Cancellation is rethrown rather than converted into an ordinary failure; unexpected exceptions produce a plain-language status. Runtime/device tests remain pending.
-
-## Local AI chat reset safety
-
-- [~] Make the New chat action reset the in-memory model before deleting saved turns, so a runtime-reset failure cannot erase the persisted conversation. Clear the visible chat only after database deletion succeeds, keep the action disabled while resetting, always release the busy state, and scope errors to the session that initiated the reset. Coroutine/database tests and UI verification remain pending.
-
-
-## Relationship analysis identity-correction safety — cycle 15
-
-- [~] Make the global relationship-analysis cursor checkpoint conditional on the exact sender-to-person mapping snapshot used for inference. The DAO checks and saves the cursor in one transaction; if a sender link is added, removed, reassigned, or newly excluded as self during model generation, the checkpoint is rejected so the page can be retried under corrected identities. Display-name-only changes do not invalidate the snapshot.
-- [~] Add unit coverage for mapping-order/name stability and identity additions/reassignments, plus adversarial parser coverage rejecting candidates that cite third-party or outgoing messages. Tests are written but have not been run; Room transaction compilation and concurrent identity-edit verification remain pending.
-- [ ] At the planned test-only checkpoint, run unit tests, Android DAO tests, Room migration verification and instrumentation-source compilation. No APK build/artifact and no merge is part of this cycle.
-
-
-## People-card relationship suggestion visibility — cycle 16
-
-- [~] Show a compact “Possible connections” section on the relevant People card using a person-filtered DAO query against the shared local review queue, so unrelated recent suggestions cannot crowd out this person's suggestions. Show the other person's name, proposed label, rationale and evidence count; label every row NOT CONFIRMED and explain that only user-approved links appear on the map.
-- [~] Keep confirmation and dismissal in the Relationship Map review surface; People-card action navigates to the map focused on the viewed person. This avoids divergent review state and duplicate write paths.
-- [~] Add helper tests ensuring only suggestions involving the viewed person appear and blank/unrelated IDs return no rows. Tests are written but not run; Room/Compose compile and device layout verification remain pending.
-
-
-- [~] Require relationship candidates to explain direct support, the strongest plausible alternative, and what remains unknown in the structured rationale; model prompts now actively seek contradictory messages and reject claims when counter-evidence outweighs support.
-- [~] Require the narrowest relationship label supported by the archive. Shared work or a project is not automatically friendship, family, romance, closeness, duration, or current status. Prompt regression tests and product-contract documentation are added; semantic quality still requires adversarial local-model evaluation.
-- [ ] Run the new prompt/parser tests and verify real local-model outputs at the controlled test-only checkpoint; no Actions, APK build, or artifact has been triggered.
-
-
-## Longitudinal relationship reconciliation — cycle 18
-
-- [~] Add resumable pair-wide archive backfill, sampling older and newer messages from each linked pair so evidence separated by import batches/conversations can be considered together. Process a bounded number of pairs per import and guard cursor checkpoints against identity changes.
-- [~] Reassess existing pending/stale hypotheses using their original citations plus newer messages from both people. Refresh the same suggestion record and evidence when still supported; withdraw it to a non-visible stale state when the model explicitly returns NONE; permit later evidence to update that same record rather than create a duplicate.
-- [~] Reset the pair-backfill cursor when sender identity mappings change. Scope each backfill prompt to exactly two linked people, allowing pair discovery beyond the ordinary 64-person prompt cap; retain bounded oldest/newest plus a rotating middle-message window and a small per-import pair budget.
-- [ ] Add DAO/instrumentation coverage for stale withdrawal, evidence replacement, mapping races, and pair cursor resume/reset; run Room compilation, migrations, unit and DAO tests at the controlled test-only checkpoint.
-- [ ] Evaluate recall across the full archive, contradiction handling, and inference cost on Lava Blaze 5G and Poco C75. Oldest/newest plus rotating-middle sampling is bounded and does not prove every intermediate message has been reviewed. No APK build or Actions run is part of this implementation batch.
-
-
-### Cycle 18 follow-up — fair reconciliation retries
-
-- [~] Add a bounded round-robin cursor over pending and stale relationship suggestions. It advances after each import even when a model response is malformed or inference fails, preventing one item from starving other rechecks.
-- [~] Guard cursor checkpoints with the same sender-mapping snapshot used for analysis. Scheduling never rewrites creation time, evidence, rationale, status, or the user's review ordering.
-- [ ] Run the added DAO queue-order and stale-mapping regression checks together with Room compilation and the full targeted test set at the approved test-only checkpoint.
-
-- [~] Extend pair backfill beyond fixed oldest/newest samples with a rotating middle-of-archive window. A separate identity-guarded cursor advances the sampled window across imports, and sender-link changes reset it with the pair cursor.
-
-### APK testing gate
-
-- [ ] Complete the test-only CI checkpoint: all unit tests, Room/KSP compilation, Android instrumentation tests on an ephemeral emulator, and APK checker syntax validation.
-- [ ] Build one standalone ARM64 debug APK only after the test-only checkpoint is green; verify package ID, SDK levels, signature, ZIP integrity, alignment and native ABI, and retain only the requested APK artifact.
-- [ ] Follow `docs/APK_DEVICE_TEST_PLAN.md` on Lava Blaze 5G (Android 14, 6 GB RAM) and Poco C75 (4 GB RAM, 64 GB storage). Do not uninstall an existing installation to bypass a signature mismatch because that would erase local data.
-- [ ] Record model load, memory/thermal behaviour, import correctness, archive persistence, relationship evidence quality and UI defects on both physical devices before treating the APK as validated.

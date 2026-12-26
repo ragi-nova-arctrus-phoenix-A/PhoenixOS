@@ -5,19 +5,51 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+val phoenixosTestAbi = providers.gradleProperty("phoenixos.testAbi").orNull
+val phoenixosNativeAbi = when (phoenixosTestAbi) {
+    null -> "arm64-v8a"
+    "x86_64" -> "x86_64"
+    else -> throw GradleException("Unsupported PhoenixOS test ABI: $phoenixosTestAbi")
+}
+
 android {
     namespace = "app.socialos"
     compileSdk = 35
+    ndkVersion = "29.0.13113456"
     defaultConfig {
         applicationId = "app.socialos"
         minSdk = 26
         targetSdk = 35
-        // Both supported phones are 64-bit ARM; ship one complete, non-split APK
-        // with only the native ABI they can execute.
-        // CI may override this only for emulator-based database tests. APK builds
-        // retain the standalone ARM64 default.
-        val testAbi = providers.gradleProperty("phoenixos.testAbi").orNull
-        ndk { abiFilters += (testAbi ?: "arm64-v8a") }
+        // Release builds default to one ARM64 APK for both supported phones.
+        // The x86_64 override is only used by the test-only emulator workflow.
+        ndk { abiFilters += phoenixosNativeAbi }
+        externalNativeBuild {
+            cmake {
+                arguments += listOf(
+                    "-DLLAMA_BUILD_TESTS=OFF",
+                    "-DLLAMA_BUILD_EXAMPLES=OFF",
+                    "-DLLAMA_BUILD_SERVER=OFF",
+                    "-DLLAMA_BUILD_APP=OFF",
+                    "-DLLAMA_BUILD_COMMON=ON",
+                    "-DLLAMA_OPENSSL=OFF",
+                    "-DLLAMA_SUBPROCESS=OFF",
+                    "-DLLAMA_CONNECT=OFF",
+                    "-DLLAMA_BUILD_UI=OFF",
+                    "-DLLAMA_USE_PREBUILT_UI=OFF",
+                    "-DGGML_NATIVE=OFF",
+                    "-DGGML_OPENMP=OFF",
+                    "-DGGML_LLAMAFILE=OFF",
+                    "-DGGML_BACKEND_DL=OFF",
+                    "-DGGML_RPC=OFF",
+                    "-DGGML_CUDA=OFF",
+                    "-DGGML_VULKAN=OFF",
+                    "-DGGML_OPENCL=OFF",
+                    "-DGGML_SYCL=OFF",
+                    "-DGGML_CPU_KLEIDIAI=ON"
+                )
+                cppFlags += "-std=c++17"
+            }
+        }
         versionCode = 2
         versionName = "0.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -36,6 +68,12 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true }
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.31.6"
+        }
+    }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
 }
 
@@ -49,7 +87,11 @@ dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)
     androidTestImplementation(composeBom)
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation(composeBom)
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
     implementation("androidx.activity:activity-compose:1.10.0")
+    implementation("androidx.compose.animation:animation")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")

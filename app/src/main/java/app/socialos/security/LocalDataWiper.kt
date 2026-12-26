@@ -13,8 +13,8 @@ object LocalDataWiper {
     suspend fun wipe(context: Context, runtime: LocalModelRuntimeAdapter) = withContext(Dispatchers.IO) {
         val app = context.applicationContext
         runtime.unload()
-        check(LocalModelStore.removeImportedModel(app)) {
-            "PhoenixOS could not remove the imported language model. The encrypted archive has not been touched."
+        check(LocalModelStore.removeAllImportedModels(app)) {
+            "PhoenixOS could not remove every imported language model. The encrypted archive has not been touched."
         }
         LocalSpeechModelManager.removeModel(app)
         app.cacheDir.listFiles()?.forEach { file ->
