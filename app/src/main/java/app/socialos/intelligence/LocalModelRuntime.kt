@@ -370,10 +370,10 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
                     try {
                         suspend fun collectResponse(request: String) {
                             active.sendMessageAsync(request).collect { chunk ->
-                                val text = LocalAssistantResponseFormatter.visibleMessage(
-                                    contentText = chunk.toString(),
-                                    channels = chunk.channels
-                                )
+                                // Message.toString() contains only user-facing content; the dedicated
+                                // thought channel is separate. Buffer content cumulatively so a
+                                // <think> marker split across chunks cannot flash into the UI.
+                                val text = chunk.toString()
                                 if (responseBuffer.length + text.length > maxResponseChars) {
                                     responseBuffer.setLength(0)
                                     ignoreOrdinaryCleanupFailure { active.cancelProcess() }
@@ -387,7 +387,10 @@ class LocalModelRuntime(context: Context) : LocalModelRuntimeAdapter {
                                 }
                                 responseBuffer.append(text)
                                 mutableState.value = mutableState.value.copy(
-                                    response = responseBuffer.toString()
+                                    response = LocalAssistantResponseFormatter.visibleMessage(
+                                        contentText = responseBuffer.toString(),
+                                        channels = chunk.channels
+                                    )
                                 )
                             }
                         }
