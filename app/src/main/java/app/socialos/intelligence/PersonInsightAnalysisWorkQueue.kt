@@ -24,10 +24,13 @@ internal fun hasUnanalysedIncomingMessages(lastAnalyzedMessageId: Long, newestIn
 internal fun personModelInsightPromptMessages(
     precedingMessagesNewestFirst: List<app.socialos.data.SocialMessage>,
     pageMessages: List<app.socialos.data.SocialMessage>
-): List<app.socialos.data.SocialMessage> =
-    (precedingMessagesNewestFirst.asReversed() + pageMessages)
-        .distinctBy { it.id }
-        .sortedBy { it.id }
+): List<app.socialos.data.SocialMessage> {
+    val pageIds = pageMessages.mapTo(HashSet()) { it.id }
+    return (
+        precedingMessagesNewestFirst.asReversed().takeLast(16).filterNot { it.id in pageIds } +
+            pageMessages
+        ).distinctBy { it.id }.sortedBy { it.id }
+}
 
 internal fun nextPersonModelInsightCursor(
     currentCursor: Long,
