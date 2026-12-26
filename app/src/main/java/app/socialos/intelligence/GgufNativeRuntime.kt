@@ -39,7 +39,8 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
     private val generationGuard = LocalModelGenerationGuard()
     private val activeGenerationJob = AtomicReference<Job?>(null)
     private val maxResponseChars = 24_000
-    private val maxPredictionTokens = 384
+    // One shared ceiling for reasoning plus the final answer on GGUF models.
+    private val maxPredictionTokens = 768
 
     private var libraryLoaded = false
     private var initialized = false
@@ -294,7 +295,9 @@ internal class GgufNativeRuntime(context: Context) : LocalModelRuntimeAdapter {
                                         )
                                     }
                                     response.append(token)
-                                    mutableState.value = mutableState.value.copy(response = response.toString())
+                                    mutableState.value = mutableState.value.copy(
+                                        response = LocalAssistantResponseFormatter.visibleAnswer(response.toString())
+                                    )
                                 }
                             }
                             currentCoroutineContext().ensureActive()
