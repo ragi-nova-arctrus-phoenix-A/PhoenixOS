@@ -147,4 +147,15 @@ class LongitudinalPersonInsightPolicyTest {
         assertEquals("dismissed-coffee", result.draft.insight.insightId)
     }
 
+    @Test
+    fun dismissedDifferentPreferenceIsNotUsedToSuppressANewClaim() {
+        val dismissed = insight("dismissed-coffee", "Preference", "Prefers coffee in the morning").copy(status = "dismissed")
+        val candidate = draft("new-evening-preference", "Preference", "Prefers coffee in the evening")
+
+        val result = LongitudinalPersonInsightPolicy.reconcile(listOf(candidate), listOf(dismissed)).single()
+
+        assertFalse(result.isLongitudinalUpdate)
+        assertEquals("new-evening-preference", result.draft.insight.insightId)
+    }
+
 }

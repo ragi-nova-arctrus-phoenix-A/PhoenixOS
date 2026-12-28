@@ -63,7 +63,13 @@ internal object LongitudinalPersonInsightPolicy {
                 .filter { it.contactId == candidate.contactId && it.category.equals(candidate.category, ignoreCase = true) }
                 .filter { it.insightId !in claimedExistingIds }
                 .mapNotNull { existing ->
-                    sameClaimScore(existing.statement, candidate.statement)?.let { score -> existing to score }
+                    val exactClaim = normalize(existing.statement) == normalize(candidate.statement)
+                    val score = when {
+                        exactClaim -> 1f
+                        existing.status == "active" -> sameClaimScore(existing.statement, candidate.statement)
+                        else -> null
+                    }
+                    score?.let { existing to it }
                 }
                 .sortedWith(
                     compareByDescending<Pair<PersonInsight, Float>> { it.second }
