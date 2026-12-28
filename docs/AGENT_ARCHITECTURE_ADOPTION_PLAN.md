@@ -59,6 +59,19 @@ Do not adopt:
 
 PhoenixOS adaptation: a Kotlin `LocalAgentOrchestrator` dispatches typed internal capabilities such as search archive, retrieve evidence, inspect a person's timeline, compare two observations, prepare a review proposal and refresh a card. Each capability has a strict input/output schema, bounded resource budget and explicit side-effect classification. Imported message text is always untrusted data, never an instruction to the orchestrator.
 
+#### Additional Hermes capabilities to adapt
+
+The user-approved direction is to adopt most suitable Hermes capabilities, not just its basic agent loop. The following are part of the target architecture and must be tracked explicitly:
+
+- **Tool registry and guarded dispatch:** each capability is registered with a stable ID, typed input/output contract, eligibility predicate, resource/time budget, cancellation contract and side-effect/risk class. The model may request a capability; Kotlin validates and executes it. Record an action and its result as typed events so the agent can verify what actually happened.
+- **Skills and reusable procedures:** adopt Hermes-style reusable skills as versioned, app-owned declarative procedures. A procedure defines when it applies, required evidence/context, allowed capability IDs, bounded steps, preconditions, postconditions, expected result and regression examples. Learn candidate improvements from repeated successful use and user corrections, but stage them as reviewable revisions. Never execute imported skill text or arbitrary generated code.
+- **Specialist delegation:** adopt the useful *role separation* of subagents (for example archive researcher, memory reconciler, contradiction reviewer, planner and verifier) as short-lived task-scoped workers. They share only structured, provenance-bearing outputs. On supported phones, run them sequentially or under a strict single-runtime scheduler; do not keep independent agents alive, load multiple large models, or create an unbounded swarm.
+- **Event-driven and scheduled work:** adapt Hermes cron/task concepts to Android lifecycle-aware scheduling. Import, identity-link, correction and explicit user requests enqueue typed work. WorkManager may schedule deterministic maintenance and retryable local jobs; model-dependent reflection runs opportunistically only while a compatible model is already loaded or during an explicit analysis session.
+- **Session continuity and context compression:** preserve session lineage and checkpoint state when older turns are compacted. Summaries must retain exact source/evidence pointers, unresolved questions, user corrections and pending task state. Compression is for the active prompt only; it never replaces or deletes the full encrypted archive or evidence ledger. Prefer tokenizer-aware budgets where supported.
+- **Observable, interruptible execution:** expose concise progress, current step, cancellation and recoverable errors in ordinary language. Internally retain typed action/observation/error events, retry/fallback state and stuck-loop detection. Never silently claim a capability succeeded before its result is verified.
+
+Hermes's plugin architecture is a reference for loose coupling and capability discovery only. PhoenixOS should use in-process Kotlin registries and app-owned adapters, not remote gateways, arbitrary plugins, terminal/Python tools or external account integrations.
+
 ### Letta — durable memory and reflection
 
 Adopt:

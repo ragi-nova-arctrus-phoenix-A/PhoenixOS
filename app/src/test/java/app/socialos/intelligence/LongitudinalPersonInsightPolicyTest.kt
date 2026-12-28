@@ -84,6 +84,29 @@ class LongitudinalPersonInsightPolicyTest {
     }
 
     @Test
+    fun differentTimeOfDayPreferencesRemainSeparateActiveFacts() {
+        val existing = insight("morning-coffee", "Preference", "Prefers coffee in the morning")
+        val candidate = draft("evening-coffee", "Preference", "Prefers coffee in the evening")
+
+        val result = LongitudinalPersonInsightPolicy.reconcile(listOf(candidate), listOf(existing)).single()
+
+        assertFalse(result.isLongitudinalUpdate)
+        assertEquals("evening-coffee", result.draft.insight.insightId)
+        assertEquals("Prefers coffee in the evening", result.draft.insight.statement)
+    }
+
+    @Test
+    fun explicitTimeOfDayChangeMapsToPriorFactForReview() {
+        val existing = insight("coffee-routine", "Preference", "Prefers coffee in the morning")
+        val candidate = draft("new-evening-routine", "Preference", "Now prefers coffee in the evening")
+
+        val result = LongitudinalPersonInsightPolicy.reconcile(listOf(candidate), listOf(existing)).single()
+
+        assertTrue(result.isLongitudinalUpdate)
+        assertEquals("coffee-routine", result.draft.insight.insightId)
+    }
+
+    @Test
     fun cancelledOrPostponedPlanMapsToExistingPlanForReview() {
         val existing = insight("delhi-plan", "Plan or commitment", "Plans to visit Delhi next month")
         val candidate = draft("delhi-update", "Plan or commitment", "Delhi visit postponed")

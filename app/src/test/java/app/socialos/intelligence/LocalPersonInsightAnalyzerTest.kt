@@ -112,7 +112,7 @@ class LocalPersonInsightAnalyzerTest {
   val messages = listOf(msg(1,"cricket"),msg(2,"match"),msg(3,"team"),msg(4,"tournament"))
   val result = LocalPersonInsightAnalyzer.parseModelObservations(
    "contact-a", messages,
-   "Preference | Enjoys cricket matches. | message_ids=1,2,3\\n" +
+   "Preference | Enjoys cricket matches. | message_ids=1,2,3\n" +
     "Preference | Enjoys cricket matches! | message_ids=2,3,4",
    10000
   ).single()
