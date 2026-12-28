@@ -137,6 +137,18 @@ class LongitudinalPersonInsightPolicyTest {
     }
 
     @Test
+    fun strongParaphraseKeepsExistingCanonicalStatement() {
+        val existing = insight("coffee", "Preference", "Enjoys coffee drinks")
+        val candidate = draft("coffee-new-id", "Preference", "Likes coffee drinks")
+
+        val result = LongitudinalPersonInsightPolicy.reconcile(listOf(candidate), listOf(existing)).single()
+
+        assertFalse(result.isLongitudinalUpdate)
+        assertEquals("Enjoys coffee drinks", result.draft.insight.statement)
+        assertEquals("coffee", result.draft.insight.insightId)
+    }
+
+    @Test
     fun dismissedExactClaimDoesNotReappearWithANewIdentity() {
         val dismissed = insight("dismissed-coffee", "Preference", "Prefers coffee in the morning").copy(status = "dismissed")
         val candidate = draft("new-generated-id", "Preference", "Prefers coffee in the morning")

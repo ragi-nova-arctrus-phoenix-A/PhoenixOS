@@ -103,7 +103,13 @@ internal object LongitudinalPersonInsightPolicy {
             } else {
                 claimedExistingIds += match.insightId
                 val mapped = draft.copy(
-                    insight = candidate.copy(insightId = match.insightId),
+                    // A paraphrase is evidence for the existing canonical claim, not a
+                    // wording revision. Keep the stored statement stable unless this is
+                    // an explicit temporal/polarity evolution requiring review.
+                    insight = candidate.copy(
+                        insightId = match.insightId,
+                        statement = if (sameClaim != null) match.statement else candidate.statement
+                    ),
                     evidence = draft.evidence.map { it.copy(insightId = match.insightId) }
                 )
                 ReconciledDraft(mapped, sameClaim == null)

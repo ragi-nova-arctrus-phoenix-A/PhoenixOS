@@ -108,6 +108,17 @@ class LocalPersonInsightAnalyzerTest {
  }
 
 
+ @Test fun duplicateModelClaimsMergeTheirEvidenceInsteadOfOverwritingIt() {
+  val messages = listOf(msg(1,"cricket"),msg(2,"match"),msg(3,"team"),msg(4,"tournament"))
+  val result = LocalPersonInsightAnalyzer.parseModelObservations(
+   "contact-a", messages,
+   "Preference | Enjoys cricket matches. | message_ids=1,2,3\\n" +
+    "Preference | Enjoys cricket matches! | message_ids=2,3,4",
+   10000
+  ).single()
+  assertEquals(listOf(1L,2L,3L,4L), result.evidence.map { it.messageId })
+ }
+
  @Test fun explicitCommunicationPreferenceIsASeparatePeopleMemoryCategory() {
   val messages = listOf(msg(1,"I prefer phone calls for important things"),msg(2,"Please call me rather than texting"),msg(3,"I find calls easier for serious plans"))
   val result = LocalPersonInsightAnalyzer.parseModelObservations(
