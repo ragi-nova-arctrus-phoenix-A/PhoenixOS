@@ -287,6 +287,8 @@ interface ArchiveDao {
  }
  @Query("SELECT * FROM relationship_links ORDER BY createdAt DESC") suspend fun relationshipLinks():List<RelationshipLink>
  @Query("DELETE FROM relationship_links WHERE personAId=:personAId AND personBId=:personBId") suspend fun deleteRelationshipLink(personAId:String,personBId:String)
+ @Query("SELECT * FROM person_insights WHERE contactId=:contactId AND category IN ('Preference','Communication preference','Plan or commitment','Milestone') ORDER BY CASE WHEN status='active' THEN 0 ELSE 1 END,updatedAt DESC LIMIT :limit")
+ suspend fun personInsightsForLongitudinalReconciliation(contactId:String,limit:Int=256):List<PersonInsight>
  @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun savePersonInsight(insight:PersonInsight)
  @Transaction
  suspend fun rememberObservedPersonInsight(insight:PersonInsight,evidence:List<PersonInsightEvidence>):Boolean {

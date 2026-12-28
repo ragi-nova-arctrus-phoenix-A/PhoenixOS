@@ -151,12 +151,15 @@ object PersonModelInsightAnalysisQueue {
         val person = DatabaseAccess.scope.withAccess {
             LocalDatabase.get(context).archiveDao().contactById(contactId)
         } ?: return
-        val existing = DatabaseAccess.scope.withAccess { dao.promptInsightsForContact(contactId) }
+        val (existingFacts, promptMemories) = DatabaseAccess.scope.withAccess {
+            dao.personInsightsForLongitudinalReconciliation(contactId) to dao.promptInsightsForContact(contactId)
+        }
         val response = runtime.generateIsolated(
-            LocalModelPromptBuilder.buildPersonMemoryPrompt(person.displayName, promptMessages, existing)
+            LocalModelPromptBuilder.buildPersonMemoryPrompt(person.displayName, promptMessages, promptMemories)
         )
         val now = System.currentTimeMillis()
-        val drafts = LocalPersonInsightAnalyzer.parseModelObservations(contactId, promptMessages, response, now)
+        val extractedDrafts = LocalPersonInsightAnalyzer.parseModelObservations(contactId, promptMessages, response, now)
+        val drafts = LongitudinalPersonInsightPolicy.reconcile(extractedDrafts, existingFacts).map { it.draft }
         DatabaseAccess.scope.withAccess {
             val archive = LocalDatabase.get(context).archiveDao()
             drafts.forEach { draft ->

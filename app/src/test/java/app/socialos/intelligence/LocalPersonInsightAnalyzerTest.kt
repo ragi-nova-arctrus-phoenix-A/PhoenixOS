@@ -98,13 +98,13 @@ class LocalPersonInsightAnalyzerTest {
   assertTrue(result.isEmpty())
  }
 
- @Test fun modelObservationIdsRemainStableAcrossStatementRevisions() {
+ @Test fun modelObservationIdsAreStableForSameFactButSeparateDistinctFacts() {
   val messages = listOf(msg(1,"cricket"),msg(2,"match"),msg(3,"team"))
   val first = LocalPersonInsightAnalyzer.parseModelObservations("contact-a",messages,"Preference | Enjoys cricket matches. | message_ids=1,2,3",10000).single()
-  val same = LocalPersonInsightAnalyzer.parseModelObservations("contact-a",messages,"Preference | Enjoys cricket matches. | message_ids=1,2,3",20000).single()
+  val same = LocalPersonInsightAnalyzer.parseModelObservations("contact-a",messages,"Preference | Enjoys cricket matches! | message_ids=1,2,3",20000).single()
   val changed = LocalPersonInsightAnalyzer.parseModelObservations("contact-a",messages,"Preference | Enjoys watching cricket. | message_ids=1,2,3",20000).single()
   assertEquals(first.insight.insightId,same.insight.insightId)
-  assertEquals(first.insight.insightId,changed.insight.insightId)
+  assertTrue(first.insight.insightId != changed.insight.insightId)
  }
 
 
