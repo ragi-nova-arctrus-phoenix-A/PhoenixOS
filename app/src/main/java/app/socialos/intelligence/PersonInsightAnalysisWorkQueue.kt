@@ -32,6 +32,35 @@ internal fun personModelInsightPromptMessages(
         ).distinctBy { it.id }.sortedBy { it.id }
 }
 
+
+/** Select a bounded set of active memories relevant to the current inference page. */
+internal fun selectRelevantPersonMemories(
+    candidates: List<app.socialos.data.PersonInsightPromptContext>,
+    pageMessages: List<app.socialos.data.SocialMessage>,
+    limit: Int = 6
+): List<app.socialos.data.PersonInsightPromptContext> {
+    require(limit >= 0)
+    if (limit == 0 || candidates.isEmpty()) return emptyList()
+    val ignored = setOf("the", "and", "for", "with", "that", "this", "from", "they", "them", "their", "about", "have", "has", "had", "you", "your", "are", "was", "were", "will", "would", "could", "should", "into", "when", "what", "where", "which", "while", "been", "being", "also", "very", "just", "more", "some", "than", "then", "there", "here")
+    val tokenizer = Regex("[\\p{L}\\p{N}]{3,}")
+    fun terms(value: String): Set<String> = tokenizer.findAll(value.lowercase(java.util.Locale.ROOT))
+        .map { it.value }.filterNot { it in ignored }.toSet()
+    val pageTerms = pageMessages.asSequence().flatMap { terms(it.body).asSequence() }.toSet()
+    if (pageTerms.isEmpty()) return candidates.take(limit)
+    return candidates.withIndex()
+        .map { indexed ->
+            val memoryTerms = terms(indexed.value.statement) + terms(indexed.value.category)
+            Triple(indexed, indexed.value.origin == "user_confirmed", memoryTerms.count { it in pageTerms })
+        }
+        .sortedWith(
+            compareByDescending<Triple<IndexedValue<app.socialos.data.PersonInsightPromptContext>, Boolean, Int>> { it.second }
+                .thenByDescending { it.third }
+                .thenBy { it.first.index }
+        )
+        .take(limit)
+        .map { it.first.value }
+}
+
 internal fun nextPersonModelInsightCursor(
     currentCursor: Long,
     processedMessageIds: Collection<Long>,
@@ -151,9 +180,10 @@ object PersonModelInsightAnalysisQueue {
         val person = DatabaseAccess.scope.withAccess {
             LocalDatabase.get(context).archiveDao().contactById(contactId)
         } ?: return
-        val (existingFacts, promptMemories) = DatabaseAccess.scope.withAccess {
+        val (existingFacts, memoryCandidates) = DatabaseAccess.scope.withAccess {
             dao.personInsightsForLongitudinalReconciliation(contactId) to dao.promptInsightsForContact(contactId)
         }
+        val promptMemories = selectRelevantPersonMemories(memoryCandidates, promptMessages)
         val response = runtime.generateIsolated(
             LocalModelPromptBuilder.buildPersonMemoryPrompt(person.displayName, promptMessages, promptMemories)
         )
