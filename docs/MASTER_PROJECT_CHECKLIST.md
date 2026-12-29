@@ -944,3 +944,12 @@ This is separate from ordinary reply generation.
 - **2026-12-29 relationship-analysis scale correctness:** removed a global first-64-contact truncation from relationship prompt identity validation. The prompt and parser now build their identity allowlist from sender mappings actually present in the bounded message page, keeping prompt size bounded by the page while allowing valid participants in larger archives to be analysed. Added a regression test with 65 contacts proving the last participant is retained and the same IDs/evidence pass parsing. This corrects a scale-dependent false-negative; it does not weaken evidence requirements or infer recipient identity.
 
 - **2026-12-29 focal-person relationship-map emphasis:** when a person is selected, their own node and directly confirmed neighbours remain fully legible, while unrelated nodes and links are visually de-emphasised; confirmed links touching the focal person retain stronger stroke weight. With no selection, the map retains its neutral full-network appearance. Added pure emphasis-policy tests. This is a visual focus treatment only: it does not infer, add or modify relationship edges.
+
+
+## 2026-12-29 — explicit-mention matching foundation
+
+- Added a pure, local explicit-mention matcher for already-confirmed person identities. It requires a caller-supplied author identity from a confirmed sender/person link and emits exact message ID, conversation key, author, mentioned identity, matched alias and source-text offsets.
+- Matching is exact and Unicode word-boundary-aware; fuzzy matching and self-mentions are excluded. Aliases shared by multiple saved people are discarded rather than guessed. Overlapping aliases prefer the longest exact match, while repeated non-overlapping mentions remain individually attributable.
+- Added unit coverage for boundaries, substring false positives, ambiguous aliases, self-mentions, repeated mentions and invalid inputs; wired both source and test paths into the controlled test-only workflow.
+- **Scope limitation:** this is a matching primitive only. It is not yet wired to a DAO-backed alias inventory, persisted mention-evidence table, profile dossier, or relationship-map edge. A mention is activity/context evidence, never proof of a relationship. No group co-membership or outgoing group message is treated as a directed mention.
+- Verification is pending on the new branch. No APK, model artifact, schema migration, network feature or dependency was added.
