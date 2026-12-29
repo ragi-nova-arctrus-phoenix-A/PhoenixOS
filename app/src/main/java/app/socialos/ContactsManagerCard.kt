@@ -76,7 +76,7 @@ internal fun summarizeExplicitMentions(
     if (authorContactId.isBlank() || maxExamplesPerPerson <= 0) return emptyList()
     val peopleById = people.associateBy { it.contactId }
     val totals = linkedMapOf<String, ExplicitMentionAccumulator>()
-    messages.forEach { preview ->
+    messages.filterNot { it.isOutgoing }.forEach { preview ->
         val message = SocialMessage(
             id = preview.messageId,
             platform = preview.platform,
@@ -643,7 +643,7 @@ internal fun ContactsManagerCard(
                         contactId, 250, beforeAt, beforeId
                     )
                 }
-                page.forEach { preview ->
+                page.filterNot { it.isOutgoing }.forEach { preview ->
                     val message = SocialMessage(
                         id = preview.messageId, platform = preview.platform, sender = preview.sender,
                         body = preview.body, receivedAt = preview.receivedAt,
