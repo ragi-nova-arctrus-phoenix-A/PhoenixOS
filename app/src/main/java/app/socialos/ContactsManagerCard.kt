@@ -76,7 +76,7 @@ internal fun summarizeExplicitMentions(
     if (authorContactId.isBlank() || maxExamplesPerPerson <= 0) return emptyList()
     val peopleById = people.associateBy { it.contactId }
     val totals = linkedMapOf<String, ExplicitMentionAccumulator>()
-    messages.filterNot { it.isOutgoing }.forEach { preview ->
+    messages.filterNot { it.isOutgoing }.forEach messageLoop@ { preview ->
         val message = SocialMessage(
             id = preview.messageId,
             platform = preview.platform,
@@ -87,8 +87,8 @@ internal fun summarizeExplicitMentions(
             isOutgoing = preview.isOutgoing
         )
         ExplicitMentionMatcher.find(message, authorContactId, aliases).distinctBy { it.mentionedContactId }
-            .forEach { match ->
-                val target = peopleById[match.mentionedContactId] ?: return@forEach
+            .forEach matchLoop@ { match ->
+                val target = peopleById[match.mentionedContactId] ?: return@matchLoop
                 val accumulator = totals.getOrPut(target.contactId) { ExplicitMentionAccumulator() }
                 accumulator.count += 1
                 if (accumulator.examples.size < maxExamplesPerPerson) accumulator.examples += preview
@@ -632,41 +632,41 @@ internal fun ContactsManagerCard(
                     .forEach { add(ExplicitMentionAlias(it.linkedContactId!!, it.senderLabel)) }
             }
             val peopleById = contacts.associateBy { it.contactId }
-            val totals = linkedMapOf<String, ExplicitMentionAccumulator>()
-            var beforeAt: Long? = null
-            var beforeId: Long? = null
-            var scanned = 0
-            var page: List<ContactMessagePreview>
-            do {
-                page = DatabaseAccess.scope.withAccess {
-                    LocalDatabase.get(context).archiveDao().contactMessagesPage(
-                        contactId, 250, beforeAt, beforeId
-                    )
-                }
-                page.filterNot { it.isOutgoing }.forEach { preview ->
-                    val message = SocialMessage(
-                        id = preview.messageId, platform = preview.platform, sender = preview.sender,
-                        body = preview.body, receivedAt = preview.receivedAt,
-                        conversationKey = preview.conversationKey, isOutgoing = preview.isOutgoing
-                    )
-                    ExplicitMentionMatcher.find(message, contactId, aliases)
-                        .distinctBy { it.mentionedContactId }
-                        .forEach { match ->
-                            if (peopleById.containsKey(match.mentionedContactId)) {
-                                val acc = totals.getOrPut(match.mentionedContactId) { ExplicitMentionAccumulator() }
-                                acc.count += 1
-                                if (acc.examples.size < 3) acc.examples += preview
+            if (aliases.isEmpty()) emptyList() else {
+                val totals = linkedMapOf<String, ExplicitMentionAccumulator>()
+                var beforeAt: Long? = null
+                var beforeId: Long? = null
+                var page: List<ContactMessagePreview>
+                do {
+                    page = DatabaseAccess.scope.withAccess {
+                        LocalDatabase.get(context).archiveDao().contactMessagesPage(
+                            contactId, 250, beforeAt, beforeId
+                        )
+                    }
+                    page.filterNot { it.isOutgoing }.forEach { preview ->
+                        val message = SocialMessage(
+                            id = preview.messageId, platform = preview.platform, sender = preview.sender,
+                            body = preview.body, receivedAt = preview.receivedAt,
+                            conversationKey = preview.conversationKey, isOutgoing = preview.isOutgoing
+                        )
+                        ExplicitMentionMatcher.find(message, contactId, aliases)
+                            .distinctBy { it.mentionedContactId }
+                            .forEach { match ->
+                                if (peopleById.containsKey(match.mentionedContactId)) {
+                                    val acc = totals.getOrPut(match.mentionedContactId) { ExplicitMentionAccumulator() }
+                                    acc.count += 1
+                                    if (acc.examples.size < 3) acc.examples += preview
+                                }
                             }
-                        }
-                }
-                scanned += page.size
-                page.lastOrNull()?.let { beforeAt = it.receivedAt; beforeId = it.messageId }
-                kotlinx.coroutines.yield()
-            } while (page.size == 250)
-            totals.mapNotNull { (id, acc) ->
-                peopleById[id]?.let { ExplicitMentionProfileSummary(id, it.displayName, acc.count, acc.examples.toList()) }
-            }.sortedWith(compareByDescending<ExplicitMentionProfileSummary> { it.mentionCount }
-                .thenBy { it.displayName.lowercase(java.util.Locale.ROOT) })
+                    }
+                    page.lastOrNull()?.let { beforeAt = it.receivedAt; beforeId = it.messageId }
+                    kotlinx.coroutines.yield()
+                } while (page.size == 250)
+                totals.mapNotNull { (id, acc) ->
+                    peopleById[id]?.let { ExplicitMentionProfileSummary(id, it.displayName, acc.count, acc.examples.toList()) }
+                }.sortedWith(compareByDescending<ExplicitMentionProfileSummary> { it.mentionCount }
+                    .thenBy { it.displayName.lowercase(java.util.Locale.ROOT) })
+            }
         }.getOrDefault(emptyList())
         profileMentionSummaries = mentionData
         profileInsightsLoading = contactId != null
