@@ -262,4 +262,14 @@ class RelationshipMapSearchTest {
         assertEquals(emptyList<ContactIdentity>(), relationshipMapFocalOrder(emptyList(), "missing"))
     }
 
+
+    @Test
+    fun youRemainsTheMapCentreUntilAVisiblePersonIsSelected() {
+        val people = listOf(person("a", "Aarav"), person("b", "Mira"))
+
+        assertTrue(!relationshipMapHasFocalPerson(people, null))
+        assertTrue(relationshipMapHasFocalPerson(people, "b"))
+        assertTrue(!relationshipMapHasFocalPerson(people, "not-visible"))
+    }
+
 }
