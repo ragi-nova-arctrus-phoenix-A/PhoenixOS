@@ -137,3 +137,12 @@ Current decision:
 - Borrow only the lightweight interaction ideas: selected-path emphasis, dim unrelated nodes when a focal person is selected, and reveal labels/details progressively when zoom permits.
 - Do not add a force-directed simulation or general node editor. Their editing/layout features are unrelated to a stable social map and may add unnecessary allocations, animation work and dependency surface.
 - Any future prototype must benchmark frame time, allocations and memory on the 4 GB Poco C75 and 6 GB Lava Blaze 5G before adoption.
+
+
+## 7. yTies upstream source and code-reuse permission check — 2026-12-29
+
+- The supplied Trailblazer page is part of catforest studio's yTies project. The studio catalogue describes yTies as a character relationship web in which voice lines become readable threads, with datasets for Genshin Impact, Honkai: Star Rail and Zenless Zone Zero.
+- The catalogue links to the deployed site but does not expose a yTies GitHub source link. The linked developer GitHub profile exposes four public repositories; yTies is not among the listed public repositories. No source repository, LICENSE file or reuse grant for yTies was located in the publicly linked material reviewed.
+- Therefore **do not copy, scrape and transplant, or vendor yTies implementation code/assets** on the basis of the deployed page alone. A public webpage is not a software licence. If the maintainer later publishes a source repository or grants permission, re-audit the exact commit, licence, assets, datasets, attribution and dependency licences before reuse.
+- We can independently implement the observed interaction concepts: focal-person dossier, directional relationship evidence, voice-line/message provenance, contextual relationship labels, expandable evidence, and network-to-profile navigation. PhoenixOS's domain rules remain different: private chat evidence, no assumption that mentions prove a relationship, local-only data, user-confirmed relationship links, and no use of game artwork/voice assets.
+- Reference: https://catforest.dev/ (yTies catalogue entry); https://github.com/maosensen (developer profile). This audit records a no-code-copy decision, not a finding that the upstream source is definitively unlicensed; its source/licence status is simply not publicly established by the links checked.
