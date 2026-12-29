@@ -164,3 +164,10 @@ Before implementing a feature:
 3. Extend the existing implementation instead of creating a duplicate.
 4. Update this inventory when a feature is added, removed, or changes status.
 5. Keep this file as a public-safe source map only; do not copy private roadmap details or approval notes into it. The legacy repository checklist is a separate file and its public visibility/history needs a separate decision before release.
+
+
+## 11. Relationship Explorer reference review — 2026-12-29
+
+Reviewed the Star Rail Ties focal-character page as an interaction/information-architecture reference. Existing source already has a honeycomb-style map, Map/List mode, confirmed-only links, pending relationship suggestions and evidence previews. The current map is not yet a directional conversation explorer: it displays a bounded network of confirmed relationship links and does not yet provide incoming/outgoing mention dossiers around a selected focal person.
+
+Target design and implementation gates are documented in `docs/RELATIONSHIP_EXPLORER_REFERENCE_ANALYSIS.md`. Extend `RelationshipMapCard.kt`, existing People profile components, archive entities and DAO. Keep directional interaction evidence separate from confirmed relationship links and pending AI hypotheses. Audit the actual archive fields before implementing mention indexing; do not infer direction or relationships from group membership/co-occurrence. No new graph library or remote data source is approved.
