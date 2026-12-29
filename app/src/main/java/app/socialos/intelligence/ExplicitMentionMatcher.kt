@@ -55,7 +55,7 @@ internal object ExplicitMentionMatcher {
 
         val matches = safeAliases.flatMap { candidate ->
             val pattern = Regex(
-                "(?iu)(?<![\\\\p{L}\\\\p{N}_])${Regex.escape(candidate.alias)}(?![\\\\p{L}\\\\p{N}_])"
+                "(?iu)(?<![\\p{L}\\p{N}_])${Regex.escape(candidate.alias)}(?![\\p{L}\\p{N}_])"
             )
             pattern.findAll(message.body).map { found ->
                 ExplicitMentionMatch(
