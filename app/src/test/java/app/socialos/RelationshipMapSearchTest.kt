@@ -194,7 +194,7 @@ class RelationshipMapSearchTest {
         assertTrue(unselected.contains("Select a person list below"))
 
         val selected = relationshipMapAccessibilityDescription(people, links, "b")
-        assertTrue(selected.contains("Mira is selected."))
+        assertTrue(selected.contains("Mira is selected and shown at the centre."))
     }
     @Test
     fun searchReturnsEmptyForUnknownNameAndHonoursNodeLimit() {
