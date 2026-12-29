@@ -266,14 +266,31 @@ internal fun relationshipHoneycombCoordinates(maxNodes: Int = 18): List<Pair<Int
     return coordinates.take(maxNodes.coerceAtMost(18))
 }
 
+internal fun relationshipMapFocalOrder(
+    people: List<ContactIdentity>,
+    selectedPersonId: String?
+): List<ContactIdentity> {
+    val focal = selectedPersonId?.let { id -> people.firstOrNull { it.contactId == id } }
+        ?: return people
+    return listOf(focal) + people.filterNot { it.contactId == focal.contactId }
+}
+
 private data class MapNode(val person: ContactIdentity, val point: Offset)
 
-private fun mapNodes(people: List<ContactIdentity>, width: Float, height: Float, nodeRadius: Float): List<MapNode> {
+private fun mapNodes(
+    people: List<ContactIdentity>,
+    width: Float,
+    height: Float,
+    nodeRadius: Float,
+    selectedPersonId: String?
+): List<MapNode> {
     val center = Offset(width / 2f, height / 2f)
     val horizontalRoom = (width / 2f - nodeRadius - width * 0.12f).coerceAtLeast(1f)
     val verticalRoom = (height / 2f - nodeRadius - height * 0.043f).coerceAtLeast(1f)
     val spacing = min(horizontalRoom / 3.464102f, verticalRoom / 3f)
-    return people.take(18).zip(relationshipHoneycombCoordinates()).map { (person, coordinate) ->
+    // The selected person is the focal node; without a selection, the first visible person anchors the layout.
+    val focalCoordinates = listOf(0 to 0) + relationshipHoneycombCoordinates(17)
+    return relationshipMapFocalOrder(people, selectedPersonId).take(18).zip(focalCoordinates).map { (person, coordinate) ->
         val (q, r) = coordinate
         val x = sqrt(3f) * (q + r / 2f) * spacing
         val y = 1.5f * r * spacing
@@ -1150,7 +1167,7 @@ private fun RelationshipNetwork(
                 .pointerInput(people, zoom, pan) {
                     detectTapGestures { tap ->
                         val center = Offset(size.width / 2f, size.height / 2f)
-                        val nodes = mapNodes(people, size.width.toFloat(), size.height.toFloat(), nodeRadius).map { node ->
+                        val nodes = mapNodes(people, size.width.toFloat(), size.height.toFloat(), nodeRadius, selectedId).map { node ->
                             node.copy(point = transformRelationshipMapPoint(node.point, center, zoom, pan))
                         }
                         val nearestNode = nodes.minByOrNull { (it.point - tap).getDistance() }
@@ -1168,7 +1185,7 @@ private fun RelationshipNetwork(
                 }
         ) {
             val center = Offset(size.width / 2f, size.height / 2f)
-            val nodes = mapNodes(people, size.width, size.height, nodeRadius).map { node ->
+            val nodes = mapNodes(people, size.width, size.height, nodeRadius, selectedId).map { node ->
                 node.copy(point = transformRelationshipMapPoint(node.point, center, zoom, pan))
             }
             val orbitUnit = min(size.width, size.height)
