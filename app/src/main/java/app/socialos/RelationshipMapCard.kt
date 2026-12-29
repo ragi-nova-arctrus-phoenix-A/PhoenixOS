@@ -1100,7 +1100,12 @@ private fun RelationshipSuggestionReviewPanel(
                                         shape = MaterialTheme.shapes.small
                                     ) {
                                         Column(Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                            Text(preview.senderLabel, style = MaterialTheme.typography.labelMedium)
+                                            Text("Written by " + preview.authorName, style = MaterialTheme.typography.labelMedium)
+                                            Text(
+                                                preview.conversationLabel + " · " + preview.senderLabel,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
                                             Text(
                                                 preview.body,
                                                 style = MaterialTheme.typography.bodySmall,
