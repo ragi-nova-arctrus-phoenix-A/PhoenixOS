@@ -247,4 +247,19 @@ class RelationshipMapSearchTest {
         }
     }
 
+
+    @Test
+    fun selectedPersonBecomesTheHoneycombFocalNodeWithoutReorderingOthers() {
+        val people = listOf(
+            person("a", "Aarav"),
+            person("b", "Mira"),
+            person("c", "Kabir")
+        )
+
+        assertEquals(listOf("b", "a", "c"), relationshipMapFocalOrder(people, "b").map { it.contactId })
+        assertEquals(listOf("a", "b", "c"), relationshipMapFocalOrder(people, null).map { it.contactId })
+        assertEquals(listOf("a", "b", "c"), relationshipMapFocalOrder(people, "missing").map { it.contactId })
+        assertEquals(emptyList<ContactIdentity>(), relationshipMapFocalOrder(emptyList(), "missing"))
+    }
+
 }
