@@ -120,3 +120,20 @@ Recommendation:
 ## Current recommendation
 
 The best immediate external-code opportunity is not adding more native AI engines. It is studying Recall's hybrid retrieval architecture and Cloudy's visual techniques while keeping PhoenixOS's implementation small and controlled. Implement the Aurora surface system with Compose-native drawing first. Prototype semantic retrieval behind an interface and evaluate it against the existing archive index. Keep sherpa-onnx as the current speech engine unless device tests demonstrate a real reason to change.
+
+
+## 6. Compose graph visualization references — relationship-map follow-up (2026-12-29)
+
+The user-provided Star Rail Ties reference prompted a focused review of graph-rendering repositories. These are implementation references, not approved dependencies.
+
+| Candidate | Useful patterns | Decision |
+| --- | --- | --- |
+| [justdeko/kuiver](https://github.com/justdeko/kuiver) | Compose Multiplatform directed graphs, hierarchical/force-directed/custom layouts, node/edge selection, edge labels, pan/zoom | Research patterns only. Its README explicitly labels the project beta; PhoenixOS does not need a general-purpose graph engine for its bounded honeycomb. |
+| [KarpiLabs/kmp-graphine](https://github.com/KarpiLabs/kmp-graphine) | Semantic zoom, focused path highlighting/dimming, minimap/zoom controls, edge routing and canvas interaction | Research semantic zoom and focus dimming only. Small project footprint (2 stars and 34 commits at review) makes adoption unjustified without deeper maintenance/API and device evaluation. |
+| [joaonart/KotlinFlow](https://github.com/joaonart/KotlinFlow) | Compose Canvas node rendering, panning/zoom, custom nodes, edge labels, auto-layout and minimap; MIT licence | Not a fit as a dependency: it is a node editor/workflow builder with drag-to-connect/editing features PhoenixOS does not need. |
+
+Current decision:
+- Keep the existing Compose Canvas implementation. It already supports the honeycomb, selection, bounded node count, paging, pan/zoom and accessible list alternative.
+- Borrow only the lightweight interaction ideas: selected-path emphasis, dim unrelated nodes when a focal person is selected, and reveal labels/details progressively when zoom permits.
+- Do not add a force-directed simulation or general node editor. Their editing/layout features are unrelated to a stable social map and may add unnecessary allocations, animation work and dependency surface.
+- Any future prototype must benchmark frame time, allocations and memory on the 4 GB Poco C75 and 6 GB Lava Blaze 5G before adoption.
