@@ -953,6 +953,16 @@ internal fun ContactsManagerCard(
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurface
                         )
+                        Text(
+                            "Profile at a glance",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ProfileStat("Connections", connectedPeople.size.toString(), Modifier.weight(1f))
+                            ProfileStat("Insights", profileInsights.size.toString(), Modifier.weight(1f))
+                            ProfileStat("To review", pendingProfileUpdates.size.toString(), Modifier.weight(1f))
+                        }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
                                 onClick = { onOpenLocalAiForPerson(person.contactId) },
