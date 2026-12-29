@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import app.socialos.data.ContactIdentity
+import app.socialos.data.ContactMessagePreview
 import app.socialos.data.ContactSourceImport
 import app.socialos.data.ParticipantCandidate
 import app.socialos.data.ParticipantContactLink
@@ -42,6 +43,8 @@ import app.socialos.intelligence.suggestParticipantIdentityGroups
 import app.socialos.intelligence.LocalModelRuntimeAdapter
 import app.socialos.intelligence.CommunicationPatternAnalyzer
 import app.socialos.intelligence.CommunicationPatternSummary
+import app.socialos.intelligence.ExplicitMentionAlias
+import app.socialos.intelligence.ExplicitMentionMatcher
 import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
 import kotlinx.coroutines.CancellationException
@@ -50,6 +53,52 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+
+internal data class ExplicitMentionProfileSummary(
+    val contactId: String,
+    val displayName: String,
+    val mentionCount: Int,
+    val examples: List<ContactMessagePreview>
+)
+
+private data class ExplicitMentionAccumulator(
+    var count: Int = 0,
+    val examples: MutableList<ContactMessagePreview> = mutableListOf()
+)
+
+internal fun summarizeExplicitMentions(
+    authorContactId: String,
+    messages: List<ContactMessagePreview>,
+    aliases: List<ExplicitMentionAlias>,
+    people: List<ContactIdentity>,
+    maxExamplesPerPerson: Int = 3
+): List<ExplicitMentionProfileSummary> {
+    if (authorContactId.isBlank() || maxExamplesPerPerson <= 0) return emptyList()
+    val peopleById = people.associateBy { it.contactId }
+    val totals = linkedMapOf<String, ExplicitMentionAccumulator>()
+    messages.forEach { preview ->
+        val message = SocialMessage(
+            id = preview.messageId,
+            platform = preview.platform,
+            sender = preview.sender,
+            body = preview.body,
+            receivedAt = preview.receivedAt,
+            conversationKey = preview.conversationKey,
+            isOutgoing = preview.isOutgoing
+        )
+        ExplicitMentionMatcher.find(message, authorContactId, aliases).distinctBy { it.mentionedContactId }
+            .forEach { match ->
+                val target = peopleById[match.mentionedContactId] ?: return@forEach
+                val accumulator = totals.getOrPut(target.contactId) { ExplicitMentionAccumulator() }
+                accumulator.count += 1
+                if (accumulator.examples.size < maxExamplesPerPerson) accumulator.examples += preview
+            }
+    }
+    return totals.mapNotNull { (id, accumulator) ->
+        peopleById[id]?.let { ExplicitMentionProfileSummary(id, it.displayName, accumulator.count, accumulator.examples.toList()) }
+    }.sortedWith(compareByDescending<ExplicitMentionProfileSummary> { it.mentionCount }
+        .thenBy { it.displayName.lowercase(java.util.Locale.ROOT) })
+}
 
 internal const val PROFILE_MESSAGE_PAGE_SIZE = 20
 internal const val PROFILE_IMPORT_SOURCE_PAGE_SIZE = 50
@@ -309,6 +358,7 @@ internal fun ContactsManagerCard(
     var communicationPatternsLoading by remember { mutableStateOf(false) }
     var communicationPatternsProgress by remember { mutableStateOf("") }
     var profileInsights by remember { mutableStateOf<List<PersonInsight>>(emptyList()) }
+    var profileMentionSummaries by remember { mutableStateOf<List<ExplicitMentionProfileSummary>>(emptyList()) }
     var profileRelationshipSuggestions by remember { mutableStateOf<List<RelationshipSuggestionWithPeople>>(emptyList()) }
     var profileEvidence by remember { mutableStateOf<Map<String, List<PersonInsightEvidence>>>(emptyMap()) }
     var expandedInsightEvidenceIds by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -505,6 +555,7 @@ internal fun ContactsManagerCard(
         communicationPatterns = null
         communicationPatternExamples = emptyList()
         profileInsights = emptyList()
+        profileMentionSummaries = emptyList()
         profileEvidence = emptyMap()
         expandedInsightEvidenceIds = emptySet()
         profileEvidenceMessages = emptyMap()
@@ -569,6 +620,55 @@ internal fun ContactsManagerCard(
         communicationPatternExamples = communicationData?.second.orEmpty()
         communicationPatternsLoading = false
         communicationPatternsProgress = ""
+
+        // Deterministically inspect the selected person's complete linked message history
+        // in bounded keyset pages. Only counts and three source-linked previews per person
+        // survive in UI state; no message text or inferred relationship is persisted.
+        profileMentionSummaries = emptyList()
+        val mentionData = if (contactId == null) emptyList() else runCatchingCancellable {
+            val aliases = buildList {
+                contacts.filter { it.contactId != contactId }.forEach { add(ExplicitMentionAlias(it.contactId, it.displayName)) }
+                candidates.filter { it.linkedContactId != null && it.linkedContactId != contactId }
+                    .forEach { add(ExplicitMentionAlias(it.linkedContactId!!, it.senderLabel)) }
+            }
+            val peopleById = contacts.associateBy { it.contactId }
+            val totals = linkedMapOf<String, ExplicitMentionAccumulator>()
+            var beforeAt: Long? = null
+            var beforeId: Long? = null
+            var scanned = 0
+            var page: List<ContactMessagePreview>
+            do {
+                page = DatabaseAccess.scope.withAccess {
+                    LocalDatabase.get(context).archiveDao().contactMessagesPage(
+                        contactId, 250, beforeAt, beforeId
+                    )
+                }
+                page.forEach { preview ->
+                    val message = SocialMessage(
+                        id = preview.messageId, platform = preview.platform, sender = preview.sender,
+                        body = preview.body, receivedAt = preview.receivedAt,
+                        conversationKey = preview.conversationKey, isOutgoing = preview.isOutgoing
+                    )
+                    ExplicitMentionMatcher.find(message, contactId, aliases)
+                        .distinctBy { it.mentionedContactId }
+                        .forEach { match ->
+                            if (peopleById.containsKey(match.mentionedContactId)) {
+                                val acc = totals.getOrPut(match.mentionedContactId) { ExplicitMentionAccumulator() }
+                                acc.count += 1
+                                if (acc.examples.size < 3) acc.examples += preview
+                            }
+                        }
+                }
+                scanned += page.size
+                page.lastOrNull()?.let { beforeAt = it.receivedAt; beforeId = it.messageId }
+                kotlinx.coroutines.yield()
+            } while (page.size == 250)
+            totals.mapNotNull { (id, acc) ->
+                peopleById[id]?.let { ExplicitMentionProfileSummary(id, it.displayName, acc.count, acc.examples.toList()) }
+            }.sortedWith(compareByDescending<ExplicitMentionProfileSummary> { it.mentionCount }
+                .thenBy { it.displayName.lowercase(java.util.Locale.ROOT) })
+        }.getOrDefault(emptyList())
+        profileMentionSummaries = mentionData
         profileInsightsLoading = contactId != null
         val insightData = if (contactId == null) Triple(emptyList<PersonInsight>(), emptyMap<String, List<PersonInsightEvidence>>(), emptyList<PendingPersonInsightUpdate>() to (emptyMap<String, List<PendingPersonInsightUpdateEvidence>>() to emptyMap<Long, InsightHistoryMessagePreview>())) else runCatchingCancellable {
             DatabaseAccess.scope.withAccess {
@@ -962,6 +1062,49 @@ internal fun ContactsManagerCard(
                             ProfileStat("Connections", connectedPeople.size.toString(), Modifier.weight(1f))
                             ProfileStat("Insights", profileInsights.size.toString(), Modifier.weight(1f))
                             ProfileStat("To review", pendingProfileUpdates.size.toString(), Modifier.weight(1f))
+                        }
+                        if (profileMentionSummaries.isNotEmpty()) {
+                            HorizontalDivider()
+                            Text("People mentioned in their messages", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "Exact name or confirmed sender-alias matches in this person's linked incoming messages. These are conversation references, not confirmed relationships.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            profileMentionSummaries.forEach { mention ->
+                                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(mention.displayName, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                                        Text("${mention.mentionCount} message(s)", style = MaterialTheme.typography.labelSmall)
+                                        TextButton(onClick = {
+                                            val target = contacts.firstOrNull { it.contactId == mention.contactId }
+                                            if (target != null) {
+                                                profileNavigationStack = pushProfileNavigationTarget(profileNavigationStack, person.contactId)
+                                                viewingProfile = target
+                                            }
+                                        }) { Text("Open") }
+                                    }
+                                    mention.examples.forEach { evidence ->
+                                        Text(
+                                            "“${evidence.body.take(180)}${if (evidence.body.length > 180) "…" else ""}”",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            "${evidence.conversationLabel} · " + java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(evidence.receivedAt)),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                HorizontalDivider()
+                            }
+                        } else {
+                            Text(
+                                "No unambiguous person-name mentions found in the linked messages scanned for this profile.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
