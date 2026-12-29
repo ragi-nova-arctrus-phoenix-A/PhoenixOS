@@ -955,3 +955,11 @@ This is separate from ordinary reply generation.
 - The profile now shows a “People mentioned in their messages” section with counts, excerpts, conversation/date context and navigation to the mentioned person's profile. It explicitly labels these as conversation references, not confirmed relationships. Added profile-summary tests for grouping, ambiguous aliases, outgoing-message exclusion and bounded examples; added the profile and test paths to the controlled workflow.
 - **Remaining scope:** mention results are derived on profile open and are not yet persisted in a dedicated evidence table or surfaced as relationship-map edges. This deliberately avoids introducing another schema migration before a full migration audit. No group co-membership or outgoing group message is treated as a directed mention. No mention can create or confirm a relationship.
 - Verification is pending on the new branch. No APK, model artifact, schema migration, network feature or dependency was added.
+
+
+## 2026-12-29 — coordinated People Intelligence verification snapshot
+
+- Relationship-map verification run [#919](https://github.com/ragi-nova-arctrus-phoenix-A/PhoenixOS/actions/runs/52542084141) completed successfully. The earlier stale accessibility assertion failure in run #918 is not the current result.
+- Verification runs for the People Card metrics, relevant-memory retrieval, relationship evidence/focal map, and integrated explicit-mention profile batch remain in progress at this snapshot. Do not mark the stacked PRs green or merge them until the latest relevant run finishes and branch-protection requirements are satisfied.
+- The integrated explicit-mention batch includes matcher tests and People Card profile-summary tests. Latest test-only run [#52547110568](https://github.com/ragi-nova-arctrus-phoenix-A/PhoenixOS/actions/runs/52547110568) is still running its ARM64 GGUF native compilation step; it has not yet reached unit tests or emulator instrumentation.
+- No release APK or model package was built. No physical-device acceptance is claimed.
