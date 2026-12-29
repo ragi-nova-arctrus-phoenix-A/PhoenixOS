@@ -112,3 +112,19 @@ Acceptance requires no regression in navigation, imports, evidence visibility, m
 - Do not make text translucent or sacrifice contrast for a glass appearance.
 - Do not add a large visual-effects dependency before profiling.
 - Do not remove existing functionality merely to reduce visual complexity.
+
+
+## 5.5 Relationship Explorer — focal-person dossier (reference analysis, 2026-12-29)
+
+The Star Rail Ties page (https://ties.catforest.dev/en/starrail/Trailblazer) is an information-architecture reference: a focal character, directional incoming/outgoing sections, contextual labels and source lines. PhoenixOS should adapt that structure to real conversation evidence, not copy game content or infer relationship status from mentions.
+
+- Make the selected person the centre of the honeycomb; arrange directly relevant people around them.
+- Keep **Confirmed relationships** separate from **Conversation activity**. Confirmed links remain user-approved and undirected unless the relationship model explicitly supports direction.
+- Conversation activity has distinct directions: direct messages exchanged, explicit mentions made by the focal person, and explicit mentions of the focal person by others.
+- A mention is only a mention. Group-chat co-membership, shared topics, reply proximity and co-occurrence never prove a relationship.
+- Use a directional evidence dossier below the map or in a phone bottom sheet. Each item shows the other person, context, exact local evidence excerpt, date and source app, and opens the existing archive at that message.
+- Person cards act as compact dossiers: local avatar/initials, name, confirmed relationship label or “not confirmed”, recent interaction, a few useful observations, and evidence links. Separate user-confirmed, user-corrected and AI-observed information.
+- Preserve the existing Map/List switch, search, bounded node rendering, accessibility and pending-suggestion review. Extend the existing components; do not build a parallel graph or People-card system.
+- No external profile images, cloud graph, network service, heavy graph dependency, blur/shader effects or continuous animation. Telegram remains contacts-only and outside AI analysis.
+
+Detailed requirements, source audit and acceptance checklist: [Relationship Explorer Reference Analysis](RELATIONSHIP_EXPLORER_REFERENCE_ANALYSIS.md).
