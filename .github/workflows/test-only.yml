@@ -65,6 +65,8 @@ on:
       - "app/src/main/java/app/socialos/data/RelationshipSuggestionEntities.kt"
       - "app/src/main/java/app/socialos/intelligence/LocalRelationshipHypothesisAnalyzer.kt"
       - "app/src/main/java/app/socialos/intelligence/ExplicitMentionMatcher.kt"
+      - "app/src/main/java/app/socialos/ContactsManagerCard.kt"
+      - "app/src/test/java/app/socialos/ExplicitMentionProfileSummaryTest.kt"
       - "app/src/test/java/app/socialos/intelligence/ExplicitMentionMatcherTest.kt"
       - "app/src/test/java/app/socialos/intelligence/LocalRelationshipHypothesisAnalyzerTest.kt"
       - "app/src/test/java/app/socialos/data/RelationshipSuggestionPolicyTest.kt"
