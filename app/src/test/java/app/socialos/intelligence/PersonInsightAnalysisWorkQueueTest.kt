@@ -81,4 +81,44 @@ class PersonInsightAnalysisWorkQueueTest {
         assertEquals(20L, nextPersonModelInsightCursor(20L, listOf(18L, 19L), 19L))
     }
 
+    @Test
+    fun relevantMemoriesPreferFactsMatchingTheCurrentPage() {
+        val candidates = listOf(
+            app.socialos.data.PersonInsightPromptContext("Preference", "Usually chooses quiet cafes", 0.8f, "observed"),
+            app.socialos.data.PersonInsightPromptContext("Plan", "Preparing for a mathematics exam", 0.8f, "observed"),
+            app.socialos.data.PersonInsightPromptContext("Topic", "Enjoys weekend cycling", 0.8f, "observed")
+        )
+        val messages = listOf(app.socialos.data.SocialMessage(31L, "Test", "Contact", "I have my maths exam next week", 31L, "conversation", false))
+        assertEquals("Preparing for a mathematics exam", selectRelevantPersonMemories(candidates, messages).first().statement)
+    }
+
+    @Test
+    fun confirmedMemoriesOutrankMoreRelevantMachineObservations() {
+        val candidates = listOf(
+            app.socialos.data.PersonInsightPromptContext("Preference", "Likes quiet places", 0.8f, "user_confirmed"),
+            app.socialos.data.PersonInsightPromptContext("Plan", "Mathematics exam preparation", 0.8f, "observed")
+        )
+        val messages = listOf(app.socialos.data.SocialMessage(32L, "Test", "Contact", "maths exam tomorrow", 32L, "conversation", false))
+        assertEquals("Likes quiet places", selectRelevantPersonMemories(candidates, messages).first().statement)
+    }
+
+    @Test
+    fun relevantMemorySelectionIsBoundedAndKeepsDaoOrderForTies() {
+        val candidates = (1..9).map { app.socialos.data.PersonInsightPromptContext("Topic", "Music interest $it", 0.7f, "observed") }
+        val messages = listOf(app.socialos.data.SocialMessage(33L, "Test", "Contact", "music songs", 33L, "conversation", false))
+        val selected = selectRelevantPersonMemories(candidates, messages, limit = 6)
+        assertEquals(6, selected.size)
+        assertEquals(candidates.take(6), selected)
+    }
+
+    @Test
+    fun noUsefulPageTermsFallsBackToStableDaoPriorityOrder() {
+        val candidates = listOf(
+            app.socialos.data.PersonInsightPromptContext("Preference", "Quiet places", 0.8f, "user_confirmed"),
+            app.socialos.data.PersonInsightPromptContext("Topic", "Weekend cycling", 0.7f, "observed")
+        )
+        val messages = listOf(app.socialos.data.SocialMessage(34L, "Test", "Contact", "ok", 34L, "conversation", false))
+        assertEquals(candidates, selectRelevantPersonMemories(candidates, messages))
+    }
+
 }
