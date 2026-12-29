@@ -127,3 +127,15 @@ Do not overload the map with every archive contact. Keep a focal-person view and
 - [ ] Map/List, search, paging, accessibility and low-memory behaviour remain usable.
 - [ ] Deleting a source message invalidates its derived evidence.
 - [ ] No cloud, network, new heavy dependency or model auto-download is introduced.
+
+
+## 8. Source-model audit (2026-12-29)
+
+The archive schema was inspected before proposing a new index:
+- `SocialMessage` currently stores `id`, `platform`, `sender`, `body`, `receivedAt`, `conversationKey`, `isOutgoing` and `occurrenceIndex`. It has no recipient/addressee field.
+- `participant_contact_links` maps a sender label in one conversation to a canonical `ContactIdentity`; `participant_aliases.isSelf` identifies the user's own sender labels.
+- Existing `ArchiveDao.contextMessagesForContact` / paged variant already retrieves the selected person's authored messages and the user's outgoing messages in those linked conversations. This is a useful basis for a conversation-activity timeline, but in a group conversation it cannot prove that an outgoing message was addressed specifically to that person.
+- Existing relationship suggestion evidence is tied to AI-proposed relationship hypotheses. It must not be reused as a generic mention index.
+- No dedicated explicit-mention evidence entity/index was found in the inspected archive schema/DAO. A future implementation needs a separate, message-linked evidence record and a bounded backfill/index queue.
+
+Implementation consequence: label group-chat activity as “messages in shared conversations” unless a one-to-one conversation or explicit recipient is established. Do not use “messages to [person]” when the archive cannot establish the addressee. Mention detection must be a separate candidate signal with exact message provenance, conservative name/alias matching, ambiguity handling and user review where attribution is uncertain. This pass does not add schema or code.
