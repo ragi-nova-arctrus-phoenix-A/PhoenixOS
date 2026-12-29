@@ -48,7 +48,7 @@ class ExplicitMentionProfileSummaryTest {
     }
 
     @Test
-    fun doesNotTreatOutgoingOrSelfMentionsAsRelationshipEvidence() {
+    fun excludesOutgoingMessagesFromPersonMentionActivity() {
         val outgoing = row(1, "Rohan is coming.").copy(isOutgoing = true)
         val summaries = summarizeExplicitMentions(
             "author",
@@ -56,9 +56,8 @@ class ExplicitMentionProfileSummaryTest {
             listOf(ExplicitMentionAlias("author", "Asha"), ExplicitMentionAlias("rohan", "Rohan")),
             listOf(author, rohan)
         )
-        // The matcher does not use outgoing state as recipient attribution; caller-side
-        // archive query must only provide the linked person's authored messages.
-        assertEquals(1, summaries.single().mentionCount)
+        // Outgoing messages are not attributed to the selected person as authored activity.
+        assertTrue(summaries.isEmpty())
     }
 
     @Test
