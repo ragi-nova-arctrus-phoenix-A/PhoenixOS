@@ -275,6 +275,12 @@ internal fun relationshipMapFocalOrder(
     return listOf(focal) + people.filterNot { it.contactId == focal.contactId }
 }
 
+internal fun relationshipMapHasFocalPerson(
+    people: List<ContactIdentity>,
+    selectedPersonId: String?
+): Boolean = selectedPersonId != null && people.any { it.contactId == selectedPersonId }
+
+
 private data class MapNode(val person: ContactIdentity, val point: Offset)
 
 private fun mapNodes(
@@ -290,7 +296,7 @@ private fun mapNodes(
     val spacing = min(horizontalRoom / 3.464102f, verticalRoom / 3f)
     // Keep YOU at the centre by default. When a person is selected, they take the centre
     // and the remaining visible people occupy the surrounding honeycomb.
-    val hasFocalPerson = selectedPersonId != null && people.any { it.contactId == selectedPersonId }
+    val hasFocalPerson = relationshipMapHasFocalPerson(people, selectedPersonId)
     val orderedPeople = if (hasFocalPerson) relationshipMapFocalOrder(people, selectedPersonId) else people
     val coordinates = if (hasFocalPerson) {
         listOf(0 to 0) + relationshipHoneycombCoordinates(17)
@@ -1224,7 +1230,7 @@ private fun RelationshipNetwork(
                 }
                 drawContext.canvas.nativeCanvas.drawText(node.person.displayName.take(11), node.point.x, node.point.y + nodeRadius + 14.dp.toPx(), paint)
             }
-            if (selectedId == null || nodes.none { it.person.contactId == selectedId }) {
+            if (!relationshipMapHasFocalPerson(people, selectedId)) {
                 drawPath(relationshipHexagonPath(center, nodeRadius * 1.22f), primary)
                 val youPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = youTextColor.toArgb(); textAlign = Paint.Align.CENTER; textSize = 11.dp.toPx(); isFakeBoldText = true
