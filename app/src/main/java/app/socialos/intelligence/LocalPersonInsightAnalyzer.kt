@@ -202,26 +202,48 @@ object LocalPersonInsightAnalyzer {
                 .mapNotNull { allowed[it] }
                 .sortedWith(compareBy<SocialMessage> { it.receivedAt }.thenBy { it.id })
             if (supportingMessages.size < 3) return@forEach
-            val insightId = stableId(contactId, "model|$category")
+            val identityText = statement.lowercase(Locale.ROOT)
+                .replace(Regex("[^\\p{L}\\p{M}\\p{N}]+"), " ")
+                .trim()
+                .replace(Regex("\\s+"), " ")
+            val insightId = stableId(contactId, "model|$category|$identityText")
             val evidence = supportingMessages.takeLast(MAX_EVIDENCE_PER_INSIGHT).map { message ->
                 PersonInsightEvidence(insightId, message.id, message.conversationKey, message.receivedAt)
             }
             val confidence = (0.55f + evidence.size.coerceAtMost(7) * 0.04f).coerceAtMost(0.83f)
-            result[insightId] = Draft(
-                PersonInsight(
-                    insightId = insightId,
-                    contactId = contactId,
-                    category = category,
-                    statement = statement,
-                    confidence = confidence,
-                    origin = "observed",
-                    status = "active",
-                    createdAt = now,
-                    updatedAt = now,
-                    lastObservedAt = supportingMessages.maxOf { it.receivedAt }
-                ),
-                evidence
-            )
+            val previous = result[insightId]
+            if (previous == null) {
+                result[insightId] = Draft(
+                    PersonInsight(
+                        insightId = insightId,
+                        contactId = contactId,
+                        category = category,
+                        statement = statement,
+                        confidence = confidence,
+                        origin = "observed",
+                        status = "active",
+                        createdAt = now,
+                        updatedAt = now,
+                        lastObservedAt = supportingMessages.maxOf { it.receivedAt }
+                    ),
+                    evidence
+                )
+            } else {
+                // The model may repeat one fact in several output lines with different
+                // supporting IDs. Merge provenance instead of letting the last line win.
+                val mergedEvidence = (previous.evidence + evidence)
+                    .distinctBy { it.messageId }
+                    .sortedWith(compareBy<PersonInsightEvidence> { it.observedAt }.thenBy { it.messageId })
+                    .takeLast(MAX_EVIDENCE_PER_INSIGHT)
+                result[insightId] = previous.copy(
+                    insight = previous.insight.copy(
+                        confidence = (0.55f + mergedEvidence.size.coerceAtMost(7) * 0.04f).coerceAtMost(0.83f),
+                        updatedAt = now,
+                        lastObservedAt = maxOf(previous.insight.lastObservedAt, supportingMessages.maxOf { it.receivedAt })
+                    ),
+                    evidence = mergedEvidence
+                )
+            }
         }
         return result.values.toList()
     }

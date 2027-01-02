@@ -239,7 +239,7 @@ internal fun relationshipMapAccessibilityDescription(
 ): String {
     val confirmedCount = relationshipMapConfirmedConnectionCount(people, links)
     val selectedName = people.firstOrNull { it.contactId == selectedPersonId }?.displayName
-    val selection = selectedName?.let { name -> name + " is selected." } ?: "No person is selected."
+    val selection = selectedName?.let { name -> name + " is selected and shown at the centre." } ?: "No person is selected. You are at the centre; select a person to focus the map on them."
     return "Relationship network. " + people.size + " people and " + confirmedCount + " confirmed person-to-person connections. " + selection + " " +
         "Only connecting lines represent confirmed relationships between people; hexagonal rings are layout guides. " +
         "Use the Select a person list below to choose someone and inspect their confirmed neighbours."
@@ -266,14 +266,44 @@ internal fun relationshipHoneycombCoordinates(maxNodes: Int = 18): List<Pair<Int
     return coordinates.take(maxNodes.coerceAtMost(18))
 }
 
+internal fun relationshipMapFocalOrder(
+    people: List<ContactIdentity>,
+    selectedPersonId: String?
+): List<ContactIdentity> {
+    val focal = selectedPersonId?.let { id -> people.firstOrNull { it.contactId == id } }
+        ?: return people
+    return listOf(focal) + people.filterNot { it.contactId == focal.contactId }
+}
+
+internal fun relationshipMapHasFocalPerson(
+    people: List<ContactIdentity>,
+    selectedPersonId: String?
+): Boolean = selectedPersonId != null && people.any { it.contactId == selectedPersonId }
+
+
 private data class MapNode(val person: ContactIdentity, val point: Offset)
 
-private fun mapNodes(people: List<ContactIdentity>, width: Float, height: Float, nodeRadius: Float): List<MapNode> {
+private fun mapNodes(
+    people: List<ContactIdentity>,
+    width: Float,
+    height: Float,
+    nodeRadius: Float,
+    selectedPersonId: String?
+): List<MapNode> {
     val center = Offset(width / 2f, height / 2f)
     val horizontalRoom = (width / 2f - nodeRadius - width * 0.12f).coerceAtLeast(1f)
     val verticalRoom = (height / 2f - nodeRadius - height * 0.043f).coerceAtLeast(1f)
     val spacing = min(horizontalRoom / 3.464102f, verticalRoom / 3f)
-    return people.take(18).zip(relationshipHoneycombCoordinates()).map { (person, coordinate) ->
+    // Keep YOU at the centre by default. When a person is selected, they take the centre
+    // and the remaining visible people occupy the surrounding honeycomb.
+    val hasFocalPerson = relationshipMapHasFocalPerson(people, selectedPersonId)
+    val orderedPeople = if (hasFocalPerson) relationshipMapFocalOrder(people, selectedPersonId) else people
+    val coordinates = if (hasFocalPerson) {
+        listOf(0 to 0) + relationshipHoneycombCoordinates(17)
+    } else {
+        relationshipHoneycombCoordinates()
+    }
+    return orderedPeople.take(18).zip(coordinates).map { (person, coordinate) ->
         val (q, r) = coordinate
         val x = sqrt(3f) * (q + r / 2f) * spacing
         val y = 1.5f * r * spacing
@@ -1150,7 +1180,7 @@ private fun RelationshipNetwork(
                 .pointerInput(people, zoom, pan) {
                     detectTapGestures { tap ->
                         val center = Offset(size.width / 2f, size.height / 2f)
-                        val nodes = mapNodes(people, size.width.toFloat(), size.height.toFloat(), nodeRadius).map { node ->
+                        val nodes = mapNodes(people, size.width.toFloat(), size.height.toFloat(), nodeRadius, selectedId).map { node ->
                             node.copy(point = transformRelationshipMapPoint(node.point, center, zoom, pan))
                         }
                         val nearestNode = nodes.minByOrNull { (it.point - tap).getDistance() }
@@ -1168,7 +1198,7 @@ private fun RelationshipNetwork(
                 }
         ) {
             val center = Offset(size.width / 2f, size.height / 2f)
-            val nodes = mapNodes(people, size.width, size.height, nodeRadius).map { node ->
+            val nodes = mapNodes(people, size.width, size.height, nodeRadius, selectedId).map { node ->
                 node.copy(point = transformRelationshipMapPoint(node.point, center, zoom, pan))
             }
             val orbitUnit = min(size.width, size.height)
@@ -1200,11 +1230,13 @@ private fun RelationshipNetwork(
                 }
                 drawContext.canvas.nativeCanvas.drawText(node.person.displayName.take(11), node.point.x, node.point.y + nodeRadius + 14.dp.toPx(), paint)
             }
-            drawPath(relationshipHexagonPath(center, nodeRadius * 1.22f), primary)
-            val youPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = youTextColor.toArgb(); textAlign = Paint.Align.CENTER; textSize = 11.dp.toPx(); isFakeBoldText = true
+            if (!relationshipMapHasFocalPerson(people, selectedId)) {
+                drawPath(relationshipHexagonPath(center, nodeRadius * 1.22f), primary)
+                val youPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = youTextColor.toArgb(); textAlign = Paint.Align.CENTER; textSize = 11.dp.toPx(); isFakeBoldText = true
+                }
+                drawContext.canvas.nativeCanvas.drawText("YOU", center.x, center.y + 4.dp.toPx(), youPaint)
             }
-            drawContext.canvas.nativeCanvas.drawText("YOU", center.x, center.y + 4.dp.toPx(), youPaint)
         }
     }
 }

@@ -32,6 +32,106 @@ internal fun personModelInsightPromptMessages(
         ).distinctBy { it.id }.sortedBy { it.id }
 }
 
+
+/**
+ * Select a bounded, relevance-ranked and diversity-aware set of active memories.
+ *
+ * The reranking step adapts the Maximal Marginal Relevance (MMR) idea used by
+ * Llamatik's local RAG vector retrieval, replacing vector cosine similarity with
+ * token-set cosine/Jaccard similarity so this path stays dependency-free and works
+ * with the current lexical People-memory representation.
+ *
+ * Confirmed user facts remain a higher-priority tier than machine observations.
+ * Within each tier, relevant memories are balanced against redundancy; original DAO
+ * order is the final tie-breaker to keep results deterministic.
+ */
+internal fun selectRelevantPersonMemories(
+    candidates: List<app.socialos.data.PersonInsightPromptContext>,
+    pageMessages: List<app.socialos.data.SocialMessage>,
+    limit: Int = 6
+): List<app.socialos.data.PersonInsightPromptContext> {
+    require(limit >= 0)
+    if (limit == 0 || candidates.isEmpty()) return emptyList()
+
+    val ignored = setOf(
+        "the", "and", "for", "with", "that", "this", "from", "they", "them", "their",
+        "about", "have", "has", "had", "you", "your", "are", "was", "were", "will",
+        "would", "could", "should", "into", "when", "what", "where", "which", "while",
+        "been", "being", "also", "very", "just", "more", "some", "than", "then",
+        "there", "here"
+    )
+    val tokenizer = Regex("[\\p{L}\\p{N}]{3,}")
+    fun terms(value: String): Set<String> = tokenizer.findAll(value.lowercase(java.util.Locale.ROOT))
+        .map { it.value }
+        .filterNot { it in ignored }
+        .toSet()
+
+    val pageTerms = pageMessages.asSequence().flatMap { terms(it.body).asSequence() }.toSet()
+    if (pageTerms.isEmpty()) return candidates.take(limit)
+
+    data class Candidate(
+        val index: Int,
+        val memory: app.socialos.data.PersonInsightPromptContext,
+        val confirmed: Boolean,
+        val terms: Set<String>,
+        val relevance: Double
+    )
+
+    fun cosine(left: Set<String>, right: Set<String>): Double {
+        if (left.isEmpty() || right.isEmpty()) return 0.0
+        val overlap = left.count { it in right }.toDouble()
+        return overlap / kotlin.math.sqrt(left.size.toDouble() * right.size.toDouble())
+    }
+
+    fun jaccard(left: Set<String>, right: Set<String>): Double {
+        if (left.isEmpty() || right.isEmpty()) return 0.0
+        val intersection = left.count { it in right }
+        val union = left.size + right.size - intersection
+        return if (union == 0) 0.0 else intersection.toDouble() / union.toDouble()
+    }
+
+    val remaining = candidates.mapIndexed { index, memory ->
+        val memoryTerms = terms(memory.statement + " " + memory.category)
+        Candidate(
+            index = index,
+            memory = memory,
+            confirmed = memory.origin == "user_confirmed",
+            terms = memoryTerms,
+            relevance = cosine(pageTerms, memoryTerms)
+        )
+    }.toMutableList()
+
+    val selected = mutableListOf<Candidate>()
+    val relevanceWeight = 0.8
+    while (selected.size < limit && remaining.isNotEmpty()) {
+        var bestIndex = 0
+        var bestScore = Double.NEGATIVE_INFINITY
+        var bestRelevance = Double.NEGATIVE_INFINITY
+        var bestConfirmed = false
+
+        remaining.forEachIndexed { index, candidate ->
+            val redundancy = selected.maxOfOrNull { chosen -> jaccard(candidate.terms, chosen.terms) } ?: 0.0
+            val score = relevanceWeight * candidate.relevance - (1.0 - relevanceWeight) * redundancy
+            val isBetter = candidate.confirmed && !bestConfirmed ||
+                candidate.confirmed == bestConfirmed && (
+                    score > bestScore ||
+                        score == bestScore && (
+                            candidate.relevance > bestRelevance ||
+                                candidate.relevance == bestRelevance && candidate.index < remaining[bestIndex].index
+                            )
+                    )
+            if (isBetter) {
+                bestIndex = index
+                bestScore = score
+                bestRelevance = candidate.relevance
+                bestConfirmed = candidate.confirmed
+            }
+        }
+        selected += remaining.removeAt(bestIndex)
+    }
+    return selected.map { it.memory }
+}
+
 internal fun nextPersonModelInsightCursor(
     currentCursor: Long,
     processedMessageIds: Collection<Long>,
@@ -151,12 +251,16 @@ object PersonModelInsightAnalysisQueue {
         val person = DatabaseAccess.scope.withAccess {
             LocalDatabase.get(context).archiveDao().contactById(contactId)
         } ?: return
-        val existing = DatabaseAccess.scope.withAccess { dao.promptInsightsForContact(contactId) }
+        val (existingFacts, memoryCandidates) = DatabaseAccess.scope.withAccess {
+            dao.personInsightsForLongitudinalReconciliation(contactId) to dao.promptInsightsForContact(contactId)
+        }
+        val promptMemories = selectRelevantPersonMemories(memoryCandidates, promptMessages)
         val response = runtime.generateIsolated(
-            LocalModelPromptBuilder.buildPersonMemoryPrompt(person.displayName, promptMessages, existing)
+            LocalModelPromptBuilder.buildPersonMemoryPrompt(person.displayName, promptMessages, promptMemories)
         )
         val now = System.currentTimeMillis()
-        val drafts = LocalPersonInsightAnalyzer.parseModelObservations(contactId, promptMessages, response, now)
+        val extractedDrafts = LocalPersonInsightAnalyzer.parseModelObservations(contactId, promptMessages, response, now)
+        val drafts = LongitudinalPersonInsightPolicy.reconcile(extractedDrafts, existingFacts).map { it.draft }
         DatabaseAccess.scope.withAccess {
             val archive = LocalDatabase.get(context).archiveDao()
             drafts.forEach { draft ->

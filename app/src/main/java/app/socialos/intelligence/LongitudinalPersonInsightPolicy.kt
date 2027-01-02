@@ -32,7 +32,7 @@ internal object LongitudinalPersonInsightPolicy {
         "preference", "likes", "like", "enjoys", "enjoy", "wants", "want",
         "plans", "plan", "planning", "will", "would", "going", "go", "goes",
         "used", "now", "currently", "previously", "before", "after",
-        "anymore", "longer", "morning", "afternoon", "evening", "night", "daily", "weekly", "no", "not", "never", "does", "doesnt",
+        "anymore", "longer", "no", "not", "never", "does", "doesnt",
         "dont", "didnt", "isnt", "wasnt", "cant", "cannot", "wont"
     )
 
@@ -54,14 +54,40 @@ internal object LongitudinalPersonInsightPolicy {
         existingInsights: List<PersonInsight>
     ): List<ReconciledDraft> {
         val claimedExistingIds = mutableSetOf<String>()
-        val active = existingInsights.filter {
-            it.status == "active" && it.category.lowercase(Locale.ROOT) in trackedCategories
+        val candidates = existingInsights.filter {
+            it.category.lowercase(Locale.ROOT) in trackedCategories
         }
         return drafts.map { draft ->
             val candidate = draft.insight
-            val match = active.asSequence()
+            val sameClaim = candidates.asSequence()
                 .filter { it.contactId == candidate.contactId && it.category.equals(candidate.category, ignoreCase = true) }
-                .filter { it.insightId != candidate.insightId && it.insightId !in claimedExistingIds }
+                .filter { it.insightId !in claimedExistingIds }
+                .mapNotNull { existing ->
+                    val exactClaim = normalize(existing.statement) == normalize(candidate.statement)
+                    val score = when {
+                        exactClaim -> 1f
+                        existing.status == "active" -> sameClaimScore(existing.statement, candidate.statement)
+                        else -> null
+                    }
+                    score?.let { existing to it }
+                }
+                .sortedWith(
+                    compareByDescending<Pair<PersonInsight, Float>> { it.second }
+                        .thenBy { if (it.first.status == "active") 0 else 1 }
+                        .thenByDescending { it.first.updatedAt }
+                )
+                .firstOrNull()
+                ?.first
+
+            // Exact/near-identical claims keep their existing identity, including legacy
+            // category-scoped IDs. A dismissed exact claim must not reappear under a new ID.
+            val match = sameClaim ?: candidates.asSequence()
+                .filter {
+                    it.contactId == candidate.contactId &&
+                        it.category.equals(candidate.category, ignoreCase = true) &&
+                        it.status == "active" &&
+                        it.insightId !in claimedExistingIds
+                }
                 .mapNotNull { existing ->
                     evolutionScore(existing.statement, candidate.statement)?.let { score -> existing to score }
                 }
@@ -77,12 +103,32 @@ internal object LongitudinalPersonInsightPolicy {
             } else {
                 claimedExistingIds += match.insightId
                 val mapped = draft.copy(
-                    insight = candidate.copy(insightId = match.insightId),
+                    // A paraphrase is evidence for the existing canonical claim, not a
+                    // wording revision. Keep the stored statement stable unless this is
+                    // an explicit temporal/polarity evolution requiring review.
+                    insight = candidate.copy(
+                        insightId = match.insightId,
+                        statement = if (sameClaim != null) match.statement else candidate.statement
+                    ),
                     evidence = draft.evidence.map { it.copy(insightId = match.insightId) }
                 )
-                ReconciledDraft(mapped, true)
+                ReconciledDraft(mapped, sameClaim == null)
             }
         }
+    }
+
+    private fun sameClaimScore(previous: String, current: String): Float? {
+        val oldText = normalize(previous)
+        val newText = normalize(current)
+        if (oldText.isBlank() || newText.isBlank()) return null
+        if (oldText == newText) return 1f
+        val oldTerms = subjectTerms(oldText)
+        val newTerms = subjectTerms(newText)
+        if (oldTerms.isEmpty() || newTerms.isEmpty()) return null
+        val union = oldTerms union newTerms
+        val overlap = (oldTerms intersect newTerms).size.toFloat() / union.size.toFloat()
+        if (overlap < 0.80f || polarity(oldText) != polarity(newText)) return null
+        return overlap
     }
 
     private fun evolutionScore(previous: String, current: String): Float? {
