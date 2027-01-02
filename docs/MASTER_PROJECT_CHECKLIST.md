@@ -9,25 +9,40 @@
 
 Historical 2026-12-29 snapshots below are retained as originally recorded; this entry supersedes only their stale run-status statements.
 
-# Current consolidated status — 2026-12-26
+# Current consolidated status — 2027-01-02
 
-> Live status is updated with each implementation batch. The full historical project record below is retained; old workflow results are not evidence that the current integration head is green.
+> This is the live project snapshot. Historical work logs remain below and are intentionally preserved. A green run on an earlier head does not verify later code changes.
 
-## Current integration and verification
+## Current integration and stacked feature work
 
-- Consolidated candidate: [PR #247](https://github.com/ragi-nova-arctrus-phoenix-A/PhoenixOS/pull/247), branch `integration/phoenixos-safe-union-2026-12-21`, based on `main`. PR is open and non-draft; GitHub reports mergeable=true but mergeable_state=blocked. The latest green code head is `4779a21846b7aa0974cc046dfb8b342eadd929c7`; later commits in this batch are documentation-only. Merge remains subject to the independent approval and resolved-thread requirements; do not bypass.
-- Latest test-only run [#911](https://github.com/ragi-nova-arctrus-phoenix-A/PhoenixOS/actions/runs/51984975525) completed successfully on code head `4779a21846b7aa0974cc046dfb8b342eadd929c7`. Every step passed: ARM64 GGUF native compilation, checksum-verified sherpa-onnx fetch, merged-manifest and strict local-only checks, Kotlin unit tests, instrumentation-source compilation, ephemeral-emulator instrumentation, and delivery-checker syntax validation. Later commits through the current documentation update do not change runtime code. This is test-only CI, not physical-device or release acceptance.
-- Previous completed full test-only run [#891](https://github.com/ragi-nova-arctrus-phoenix-A/PhoenixOS/actions/runs/51926406642) passed all steps on its earlier head, including native ARM64 GGUF compilation, checksum verification, merged-manifest/local-only checks, Kotlin unit tests, instrumentation compilation, emulator instrumentation and delivery-checker syntax. It does not verify the new reasoning changes.
-- **Reasoning requirement updated 2026-12-26:** the main assistant must use a thinking-enabled model. Qwen3 0.6B INT4 No-Think is comparison/fallback only and is not acceptable as the sole release companion.
-- Runtime explicitly requests `ThinkingConfig(enableThinking = true, thinkingTokenBudget = 768)` and caps total output at 2,048 tokens for compatible models. Assistant instructions now require careful evidence comparison and contradiction checking while keeping private reasoning internal.
-- The visible response pipeline filters `<think>` blocks and incomplete/split reasoning markers. Regression tests cover complete blocks, unclosed blocks and marker boundaries. The test-only workflow now includes the formatter implementation, its test file and the assistant instruction path.
-- Candidate model evaluation: Qwen3 0.6B INT4 Thinking-ON (~347 MB, Apache-2.0; embedded template is documented to mishandle typed message content on LiteRT-LM 0.18+ unless overridden); Qwen3 0.6B dynamic INT8 Thinking-ON (~586 MB, Apache-2.0; official template, Poco memory unverified); LFM2.5 1.2B Thinking INT4 (~736 MB; exact Android artifact, licence and device memory still to be verified). No candidate is approved yet.
-- The model decision remains open until a thinking-enabled artifact passes prompt/template correctness, multi-step reasoning quality, answer-channel handling, and physical-device memory/stability tests. The model-delivery verifier fails closed: it rejects No-Think and unapproved candidates until an exact revision, filename, size and SHA-256 are pinned.
-- Whisper Tiny multilingual int8 pack remains pinned to `csukuangfj/sherpa-onnx-whisper-tiny` revision `65176e2deb88badc814a94058666cadccc29b61c`, with exact file sizes, hashes and OpenAI Whisper MIT notice.
-- Manifest checker distinguishes active INTERNET permission declarations from intentional `tools:node="remove"` directives. Documentation-only paths remain excluded from test-only CI; code, tests, native runtime, verifier scripts and workflow changes remain covered.
-- PR #247 merge remains blocked by active ruleset `PhoenixOS - Protect main`: one independent approving review, approval of the latest push, dismissal of stale approvals, and resolved review threads are required. No review is submitted yet; do not bypass this rule.
-- Physical-device acceptance remains outstanding on Lava Blaze 5G (Android 14 / 6 GB) and Poco C75 (4 GB): imports, UI, model switching, reasoning quality, cancellation, repeated load/unload, memory pressure and leak checks. Emulator success is not physical-device acceptance.
-- No release APK or model delivery bundle has been generated. Keep model weights outside the APK and do not auto-download them. The exact purple phoenix icon still needs the original image re-uploaded for final artwork verification.
+- Consolidated candidate: [PR #247](https://github.com/ragi-nova-arctrus-phoenix-A/PhoenixOS/pull/247), branch `integration/phoenixos-safe-union-2026-12-21`, based on `main`. It is open, non-draft and GitHub currently reports mergeable=true; current head `1964da5eeae1a63acd7e16b32024ee5408c1cbb2`, 172 commits and 131 changed files. This is not a final release sign-off. Recheck branch-protection/review requirements before any merge; do not bypass them.
+- Follow-on feature stack is separate from PR #247 and currently includes open PRs #249–#256. The dependency chain runs #249 → #250 → #251 → #252 → #253 → #254, with #255 and #256 based on #254. PR #255 is non-draft; PR #256 remains draft. All are unmerged. Keep stack order intact and do not merge a child ahead of its parent.
+- PR #256 integrates exact, conservative person-name/confirmed-alias references into People profiles. Baseline test-only run [#52547110568](https://github.com/ragi-nova-arctrus-phoenix-A/PhoenixOS/actions/runs/52547110568) passed all 13 steps on the pre-optimization code head.
+- A follow-up optimisation compiles mention aliases and Unicode-boundary regexes once per profile scan and reuses the matcher across 250-message pages. The new regression test checks reuse across pages and preserves each message's ID, conversation key and author attribution. Current code head before the documentation-only update: `c45dc5e89a06f27357934b3ad6f2a0f1fae2f65d`; test-only run [#935](https://github.com/ragi-nova-arctrus-phoenix-A/PhoenixOS/actions/runs/53283846370) is pending. Do not mark the optimisation verified until all jobs pass. The subsequent checklist/PR-description commit is documentation-only and excluded from CI path filters.
+- The successful baseline test workflow compiles ARM64 GGUF native code, fetches the checksum-verified sherpa-onnx runtime, checks the merged manifest and strict local-only policy, runs Kotlin unit tests, compiles instrumentation tests, runs emulator instrumentation and validates release/model-delivery checker syntax. Test-only workflow does not publish a release APK or model artifact.
+- The relationship evidence and focal-map batch (#254) preserves evidence author/conversation attribution, fixes the old global first-64-contact false negative by scoping identity validation to the bounded evidence page, and emphasises the selected person plus confirmed neighbours. It does not infer message recipients or turn group membership into relationships.
+- Mention evidence remains deliberately separate from relationship evidence: exact references are shown as references, not relationship edges; ambiguous aliases, self-mentions, fuzzy matches and substring matches are rejected. No mention creates or confirms a relationship. Results are currently derived on profile open, not persisted in a dedicated table.
+- PR #250 records the Hermes-led agent adoption plan and memory correctness work. Continue adopting only Android-safe, local capabilities after auditing the existing architecture; do not introduce remote execution, terminal access, unsafe plugins or cloud message processing.
+
+## Product and release requirements still open
+
+- PhoenixOS remains Android-only, local/offline and privacy-focused. No active INTERNET permission, cloud inference, telemetry, automatic model download or automatic message sending is acceptable.
+- The main assistant must use a thinking-enabled model. Qwen3 0.6B INT4 No-Think is comparison/fallback only and is not acceptable as the sole release model. The thinking-enabled candidate decision remains open pending exact artifact/template verification, reasoning-quality evaluation and device-memory testing.
+- Both GGUF and LiteRT-LM remain supported. Model weights stay outside the APK and are imported by the user; no automatic download or bundled model weights.
+- Whisper Tiny multilingual int8 ZIP remains a separately imported companion pack pinned to `csukuangfj/sherpa-onnx-whisper-tiny` revision `65176e2deb88badc814a94058666cadccc29b61c`, with pinned file integrity and licence notice.
+- Telegram remains contacts-only and excluded from AI analysis. Instagram/Meta and WhatsApp chat imports remain supported. Imports are cumulative; full-history work must remain bounded, resumable and evidence-linked.
+- English remains the default assistant language; Hindi/Hinglish can be understood, and Hinglish output is used only when explicitly requested for a sendable response.
+- Backup/restore and app lock remain suspended. No privacy tagline is added. No release APK or model delivery bundle is to be generated without explicit user approval.
+- Physical-device acceptance remains outstanding on Lava Blaze 5G (Android 14 / 6 GB) and Poco C75 (4 GB): imports, People analysis, model switching, reasoning quality, cancellation, repeated load/unload, memory pressure, leaks and UI stability.
+- Final exact phoenix icon artwork still requires the original image to be re-uploaded for verification.
+
+## Current next actions
+
+1. Complete and inspect run #935 on the compiled mention matcher follow-up; fix any failures before marking PR #256 verified.
+2. Continue the People Intelligence stack in dependency order, then review the full stack against PR #247 before consolidation. Keep master checklist history append-only.
+3. Audit the existing database schema/migrations before designing persistent mention evidence or any further memory/relationship tables.
+4. Resolve the thinking-enabled model candidate and complete physical-device acceptance before release readiness.
+5. Recheck PR #247 branch protection/review status and ensure every child PR is either integrated or deliberately excluded; do not bypass required approvals.
 
 ## Work log — 2026-12-26
 
