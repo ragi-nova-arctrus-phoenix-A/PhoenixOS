@@ -41,6 +41,31 @@ class CommunicationStyleAnalyzerTest {
         assertEquals(67, profile.greetingPercent)
     }
 
+    @Test fun plainLanguageSummaryDescribesOnlyMeasuredWritingSignals() {
+        val profile = CommunicationStyleProfile(
+            messageCount = 40,
+            averageWords = 4,
+            shortMessagePercent = 75,
+            questionPercent = 40,
+            exclamationPercent = 10,
+            emojiMessagePercent = 50,
+            lowercaseStartPercent = 25,
+            greetingPercent = 5
+        )
+
+        assertEquals(
+            "Across 40 approved messages, your writing usually keeps messages brief. Question marks appear frequently, and emoji appear frequently.",
+            CommunicationStyleAnalyzer.plainLanguageSummary(profile)
+        )
+    }
+
+    @Test fun plainLanguageSummaryHandlesInsufficientSamples() {
+        assertEquals(
+            "There are not enough approved outgoing messages to describe your writing style yet.",
+            CommunicationStyleAnalyzer.plainLanguageSummary(CommunicationStyleProfile(0, 0, 0, 0, 0, 0, 0, 0))
+        )
+    }
+
     @Test fun profileContainsExplainableAggregateSignals() {
         val profile = CommunicationStyleAnalyzer.analyze(
             listOf(message("hey 😊"), message("okay?"), message("this is a longer message"))

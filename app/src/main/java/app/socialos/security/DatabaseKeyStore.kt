@@ -169,14 +169,27 @@ internal class DatabaseKeyStoreBackend(
     fun hasStagedRestoredPassphrase(context: Context): Boolean =
         context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE).contains(PENDING_RESTORE_VALUE)
 
-    /** Called only after the owning database has been closed and all database files removed. */
+    /**
+     * Deletes the wrapped key and Keystore alias only after the encrypted database
+     * and every SQLite sidecar have been removed. A leftover file keeps its key.
+     */
     @Synchronized
     fun destroyForFullWipe(context: Context) {
+        val databaseFile = context.getDatabasePath(databaseName)
+        val databaseFiles = listOf(
+            databaseFile,
+            java.io.File(databaseFile.path + "-wal"),
+            java.io.File(databaseFile.path + "-shm"),
+            java.io.File(databaseFile.path + "-journal")
+        )
+        check(databaseFiles.none { it.exists() }) {
+            "The encrypted database or a SQLite sidecar still exists; its key was retained."
+        }
+        check(context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE).edit().clear().commit()) {
+            "Could not remove the encrypted database-key record; the Keystore key was retained."
+        }
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         if (keyStore.containsAlias(wrappingKeyAlias)) keyStore.deleteEntry(wrappingKeyAlias)
-        check(context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE).edit().clear().commit()) {
-            "Could not remove the encrypted database-key record."
-        }
     }
 
     private fun encrypt(passphrase: ByteArray, key: SecretKey): ByteArray {

@@ -66,4 +66,21 @@ class AndroidSmsBackupParserTest {
             AndroidSmsBackupParser.parse("""<smses><sms address="12345" date="1" type="3" body="Draft"/></smses>""")
         }.isFailure)
     }
+
+    @Test fun parsesOnlyDirectChildSmsRecordsLikeTheOriginalArchiveContract() {
+        val result = AndroidSmsBackupParser.parse(
+            """<smses>
+                <thread><sms address="99999" date="1700000000000" type="1" body="Nested row"/></thread>
+                <sms address="12345" date="1700000001000" type="1" body="Direct row"/>
+            </smses>"""
+        )
+
+        assertEquals(1, result.messages.size)
+        assertEquals("Direct row", result.messages.single().body)
+    }
+
+    @Test fun rejectsExportsBeyondTheXmlCharacterLimitBeforeParsing() {
+        val oversized = "<smses>" + " ".repeat(AndroidSmsBackupParser.MAX_XML_CHARACTERS) + "</smses>"
+        assertTrue(runCatching { AndroidSmsBackupParser.parse(oversized) }.isFailure)
+    }
 }

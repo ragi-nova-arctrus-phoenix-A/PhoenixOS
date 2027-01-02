@@ -91,27 +91,31 @@ object LocalMediaImageAnalyzer {
         val targetHeight = max(1, (height * scale).toInt())
         val frameBitmap = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.RGB_565)
         val canvas = Canvas(frameBitmap)
-        val labeler = ImageLabeling.getClient(ImageLabelerOptions.DEFAULT_OPTIONS)
         val combined = linkedMapOf<String, Float>()
         val times = sampledGifFrameTimes(movie.duration())
         try {
-            times.forEach { time ->
-                movie.setTime(time)
-                canvas.drawColor(android.graphics.Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
-                canvas.save()
-                canvas.scale(targetWidth.toFloat() / width, targetHeight.toFloat() / height)
-                movie.draw(canvas, 0f, 0f)
-                canvas.restore()
-                val labels = Tasks.await(labeler.process(InputImage.fromBitmap(frameBitmap, 0)))
-                labels.forEach { label ->
-                    val existing = combined[label.text]
-                    if (existing == null || label.confidence > existing) {
-                        combined[label.text] = label.confidence
+            val labeler = ImageLabeling.getClient(ImageLabelerOptions.DEFAULT_OPTIONS)
+            try {
+                times.forEach { time ->
+                    movie.setTime(time)
+                    canvas.drawColor(android.graphics.Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+                    canvas.save()
+                    canvas.scale(targetWidth.toFloat() / width, targetHeight.toFloat() / height)
+                    movie.draw(canvas, 0f, 0f)
+                    canvas.restore()
+                    val labels = Tasks.await(labeler.process(InputImage.fromBitmap(frameBitmap, 0)))
+                    labels.forEach { label ->
+                        val existing = combined[label.text]
+                        if (existing == null || label.confidence > existing) {
+                            combined[label.text] = label.confidence
+                        }
                     }
                 }
+            } finally {
+                labeler.close()
             }
         } finally {
-            labeler.close()
+            // The bitmap is owned by this operation even if ML Kit client creation fails.
             frameBitmap.recycle()
         }
         return result("GIF sampled-frame labels (${times.size} frames)", combined, "${ANALYZER_ID}-gif3")

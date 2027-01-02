@@ -37,3 +37,16 @@ Keyword extraction, signal detection, and query expansion operate on bounded tex
 When a focused topic retrieves older evidence, recent conversation turns receive first access to the final character budget. The remaining budget is shared across the other selected evidence rather than allowing one unusually long historical message to consume the entire prompt. Short messages leave their unused share available to later candidates. This preserves immediate continuity while keeping older topic evidence when space permits.
 
 Focus relevance scoring counts each configured English/Hinglish/Hindi synonym family once per message, rather than awarding extra weight when a message repeats several equivalent terms. Separate concepts in the user's focus still contribute independently. This keeps lexical ranking from mistaking synonym repetition for stronger evidence.
+
+
+## Durable queue recovery and retry fairness
+
+- Successful WhatsApp, Meta, Android SMS and screenshot imports enqueue conversation indexing. Startup reconciliation also finds conversations whose newest message is ahead of the persisted index cursor.
+- Conversation indexing, deterministic People analysis and model-backed People analysis use separate durable queues. Queue rows contain identifiers/cursors/retry metadata only; message text remains in the encrypted archive.
+- Each drain is capped, reads are keyset-paged, and analysis yields between pages so a large archive does not monopolise the UI or hold a database lease during CPU work.
+- Failed deterministic indexing and deterministic People analysis now use the same bounded exponential retry schedule as model-backed People analysis: first retry after two minutes, doubling to a six-hour cap.
+- A failed item is moved to the tail of its queue when its retry is recorded. It is not eligible until its backoff expires, preventing one malformed or repeatedly failing conversation/person from occupying every bounded drain and starving unrelated work.
+- Cancellation is not recorded as a failure; the durable cursor remains unchanged and the item can resume later.
+- Retry metadata never stores exception text, imported message content, or local file paths.
+
+- Queue completion is conditional on the persisted indexing cursor reaching the newest message ID at the moment the row is deleted. If a new message arrives after the indexer's final empty read but before completion, the queue row remains for another drain instead of losing the import-triggered work.

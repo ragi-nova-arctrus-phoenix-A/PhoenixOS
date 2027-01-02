@@ -17,13 +17,27 @@ class LocalOnlyManifestTest {
             "android.permission.ACCESS_NETWORK_STATE"
         )
 
+        val declarations = Regex(
+            """<uses-permission(?:-sdk-23)?\b([^>]*)>"""
+        ).findAll(manifest).map { it.groupValues[1] }.toList()
+        val activeDeclarations = declarations.filterNot { attributes ->
+            Regex("""tools:node\s*=\s*["']remove["']""").containsMatchIn(attributes)
+        }
+        val internetRemovalExists = declarations.any { attributes ->
+            Regex("""android:name\s*=\s*["']android.permission.INTERNET["']""").containsMatchIn(attributes) &&
+                Regex("""tools:node\s*=\s*["']remove["']""").containsMatchIn(attributes)
+        }
+        assertTrue(
+            "Transitive INTERNET permission must be explicitly removed",
+            internetRemovalExists
+        )
         networkPermissions.forEach { permission ->
             val declaration = Regex(
-                """<uses-permission\b[^>]*android:name\s*=\s*["']$permission["']"""
+                """android:name\s*=\s*["']$permission["']"""
             )
             assertFalse(
                 "Strictly local app must not request $permission",
-                declaration.containsMatchIn(manifest)
+                activeDeclarations.any(declaration::containsMatchIn)
             )
         }
     }

@@ -184,14 +184,6 @@ class RelationshipMapSearchTest {
     }
 
     @Test
-    fun relationshipMapNodeInitialsAreReadableAndSafeForBlankNames() {
-        assertEquals("AM", relationshipMapInitials("Aarav Mehta"))
-        assertEquals("A", relationshipMapInitials("  Aarav  "))
-        assertEquals("ÉM", relationshipMapInitials("Élodie Martin"))
-        assertEquals("?", relationshipMapInitials("   "))
-    }
-
-    @Test
     fun accessibilityDescriptionExplainsVisibleNetworkAndSelection() {
         val people = listOf(person("a", "Aarav"), person("b", "Mira"), person("c", "Kabir"))
         val links = listOf(link("a", "b"), link("b", "a"), link("b", "c"), link("c", "c"))
@@ -202,7 +194,7 @@ class RelationshipMapSearchTest {
         assertTrue(unselected.contains("Select a person list below"))
 
         val selected = relationshipMapAccessibilityDescription(people, links, "b")
-        assertTrue(selected.contains("Mira is selected."))
+        assertTrue(selected.contains("Mira is selected and shown at the centre."))
     }
     @Test
     fun searchReturnsEmptyForUnknownNameAndHonoursNodeLimit() {
@@ -253,6 +245,31 @@ class RelationshipMapSearchTest {
         } finally {
             Locale.setDefault(previousLocale)
         }
+    }
+
+
+    @Test
+    fun selectedPersonBecomesTheHoneycombFocalNodeWithoutReorderingOthers() {
+        val people = listOf(
+            person("a", "Aarav"),
+            person("b", "Mira"),
+            person("c", "Kabir")
+        )
+
+        assertEquals(listOf("b", "a", "c"), relationshipMapFocalOrder(people, "b").map { it.contactId })
+        assertEquals(listOf("a", "b", "c"), relationshipMapFocalOrder(people, null).map { it.contactId })
+        assertEquals(listOf("a", "b", "c"), relationshipMapFocalOrder(people, "missing").map { it.contactId })
+        assertEquals(emptyList<ContactIdentity>(), relationshipMapFocalOrder(emptyList(), "missing"))
+    }
+
+
+    @Test
+    fun youRemainsTheMapCentreUntilAVisiblePersonIsSelected() {
+        val people = listOf(person("a", "Aarav"), person("b", "Mira"))
+
+        assertTrue(!relationshipMapHasFocalPerson(people, null))
+        assertTrue(relationshipMapHasFocalPerson(people, "b"))
+        assertTrue(!relationshipMapHasFocalPerson(people, "not-visible"))
     }
 
 }

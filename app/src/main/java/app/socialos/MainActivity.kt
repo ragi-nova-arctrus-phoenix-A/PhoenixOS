@@ -1,13 +1,22 @@
 package app.socialos
 
+import android.animation.ValueAnimator
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.animateContentSize
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -28,6 +37,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +68,7 @@ import app.socialos.data.MessageSource
 import app.socialos.data.MediaObservation
 import app.socialos.data.ParticipantAlias
 import app.socialos.data.SocialMessage
+import app.socialos.data.MessageOccurrenceTracker
 import app.socialos.data.SourceImport
 import app.socialos.data.UserIdentity
 import app.socialos.data.WritingStyleReview
@@ -65,6 +76,9 @@ import app.socialos.security.DatabaseAccess
 import app.socialos.security.LocalDatabase
 import app.socialos.security.DatabaseKeyUnavailableException
 import app.socialos.intelligence.CommunicationStyleAnalyzer
+import app.socialos.intelligence.ConversationMemoryWorkQueue
+import app.socialos.intelligence.PersonModelInsightAnalysisQueue
+import app.socialos.intelligence.analyseRelationshipSuggestionsAfterImport
 import app.socialos.intelligence.CommunicationStyleProfile
 import app.socialos.intelligence.WritingStyleDeviation
 import app.socialos.intelligence.WritingStyleDeviationAnalyzer
@@ -72,7 +86,6 @@ import app.socialos.intelligence.WritingStyleSampleParser
 import app.socialos.intelligence.WritingStyleProfileSnapshotStore
 import app.socialos.intelligence.LocalModelProviderRegistry
 import app.socialos.intelligence.LocalModelRuntimeAdapter
-import app.socialos.intelligence.analyseLinkedPeopleAfterImport
 import app.socialos.intelligence.ScreenshotChatParser
 import app.socialos.intelligence.ScreenshotOcrLine
 import app.socialos.intelligence.ScreenshotChatParseResult
@@ -135,8 +148,9 @@ private fun PhoenixOSHome() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val localModelRuntime = remember(context) {
-        LocalModelProviderRegistry.createRuntime(context.applicationContext, "google-litert-lm")
+        LocalModelProviderRegistry.createRuntime(context.applicationContext)
     }
+    val localModelState by localModelRuntime.state.collectAsState()
     DisposableEffect(localModelRuntime) {
         onDispose { localModelRuntime.close() }
     }
@@ -209,8 +223,6 @@ private fun PhoenixOSHome() {
     var speechModelStatus by remember { mutableStateOf("Speech transcription is off until you install a local model and enable it.") }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     var selectedSection by remember { mutableStateOf("Local AI") }
-    var showOfflineSpeechSettings by remember { mutableStateOf(false) }
-    var showConnectorDetails by remember { mutableStateOf(false) }
     var requestedProfileId by remember { mutableStateOf<String?>(null) }
     var requestedAiContactId by remember { mutableStateOf<String?>(null) }
     var requestedMapContactId by remember { mutableStateOf<String?>(null) }
@@ -221,11 +233,35 @@ private fun PhoenixOSHome() {
             .putString("appearance_mode", appearanceMode)
             .apply()
     }
+    LaunchedEffect(localModelState.ready, selectedSection) {
+        // Archive indexing and deterministic People analysis do not need a model.
+        // Semantic extraction uses the shared model only when neither chat surface is active.
+        if (selectedSection == "Local AI" || selectedSection == "Chat") return@LaunchedEffect
+        while (true) {
+            try {
+                withContext(Dispatchers.IO) {
+                    ConversationMemoryWorkQueue.reconcileAndDrain(context.applicationContext)
+                    if (localModelRuntime.state.value.ready) {
+                        PersonModelInsightAnalysisQueue.reconcile(context.applicationContext)
+                        PersonModelInsightAnalysisQueue.drain(context.applicationContext, localModelRuntime)
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Durable work remains queued; retry on the next bounded wake-up.
+            }
+            delay(60_000L)
+        }
+    }
+
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
             TemporaryMediaProcessor.deleteAbandonedTemporaryFiles(context.cacheDir)
             WhatsAppMediaZipImport.deleteAbandonedTemporaryArchives(context.cacheDir)
             TemporaryMediaCacheCleanup.deleteStaleTemporaryFiles(context.cacheDir)
+            ConversationMemoryWorkQueue.reconcileAndDrain(context.applicationContext)
+            PersonModelInsightAnalysisQueue.reconcile(context.applicationContext)
         }
         val startup = runCatchingCancellable { analyzeTrustedCommunicationStyle(context) }
         startup.onSuccess { styleProfile = it }
@@ -336,9 +372,9 @@ private fun PhoenixOSHome() {
         speechTranscriptionEnabled = LocalSpeechModelManager.restoreIfEnabled(context)
         speechLanguage = LocalSpeechModelManager.selectedLanguage(context)
         speechModelStatus = when {
-            speechTranscriptionEnabled -> "Offline speech transcription is enabled."
-            speechModelInstalled -> "Multilingual Whisper Tiny is installed. Transcription remains off until enabled."
-            else -> "No local speech model is installed. Audio remains metadata-only."
+            speechTranscriptionEnabled -> "Audio transcription is on."
+            speechModelInstalled -> "Speech model is ready. Turn on automatic transcription whenever you need it."
+            else -> "Add the speech model to turn audio into text."
         }
     }
 
@@ -348,45 +384,38 @@ private fun PhoenixOSHome() {
         if (uri != null) {
             scope.launch {
                 speechModelBusy = true
-                try {
-                    speechModelStatus = "Importing and validating the model locally…"
-                    val wasEnabled = speechTranscriptionEnabled
+                speechModelStatus = "Importing and validating the model locally…"
+                val wasEnabled = speechTranscriptionEnabled
+                if (wasEnabled) {
+                    runCatchingCancellable { LocalSpeechModelManager.setTranscriptionEnabled(context, false) }
+                    speechTranscriptionEnabled = false
+                }
+                val imported = runCatchingCancellable { LocalSpeechModelManager.importModel(context, uri) }
+                if (imported.isSuccess) {
+                    speechModelInstalled = true
                     if (wasEnabled) {
-                        runCatchingCancellable { LocalSpeechModelManager.setTranscriptionEnabled(context, false) }
-                        speechTranscriptionEnabled = false
-                    }
-                    val imported = runCatchingCancellable { LocalSpeechModelManager.importModel(context, uri) }
-                    if (imported.isSuccess) {
-                        speechModelInstalled = true
-                        if (wasEnabled) {
-                            val activated = runCatchingCancellable {
-                                LocalSpeechModelManager.setTranscriptionEnabled(context, true)
-                            }
-                            speechTranscriptionEnabled = activated.getOrDefault(false)
-                            speechModelStatus = if (speechTranscriptionEnabled) {
-                                "Model replaced and offline transcription re-enabled."
-                            } else {
-                                "Model imported. Transcription is off; activation needs attention."
-                            }
+                        val activated = runCatchingCancellable {
+                            LocalSpeechModelManager.setTranscriptionEnabled(context, true)
+                        }
+                        speechTranscriptionEnabled = activated.getOrDefault(false)
+                        speechModelStatus = if (speechTranscriptionEnabled) {
+                            "Model replaced and offline transcription re-enabled."
                         } else {
-                            speechModelStatus = "Model imported successfully. Enable transcription when ready."
+                            "Model imported. Transcription is off; activation needs attention."
                         }
                     } else {
-                        if (wasEnabled) {
-                            speechTranscriptionEnabled = runCatchingCancellable {
-                                LocalSpeechModelManager.setTranscriptionEnabled(context, true)
-                            }.getOrDefault(false)
-                        }
-                        speechModelStatus = imported.exceptionOrNull()?.message
-                            ?: "The selected model archive could not be imported."
+                        speechModelStatus = "Model imported successfully. Enable transcription when ready."
                     }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: Exception) {
-                    speechModelStatus = error.message ?: "Could not import the local speech model."
-                } finally {
-                    speechModelBusy = false
+                } else {
+                    if (wasEnabled) {
+                        speechTranscriptionEnabled = runCatchingCancellable {
+                            LocalSpeechModelManager.setTranscriptionEnabled(context, true)
+                        }.getOrDefault(false)
+                    }
+                    speechModelStatus = imported.exceptionOrNull()?.message
+                        ?: "The selected model archive could not be imported."
                 }
+                speechModelBusy = false
             }
         }
     }
@@ -406,7 +435,7 @@ private fun PhoenixOSHome() {
             screenshotReviewedMessages = emptyList()
             screenshotSequenceWarnings = emptyList()
             screenshotOverlapRemoved = 0
-            screenshotOcrStatus = "Arrange the selected pages in chronological order, then start local OCR."
+            screenshotOcrStatus = "Put the pages in reading order, then let PhoenixOS read the screenshots."
         }
     }
 
@@ -597,8 +626,23 @@ private fun PhoenixOSHome() {
                         "Communication Profile" -> "◈"
                         else -> "⚙"
                     }
+                    val animationsEnabled = ValueAnimator.areAnimatorsEnabled()
+                    val iconScale by animateFloatAsState(
+                        targetValue = NavigationMotion.navigationIconScale(selectedSection == destination, animationsEnabled),
+                        animationSpec = if (animationsEnabled) tween(durationMillis = 180) else snap(),
+                        label = "navigation-icon-selection-scale"
+                    )
                     NavigationDrawerItem(
-                        icon = { Text(glyph, style = MaterialTheme.typography.titleMedium) },
+                        icon = {
+                            Text(
+                                glyph,
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.graphicsLayer {
+                                    scaleX = iconScale
+                                    scaleY = iconScale
+                                }
+                            )
+                        },
                         label = { Text(destination, fontWeight = if (selectedSection == destination) FontWeight.SemiBold else FontWeight.Normal) },
                         selected = selectedSection == destination,
                         onClick = { selectedSection = destination; scope.launch { drawerState.close() } },
@@ -664,32 +708,36 @@ private fun PhoenixOSHome() {
             if (section == "Chat" && databaseRecoveryError.isBlank()) item {
                 ElevatedCard {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Import conversation history", style = MaterialTheme.typography.titleMedium)
-                        Text("Each selected export is added to your local archive. Earlier conversations are kept.")
+                        Text("Add a chat to PhoenixOS", style = MaterialTheme.typography.titleMedium)
+                        Text("Your earlier chats stay safe. PhoenixOS adds this chat and starts organising it automatically.")
                         Button(
                             onClick = { importLauncher.launch(arrayOf("text/plain", "application/octet-stream")) },
                             enabled = !importing,
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text(if (importing) "Inspecting export…" else "Choose WhatsApp export") }
+                        ) { Text(if (importing) "Inspecting export…" else "Choose a WhatsApp chat file") }
                         if (importing) LinearProgressIndicator(Modifier.fillMaxWidth())
                         Text(importStatus, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
             if (section == "Chat" && databaseRecoveryError.isBlank()) item {
-                AndroidSmsBackupImportCard(onImportComplete = { conversationKey ->
-                    scope.launch {
-                        runCatchingCancellable {
-                            analyseLinkedPeopleAfterImport(context, conversationKey, localModelRuntime)
+                AndroidSmsBackupImportCard(onConversationsImported = { conversationKeys ->
+                    scope.launch(Dispatchers.IO) {
+                        conversationKeys.forEach { key ->
+                            runCatchingCancellable {
+                                analyseRelationshipSuggestionsAfterImport(context.applicationContext, key, localModelRuntime)
+                            }
                         }
                     }
                 })
             }
             if (section == "Chat" && databaseRecoveryError.isBlank()) item {
-                MetaMessageImportCard(onImportComplete = { conversationKey ->
-                    scope.launch {
-                        runCatchingCancellable {
-                            analyseLinkedPeopleAfterImport(context, conversationKey, localModelRuntime)
+                MetaMessageImportCard(onConversationsImported = { conversationKeys ->
+                    scope.launch(Dispatchers.IO) {
+                        conversationKeys.forEach { key ->
+                            runCatchingCancellable {
+                                analyseRelationshipSuggestionsAfterImport(context.applicationContext, key, localModelRuntime)
+                            }
                         }
                     }
                 })
@@ -697,8 +745,8 @@ private fun PhoenixOSHome() {
             if (section == "Chat") item {
                 ElevatedCard {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Import a chat screenshot", style = MaterialTheme.typography.titleMedium)
-                        Text("OCR and chat-layout detection run locally. PhoenixOS will not save the screenshot image; only the message text you review will be added to the encrypted archive.")
+                        Text("Add a chat from screenshots", style = MaterialTheme.typography.titleMedium)
+                        Text("PhoenixOS reads the conversation from your screenshots. Only the messages you confirm are saved; the screenshot images are not kept.")
                         Button(
                             onClick = { screenshotLauncher.launch(arrayOf("image/*")) },
                             enabled = !screenshotOcrBusy && !screenshotChatImportBusy,
@@ -706,7 +754,7 @@ private fun PhoenixOSHome() {
                         ) { Text(if (screenshotOcrBusy) "Reading screenshot…" else "Choose screenshot pages") }
                         if (screenshotPages.isNotEmpty()) {
                             Text("Page order · first page to last page", style = MaterialTheme.typography.titleSmall)
-                            Text("The order below is used exactly as shown. PhoenixOS will not guess chronology from filenames or image metadata.")
+                            Text("If the pages are out of order, use Up and Down to put them in reading order.")
                             screenshotPages.forEachIndexed { index, uri ->
                                 Row(
                                     Modifier.fillMaxWidth(),
@@ -754,7 +802,9 @@ private fun PhoenixOSHome() {
                                             screenshotChatTitle = extracted.parse.headerCandidate.orEmpty()
                                             screenshotChatKind = "unconfirmed"
                                             screenshotSelectedContactId = ""
-                                            screenshotNewPersonName = ""
+                                            // Use the detected chat header as the default new-person name.
+                                            // The user only edits this when the header is missing or wrong.
+                                            screenshotNewPersonName = extracted.parse.headerCandidate.orEmpty()
                                             screenshotPages = emptyList()
                                             screenshotOcrStatus = if (extracted.text.isBlank()) {
                                                 "No readable text was found. Try clearer screenshots."
@@ -771,10 +821,10 @@ private fun PhoenixOSHome() {
                                 },
                                 enabled = !screenshotOcrBusy && screenshotPages.isNotEmpty(),
                                 modifier = Modifier.fillMaxWidth()
-                            ) { Text(if (screenshotOcrBusy) "Reading pages…" else "Run local OCR in this order") }
+                            ) { Text(if (screenshotOcrBusy) "Reading pages…" else "Read screenshots in this order") }
                         }
                         if (screenshotOcrStatus.isNotBlank()) Text(screenshotOcrStatus, style = MaterialTheme.typography.bodySmall)
-                        if (screenshotOverlapRemoved > 0) Text("Removed $screenshotOverlapRemoved confirmed overlapping message row(s) between pages.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                        if (screenshotOverlapRemoved > 0) Text("Removed $screenshotOverlapRemoved repeated message line(s) that appeared on more than one page.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                         screenshotSequenceWarnings.forEach { warning -> Text(warning, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                         screenshotChatParse?.let { parsed ->
                             if (!parsed.isLikelyChat) {
@@ -782,17 +832,23 @@ private fun PhoenixOSHome() {
                             } else {
                                 OutlinedTextField(
                                     value = screenshotChatTitle,
-                                    onValueChange = { screenshotChatTitle = it },
-                                    label = { Text("Conversation title / chat header") },
+                                    onValueChange = { value ->
+                                        val previousTitle = screenshotChatTitle
+                                        screenshotChatTitle = value
+                                        if (screenshotNewPersonName.isBlank() || screenshotNewPersonName == previousTitle) {
+                                            screenshotNewPersonName = value
+                                        }
+                                    },
+                                    label = { Text("Chat name") },
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth()
                                 )
-                                Text("Confirm the conversation type. PhoenixOS does not infer group membership from names or profile pictures.")
+                                Text("Is this chat with one person or a group?")
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     FilterChip(
                                         selected = screenshotChatKind == "one_to_one",
                                         onClick = { screenshotChatKind = "one_to_one" },
-                                        label = { Text("One-to-one") }
+                                        label = { Text("One person") }
                                     )
                                     FilterChip(
                                         selected = screenshotChatKind == "group",
@@ -801,13 +857,13 @@ private fun PhoenixOSHome() {
                                     )
                                 }
                                 if (screenshotChatKind == "one_to_one") {
-                                    Text("Choose the person represented by incoming messages. A match is never applied automatically.")
+                                    Text("Who is the other person in this chat? Choose someone you already know, or keep the suggested name to create a new person.")
                                     val exactNameMatch = screenshotChatContacts.firstOrNull {
                                         normalizeParticipantLabel(it.displayName) == normalizeParticipantLabel(screenshotChatTitle)
                                     }
                                     if (exactNameMatch != null) {
                                         Text(
-                                            "Possible existing-profile match: ${exactNameMatch.displayName}. Select it below to confirm.",
+                                            "We found ${exactNameMatch.displayName} in your People list. Select them if this is the same person; otherwise keep the new name.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.primary
                                         )
@@ -816,7 +872,7 @@ private fun PhoenixOSHome() {
                                         Button(onClick = { screenshotContactMenuExpanded = true }) {
                                             Text(
                                                 screenshotChatContacts.firstOrNull { it.contactId == screenshotSelectedContactId }?.displayName
-                                                    ?: "Choose existing person"
+                                                    ?: "Use an existing person"
                                             )
                                         }
                                         DropdownMenu(
@@ -841,21 +897,21 @@ private fun PhoenixOSHome() {
                                             screenshotNewPersonName = it
                                             if (it.isNotBlank()) screenshotSelectedContactId = ""
                                         },
-                                        label = { Text("Or create a new People profile") },
+                                        label = { Text("New person name") },
                                         singleLine = true,
                                         modifier = Modifier.fillMaxWidth()
                                     )
                                 } else if (screenshotChatKind == "group") {
                                     Text(
-                                        "Group import is supported, but incoming senders remain 'Unassigned participant' unless you later link them manually. This prevents messages from different group members being attributed to one person.",
+                                        "PhoenixOS can save this group chat, but the screenshot does not clearly show which person sent each incoming message. Those messages will stay unassigned until you link the people.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.error
                                     )
                                 } else {
-                                    Text("Select One-to-one or Group before importing.", style = MaterialTheme.typography.bodySmall)
+                                    Text("Choose whether this is a chat with one person or a group.", style = MaterialTheme.typography.bodySmall)
                                 }
                                 Text(
-                                    "Review each detected message and its side. Edit text, correct sender side, and move rows up or down to fix chronology. Screenshot timestamps are not reliably imported.",
+                                    "Check the messages and fix any text or order that looks wrong. PhoenixOS uses the screenshot layout to suggest which side sent each message.",
                                     style = MaterialTheme.typography.bodySmall
                                 )
                                 screenshotReviewedMessages.forEachIndexed { index, message ->
@@ -941,19 +997,25 @@ private fun PhoenixOSHome() {
                                                 }
                                             }
                                             result.onSuccess { saved ->
+                                                saved.conversationKey?.let { importedConversationKey ->
+                                                    scope.launch(Dispatchers.IO) {
+                                                        runCatchingCancellable {
+                                                            ConversationMemoryWorkQueue.enqueueAndDrain(
+                                                                context.applicationContext,
+                                                                listOf(importedConversationKey)
+                                                            )
+                                                            analyseRelationshipSuggestionsAfterImport(
+                                                                context.applicationContext,
+                                                                importedConversationKey,
+                                                                localModelRuntime
+                                                            )
+                                                        }
+                                                    }
+                                                }
                                                 screenshotChatImportStatus = if (saved.alreadyImported) {
                                                     "This screenshot conversation has already been imported."
                                                 } else {
                                                     "Imported ${saved.insertedMessages} reviewed messages. Original screenshot bytes were not retained."
-                                                }
-                                                if (!saved.alreadyImported && saved.conversationKey != null) {
-                                                    screenshotChatImportStatus += " Local People analysis scheduled for confirmed links."
-                                                    val importedConversationKey = saved.conversationKey
-                                                    scope.launch {
-                                                        runCatchingCancellable {
-                                                            analyseLinkedPeopleAfterImport(context, importedConversationKey, localModelRuntime)
-                                                        }
-                                                    }
                                                 }
                                                 screenshotChatContacts = DatabaseAccess.scope.withAccess {
                                                     LocalDatabase.get(context).archiveDao().contacts()
@@ -984,12 +1046,12 @@ private fun PhoenixOSHome() {
             if (section == "Chat" && pendingMedia.isNotEmpty()) item {
                 ElevatedCard {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Matched media ready for local analysis", style = MaterialTheme.typography.titleMedium)
-                        Text("PhoenixOS processes each selected file in temporary cache, saves only a short description or bounded text excerpt/transcript and source link, then deletes the temporary copy. Photos use bundled on-device image labelling; GIFs and supported videos are sampled at up to three representative frames; PDFs use on-device OCR and DOCX/text files use bounded local text extraction. Audio is prepared for offline transcription, but remains metadata-only until a compatible local speech model is installed. Videos longer than three minutes and unsupported formats remain metadata-only.", style = MaterialTheme.typography.bodySmall)
+                        Text("Media from your chats", style = MaterialTheme.typography.titleMedium)
+                        Text("PhoenixOS reads supported photos, videos, documents and audio on your phone. It keeps useful notes or text from each file and removes temporary copies afterwards. Some files may show only basic details if PhoenixOS cannot read them.", style = MaterialTheme.typography.bodySmall)
                         pendingMedia.take(20).forEach { attachment ->
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(attachment.fileName ?: "Unnamed attachment", style = MaterialTheme.typography.bodyMedium)
-                                Text("Sender label: ${attachment.senderLabel} · ${attachment.mimeType}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Shared by ${attachment.senderLabel}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Button(
                                     onClick = {
                                         scope.launch {
@@ -1071,10 +1133,10 @@ private fun PhoenixOSHome() {
                     ElevatedCard {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("Confirm your identity in this chat", style = MaterialTheme.typography.titleMedium)
-                            Text("Participants below were extracted from the selected export. Choose the sender label that represents you.")
+                            Text("Participants below were extracted from the selected export. Which name in this chat is yours? PhoenixOS remembers this for future imports.")
                             if (currentPreview.matches.isNotEmpty()) {
                                 Text("Possible existing conversation", style = MaterialTheme.typography.titleSmall)
-                                Text("PhoenixOS compares participant labels and suggests possible matches. No candidate is preselected: tap an existing archive entry to confirm the merge. If you leave the separate-conversation option selected, this export remains separate.")
+                                Text("These chats may be the same conversation. Choose the one you recognise, or keep this one separate. Your earlier chats will not be replaced.")
                                 Row(
                                     Modifier.fillMaxWidth().selectable(
                                         selected = selectedExistingConversationKey.isBlank(),
@@ -1106,7 +1168,7 @@ private fun PhoenixOSHome() {
                                         )
                                         Column(Modifier.weight(1f)) {
                                             Text(match.conversation.displayLabel)
-                                            Text("${match.matchPercent}% participant-label overlap · ${match.sharedParticipants} shared labels", style = MaterialTheme.typography.bodySmall)
+                                            Text("${match.sharedParticipants} people in common", style = MaterialTheme.typography.bodySmall)
                                             Text(if (match.selfSender != null) "Previously confirmed identity: ${match.selfSender}" else "Identity needs confirmation", style = MaterialTheme.typography.bodySmall)
                                         }
                                     }
@@ -1175,20 +1237,28 @@ private fun PhoenixOSHome() {
                                             }
                                         }
                                         result.onSuccess { saved ->
+                                            // Re-import is idempotent: the persisted cursor resumes any
+                                            // unfinished lexical/evidence indexing for this conversation.
+                                            saved.conversationKey?.let { importedConversationKey ->
+                                                scope.launch(Dispatchers.IO) {
+                                                    runCatchingCancellable {
+                                                        ConversationMemoryWorkQueue.enqueueAndDrain(
+                                                            context.applicationContext,
+                                                            listOf(importedConversationKey)
+                                                        )
+                                                        analyseRelationshipSuggestionsAfterImport(
+                                                            context.applicationContext,
+                                                            importedConversationKey,
+                                                            localModelRuntime
+                                                        )
+                                                    }
+                                                }
+                                            }
                                             importedCount = saved.insertedMessages
                                             importStatus = when {
                                                 saved.alreadyImported -> "This exact export is already in your archive. No duplicate import was created."
                                                 saved.insertedMessages == 0 -> "Export recorded. All its messages were already present in the archive."
                                                 else -> "Added ${saved.insertedMessages} new messages from “${currentPreview.label}”. Previous chats remain stored."
-                                            }
-                                            if (!saved.alreadyImported && saved.conversationKey != null) {
-                                                importStatus += " Local People analysis scheduled for confirmed links."
-                                                val importedConversationKey = saved.conversationKey
-                                                scope.launch {
-                                                    runCatchingCancellable {
-                                                        analyseLinkedPeopleAfterImport(context, importedConversationKey, localModelRuntime)
-                                                    }
-                                                }
                                             }
                                             preview = null
                                             selectedSection = "Local AI"
@@ -1218,26 +1288,50 @@ private fun PhoenixOSHome() {
                 LocalAiHomeScreen(
                     localModelRuntime = localModelRuntime,
                     styleProfile = styleProfile,
-                    onImportHistory = { selectedSection = "Chat" },
-                    onNavigate = { destination -> selectedSection = destination },
                     initialContactId = requestedAiContactId,
                     onInitialContactConsumed = { requestedAiContactId = null }
                 )
             }
             if (section == "Communication Profile") item {
-                ElevatedCard {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                var communicationToolsExpanded by rememberSaveable { mutableStateOf(false) }
+                AuroraGlassSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(16.dp)
+                ) {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Communication style profile", style = MaterialTheme.typography.titleMedium)
                         val profile = styleProfile
                         if (profile == null || profile.messageCount == 0) {
                             Text("Import conversations and confirm your sender identity. PhoenixOS builds a baseline from your outgoing messages only.")
                         } else {
                             Text("Trusted baseline from ${profile.messageCount} messages you explicitly approved below. Unreviewed and rejected messages are excluded.")
+                            Text(
+                                CommunicationStyleAnalyzer.plainLanguageSummary(profile),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
                             Text("Average length: ${profile.averageWords} words · Short messages: ${profile.shortMessagePercent}%")
                             Text("Questions: ${profile.questionPercent}% · Exclamations: ${profile.exclamationPercent}%")
                             Text("Emoji use: ${profile.emojiMessagePercent}% · Lowercase starts: ${profile.lowercaseStartPercent}%")
                             Text("Greeting messages: ${profile.greetingPercent}%")
                         }
+                        Text(
+                            "These patterns describe only messages you approved. They are not personality labels and cannot identify who authored a message.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        TextButton(
+                            onClick = { communicationToolsExpanded = !communicationToolsExpanded },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (communicationToolsExpanded) "Hide review tools" else "Review samples and tools")
+                        }
+                        AnimatedVisibility(
+                            visible = communicationToolsExpanded,
+                            enter = fadeIn() + expandVertically(),
+                            exit = fadeOut() + shrinkVertically()
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         HorizontalDivider()
                         Text("Review outgoing messages for your trusted baseline", style = MaterialTheme.typography.titleSmall)
                         Text("Only messages you approve become writing samples. Rejected and uncertain messages stay out of the baseline. Your decisions are saved in the encrypted local archive.", style = MaterialTheme.typography.bodySmall)
@@ -1249,22 +1343,28 @@ private fun PhoenixOSHome() {
                             Text("No unreviewed outgoing messages in the current review batch. Import more conversation history to review additional samples.", style = MaterialTheme.typography.bodySmall)
                         } else {
                             styleReviewCandidates.take(20).forEach { message ->
-                                Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(message.body.take(220), style = MaterialTheme.typography.bodyMedium)
-                                    Text("From ${styleScanConversations.firstOrNull { it.conversationKey == message.conversationKey }?.displayLabel ?: "an archived conversation"} · ${java.text.DateFormat.getDateInstance().format(java.util.Date(message.receivedAt))}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        TextButton(
-                                            enabled = message.id !in styleReviewSavingIds,
-                                            onClick = { changeStyleReviewDecision(message, "approved") }
-                                        ) { Text("Approve") }
-                                        TextButton(
-                                            enabled = message.id !in styleReviewSavingIds,
-                                            onClick = { changeStyleReviewDecision(message, "rejected") }
-                                        ) { Text("Reject") }
-                                        TextButton(
-                                            enabled = message.id !in styleReviewSavingIds,
-                                            onClick = { changeStyleReviewDecision(message, "uncertain") }
-                                        ) { Text("Uncertain") }
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = MaterialTheme.shapes.medium,
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f)
+                                ) {
+                                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        Text(message.body.take(220), style = MaterialTheme.typography.bodyMedium)
+                                        Text("From ${styleScanConversations.firstOrNull { it.conversationKey == message.conversationKey }?.displayLabel ?: "an archived conversation"} · ${java.text.DateFormat.getDateInstance().format(java.util.Date(message.receivedAt))}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            TextButton(
+                                                enabled = message.id !in styleReviewSavingIds,
+                                                onClick = { changeStyleReviewDecision(message, "approved") }
+                                            ) { Text("Approve") }
+                                            TextButton(
+                                                enabled = message.id !in styleReviewSavingIds,
+                                                onClick = { changeStyleReviewDecision(message, "rejected") }
+                                            ) { Text("Reject") }
+                                            TextButton(
+                                                enabled = message.id !in styleReviewSavingIds,
+                                                onClick = { changeStyleReviewDecision(message, "uncertain") }
+                                            ) { Text("Uncertain") }
+                                        }
                                     }
                                 }
                                 HorizontalDivider()
@@ -1379,7 +1479,7 @@ private fun PhoenixOSHome() {
                         ) { Text(if (styleScanning) "Checking…" else "Check selected conversation") }
                         HorizontalDivider()
                         Text("Check a screenshot", style = MaterialTheme.typography.titleSmall)
-                        Text("OCR runs on this device. Screenshots can contain both sides of a chat, so edit the extracted text and leave only messages you wrote. Each non-empty line is treated as one message.", style = MaterialTheme.typography.bodySmall)
+                        Text("PhoenixOS reads the text in your screenshots. Keep only the messages you wrote so your writing-style profile learns from your own words.", style = MaterialTheme.typography.bodySmall)
                         OutlinedButton(
                             onClick = { screenshotLauncher.launch(arrayOf("image/*")) },
                             enabled = !screenshotOcrBusy,
@@ -1442,7 +1542,7 @@ private fun PhoenixOSHome() {
                                             }
                                             val sample = WritingStyleSampleParser.parseLines(
                                                 screenshotSampleText,
-                                                sourceLabel = "Screenshot OCR"
+                                                sourceLabel = "Screenshot"
                                             )
                                             withContext(Dispatchers.Default) {
                                                 WritingStyleDeviationAnalyzer.compare(baseline, sample)
@@ -1544,6 +1644,8 @@ private fun PhoenixOSHome() {
                             }
                             Text("Treat this as a prompt to inspect the messages. A different topic, mood, language, device, or context can change writing style; PhoenixOS cannot identify the actual author with certainty.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                            }
+                        }
                     }
                 }
             }
@@ -1579,11 +1681,17 @@ private fun PhoenixOSHome() {
                 StorageMaintenanceCard(localModelRuntime)
             }
             if (section == "Settings") item {
+                DatabaseWipeCard(onWiped = { selectedSection = "Local AI" })
+            }
+            if (section == "Settings") item {
                 PersonContextSettingsCard()
             }
             if (section == "Settings") item {
-                ElevatedCard(modifier = Modifier.fillMaxWidth().animateContentSize()) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                AuroraGlassSurface(
+                    modifier = Modifier.fillMaxWidth().animateContentSize(),
+                    contentPadding = PaddingValues(16.dp)
+                ) {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Appearance", style = MaterialTheme.typography.titleMedium)
                         Text("Choose how PhoenixOS should look.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Surface(
@@ -1623,38 +1731,33 @@ private fun PhoenixOSHome() {
                 }
             }
             if (section == "Settings") item {
-                TextButton(
-                    onClick = { showOfflineSpeechSettings = !showOfflineSpeechSettings },
-                    modifier = Modifier.fillMaxWidth()
+                AuroraGlassSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(16.dp)
                 ) {
-                    Text(if (showOfflineSpeechSettings) "Hide optional speech settings" else "Optional: offline speech transcription")
-                }
-            }
-            if (section == "Settings" && showOfflineSpeechSettings) item {
-                ElevatedCard {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Offline speech transcription", style = MaterialTheme.typography.titleMedium)
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Transcribe audio", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            "Import a ZIP containing the extracted multilingual Whisper Tiny int8 files (about 100 MB) from on-device storage. It must contain tiny-encoder.int8.onnx, tiny-decoder.int8.onnx and tiny-tokens.txt. PhoenixOS does not download the model. Audio stays metadata-only until you enable transcription.",
+                            "Add the speech model file supplied with PhoenixOS. Once it is added, PhoenixOS can turn supported audio into text on this phone. It will not download anything.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text("Local model")
-                                Text(if (speechModelInstalled) "Whisper Tiny · multilingual · int8" else "Not installed", style = MaterialTheme.typography.bodySmall)
+                                Text("Speech model")
+                                Text(if (speechModelInstalled) "Ready" else "Not installed", style = MaterialTheme.typography.bodySmall)
                             }
                             TextButton(
                                 enabled = !speechModelBusy,
                                 onClick = {
                                     speechModelLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
                                 }
-                            ) { Text(if (speechModelInstalled) "Replace" else "Import ZIP") }
+                            ) { Text(if (speechModelInstalled) "Replace" else "Add model") }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text("Enable transcription")
-                                Text("Runs locally on the phone using CPU inference.", style = MaterialTheme.typography.bodySmall)
+                                Text("Transcribe audio automatically")
+                                Text("PhoenixOS will turn supported audio into text when you add it to a chat.", style = MaterialTheme.typography.bodySmall)
                             }
                             Switch(
                                 checked = speechTranscriptionEnabled,
@@ -1662,56 +1765,42 @@ private fun PhoenixOSHome() {
                                 onCheckedChange = { enabled ->
                                     scope.launch {
                                         speechModelBusy = true
-                                        try {
-                                            val result = runCatchingCancellable {
-                                                LocalSpeechModelManager.setTranscriptionEnabled(context, enabled)
-                                            }
-                                            if (result.isSuccess) {
-                                                speechTranscriptionEnabled = result.getOrDefault(false)
-                                                speechModelStatus = if (speechTranscriptionEnabled) {
-                                                    "Offline speech transcription is enabled."
-                                                } else {
-                                                    "Offline speech transcription is off. Audio remains metadata-only."
-                                                }
-                                            } else {
-                                                speechModelStatus = result.exceptionOrNull()?.message
-                                                    ?: "Could not change the transcription setting."
-                                            }
-                                        } catch (cancelled: CancellationException) {
-                                            throw cancelled
-                                        } catch (error: Exception) {
-                                            speechModelStatus = error.message ?: "Could not change the transcription setting."
-                                        } finally {
-                                            speechModelBusy = false
+                                        val result = runCatchingCancellable {
+                                            LocalSpeechModelManager.setTranscriptionEnabled(context, enabled)
                                         }
+                                        if (result.isSuccess) {
+                                            speechTranscriptionEnabled = result.getOrDefault(false)
+                                            speechModelStatus = if (speechTranscriptionEnabled) {
+                                                "Audio transcription is on."
+                                            } else {
+                                                "Audio transcription is off. Audio files will be saved without a transcript."
+                                            }
+                                        } else {
+                                            speechModelStatus = result.exceptionOrNull()?.message
+                                                ?: "Could not change the transcription setting."
+                                        }
+                                        speechModelBusy = false
                                     }
                                 }
                             )
                         }
                         if (speechModelInstalled) {
-                            Text("Speech recognition: automatic multilingual detection", style = MaterialTheme.typography.bodySmall)
+                            Text("PhoenixOS automatically detects the language.", style = MaterialTheme.typography.bodySmall)
                             Text("Understands English, Hindi and Hinglish, including mixed sentences. Transcripts preserve the recognised speech; AI replies remain English-only.")
                             TextButton(
                                 enabled = !speechModelBusy,
                                 onClick = {
                                     scope.launch {
                                         speechModelBusy = true
-                                        try {
-                                            val result = runCatchingCancellable { LocalSpeechModelManager.removeModel(context) }
-                                            if (result.isSuccess) {
-                                                speechModelInstalled = false
-                                                speechTranscriptionEnabled = false
-                                                speechModelStatus = "Local speech model removed. Audio remains metadata-only."
-                                            } else {
-                                                speechModelStatus = result.exceptionOrNull()?.message ?: "Could not remove the model."
-                                            }
-                                        } catch (cancelled: CancellationException) {
-                                            throw cancelled
-                                        } catch (error: Exception) {
-                                            speechModelStatus = error.message ?: "Could not remove the local speech model."
-                                        } finally {
-                                            speechModelBusy = false
+                                        val result = runCatchingCancellable { LocalSpeechModelManager.removeModel(context) }
+                                        if (result.isSuccess) {
+                                            speechModelInstalled = false
+                                            speechTranscriptionEnabled = false
+                                            speechModelStatus = "Speech model removed. Audio will be saved without a transcript."
+                                        } else {
+                                            speechModelStatus = result.exceptionOrNull()?.message ?: "Could not remove the model."
                                         }
+                                        speechModelBusy = false
                                     }
                                 }
                             ) { Text("Remove local model") }
@@ -1720,20 +1809,13 @@ private fun PhoenixOSHome() {
                     }
                 }
             }
-            if (section == "Settings") item {
-                TextButton(
-                    onClick = { showConnectorDetails = !showConnectorDetails },
-                    modifier = Modifier.fillMaxWidth()
+            if (section == "Settings") item { Text("Platform connectors", style = MaterialTheme.typography.titleLarge) }
+            if (section == "Settings") items(ConnectorRegistry.connectors) { connector ->
+                AuroraGlassSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(14.dp)
                 ) {
-                    Text(if (showConnectorDetails) "Hide platform details" else "Platform support and limitations")
-                }
-            }
-            if (section == "Settings" && showConnectorDetails) item {
-                Text("These details explain what each platform currently supports. They do not mean every feature is available on every device.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if (section == "Settings" && showConnectorDetails) items(ConnectorRegistry.connectors) { connector ->
-                ElevatedCard {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(connector.displayName, style = MaterialTheme.typography.titleMedium)
                             Text(
@@ -1757,7 +1839,7 @@ private fun PhoenixOSHome() {
                     }
                 }
             }
-            if (section == "Settings" && showConnectorDetails) item {
+            if (section == "Settings") item {
                 Text("Connector status describes the integration contract, not a claim that every platform connection is already implemented.", style = MaterialTheme.typography.bodySmall)
             }
         }
@@ -1873,21 +1955,24 @@ private suspend fun saveScreenshotChatImport(
         })
 
         var insertedCount = 0
+        val occurrenceTracker = MessageOccurrenceTracker()
         messages.forEachIndexed { index, message ->
             val outgoing = message.isOutgoing
             val sender = message.senderLabel
             val receivedAt = now + index
+            val occurrenceIndex = occurrenceTracker.next(conversationKey, receivedAt, sender, message.body)
             val row = SocialMessage(
                 platform = "Screenshot",
                 sender = sender,
                 body = message.body,
                 receivedAt = receivedAt,
                 conversationKey = conversationKey,
-                isOutgoing = outgoing
+                isOutgoing = outgoing,
+                occurrenceIndex = occurrenceIndex
             )
             val inserted = db.messageDao().insert(row)
             val messageId = if (inserted == -1L) {
-                db.messageDao().findId(conversationKey, receivedAt, sender, message.body)
+                db.messageDao().findId(conversationKey, receivedAt, sender, message.body, occurrenceIndex)
             } else {
                 insertedCount++
                 inserted
@@ -2006,14 +2091,19 @@ private suspend fun saveWhatsAppImport(
         // A one-to-one claim set prevents two same-minute, same-sender messages with
         // identical captions but different filenames from collapsing into one row.
         val claimedReconciliationMessageIds = mutableSetOf<Long>()
+        val occurrenceTracker = MessageOccurrenceTracker()
         preview.messages.forEach { message ->
+            val occurrenceIndex = occurrenceTracker.next(
+                conversationKey, message.timestampMillis, message.sender, message.body
+            )
             val row = SocialMessage(
                 platform = "WhatsApp",
                 sender = message.sender,
                 body = message.body,
                 receivedAt = message.timestampMillis,
                 conversationKey = conversationKey,
-                isOutgoing = message.sender == selectedSelf
+                isOutgoing = message.sender == selectedSelf,
+                occurrenceIndex = occurrenceIndex
             )
             val stableBody = WhatsAppExportParser.stableMessageBodyForReconciliation(message.body)
             val existingReconciliationCandidate = messageDao.messagesAtTimestampBySender(
@@ -2028,7 +2118,7 @@ private suspend fun saveWhatsAppImport(
             val insertedId = if (existingReconciliationCandidate != null) -1L else messageDao.insert(row)
             val messageId = when {
                 existingReconciliationCandidate != null -> existingReconciliationCandidate.id
-                insertedId == -1L -> messageDao.findId(conversationKey, message.timestampMillis, message.sender, message.body)
+                insertedId == -1L -> messageDao.findId(conversationKey, message.timestampMillis, message.sender, message.body, occurrenceIndex)
                 else -> {
                     newlyInserted++
                     insertedId

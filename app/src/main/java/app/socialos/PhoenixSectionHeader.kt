@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -68,11 +67,10 @@ internal fun PhoenixSectionHeader(
     actionLabel: String? = null,
     onAction: () -> Unit = {}
 ) {
-    Surface(
+    AuroraGlassSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.56f),
-        tonalElevation = 0.dp
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
     ) {
         AnimatedContent(
             targetState = section,

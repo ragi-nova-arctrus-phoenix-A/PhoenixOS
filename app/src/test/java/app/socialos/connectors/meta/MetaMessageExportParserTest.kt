@@ -37,7 +37,7 @@ class MetaMessageExportParserTest {
         assertEquals(3, parsed.skippedRecordCount)
     }
 
-    @Test fun sortsMessagesAndDeduplicatesRepeatedRows() {
+    @Test fun sortsMessagesAndPreservesLegitimateRepeatedRows() {
         val parsed = MetaMessageExportParser.parse(
             """{"messages":[
               {"sender_name":"B","timestamp_ms":1700000002000,"content":"Second"},
@@ -46,8 +46,8 @@ class MetaMessageExportParserTest {
             ]}""",
             "thread"
         )
-        assertEquals(2, parsed.messages.size)
-        assertEquals("First", parsed.messages.first().body)
+        assertEquals(3, parsed.messages.size)
+        assertEquals(listOf("First", "First", "Second"), parsed.messages.map { it.body })
     }
 
     @Test fun rejectsInvalidRootAndOversizedOrExcessiveExports() {
@@ -121,4 +121,23 @@ class MetaMessageExportParserTest {
         assertEquals(listOf("Valid integer", "Valid exponent"), parsed.messages.map { it.body })
         assertEquals(3, parsed.skippedRecordCount)
     }
+    @Test fun detectsInstagramAndMessengerFromExportPathsWithoutUserSelection() {
+        assertEquals(
+            "Instagram",
+            inferMetaExportPlatform("your_instagram_activity/messages/inbox/alex/thread_1.json", true)
+        )
+        assertEquals(
+            "Facebook Messenger",
+            inferMetaExportPlatform("your_facebook_activity/messages/inbox/alex/message_1.json", true)
+        )
+        assertEquals(
+            "Facebook Messenger",
+            inferMetaExportPlatform("messages/inbox/alex/message_1.json", true)
+        )
+    }
+
+    @Test fun keepsAmbiguousIndividualJsonAsGenericMetaInsteadOfGuessing() {
+        assertEquals("Meta export", inferMetaExportPlatform("message_1.json", false))
+    }
+
 }
