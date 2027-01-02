@@ -34,3 +34,11 @@ This feature is a mention signal only. It must never be promoted to a relationsh
 - Reject a mention candidate when the message has no conversation key, because an evidence item without a conversation source cannot be reliably reviewed or traced.
 - Require the `@` token not to be embedded directly inside a letter/number/dot/underscore sequence. This prevents an email-address suffix such as `user@sam` from being mistaken for an explicit `@sam` mention.
 - Added a regression covering both cases. The test-only workflow run [#937](https://github.com/ragi-nova-arctrus-phoenix-A/PhoenixOS/actions/runs/53283987742) is in progress; do not treat the hardening follow-up as verified until it passes.
+
+
+## 2027-01-02 token-boundary regression correction
+
+- The first email-suffix regression also exposed that the original token pattern consumed a sentence-final period as part of a handle, causing a valid `@sam.` mention to fail alias lookup.
+- Updated the token pattern to require a non-period final handle character while retaining internal dots and hyphens. This rejects email-address suffixes and keeps ordinary sentence punctuation outside the handle.
+- Added separate tests for email-address false positives and a valid mention followed by sentence-final punctuation.
+- Earlier run #937 failed at the original combined test. The corrected head is `0fdcb3b89caeb99765d1ff1412ac248725eea71b`; test-only run [#941](https://github.com/ragi-nova-arctrus-phoenix-A/PhoenixOS/actions/runs/53284643233) is now running. Do not mark the correction green until it passes.
