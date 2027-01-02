@@ -66,11 +66,18 @@ licensing and data-provenance requirements.
 ### Google AI Edge Gallery
 
 - Upstream: https://github.com/google-ai-edge/gallery
+- Reviewed revision: `8f9a716bf518fd67a0dc288293e71fbc55cdb625`.
 - Licence: Apache-2.0.
 - Useful as an authoritative Android on-device inference and model interaction
-  reference. Existing PhoenixOS LiteRT-LM integration is retained; do not copy
-  UI or model-management flows without checking their compatibility with
-  PhoenixOS's user-import-only model policy.
+  reference. Its `SensitiveDataGuard` demonstrates fail-closed, per-conversation
+  consent, serialized permission decisions, and re-consent before sensitive data
+  is shared with third-party skills. Its typed dispatcher and execution-context
+  attachment are useful references for PhoenixOS's future in-process capability
+  registry.
+- Do not import its MCP, remote skill, web search/fetch, JavaScript execution or
+  external URL loading paths. Existing PhoenixOS LiteRT-LM integration is
+  retained; do not copy UI or model-management flows without checking their
+  compatibility with PhoenixOS's user-import-only model policy.
 
 ## Reuse rules
 
