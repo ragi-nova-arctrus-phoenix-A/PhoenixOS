@@ -72,4 +72,18 @@ class ExplicitMentionProfileSummaryTest {
         assertEquals(8, summaries.single().mentionCount)
         assertEquals(2, summaries.single().examples.size)
     }
+    @Test
+    fun capsVisibleMentionTargetsToKeepPeopleProfileCompact() {
+        val people = (1..20).map { index ->
+            ContactIdentity("person-$index", "Person $index", 1L, 1L)
+        }
+        val aliases = people.map { ExplicitMentionAlias(it.contactId, it.displayName) }
+        val messages = people.mapIndexed { index, person -> row(index.toLong() + 1L, "${person.displayName} joined.") }
+
+        val summaries = summarizeExplicitMentions("author", messages, aliases, listOf(author) + people)
+
+        assertEquals(MAX_PROFILE_MENTION_SUMMARIES, summaries.size)
+        assertTrue(summaries.all { it.mentionCount == 1 })
+    }
+
 }
