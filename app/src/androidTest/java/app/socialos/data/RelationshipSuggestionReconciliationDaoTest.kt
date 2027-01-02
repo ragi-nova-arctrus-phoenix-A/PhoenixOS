@@ -97,6 +97,13 @@ class RelationshipSuggestionReconciliationDaoTest {
                     ),
                     evidence
                 ))
+                val attributedPreviews = archive.relationshipSuggestionEvidencePreviews(suggestionId)
+                assertEquals(2, attributedPreviews.size)
+                assertEquals("Alex", attributedPreviews.first().authorName)
+                assertEquals("Alex chat", attributedPreviews.first().conversationLabel)
+                assertEquals("Alex", attributedPreviews.first().senderLabel)
+                assertEquals("Sam", attributedPreviews.last().authorName)
+                assertEquals("Sam chat", attributedPreviews.last().conversationLabel)
             }
 
             val updated = DatabaseAccess.scope.withAccess {

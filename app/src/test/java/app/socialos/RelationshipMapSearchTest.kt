@@ -249,6 +249,22 @@ class RelationshipMapSearchTest {
 
 
     @Test
+    fun selectedPersonFocusEmphasisesOnlyTheirConfirmedNeighbours() {
+        val links = listOf(
+            link("a", "b"),
+            link("a", "c"),
+            link("b", "c")
+        )
+        assertEquals(1f, relationshipMapNodeEmphasis("a", "a", links))
+        assertEquals(1f, relationshipMapNodeEmphasis("b", "a", links))
+        assertEquals(1f, relationshipMapNodeEmphasis("c", "a", links))
+        assertEquals(0.28f, relationshipMapNodeEmphasis("d", "a", links))
+        assertEquals(1f, relationshipMapLinkEmphasis(links[0], "a"))
+        assertEquals(0.16f, relationshipMapLinkEmphasis(links[2], "a"))
+        assertEquals(1f, relationshipMapLinkEmphasis(links[2], null))
+    }
+
+    @Test
     fun selectedPersonBecomesTheHoneycombFocalNodeWithoutReorderingOthers() {
         val people = listOf(
             person("a", "Aarav"),

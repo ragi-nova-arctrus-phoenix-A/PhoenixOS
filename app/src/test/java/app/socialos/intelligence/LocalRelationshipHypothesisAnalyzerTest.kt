@@ -200,4 +200,22 @@ class LocalRelationshipHypothesisAnalyzerTest {
         assertTrue(LocalRelationshipHypothesisAnalyzer.parseCandidates(duplicateField, emptyBody, people).isEmpty())
     }
 
+    @Test fun pageScopedIdentityContextDoesNotDropParticipantsAfterTheFirstSixtyFourContacts() {
+        val manyPeople = (0..64).map { index ->
+            LinkedParticipant("chat-$index", "Chat $index", "Person $index", "person-$index", "Person $index", 1L)
+        }
+        val messages = listOf(
+            SocialMessage(801L, "test", "Person 0", "Person 64 and I worked together.", 801L, "chat-0", false),
+            SocialMessage(802L, "test", "Person 64", "Person 0 and I completed the work.", 802L, "chat-64", false)
+        )
+        val prompt = LocalRelationshipHypothesisAnalyzer.buildPrompt(messages, manyPeople)
+        assertTrue(prompt.contains("PERSON_ID=person-64 | NAME=Person 64"))
+        assertTrue(prompt.contains("CONVERSATION_KEY=chat-64 | SENDER_LABEL=Person 64 | PERSON_ID=person-64"))
+
+        val response = "PERSON_A_ID=person-0 | PERSON_B_ID=person-64 | LABEL=Project collaborators | WHY=Both describe a shared project; ALTERNATIVE: temporary coordination; UNCERTAINTY: current status unknown. | MESSAGE_IDS=801,802"
+        val parsed = LocalRelationshipHypothesisAnalyzer.parseCandidates(response, messages, manyPeople)
+        assertEquals(1, parsed.size)
+        assertEquals(setOf(801L, 802L), parsed.single().evidence.map { it.id }.toSet())
+    }
+
 }
