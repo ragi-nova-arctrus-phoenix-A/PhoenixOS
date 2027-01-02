@@ -75,6 +75,7 @@ internal fun summarizeExplicitMentions(
 ): List<ExplicitMentionProfileSummary> {
     if (authorContactId.isBlank() || maxExamplesPerPerson <= 0) return emptyList()
     val peopleById = people.associateBy { it.contactId }
+    val matcher = ExplicitMentionMatcher.compile(authorContactId, aliases)
     val totals = linkedMapOf<String, ExplicitMentionAccumulator>()
     messages.filterNot { it.isOutgoing }.forEach messageLoop@ { preview ->
         val message = SocialMessage(
@@ -86,7 +87,7 @@ internal fun summarizeExplicitMentions(
             conversationKey = preview.conversationKey,
             isOutgoing = preview.isOutgoing
         )
-        ExplicitMentionMatcher.find(message, authorContactId, aliases).distinctBy { it.mentionedContactId }
+        matcher.find(message).distinctBy { it.mentionedContactId }
             .forEach matchLoop@ { match ->
                 val target = peopleById[match.mentionedContactId] ?: return@matchLoop
                 val accumulator = totals.getOrPut(target.contactId) { ExplicitMentionAccumulator() }
@@ -632,6 +633,7 @@ internal fun ContactsManagerCard(
                     .forEach { add(ExplicitMentionAlias(it.linkedContactId!!, it.senderLabel)) }
             }
             val peopleById = contacts.associateBy { it.contactId }
+            val matcher = ExplicitMentionMatcher.compile(contactId, aliases)
             if (aliases.isEmpty()) emptyList() else {
                 val totals = linkedMapOf<String, ExplicitMentionAccumulator>()
                 var beforeAt: Long? = null
@@ -649,7 +651,7 @@ internal fun ContactsManagerCard(
                             body = preview.body, receivedAt = preview.receivedAt,
                             conversationKey = preview.conversationKey, isOutgoing = preview.isOutgoing
                         )
-                        ExplicitMentionMatcher.find(message, contactId, aliases)
+                        matcher.find(message)
                             .distinctBy { it.mentionedContactId }
                             .forEach { match ->
                                 if (peopleById.containsKey(match.mentionedContactId)) {
