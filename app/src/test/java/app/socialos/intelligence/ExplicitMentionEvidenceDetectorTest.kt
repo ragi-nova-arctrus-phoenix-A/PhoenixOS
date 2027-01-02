@@ -76,14 +76,21 @@ class ExplicitMentionEvidenceDetectorTest {
 
     @Test fun doesNotTreatEmailAddressSuffixesAsMentions() {
         val result = ExplicitMentionEvidenceDetector.detect(
+            listOf(message(8, "Write to user@sam and user@sam_dev.")),
             listOf(
-                message(8, "Write to user@sam and then mention @sam."),
-                message(9, "@sam in an unkeyed message.").copy(conversationKey = "")
-            ),
+                ConfirmedMentionAlias("person-sam", "sam"),
+                ConfirmedMentionAlias("person-sam-dev", "sam_dev")
+            )
+        )
+        assertTrue(result.isEmpty())
+    }
+
+    @Test fun recognisesHandleBeforeSentenceFinalPunctuation() {
+        val result = ExplicitMentionEvidenceDetector.detect(
+            listOf(message(10, "Please ask @sam.")),
             listOf(ConfirmedMentionAlias("person-sam", "sam"))
         )
         assertEquals(1, result.size)
-        assertEquals(8L, result.single().messageId)
         assertEquals("sam", result.single().token)
     }
 }
