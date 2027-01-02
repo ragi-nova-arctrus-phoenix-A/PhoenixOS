@@ -73,4 +73,17 @@ class ExplicitMentionEvidenceDetectorTest {
         assertEquals("person-sam", result.single().mentionedContactId)
         assertEquals("SAM_DEV", result.single().token)
     }
+
+    @Test fun doesNotTreatEmailAddressSuffixesAsMentions() {
+        val result = ExplicitMentionEvidenceDetector.detect(
+            listOf(
+                message(8, "Write to user@sam and then mention @sam."),
+                message(9, "@sam in an unkeyed message.").copy(conversationKey = "")
+            ),
+            listOf(ConfirmedMentionAlias("person-sam", "sam"))
+        )
+        assertEquals(1, result.size)
+        assertEquals(8L, result.single().messageId)
+        assertEquals("sam", result.single().token)
+    }
 }
