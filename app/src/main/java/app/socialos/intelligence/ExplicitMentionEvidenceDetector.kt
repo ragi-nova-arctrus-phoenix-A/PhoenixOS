@@ -31,7 +31,7 @@ data class ConfirmedMentionAlias(
 )
 
 object ExplicitMentionEvidenceDetector {
-    private val mentionToken = Regex("@([\\p{L}\\p{N}_.-]{2,64})")
+    private val mentionToken = Regex("(?<![\\p{L}\\p{N}_.])@([\\p{L}\\p{N}_.-]{2,64})")
 
     /**
      * Detects only exact @alias tokens in incoming archived messages.
@@ -51,7 +51,7 @@ object ExplicitMentionEvidenceDetector {
             .mapValues { (_, ids) -> ids.distinct().toSet() }
 
         return messages.asSequence()
-            .filter { it.id > 0L && !it.isOutgoing && it.body.isNotBlank() }
+            .filter { it.id > 0L && it.conversationKey.isNotBlank() && !it.isOutgoing && it.body.isNotBlank() }
             .flatMap { message ->
                 mentionToken.findAll(message.body).mapNotNull { match ->
                     val token = match.groupValues[1]
