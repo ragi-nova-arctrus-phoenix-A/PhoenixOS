@@ -121,4 +121,32 @@ class PersonInsightAnalysisWorkQueueTest {
         assertEquals(candidates, selectRelevantPersonMemories(candidates, messages))
     }
 
+
+    @Test
+    fun relevantMemorySelectionBalancesPageRelevanceWithTopicDiversity() {
+        val candidates = listOf(
+            app.socialos.data.PersonInsightPromptContext(
+                "Topic", "Enjoys indie music concerts", 0.8f, "observed"
+            ),
+            app.socialos.data.PersonInsightPromptContext(
+                "Topic", "Listens to music albums and playlists", 0.8f, "observed"
+            ),
+            app.socialos.data.PersonInsightPromptContext(
+                "Activity", "Likes weekend cycling routes", 0.8f, "observed"
+            )
+        )
+        val messages = listOf(
+            app.socialos.data.SocialMessage(
+                35L, "Test", "Contact", "music concerts albums playlists cycling routes",
+                35L, "conversation", false
+            )
+        )
+
+        val selected = selectRelevantPersonMemories(candidates, messages, limit = 2)
+
+        assertEquals(
+            listOf("Listens to music albums and playlists", "Likes weekend cycling routes"),
+            selected.map { it.statement }
+        )
+    }
 }
