@@ -974,3 +974,13 @@ This is separate from ordinary reply generation.
 - Verification runs for the People Card metrics, relevant-memory retrieval, relationship evidence/focal map, and integrated explicit-mention profile batch remain in progress at this snapshot. Do not mark the stacked PRs green or merge them until the latest relevant run finishes and branch-protection requirements are satisfied.
 - The integrated explicit-mention batch includes matcher tests and People Card profile-summary tests. Latest test-only run [#52547110568](https://github.com/ragi-nova-arctrus-phoenix-A/PhoenixOS/actions/runs/52547110568) is still running its ARM64 GGUF native compilation step; it has not yet reached unit tests or emulator instrumentation.
 - No release APK or model package was built. No physical-device acceptance is claimed.
+
+
+## 2027-01-02 — bounded mention-scan performance follow-up
+
+- Reviewed the explicit-mention implementation after the successful baseline CI run. The original matcher normalised aliases, resolved ambiguous labels, sorted aliases and compiled each regular expression again for every message. That repeated setup would become unnecessary CPU work across large archived histories.
+- Refactored the matcher into a compiled, reusable per-profile-scan index. Alias normalisation, ambiguous-alias rejection, longest-first ordering and Unicode-boundary regex compilation now happen once; each 250-message history page reuses the compiled patterns.
+- Kept the one-shot `ExplicitMentionMatcher.find(message, author, aliases)` convenience entry point for existing tests/callers. Updated both the People profile scan and pure summary helper to reuse the compiled matcher.
+- Added a regression test proving one compiled matcher can process messages from different pages while preserving each message ID, conversation key and confirmed author attribution.
+- New code head: `c45dc5e89a06f27357934b3ad6f2a0f1fae2f65d`. Test-only workflow run [#935](https://github.com/ragi-nova-arctrus-phoenix-A/PhoenixOS/actions/runs/53283846370) has been queued and is pending. Do not mark this follow-up green until all workflow jobs complete successfully.
+- This is a CPU-efficiency change only. It adds no schema migration, dependency, network capability, model inference, APK or model artifact.
