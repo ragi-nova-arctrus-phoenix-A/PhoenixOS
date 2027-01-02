@@ -1,3 +1,14 @@
+# Current verification correction — 2027-01-02
+
+- PR #256 (`work/explicit-mention-matching-foundation-2026-12-29`) remains open and draft, stacked on PR #254. The latest code head `2f0cf188120204cfaf6f1a88b5b3a69ef108190f` is mergeable against its current base.
+- The earlier 2026-12-29 note below saying run #52547110568 was still running is superseded: the run has now completed successfully. All 13 workflow steps passed, including ARM64 GGUF native compilation, checksum-verified sherpa-onnx fetch, merged-manifest/local-only policy checks, Kotlin unit tests, instrumentation-source compilation, emulator instrumentation, and release/model-delivery checker syntax validation.
+- The run was test-only. It did not build a release APK or publish a model/release artifact. Emulator tests do not replace physical-device validation.
+- Reviewed the mention scan pagination against the DAO query: `contactMessagesPage` orders by `receivedAt DESC, id DESC`, and the integration advances both cursor fields from the last row, so equal-timestamp messages are not skipped.
+- The feature remains intentionally limited to exact, unambiguous name/confirmed-alias references in incoming messages authored by the selected person. It is not relationship evidence and does not create map edges. Results are recomputed on profile open; persistence/reviewable relationship integration remains future work pending migration and provenance design.
+- No schema migration, new dependency, network capability, model inference, release APK, model package, or physical-device acceptance was added in this verification update.
+
+Historical 2026-12-29 snapshots below are retained as originally recorded; this entry supersedes only their stale run-status statements.
+
 # Current consolidated status — 2026-12-26
 
 > Live status is updated with each implementation batch. The full historical project record below is retained; old workflow results are not evidence that the current integration head is green.
