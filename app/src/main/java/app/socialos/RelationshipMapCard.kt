@@ -232,6 +232,28 @@ internal fun transformRelationshipMapPoint(point: Offset, center: Offset, zoom: 
     )
 }
 
+internal fun relationshipMapNodeEmphasis(
+    personId: String,
+    selectedPersonId: String?,
+    links: List<RelationshipLink>
+): Float {
+    if (selectedPersonId.isNullOrBlank()) return 1f
+    if (personId == selectedPersonId) return 1f
+    return if (links.any { link ->
+        (link.personAId == selectedPersonId && link.personBId == personId) ||
+            (link.personBId == selectedPersonId && link.personAId == personId)
+    }) 1f else 0.28f
+}
+
+internal fun relationshipMapLinkEmphasis(
+    link: RelationshipLink,
+    selectedPersonId: String?
+): Float = if (
+    selectedPersonId.isNullOrBlank() ||
+    link.personAId == selectedPersonId ||
+    link.personBId == selectedPersonId
+) 1f else 0.16f
+
 internal fun relationshipMapAccessibilityDescription(
     people: List<ContactIdentity>,
     links: List<RelationshipLink>,
@@ -1100,7 +1122,12 @@ private fun RelationshipSuggestionReviewPanel(
                                         shape = MaterialTheme.shapes.small
                                     ) {
                                         Column(Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                            Text(preview.senderLabel, style = MaterialTheme.typography.labelMedium)
+                                            Text("Written by " + preview.authorName, style = MaterialTheme.typography.labelMedium)
+                                            Text(
+                                                preview.conversationLabel + " · " + preview.senderLabel,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
                                             Text(
                                                 preview.body,
                                                 style = MaterialTheme.typography.bodySmall,
@@ -1217,16 +1244,30 @@ private fun RelationshipNetwork(
                 val b = nodes.firstOrNull { it.person.contactId == link.personBId }
                 if (a != null && b != null) {
                     val chosen = selectedLink?.let { it.personAId == link.personAId && it.personBId == link.personBId } == true
-                    drawLine(tertiary, a.point, b.point, strokeWidth = if (chosen) 6.dp.toPx() else 3.dp.toPx())
+                    val emphasis = relationshipMapLinkEmphasis(link, selectedId)
+                    drawLine(
+                        tertiary.copy(alpha = emphasis),
+                        a.point,
+                        b.point,
+                        strokeWidth = if (chosen) 6.dp.toPx() else if (emphasis >= 1f) 3.dp.toPx() else 1.5.dp.toPx()
+                    )
                 }
             }
             nodes.forEach { node ->
                 val chosen = node.person.contactId == selectedId
+                val emphasis = relationshipMapNodeEmphasis(node.person.contactId, selectedId, links)
                 val outerRadius = nodeRadius * (if (chosen) selectedNodeScale else 1f) + if (chosen) 4.dp.toPx() else 0f
-                drawPath(relationshipHexagonPath(node.point, outerRadius), if (chosen) primary else secondary)
+                drawPath(
+                    relationshipHexagonPath(node.point, outerRadius),
+                    (if (chosen) primary else secondary).copy(alpha = emphasis)
+                )
                 drawPath(relationshipHexagonPath(node.point, outerRadius - 3.dp.toPx()), surface)
                 val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = textColor.toArgb(); textAlign = Paint.Align.CENTER; textSize = 10.dp.toPx(); isFakeBoldText = chosen
+                    color = textColor.toArgb()
+                    alpha = (255 * emphasis).toInt()
+                    textAlign = Paint.Align.CENTER
+                    textSize = 10.dp.toPx()
+                    isFakeBoldText = chosen
                 }
                 drawContext.canvas.nativeCanvas.drawText(node.person.displayName.take(11), node.point.x, node.point.y + nodeRadius + 14.dp.toPx(), paint)
             }
