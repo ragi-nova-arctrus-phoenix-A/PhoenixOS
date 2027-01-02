@@ -36,6 +36,8 @@ Historical 2026-12-29 snapshots below are retained as originally recorded; this 
 - Physical-device acceptance remains outstanding on Lava Blaze 5G (Android 14 / 6 GB) and Poco C75 (4 GB): imports, People analysis, model switching, reasoning quality, cancellation, repeated load/unload, memory pressure, leaks and UI stability.
 - Final exact phoenix icon artwork still requires the original image to be re-uploaded for verification.
 
+- PR #255 has a separate hardening follow-up: the `@alias` detector now rejects tokens embedded in email-like text and refuses evidence without a conversation key. Regression coverage was added; test-only run [#937](https://github.com/ragi-nova-arctrus-phoenix-A/PhoenixOS/actions/runs/53283987742) is pending on the code head.
+- PRs #255 and #256 both modify `.github/workflows/test-only.yml`. When consolidating the sibling branches, preserve both branch allowlist entries and both sets of source/test path filters to avoid a workflow-file merge conflict.
 ## Current next actions
 
 1. Complete and inspect run #935 on the compiled mention matcher follow-up; fix any failures before marking PR #256 verified.
