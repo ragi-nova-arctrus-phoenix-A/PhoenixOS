@@ -54,6 +54,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
+internal const val MAX_PROFILE_MENTION_SUMMARIES = 12
+
 internal data class ExplicitMentionProfileSummary(
     val contactId: String,
     val displayName: String,
@@ -98,7 +100,7 @@ internal fun summarizeExplicitMentions(
     return totals.mapNotNull { (id, accumulator) ->
         peopleById[id]?.let { ExplicitMentionProfileSummary(id, it.displayName, accumulator.count, accumulator.examples.toList()) }
     }.sortedWith(compareByDescending<ExplicitMentionProfileSummary> { it.mentionCount }
-        .thenBy { it.displayName.lowercase(java.util.Locale.ROOT) })
+        .thenBy { it.displayName.lowercase(java.util.Locale.ROOT) }).take(MAX_PROFILE_MENTION_SUMMARIES)
 }
 
 internal const val PROFILE_MESSAGE_PAGE_SIZE = 20
@@ -667,7 +669,7 @@ internal fun ContactsManagerCard(
                 totals.mapNotNull { (id, acc) ->
                     peopleById[id]?.let { ExplicitMentionProfileSummary(id, it.displayName, acc.count, acc.examples.toList()) }
                 }.sortedWith(compareByDescending<ExplicitMentionProfileSummary> { it.mentionCount }
-                    .thenBy { it.displayName.lowercase(java.util.Locale.ROOT) })
+                    .thenBy { it.displayName.lowercase(java.util.Locale.ROOT) }).take(MAX_PROFILE_MENTION_SUMMARIES)
             }
         }.getOrDefault(emptyList())
         profileMentionSummaries = mentionData
