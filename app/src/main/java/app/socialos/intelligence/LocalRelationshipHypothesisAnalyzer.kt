@@ -21,13 +21,15 @@ data class LocalRelationshipHypothesis(
  */
 object LocalRelationshipHypothesisAnalyzer {
     fun buildPrompt(messages: List<SocialMessage>, linkedPeople: List<LinkedParticipant>): String {
-        val people = linkedPeople.distinctBy { it.contactId }.take(64)
-        val allowedIds = people.map { it.contactId }.toSet()
+        // Bound identity context to the senders actually present in this message page.
+        // Taking the first 64 global contacts silently excluded valid participants in
+        // larger archives whenever their mapping happened to occur later in DAO order.
         val sourceKeys = messages.filter { !it.isOutgoing && it.id > 0L }
             .map { it.conversationKey to it.sender }.toSet()
-        val bySource = linkedPeople.filter { it.contactId in allowedIds && (it.conversationKey to it.senderLabel) in sourceKeys }
+        val bySource = linkedPeople.filter { (it.conversationKey to it.senderLabel) in sourceKeys }
             .distinctBy { it.conversationKey to it.senderLabel }
             .associateBy { it.conversationKey to it.senderLabel }
+        val people = bySource.values.distinctBy { it.contactId }
         val safeMessages = messages.filter { !it.isOutgoing && it.id > 0L && (it.conversationKey to it.sender) in bySource }
             .takeLast(20)
         return buildString {
@@ -85,13 +87,14 @@ object LocalRelationshipHypothesisAnalyzer {
         messages: List<SocialMessage>,
         linkedPeople: List<LinkedParticipant>
     ): List<LocalRelationshipHypothesis> {
-        val peopleForPrompt = linkedPeople.distinctBy { it.contactId }.take(64)
-        val allowedPeople = peopleForPrompt.map { it.contactId }.toSet()
+        // Apply the same page-scoped identity boundary during parsing as during prompting.
         val sourceKeys = messages.filter { !it.isOutgoing && it.id > 0L }
             .map { it.conversationKey to it.sender }.toSet()
-        val peopleBySource = linkedPeople.filter { it.contactId in allowedPeople && (it.conversationKey to it.senderLabel) in sourceKeys }
+        val peopleBySource = linkedPeople.filter { (it.conversationKey to it.senderLabel) in sourceKeys }
             .distinctBy { it.conversationKey to it.senderLabel }
             .associateBy { it.conversationKey to it.senderLabel }
+        val peopleForPrompt = peopleBySource.values.distinctBy { it.contactId }
+        val allowedPeople = peopleForPrompt.map { it.contactId }.toSet()
         val messagesById = messages.filter { it.id > 0L && !it.isOutgoing }.associateBy { it.id }
 
         return response.lineSequence().mapNotNull { raw ->
