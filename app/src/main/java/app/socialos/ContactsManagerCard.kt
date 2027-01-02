@@ -628,7 +628,7 @@ internal fun ContactsManagerCard(
         // in bounded keyset pages. Only counts and three source-linked previews per person
         // survive in UI state; no message text or inferred relationship is persisted.
         profileMentionSummaries = emptyList()
-        val mentionData = if (contactId == null) emptyList() else runCatchingCancellable {
+        val mentionData = if (contactId == null) emptyList() else withContext(Dispatchers.Default) { runCatchingCancellable {
             val aliases = buildList {
                 contacts.filter { it.contactId != contactId }.forEach { add(ExplicitMentionAlias(it.contactId, it.displayName)) }
                 candidates.filter { it.linkedContactId != null && it.linkedContactId != contactId }
@@ -671,7 +671,7 @@ internal fun ContactsManagerCard(
                 }.sortedWith(compareByDescending<ExplicitMentionProfileSummary> { it.mentionCount }
                     .thenBy { it.displayName.lowercase(java.util.Locale.ROOT) }).take(MAX_PROFILE_MENTION_SUMMARIES)
             }
-        }.getOrDefault(emptyList())
+        }.getOrDefault(emptyList()) }
         profileMentionSummaries = mentionData
         profileInsightsLoading = contactId != null
         val insightData = if (contactId == null) Triple(emptyList<PersonInsight>(), emptyMap<String, List<PersonInsightEvidence>>(), emptyList<PendingPersonInsightUpdate>() to (emptyMap<String, List<PendingPersonInsightUpdateEvidence>>() to emptyMap<Long, InsightHistoryMessagePreview>())) else runCatchingCancellable {
