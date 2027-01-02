@@ -88,4 +88,22 @@ class ExplicitMentionMatcherTest {
         assertTrue(ExplicitMentionMatcher.find(invalid, "", 
             listOf(ExplicitMentionAlias("target", "Rohan"))).isEmpty())
     }
+
+    @Test
+    fun compiledMatcherCanBeReusedAcrossPagesAndKeepsEachMessagesProvenance() {
+        val matcher = ExplicitMentionMatcher.compile(
+            authorContactId = "author",
+            aliases = listOf(ExplicitMentionAlias("target", "Rohan"))
+        )
+        val first = matcher.find(message("Rohan called yesterday."))
+        val second = matcher.find(
+            message("I spoke to Rohan again.").copy(id = 43L, conversationKey = "chat-2")
+        )
+
+        assertEquals(42L, first.single().messageId)
+        assertEquals("chat-1", first.single().conversationKey)
+        assertEquals(43L, second.single().messageId)
+        assertEquals("chat-2", second.single().conversationKey)
+        assertEquals("author", second.single().authorContactId)
+    }
 }
