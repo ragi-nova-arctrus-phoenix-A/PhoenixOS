@@ -64,6 +64,9 @@ data class RelationshipSuggestionWithPeople(
 data class RelationshipSuggestionEvidencePreview(
     val messageId: Long,
     val senderLabel: String,
+    val authorContactId: String,
+    val authorName: String,
+    val conversationLabel: String,
     val observedAt: Long,
     val body: String
 )
