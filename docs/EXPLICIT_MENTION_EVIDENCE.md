@@ -27,3 +27,10 @@ Status: conservative detection foundation implemented; persistent integration an
 - Case-insensitive exact token match; no substring match.
 
 This feature is a mention signal only. It must never be promoted to a relationship fact without independent evidence and user confirmation where identity is ambiguous.
+
+
+## 2027-01-02 hardening follow-up
+
+- Reject a mention candidate when the message has no conversation key, because an evidence item without a conversation source cannot be reliably reviewed or traced.
+- Require the `@` token not to be embedded directly inside a letter/number/dot/underscore sequence. This prevents an email-address suffix such as `user@sam` from being mistaken for an explicit `@sam` mention.
+- Added a regression covering both cases. The test-only workflow run [#937](https://github.com/ragi-nova-arctrus-phoenix-A/PhoenixOS/actions/runs/53283987742) is in progress; do not treat the hardening follow-up as verified until it passes.
