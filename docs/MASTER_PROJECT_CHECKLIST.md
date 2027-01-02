@@ -1001,3 +1001,12 @@ This is separate from ordinary reply generation.
 - Added a regression test proving one compiled matcher can process messages from different pages while preserving each message ID, conversation key and confirmed author attribution.
 - New code head: `c45dc5e89a06f27357934b3ad6f2a0f1fae2f65d`. Test-only workflow run [#935](https://github.com/ragi-nova-arctrus-phoenix-A/PhoenixOS/actions/runs/53283846370) has been queued and is pending. Do not mark this follow-up green until all workflow jobs complete successfully.
 - This is a CPU-efficiency change only. It adds no schema migration, dependency, network capability, model inference, APK or model artifact.
+
+
+## 2027-01-02 — open-source reuse and retrieval follow-up
+
+- Reviewed Hermes Agent, Llamatik, Letta, Graphiti, Mem0, LangGraph and Google AI Edge Gallery for reusable code/architecture. Recorded compatibility and rejection rationale in `docs/OPEN_SOURCE_REUSE_AUDIT.md` on PR #253's branch.
+- Adapted the MIT-licensed Llamatik MMR reranking pattern for lexical People-memory retrieval in PR #253. PhoenixOS uses token-set cosine relevance and Jaccard redundancy, not embeddings; user-confirmed facts remain a higher-priority tier and DAO order remains the deterministic tie-breaker. No Llamatik runtime/dependency, network tool or model downloader was imported. Retained upstream copyright/licence in `third_party/licenses/LLAMATIK-MIT.txt`.
+- Added a regression that expects a less redundant cycling memory to be selected after a music memory when both match the page. Test-only run [#939](https://github.com/ragi-nova-arctrus-phoenix-A/PhoenixOS/actions/runs/53284541354) is running; do not mark this adaptation verified until it passes.
+- PR #255's initial run [#937](https://github.com/ragi-nova-arctrus-phoenix-A/PhoenixOS/actions/runs/53283987742) exposed a real tokenization bug: sentence-final punctuation was consumed as part of the handle. Updated the token regex to keep a final period outside the alias, retained internal dots/hyphens, and separated email-suffix and final-punctuation tests. Corrected code head `0fdcb3b89caeb99765d1ff1412ac248725eea71b`; test-only run [#941](https://github.com/ragi-nova-arctrus-phoenix-A/PhoenixOS/actions/runs/53284643233) is running. Do not mark it verified until it passes.
+- Existing run [#935](https://github.com/ragi-nova-arctrus-phoenix-A/PhoenixOS/actions/runs/53283846370) for the compiled mention matcher remains in progress at emulator instrumentation. No release APK/model package is produced by these test-only workflows.
