@@ -939,7 +939,6 @@ This is separate from ordinary reply generation.
 
 - **2026-12-29 relevant People-memory retrieval:** expanded the evidence-gated prompt-memory candidate query from 6 to at most 256 active/confirmed facts, then deterministically selects at most 6 for each bounded model page using lexical overlap with that page. User-confirmed facts retain priority; ties preserve DAO recency order; empty/low-signal pages fall back deterministically. Added regression coverage for relevance, confirmation priority, bounds, stable ties and empty-term fallback. This improves contextual selection only; it does not claim full-archive semantic synthesis or load the full archive into one inference.
 
-
 ## 2027-01-02 — complete PR and historical integration audit
 
 - Re-audited the open PR inventory and the earlier merged consolidation points #3, #157, #194 and #198 against current main and the PR #247 integration candidate.
@@ -952,3 +951,9 @@ This is separate from ordinary reply generation.
 - PR #256 matcher baseline run #52547110568 passed all 13 steps on its earlier code head. Its later run #53283846370 hit the same emulator package-service infrastructure failure before executing tests; a job-only rerun is in progress.
 - PR #247 remains open against main and cannot be merged until an independent approving review is recorded for the latest push and all required review threads are resolved. No review has been submitted; do not bypass the repository ruleset.
 - PRs #249–#256 remain an unmerged dependent stack. Preserve their order and reconcile the sibling #255/#256 workflow-file changes before consolidating them into the #247 branch. No release APK or model bundle was generated.
+
+- **2026-12-29 relationship evidence attribution:** expanded the existing relationship-suggestion evidence preview with canonical author identity and conversation label, joined from already persisted evidence/contact/conversation records. The review panel now shows who authored each supporting message and the conversation/sender context, instead of displaying only a raw sender label. Added DAO instrumentation assertions for both authors and conversation labels. No new table, schema migration, model prompt, inference, or external data access; evidence still does not assert a recipient or prove a directed message.
+
+- **2026-12-29 relationship-analysis scale correctness:** removed a global first-64-contact truncation from relationship prompt identity validation. The prompt and parser now build their identity allowlist from sender mappings actually present in the bounded message page, keeping prompt size bounded by the page while allowing valid participants in larger archives to be analysed. Added a regression test with 65 contacts proving the last participant is retained and the same IDs/evidence pass parsing. This corrects a scale-dependent false-negative; it does not weaken evidence requirements or infer recipient identity.
+
+- **2026-12-29 focal-person relationship-map emphasis:** when a person is selected, their own node and directly confirmed neighbours remain fully legible, while unrelated nodes and links are visually de-emphasised; confirmed links touching the focal person retain stronger stroke weight. With no selection, the map retains its neutral full-network appearance. Added pure emphasis-policy tests. This is a visual focus treatment only: it does not infer, add or modify relationship edges.
